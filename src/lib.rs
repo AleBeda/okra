@@ -2,4 +2,5 @@
 //!
 //! See `docs/ARCHITECTURE.md` for the planned module layout.
 
+pub mod eval;
 pub mod version;
