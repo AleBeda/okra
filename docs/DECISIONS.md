@@ -1,0 +1,44 @@
+# Architecture Decision Records
+
+Format: `ADR-NNNN — title` · status (Accepted / Proposed / Superseded by ADR-x) · date. Decisions from the 2026-11-25 interview are marked (owner).
+
+## ADR-0001 — OCR only, offline · Accepted · 2026-11-25 (owner)
+No fetching of official patent full text from EPO, USPTO or Google. Possible future phase.
+
+## ADR-0002 — Always re-OCR · Accepted · 2026-11-25 (owner)
+The input is mixed. An existing invisible text layer (Tr 3) is stripped and replaced. Open: how to handle visible vector text (born-digital PDFs). Decide in Phase 1 from the samples.
+
+## ADR-0003 — In-place output, `X.ORIG.pdf` backup · Accepted · 2026-11-25 (owner)
+`X.pdf` is replaced by the searchable PDF (same name). The backup `X.ORIG.pdf` is a clone with identical creation/modification times and permissions. The monitor must exclude `*.ORIG.pdf`. Replacement: temp file in the same dir, then atomic rename. `X.pdf` keeps its creation time and permissions; mtime becomes the processing time. On Windows, retry while a viewer has the file locked.
+
+## ADR-0004 — OCR engine chosen by benchmark · Proposed · 2026-11-25 (owner)
+About 90% of the corpus is English, so English quality comes first. Phase 1 benchmarks Tesseract against PaddleOCR (PP-OCRv5 via `oar-ocr` / ONNX Runtime) on the owner's samples. Metrics: CER, paragraph-number accuracy, column order, speed. Engines sit behind a trait `OcrEngine`, so a hybrid (e.g. Tesseract for Latin, Paddle for CJK) remains possible. Notes: `oxidize-pdf` and `kreuzberg` wrap these engines rather than being engines themselves. `ocrs` handles Latin script only and can't cover CJK.
+
+## ADR-0005 — Top-level directory monitoring only · Accepted · 2026-11-25 (owner)
+
+## ADR-0006 — .txt format · Accepted · 2026-11-25 (owner)
+Reading order (columns in sequence). Each paragraph starts with its `[0012]` number. A form feed plus the page number at each page break. Line numbers removed; hyphens at line ends rejoined. The .txt is generated **from the OCR result** (not re-extracted with `anydoc`), so reading order and paragraph numbers survive exactly.
+
+## ADR-0007 — Dedup: SQLite state DB + PDF marker · Accepted · 2026-11-25 (owner)
+The DB (rusqlite, bundled) stores content hashes of inputs and outputs. The output PDF carries a custom metadata key (e.g. `/OcrAutoVersion`), so a processed file is recognised after a rename or move. Clearing the queue marks files *dismissed*; they're picked up again only if their content changes.
+
+## ADR-0008 — Failure policy · Accepted · 2026-11-25 (owner)
+Wait until the file size and mtime stop changing before starting. On failure, retry once, then mark failed in the log and leave the original untouched.
+
+## ADR-0009 — CLI overrides last for the session only · Proposed · 2026-11-25
+CLI args override the saved settings for this run and are not written back. (Assumption, to be confirmed by the owner.)
+
+## ADR-0010 — Page-level parallelism with strict directory priority · Accepted · 2026-11-25
+Unit of work = one page. A single global priority queue ordered by (directory rank, file arrival, page). N workers (N = core cap). Directory k+1 gets a worker only if directories 1..k have no runnable page. ETA = remaining pages × EWMA(seconds/page) / active workers. New arrivals update the total.
+
+## ADR-0011 — Template-first layout analysis · Accepted · 2026-11-25
+There are fewer than 20 patent layout types. Each gets a TOML template (column boxes, line-number zones, header/footer/page-number zones) chosen by a classifier. Generic fallback: deskew, find the gutter by vertical projection, drop line numbers (small integers in a narrow aligned band, usually multiples of 5). Paragraph numbers `[\d{2,5}]` are repaired (O→0, I/l→1) and checked for monotonic order.
+
+## ADR-0012 — PDF stack: pdfium-render + lopdf · Proposed · 2026-11-25
+pdfium (BSD/Apache) rasterizes; lopdf (MIT) adds an invisible text layer using a glyphless Identity-H font with ToUnicode (works for CJK). Avoid MuPDF (AGPL). Keeps an MIT project license feasible.
+
+## ADR-0013 — Language detection · Proposed · 2026-11-25
+Prior from the publication-number prefix on page 1 (US/EP/WO/DE/FR/JP/KR/CN/TW), then script detection, then `whatlang` for en/de/fr. Default en-US.
+
+## ADR-0014 — TUI in Rust (ratatui) · Accepted · 2026-11-25
+A single Rust binary keeps Windows user-mode deployment simple (no Python runtime).

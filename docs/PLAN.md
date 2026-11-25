@@ -1,0 +1,69 @@
+# ocrauto — Project Plan
+
+## Context
+Original requirements: `docs/REQUIREMENTS.md` (the project brief, 2026-11-25). The requirements interview took place on 2026-11-25; its answers are recorded below. This plan is meant to be carried out in phases by Sonnet- or Opus-class LLMs across sessions. Progress lives in `docs/PROGRESS.md`. OCR work starts in Phase 1, after sample PDFs are supplied.
+
+## Decisions from the interview
+- Input is **mixed**: some PDFs have a text layer and some don't. **Always re-OCR**: strip any existing invisible text layer (text render mode 3) first. Open item to check against samples: PDFs with *visible* vector text, which would otherwise get duplicate text.
+- **OCR only, offline.** Fetching official patent full text is noted as a possible future phase.
+- The output replaces `X.pdf` in place as a searchable PDF (original image plus an invisible text layer). The backup is **`X.ORIG.pdf`**, a metadata-identical clone. The monitor must exclude `*.ORIG.pdf`.
+- **OCR engine:** the default favours English (about 90% of the corpus). Phase 1 runs a **benchmark** of Tesseract against PaddleOCR (oar-ocr / ONNX) on your samples, then we pick one.
+- The monitor scans **top level only**, with no recursion.
+- **Samples arrive before Phase 1.** Proposed location: `tests/corpus/` (gitignored if confidential).
+- **.txt format:** reading order, columns in sequence, each paragraph starting with its `[0012]` number, a form-feed plus the page number at page breaks, line numbers removed, and hyphens at line ends rejoined.
+- **Dedup:** a SQLite state DB keyed by content hash, plus a custom metadata marker written into the output PDF.
+- **Failures:** wait until the file size stops changing, retry once, then skip. Log it and leave the original untouched.
+- **GitHub repo already exists.** https://github.com/AleBeda/ocrauto (private).
+
+## Challenges and recommendations recorded in docs/DECISIONS.md
+1. **Write the .txt from the OCR result, not with `anydoc`.** The pipeline already has reading order, paragraph numbers and page numbers in hand. Re-extracting from the PDF would lose that order. Drop anydoc.
+2. **oxidize-pdf and kreuzberg are wrappers, not engines.** The real choice is between Tesseract and PaddleOCR. ocrs handles Latin script only, so it can't cover the CJK documents. Check oxidize-pdf's license, which may be AGPL. Avoid MuPDF (AGPL). Use **pdfium-render** (pdfium is BSD/Apache) for rasterizing and **lopdf** (MIT) to write the text layer. That keeps **MIT** feasible: ONNX Runtime, PaddleOCR models, Tesseract, ratatui and rusqlite all have permissive licenses.
+3. **Patent-specific language detection.** The publication-number prefix (US/EP/WO/DE/FR/JP/KR/CN/TW) found on page 1 is a strong prior. Next comes script detection on a fast first-page pass, then `whatlang` to tell en/de/fr apart. Default to en-US.
+4. **Parallelism at page level, not file level.** Pages become the unit of work in one global priority queue ordered by (directory rank, file arrival, page index). Even a single large file in directory 1 can then use every core, and directory 2 gets workers only when directory 1 has no runnable pages. This satisfies the prompt's strict priority rule.
+5. **Template-first layout.** There are fewer than 20 layout types. Each gets a TOML template (column boxes, line-number zones, header/footer and page-number zones) selected by a classifier, with a generic fallback: deskew, find the gutter by vertical projection profile, and remove line numbers as small integers aligned in a narrow vertical band, typically multiples of 5.
+6. **Clearing the queue** marks pending files as *dismissed* in the DB. Otherwise the next rescan would put them straight back. A dismissed file is picked up again only if its content changes.
+7. **CLI overrides last for the session only** and are not written to the saved settings. (Assumption, listed in docs.)
+8. **Replacing X.pdf:** write to a temp file in the same directory, then rename atomically over the original. Keep the original's creation time and permissions; mtime becomes now. On Windows, retry if a viewer has the file locked.
+
+## Architecture (single Cargo package: lib + bin)
+```
+src/
+  main.rs            CLI (clap) → TUI
+  lib.rs
+  config.rs          settings TOML (directories crate), CLI merge
+  version.rs         CARGO_PKG_VERSION + build timestamp (build.rs)
+  state/             SQLite (rusqlite bundled): files, hashes, status, log
+  watch/             notify + periodic rescan, stability check, *.ORIG.pdf exclusion
+  sched/             page-level priority queue, worker pool capped at N cores, ETA (EWMA s/page)
+  pipeline/
+    raster.rs        pdfium-render → page images (300 dpi)
+    preprocess.rs    deskew, binarize (image/imageproc)
+    layout/          template classifier, gutter detection, line-number removal, reading order
+    ocr/             trait OcrEngine { tesseract, paddle } (picked in Phase 1)
+    lang.rs          pub-number prefix + script + whatlang
+    paranum.rs       [0012] detect/repair (O→0, I/l→1), sequence validation
+    pdfwrite.rs      strip old Tr3 text, add invisible text layer (GlyphLess Identity-H font + ToUnicode, works for CJK), metadata marker
+    txt.rs
+  fsops.rs           clone backup: macOS clonefile; Windows copy + std FileTimes set_created/modified + readonly attr
+  tui/               ratatui: dirs pane, queue + per-file progress bars, global bar + ETA, log, settings, clear actions, version/build in header
+tests/ examples/ docs/ build.rs
+```
+
+## Phases (recommended model in brackets)
+- **0. Scaffold [Sonnet]:** cargo init (0.1.0), build.rs build timestamp, .gitignore, MIT LICENSE (provisional), README, a project-level CLAUDE.md (how to resume work, conventions), and docs/{PLAN, PROGRESS, DECISIONS, ARCHITECTURE, LAYOUTS}.md, CHANGELOG.md. Git init, push to the existing private repo, and add a GitHub Actions CI matrix for macOS and Windows (fmt, clippy, test). *Done 2026-11-25.*
+- **1. Corpus and benchmark [Opus]:** catalogue the sample layouts in LAYOUTS.md, write ground-truth .txt for about 10–20 pages, and build an evaluation harness (CER, paragraph-number accuracy, column-order check, line-number leakage). Benchmark Tesseract against PaddleOCR (EN first, then DE/FR/CJK) and record the result as an ADR. Final license audit.
+- **2. Core pipeline v1 [Opus design, Sonnet impl]:** raster → preprocess → OCR → text-layer PDF writer → txt, for single-column English. CLI `ocrauto process FILE`.
+- **3. Layout engine [Opus]:** templates, classifier, gutter and two-column handling, line-number removal, paragraph-number repair, page numbers kept. Gated by eval-harness thresholds.
+- **4. Languages [Sonnet; Opus for CJK layout]:** language detection, DE/FR/JA/KO/zh-Hans/zh-Hant models, vertical-text check.
+- **5. File operations and dedup [Sonnet, Opus review for Windows]:** backup clone with identical times and permissions (tested on both OSes), atomic replace, hash DB plus PDF marker, failure and retry policy.
+- **6. Watcher and scheduler [Opus design, Sonnet impl]:** directory-priority page queue, core cap that can change while running, live global ETA that takes new arrivals into account.
+- **7. TUI, settings, CLI [Sonnet]:** every UI feature in the prompt, with settings, log and state persisted.
+- **8. Packaging [Sonnet]:** macOS universal binary; Windows portable zip with pdfium.dll, onnxruntime.dll and models, no admin rights. Release workflow, semver tags.
+- **9. Hardening [Opus]:** run the regression corpus in CI, check performance, document every layout template.
+
+Progress tracking: docs/PROGRESS.md holds a checklist per phase with dated entries and a "next step" line. Every session reads CLAUDE.md, then PROGRESS.md, and updates both before it ends. ADRs go in DECISIONS.md.
+
+## Verification (Phase 0)
+- `cargo build && cargo test && cargo clippy -- -D warnings` pass. `cargo run -- --version` prints 0.1.0 and the build date/time.
+- `git log` shows the initial commit, it's pushed to the remote, and CI is green on macOS and Windows.
+- The docs contain this plan, the interview decisions and the open items (samples, check for visible-text PDFs, oxidize-pdf license).

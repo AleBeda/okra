@@ -1,0 +1,7 @@
+/target
+.DS_Store
+# Sample patent PDFs may be confidential; keep them out of git unless explicitly cleared.
+/tests/corpus/
+# Local Claude Code state and private notes
+/.claude/
+/other/
