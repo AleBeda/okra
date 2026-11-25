@@ -1,6 +1,7 @@
 //! Compare an OCR output with a reference text.
 //!
 //! Usage: cargo run --example ocr_eval -- REFERENCE.txt HYPOTHESIS.txt [--cjk]
+//! Line-end hyphenation is joined and typographic quotes are folded to ASCII in both texts first.
 //! Prints one tab-separated line: cer, bag precision, recall, f1, paragraph-number recall.
 
 use ocrauto::eval;
@@ -14,8 +15,11 @@ fn main() {
         eprintln!("usage: ocr_eval REFERENCE HYPOTHESIS [--cjk]");
         std::process::exit(2);
     };
-    let reference = fs::read_to_string(r).expect("read reference");
-    let hypothesis = fs::read_to_string(h).expect("read hypothesis");
+    let prep = |path: &str| {
+        let text = fs::read_to_string(path).unwrap_or_else(|e| panic!("read {path}: {e}"));
+        eval::fold_quotes(&eval::dehyphenate(&text))
+    };
+    let (reference, hypothesis) = (prep(r), prep(h));
 
     let (cer, prf) = if cjk {
         (
@@ -31,9 +35,16 @@ fn main() {
             eval::word_prf(&reference, &hypothesis),
         )
     };
-    let para = eval::paragraph_number_prf(&reference, &hypothesis);
+    let para = if eval::paragraph_numbers(&reference).is_empty() {
+        "n/a".to_string()
+    } else {
+        format!(
+            "{:.4}",
+            eval::paragraph_number_prf(&reference, &hypothesis).recall
+        )
+    };
     println!(
-        "cer={cer:.4}\tP={:.4}\tR={:.4}\tF1={:.4}\tpara_R={:.4}",
-        prf.precision, prf.recall, prf.f1, para.recall
+        "cer={cer:.4}\tP={:.4}\tR={:.4}\tF1={:.4}\tpara_R={para}",
+        prf.precision, prf.recall, prf.f1
     );
 }

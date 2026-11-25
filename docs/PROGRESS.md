@@ -1,7 +1,7 @@
 # Progress
 
 **Current phase:** 1 — Corpus & benchmark (Opus)
-**Next step:** Owner reviews `docs/BENCHMARK.md` round 1 and confirms the engine choice; get an English born-digital sample for ground truth. Then build the evaluation harness and the Tesseract vs PaddleOCR benchmark.
+**Next step:** Owner decides the engine strategy from `docs/BENCHMARK.md` round 2 (hybrid Tesseract for Latin + Paddle for CJK, or Paddle only). Then build the evaluation harness and the Tesseract vs PaddleOCR benchmark.
 
 ## Phase checklist
 - [x] 0. Scaffold (repo, docs, CI, version/build-time)
@@ -37,3 +37,5 @@
 - Added `src/eval.rs` (CER, bag P/R/F1, paragraph-number extraction) and `examples/ocr_eval.rs`. Installed `tesseract-lang` and `oar-ocr-cli`; models in `tests/models/` (gitignored, ~170 MB).
 - Benchmark round 1 (`docs/BENCHMARK.md`): Paddle >= Tesseract on en, better on de/zh/ja, about equal on ko (needs the Korean model). Preliminary recommendation: PaddleOCR via oar-ocr.
 - Tried Google Patents for English ground truth: blocked automated requests (not worked around).
+- Owner added references in `tests/corpus/gt/`: born-digital DE and KR (page-aligned with the corpus scans), USPTO text-view HTML for US9977536B2. The two new USPTO PDFs turned out to be image-only.
+- Benchmark round 2 (`scripts/bench_round2.sh`, `docs/BENCHMARK.md`): en/de Tesseract ≈ Paddle (Tesseract slightly ahead, ~20× cheaper than Paddle medium); ko Paddle Korean v5 far ahead (Tesseract drops text blocks); zh/ja Paddle. `src/eval.rs` gained `dehyphenate` and `fold_quotes`.

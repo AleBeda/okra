@@ -38,6 +38,43 @@ Tesseract about 3 s/page on 1 thread. Paddle v6 tiny about 1.5 s/page and v6 med
 ### Preliminary recommendation
 **PaddleOCR via oar-ocr as the primary engine**: v6 medium for Latin, zh and ja; the Korean v5 model for ko. Reasons: equal on English, better on de, zh and ja; pure Rust plus ONNX Runtime (simple user-mode install on Windows, no C++ toolchain); Apache-2.0. Keep the `OcrEngine` trait, so Tesseract remains a possible fallback (e.g. Korean) if round 2 justifies it.
 
-## Round 2 — to do
-- Ground truth for English: needs a born-digital English publication (best) or 3–5 hand-checked pages.
-- More pages per language. Per-core throughput. Cropped-column vs full-page detection. Dedicated `en_pp-ocrv5` model vs v6 medium.
+## Round 2 — 2026-11-25 (real scans with exact references)
+
+Script: `scripts/bench_round2.sh` (`CROP=1` splits 2-column pages at the gutter first). References (owner-supplied, `tests/corpus/gt/`):
+- **de**: DE202013012697U1.pdf (DPMA, born-digital), page-aligned with the scan `DE_202013012697_U1.pdf`. 10 text pages.
+- **ko**: KR101444091B1.pdf (KIPRIS, born-digital), page-aligned with `KR_101444091_B1.pdf`. 8 text pages.
+- **en**: US9977536B2.html (USPTO Patent Public Search text view), document-level against the 22 description and claims pages of `US_9977536_B2.pdf`. The USPTO-added `(n)` paragraph numbers are stripped.
+- Not usable as references: `US-10000000-B2.pdf` and `US-12800000-B2.pdf` (USPTO image-only scans), `US9977536B2.pdf` (scan + Google OCR layer), `WO2015020283A1.pdf` (image-only).
+
+Evaluation: line-end hyphens joined, typographic quotes folded to ASCII, bag-of-words F1 (bag-of-chars for ko). CPU = user+sys seconds per page, all threads (Tesseract single-threaded). 2-column sets are scored on column crops (fair to Paddle, which interleaves columns on full pages).
+
+| Set | Engine | CPU s/page | P | R | F1 |
+|---|---|---|---|---|---|
+| de (crop) | Tesseract deu | 2.7 | 0.985 | 0.991 | **0.988** |
+| de (crop) | Paddle v6 tiny | 2.4 | 0.983 | 0.984 | 0.984 |
+| de (crop) | Paddle v6 medium | 48.8 | 0.984 | 0.986 | 0.985 |
+| de (full page) | Paddle Latin v5 | 10.3 | n/a (scored on full page, column interleaving) | | |
+| en (crop) | Tesseract eng | 2.7 | 0.990 | 0.997 | **0.993** |
+| en (crop) | Paddle v6 tiny | 2.8 | 0.977 | 0.991 | 0.984 |
+| en (crop) | Paddle v6 medium | 56.4 | 0.980 | 0.992 | 0.986 |
+| ko | Tesseract kor | 3.3 | 0.896 | 0.747 | 0.815 |
+| ko | Paddle v6 tiny/medium | 2.1 / 33.4 | — | ~0.21 | (no Hangul in dictionary) |
+| ko | **Paddle Korean v5** | 8.3 | 0.997 | 0.995 | **0.996** |
+
+Notes:
+- **en/de:** the remaining real recognition errors are few for both engines. Part of Paddle's deficit is an artifact: the page header (`US 9,977,536 B2`) is cut by the column split and Paddle merges the pieces into neighbouring lines (`state.77,536`), which also blocks some hyphen joins. Tesseract drops the gutter line numbers by itself. Paddle keeps them (the layout step removes them anyway).
+- **ko:** Tesseract's page segmentation loses whole text blocks on the hanging-paragraph-number layout (10–40% of characters on 6 of 8 pages) and invents digits. Not usable.
+- **Cost:** Paddle v6 medium is ~18–20× Tesseract's CPU for no quality gain on Latin text. Paddle v6 tiny costs about the same as Tesseract and is slightly worse.
+- Paragraph-number recall: Paddle 1.000 on de/ko; Tesseract 0.98 on de, 0.49 on ko.
+- Not run (script bug, fixed): Paddle Latin v5 / English v5 on crops.
+
+### Conclusion (round 1 + 2)
+| Language | Best | Runner-up |
+|---|---|---|
+| en | Tesseract (0.993, 2.7 s) | Paddle v6 tiny (0.984, 2.8 s) |
+| de (fr assumed similar) | Tesseract (0.988) ≈ Paddle (0.984–0.985) | |
+| zh | Paddle v6 (char F1 0.992–1.000) | Tesseract (0.94–0.97) |
+| ja | Paddle v6 (round 1, qualitative) | Tesseract garbles Latin and digits |
+| ko | Paddle Korean v5 (0.996) | Tesseract unusable (0.815) |
+
+Open: fr not measured (no reference yet); ja and zh-Hant without exact references; per-core throughput under parallel load.

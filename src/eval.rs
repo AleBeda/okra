@@ -9,6 +9,50 @@ pub fn normalize(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// Join words hyphenated at line ends ("Ausfüh-\nrungsform" → "Ausführungsform"), so texts
+/// with different line breaks compare equal. Only joins when the next line starts lowercase,
+/// which keeps most real hyphens ("Wi-\nFi").
+pub fn dehyphenate(text: &str) -> String {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut carry = String::new();
+    for (i, line) in lines.iter().enumerate() {
+        carry.push_str(if carry.is_empty() {
+            line
+        } else {
+            line.trim_start()
+        });
+        let next_lower = lines
+            .get(i + 1)
+            .and_then(|n| n.trim_start().chars().next())
+            .is_some_and(char::is_lowercase);
+        let trimmed = carry.trim_end();
+        if let Some(stem) = trimmed.strip_suffix(['-', '–'])
+            && next_lower
+            && stem.chars().last().is_some_and(char::is_alphabetic)
+        {
+            carry.truncate(stem.len());
+            continue;
+        }
+        out.push_str(&carry);
+        out.push('\n');
+        carry.clear();
+    }
+    out
+}
+
+/// Map typographic quotes to ASCII (`“”„‟` → `"`, `‘’‚‛` → `'`), so quote style
+/// differences between engines and references don't count as errors.
+pub fn fold_quotes(text: &str) -> String {
+    text.chars()
+        .map(|c| match c {
+            '“' | '”' | '„' | '‟' => '"',
+            '‘' | '’' | '‚' | '‛' => '\'',
+            c => c,
+        })
+        .collect()
+}
+
 /// Remove all whitespace (for CJK text, where spacing in OCR output is arbitrary).
 pub fn strip_whitespace(text: &str) -> String {
     text.chars().filter(|c| !c.is_whitespace()).collect()
@@ -155,6 +199,20 @@ mod tests {
     fn paragraph_numbers_found() {
         let t = "[0012] foo [48] bar [123456] baz [a1] [] [00001]";
         assert_eq!(paragraph_numbers(t), vec!["[0012]", "[48]", "[00001]"]);
+    }
+
+    #[test]
+    fn dehyphenate_joins_line_end_hyphens() {
+        assert_eq!(
+            dehyphenate("Ausfüh-\nrungs-\nform ok\nWi-\nFi\n"),
+            "Ausführungsform ok\nWi-\nFi\n"
+        );
+        assert_eq!(dehyphenate("a 5-\n10 b"), "a 5-\n10 b\n");
+    }
+
+    #[test]
+    fn fold_quotes_maps_to_ascii() {
+        assert_eq!(fold_quotes("„a“ ‘b’"), "\"a\" 'b'");
     }
 
     #[test]
