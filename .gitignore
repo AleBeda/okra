@@ -3,6 +3,7 @@
 # Sample patent PDFs may be confidential; keep them out of git unless explicitly cleared.
 /tests/corpus/
 /tests/derived/
+/tests/models/
 # Local Claude Code state and private notes
 /.claude/
 /other/

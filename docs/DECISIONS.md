@@ -48,3 +48,12 @@ Applies to PDFs whose visible content is vector text with embedded fonts (e.g. t
 
 ## ADR-0016 — Scope: publications get layout templates, file-wrapper docs get generic OCR · Accepted · 2026-11-25 (owner)
 Patent publications (A/B/U kinds, WO pamphlets) are matched to layout templates (ADR-0011). Other documents (EPO file-wrapper items such as search reports, communications, replies, priority documents, drawings, annotated claims) get generic OCR: deskew, automatic column detection, no template. Templates for common file-wrapper types (e.g. EPO DESC/CLMS) can be added later if they prove frequent.
+
+## ADR-0017 — .txt page markers use printed page numbers; US grants use column markers · Accepted · 2026-11-25 (owner)
+The page marker carries the main printed page number (CN: the overall footer number, not the per-section "n/m页" header). US grants have no page numbers; a `col. N` marker goes before each column's text, so "col. 5, line 12" citations still work after line numbers are removed. If no printed number is found, fall back to the physical page index.
+
+## ADR-0018 — Drawing sheets get light OCR · Accepted · 2026-11-25 (owner)
+Pages classified as drawings get OCR without layout analysis: "FIG. n" labels, reference numerals and text in boxes. Rotated sheets are handled by orientation detection.
+
+## ADR-0019 — Paragraph numbers are kept as printed · Accepted · 2026-11-25 (owner)
+`[48]` (WO) stays `[48]`; `[0048]` stays `[0048]`. No normalization. Detection regex `\[\d{1,5}\]`, plus a monotonic-sequence check for repairs.
