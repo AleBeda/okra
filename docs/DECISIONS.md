@@ -57,3 +57,11 @@ Pages classified as drawings get OCR without layout analysis: "FIG. n" labels, r
 
 ## ADR-0019 — Paragraph numbers are kept as printed · Accepted · 2026-11-25 (owner)
 `[48]` (WO) stays `[48]`; `[0048]` stays `[0048]`. No normalization. Detection regex `\[\d{1,5}\]`, plus a monotonic-sequence check for repairs.
+
+## ADR-0020 — Landscape drawing sheets are saved rotated in the output PDF · Accepted · 2026-11-25 (owner)
+When orientation detection finds that the figure on a drawing sheet is landscape (its labels and numerals read at 90° or 270°), the output PDF rotates that page permanently so the figure reads upright. The sheet header ("U.S. Patent … Sheet n of m") then ends up sideways. This is accepted.
+- Implementation: set the page's `/Rotate` entry (lossless; the scanned image is not re-encoded). The OCR text layer is written in the unrotated page coordinate space, so text selection follows the rotation automatically.
+- The direction (90° vs 270°) comes from the orientation of the figure text, **excluding the header band**, because the header keeps the portrait orientation.
+- Mixed sheets (both orientations): rotate only if landscape text clearly dominates (by count/area of text boxes); otherwise leave the page as is.
+- Applies to drawing pages only (ADR-0018). Text pages are deskewed for OCR but never re-oriented in the output.
+- The `.ORIG.pdf` backup keeps the original orientation.

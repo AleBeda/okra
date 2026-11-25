@@ -32,6 +32,7 @@
 - Stripping tools: Ghostscript `-sDEVICE=pdfimage8 -r300` rasterizes a born-digital PDF into an image-only copy (`tests/derived/`, gitignored); `-dFILTERTEXT` removes invisible OCR layers. No new tools needed.
 - New ADR-0015 (born-digital: no OCR, extract text) and ADR-0016 (file-wrapper docs: generic OCR).
 - First layout catalogue in `docs/LAYOUTS.md`: us-grant, de-u-b, kr-b, wo-a1, cn-b, plus file-wrapper types. Findings: hanging paragraph-number columns (KR/WO) risk false 2-column detection; WO uses `[48]` without leading zeros; US scan has non-square pixels; US gutter line numbers sit tight against the left column.
+- ADR-0020: rotate landscape drawing sheets permanently in the output (owner idea).
 - Owner decisions: ADR-0017 (page markers), ADR-0018 (light OCR on drawings), ADR-0019 (paragraph numbers as printed). Owner approved `brew install tesseract-lang` and downloading the Paddle models to `tests/models/`.
 - Added `src/eval.rs` (CER, bag P/R/F1, paragraph-number extraction) and `examples/ocr_eval.rs`. Installed `tesseract-lang` and `oar-ocr-cli`; models in `tests/models/` (gitignored, ~170 MB).
 - Benchmark round 1 (`docs/BENCHMARK.md`): Paddle >= Tesseract on en, better on de/zh/ja, about equal on ko (needs the Korean model). Preliminary recommendation: PaddleOCR via oar-ocr.
