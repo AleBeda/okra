@@ -5,7 +5,7 @@ Format: `ADR-NNNN — title` · status (Accepted / Proposed / Superseded by ADR-
 ## ADR-0001 — OCR only, offline · Accepted · 2026-11-25 (owner)
 No fetching of official patent full text from EPO, USPTO or Google. Possible future phase.
 
-## ADR-0002 — Always re-OCR · Accepted · 2026-11-25 (owner)
+## ADR-0002 — Always re-OCR · Accepted, amended by ADR-0015 · 2026-11-25 (owner)
 The input is mixed. An existing invisible text layer (Tr 3) is stripped and replaced. Open: how to handle visible vector text (born-digital PDFs). Decide in Phase 1 from the samples.
 
 ## ADR-0003 — In-place output, `X.ORIG.pdf` backup · Accepted · 2026-11-25 (owner)
@@ -42,3 +42,9 @@ Prior from the publication-number prefix on page 1 (US/EP/WO/DE/FR/JP/KR/CN/TW),
 
 ## ADR-0014 — TUI in Rust (ratatui) · Accepted · 2026-11-25
 A single Rust binary keeps Windows user-mode deployment simple (no Python runtime).
+
+## ADR-0015 — Born-digital PDFs are not OCR'd · Accepted · 2026-11-25 (owner)
+Applies to PDFs whose visible content is vector text with embedded fonts (e.g. the CN B publication in the corpus). Re-OCR could only add errors. These files are left unchanged. The text is extracted from the PDF and run through the same reading-order, line-number and paragraph-number processing to produce `X.txt`. Existing *invisible* OCR layers (Tr 3 over page images) are still stripped and re-OCR'd (ADR-0002). Detection is per page: if a page has visible text, extract it; if it's image-only (or has only invisible text), OCR it. Mixed documents are possible.
+
+## ADR-0016 — Scope: publications get layout templates, file-wrapper docs get generic OCR · Accepted · 2026-11-25 (owner)
+Patent publications (A/B/U kinds, WO pamphlets) are matched to layout templates (ADR-0011). Other documents (EPO file-wrapper items such as search reports, communications, replies, priority documents, drawings, annotated claims) get generic OCR: deskew, automatic column detection, no template. Templates for common file-wrapper types (e.g. EPO DESC/CLMS) can be added later if they prove frequent.
