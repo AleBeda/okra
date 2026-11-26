@@ -1,12 +1,13 @@
 //! Layout eval harness (Phase 3): runs the layout analysis on cached OCR pages (see
 //! `ocr_dump`), renders the `.txt` and compares its body text with a reference.
 //!
-//! Usage: cargo run --release --example layout_eval -- CACHE_DIR REFERENCE [FIRST-LAST] [--raw] [--dump]
+//! Usage: cargo run --release --example layout_eval -- CACHE_DIR REFERENCE [FIRST-LAST] [--raw] [--dump] [--cjk] [--fold-case]
 //!   REFERENCE  one text file (document-level) or a directory of page-aligned pNNN.txt
 //!   FIRST-LAST page range (default: all cached pages)
 //!   --raw      skip the layout analysis (Phase 2 behaviour), for comparison
 //!   --dump     print the evidence per page and write the .txt to CACHE_DIR/../<name>.layout.txt
 //!   --cjk      score characters (F1, 6-grams) instead of words (CJK; printed as wordF1/4gramF1)
+//!   --fold-case  compare lower-cased (for a reference with case errors)
 //!
 //! Prints: word F1, word 4-gram F1 (order), paragraph-number recall, paragraph numbers at a
 //! paragraph start / inside a paragraph (hypothesis vs reference count), leaked line numbers.
@@ -164,7 +165,11 @@ fn main() {
         std::fs::read_to_string(reference).unwrap()
     };
     let prep = |t: &str| eval::fold_width(&eval::fold_quotes(&eval::dehyphenate(t)));
-    let (r, h) = (prep(&ref_text), prep(&body(&out)));
+    let (mut r, mut h) = (prep(&ref_text), prep(&body(&out)));
+    // A reference with case errors (the USPTO's own OCR layer reads initial "s" as "S").
+    if args.iter().any(|a| a == "--fold-case") {
+        (r, h) = (r.to_lowercase(), h.to_lowercase());
+    }
     // CJK: characters instead of words (spacing in OCR output is arbitrary), 6-grams of
     // characters for order.
     let cjk = args.iter().any(|a| a == "--cjk");

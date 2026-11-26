@@ -2,6 +2,7 @@
 # Layout eval (Phase 3): scores the layout analysis on cached OCR pages against references.
 # Needs: poppler (pdftotext), the corpus (tests/corpus, incl. gt/), and the OCR cache in
 # tests/derived/ocrcache/<set>/ (fill it with `cargo run --release --example ocr_dump`,
+# (us_a: tests/corpus/us/US5913228.pdf, eng),
 # with `--digital` for the born-digital sets epd_a1, epd_b1, ded_u1, cnd_b, jpd_a and
 # `--paddle` for krp_b1 (kor), cnp_b (chi_sim, CN raster copy), jpp_a (jpn, JP raster copy);
 # see docs/BENCHMARK.md). References go to tests/derived/layoutref/<set>/.
@@ -34,6 +35,24 @@ ref_pages cn_b $C/CN_110262743_B.pdf '^CN 110262743 B$|^(说|明|书|权|利|要
 ref_pages jp_a $C/gt/JP2024177045A.pdf '^\([0-9]+\)$|^JP 2024-177045 A 2024\.12\.19$'
 mkdir -p $R/us_b2; cp $O/bench/us/gt_body.txt $R/us_b2/body.txt
 
+# US grant (1999) with the USPTO's own OCR layer as reference (owner: published, not
+# confidential): each column cropped separately, because the layer interleaves the columns
+# line by line; scored lower-cased (--fold-case), because that OCR reads initial "s" as
+# "S". Its line-end hyphens are dropped ("embodi ment"), which caps the scores.
+ref_columns() { # $1 set, $2 pdf, $3 gutter x (pt), $4 header regex
+  local d=$R/$1 n p w h
+  rm -rf "$d"; mkdir -p "$d"
+  n=$(pdfinfo "$2" | awk '/^Pages/{print $2}')
+  read -r w h < <(pdfinfo "$2" | awk '/^Page size/{print int($3 + 1), int($5 + 1)}')
+  for ((p = 1; p <= n; p++)); do
+    { pdftotext -f $p -l $p -x 0 -y 0 -W $3 -H $h "$2" -
+      pdftotext -f $p -l $p -x $3 -y 0 -W $((w - $3)) -H $h "$2" -; } |
+      grep -vE '^[[:space:]]*[0-9]{1,3}[[:space:]]*$' | grep -vE "$4" \
+      > "$d/p$(printf %03d $p).txt" || true
+  done
+}
+ref_columns us_a $C/us/US5913228_with_orig_text_layer.pdf 286 '^5,913(,228)?$|^,228$'
+
 # set | reference | body pages (description and claims, without front page and drawings)
 #     | gate: min word F1, min 4-gram F1, min paragraph-number recall, max leaked line numbers
 SETS=(
@@ -45,6 +64,7 @@ SETS=(
   "epd_a1|$R/ep_a1|2-27|0.999 0.995 0.995 2"
   "epd_b1|$R/ep_b1|3-30|0.999 0.993 0.995 2"
   "ded_u1|$R/de_u1|2-37|0.996 0.983 0.995 2"
+  "us_a|$R/us_a|11-17|0.970 0.895 0 2|--fold-case"
   # CJK scans with PaddleOCR (ocr_dump --paddle), scored by characters (--cjk)
   "krp_b1|$R/kr_b1|3-31|0.990 0.960 0.995 2|--cjk"
   "cnp_b|$R/cn_b|2-33|0.990 0.975 0.995 2|--cjk"

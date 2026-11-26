@@ -144,3 +144,13 @@ The remaining DE differences are in the reference, not the output: `pdftotext` k
 
 JP Paddle differences: OCR errors (`。`/`0`, dropped `、`, `工`/`エ`) and formulas, which are images in the born-digital original (missing from the reference). Line numbers on JP pages with fewer than 3 visible are removed by the document's recurring column (`linenum::recurring`). WO (Korean) and TW have no text reference (the gt WO PDF is image-only); checked by reading: paragraph numbers `[48]` start paragraphs, the Korean and English pages are read by the right engine.
 
+
+## 2026-11-26 — US grant 1999 against the USPTO's OCR layer (`us_a`)
+
+`tests/corpus/us/US5913228.pdf` (image only, 17 pages, two columns, gutter line numbers; owner: published, not confidential) against the USPTO's own OCR text layer in `US5913228_with_orig_text_layer.pdf`. That layer is itself OCR, so it is a comparison, not ground truth: it reads every initial `s` as `S` (`Said`, `Space`; scored with `--fold-case`), drops line-end hyphens (`embodi ment`) and interleaves the two columns line by line (the reference crops each column separately with `pdftotext -x/-W`). Cache: `ocr_dump tests/corpus/us/US5913228.pdf tests/derived/ocrcache/us_a eng target/debug/tessdata`.
+
+| set (body pages) | word F1 | 4-gram F1 | leaked line numbers | gate |
+|---|---|---|---|---|
+| US A 1999 scan (11–17) | 0.975 | 0.903 | 0 | 0.970 0.895 – 2 |
+
+Word differences on the text pages (case-folded, USPTO hyphen splits rejoined): about 6,800 words, ~90 okra-only tokens, of which ~25 are real okra errors (~0.4%); the rest are the reference's errors. okra's errors: `log,(` for `log₂(` (subscript 2, 7×); `¢)` for the claim step `c)` (4×); `admask™` for `admask”` (closing quote, 3×); `ghit` for `qhit` (2×); a real hyphen dropped at a line end (`discontiguouslyarranged`, `priorart`, 4×; the same compounds appear hyphenated 9× elsewhere in the document); singles (`FIG. 5§`, `0]`). No line numbers or running headers leaked; column markers 1–14 in place.
