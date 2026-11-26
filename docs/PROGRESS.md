@@ -1,13 +1,13 @@
 # Progress
 
-**Current phase:** 3 — Layout engine (Opus)
-**Next step:** Phase 3 continued. (1) Born-digital pages through the same layout: build word boxes from pdfium's text (chars/segments) so EP/CN/JP born-digital `.txt` loses line numbers and headers too (ADR-0015). (2) Optional: re-OCR the header/footer strip when no page number was found (single digits). (3) KR/WO/JP layout checks once PaddleOCR is in (Phase 4). Gate: `scripts/layout_eval.sh` must stay green. In parallel: post-correction error analysis (EP word-spacing errors are a first candidate). Owner still to try the spike bundle on Windows (Acrobat/Edge).
+**Current phase:** 4 — Languages (Sonnet; Opus for CJK layout)
+**Next step:** Phase 4. (1) `pipeline/lang.rs` per ADR-0021 (office from filename/page 1, script of a body page via OSD, whatlang for en/de/fr), pure functions with evidence. (2) PaddleOCR engine behind `OcrEngine` (oar-ocr, ADR-0004/0023: v6 for zh/ja, Korean v5 for ko), producing word or line boxes for the layout. (3) Check the ko/ja/zh scan layouts with Paddle boxes (KR/WO hanging numbers, JP right-margin line numbers, TW) and add them to `scripts/layout_eval.sh` (KR and WO have born-digital references). Carried over: optional re-OCR of the header/footer strip for single-digit page numbers; drawing-page light OCR and rotation (ADR-0018/0020). Owner still to try the spike bundle on Windows (Acrobat/Edge). In parallel: post-correction error analysis.
 
 ## Phase checklist
 - [x] 0. Scaffold (repo, docs, CI, version/build-time)
 - [x] 1. Corpus & benchmark (fr reference and ja/zh-Hant exact references still open)
 - [x] 2. Core pipeline v1 (PDF metadata marker moved to Phase 5)
-- [ ] 3. Layout engine
+- [x] 3. Layout engine (templates deferred, ADR-0027; ko/ja/zh scan layouts carried to Phase 4)
 - [ ] 4. Languages
 - [ ] 5. File ops & dedup
 - [ ] 6. Watcher & scheduler
@@ -82,4 +82,11 @@
 - Unnumbered pages at the start of a numbered document are `[cover page k]` (Markdown `## Cover page k`) instead of repeating physical numbers: US A1 cover pages 1–16, then page 1; WO/FR cover page 1. `layout::pages::PageNumber` (Printed/Cover).
 - Verified: fmt, clippy, tests (new: inline markers, hyphen case, cover pages); `scripts/layout_eval.sh` gates unchanged and green.
 - Owner: column markers on every two-column layout with printed column numbers, also when the page has a page number. Now on EP A1/B1 (26/27 and 27/28 body pages; the misses are last pages) and US B2 (22/22). One detected number is enough (the other inferred); only on columnar pages; missing numbers filled from the page progression (`pages::fill_columns`). DE U1 and US A1 print no column numbers, so none. The EP A1 eval range is now 2–27 (p28 is a drawing sheet); gates green.
+
+### 2026-11-26 — Born-digital pages through the layout; Phase 3 closed (Opus)
+- `raster::glyphs` (pdfium characters with boxes in the 300-dpi pixel grid via `points_to_pixels`; invisible text skipped) and `layout::digital` (characters → words → lines → blocks in content order, pure). `pipeline::process` lays out born-digital pages like OCR'd ones (`Page::Digital`), includes them in `reconcile` (page numbers, paragraph repair), writes no layer. `PageContent::Ocr` renamed `Layout`. ADR-0015 addendum.
+- Found on the way: pdfium reports line-end hyphens as U+0002 (hyphen flag) → mapped to `-` (word F1 0.964 → 0.9995 on EP A1); born-digital line boxes include the line spacing, so interline gaps are ≤ 0 and the header gap threshold fell back to a full line height (DE headers missed) → median of all gaps, clamped at 0; text-page test counted words, so CJK pages were skipped → counts characters; CJK justification gaps and line breaks produced spaces → no word break / no space between two CJK characters; JP `【…】` headings ran into the previous paragraph → start a paragraph. `eval::dehyphenate` keeps a real hyphen before an uppercase letter (`Broadcast-Terrestrial`, `Wi-Fi`). A file with no OCR'd page was re-saved by lopdf (pre-existing) → now copied unchanged (verified byte-identical on EP A1).
+- Gates (`scripts/layout_eval.sh`) now 7 sets incl. born-digital EP A1/B1, DE U1: 0.9995 / 0.9993 / 0.997 word F1, all paragraph numbers at paragraph start. CN/JP checked by reading. End-to-end `okra process` on EP A1, CN, JP born-digital: 0.1–0.2 s per document.
+- Debug tools: `examples/pdf_chars.rs` (pdfium's special characters), `ocr_dump --digital`.
+- Phase 3 closed: all PLAN items done or deferred by decision (templates: ADR-0027, reminder in Open items). Carried to Phase 4: ko/ja/zh scan layouts (need PaddleOCR boxes).
 

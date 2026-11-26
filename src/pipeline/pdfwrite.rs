@@ -20,16 +20,20 @@ const GLYPH_WIDTH: f32 = 500.0;
 /// Copies `input` to `output`, adding a text layer to each listed page (1-based number).
 /// Old invisible text on those pages (earlier OCR) is removed first (ADR-0002).
 pub fn write(input: &Path, layers: &[(u32, &PageText)], output: &Path) -> Result<()> {
+    // Nothing to add (all pages born-digital): the file stays as it is (ADR-0015).
+    if layers.is_empty() {
+        std::fs::copy(input, output)
+            .with_context(|| format!("cannot write {}", output.display()))?;
+        return Ok(());
+    }
     let mut doc =
         Document::load(input).with_context(|| format!("cannot parse {}", input.display()))?;
-    if !layers.is_empty() {
-        let font = add_font(&mut doc);
-        let pages = doc.get_pages();
-        for &(number, text) in layers {
-            let page_id = *pages.get(&number).context("page number out of range")?;
-            strip_invisible_text(&mut doc, page_id)?;
-            add_layer(&mut doc, page_id, font, text)?;
-        }
+    let font = add_font(&mut doc);
+    let pages = doc.get_pages();
+    for &(number, text) in layers {
+        let page_id = *pages.get(&number).context("page number out of range")?;
+        strip_invisible_text(&mut doc, page_id)?;
+        add_layer(&mut doc, page_id, font, text)?;
     }
     doc.compress();
     doc.save(output)

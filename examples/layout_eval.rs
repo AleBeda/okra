@@ -138,7 +138,7 @@ fn main() {
             );
         }
     }
-    let contents: Vec<PageContent> = layouts.iter().map(PageContent::Ocr).collect();
+    let contents: Vec<PageContent> = layouts.iter().map(PageContent::Layout).collect();
     let out = txt::render(&contents);
     if dump {
         let name = cache.file_name().unwrap().to_string_lossy();

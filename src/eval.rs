@@ -10,8 +10,9 @@ pub fn normalize(text: &str) -> String {
 }
 
 /// Join words hyphenated at line ends ("Ausfüh-\nrungsform" → "Ausführungsform"), so texts
-/// with different line breaks compare equal. Only joins when the next line starts lowercase,
-/// which keeps most real hyphens ("Wi-\nFi").
+/// with different line breaks compare equal. The hyphen is dropped only when the next line
+/// starts lowercase; before an uppercase letter it is a real hyphen and is kept, without
+/// the line break ("Broadcast-\nTerrestrial" → "Broadcast-Terrestrial", "Wi-\nFi" → "Wi-Fi").
 pub fn dehyphenate(text: &str) -> String {
     let lines: Vec<&str> = text.lines().collect();
     let mut out = String::with_capacity(text.len());
@@ -22,17 +23,20 @@ pub fn dehyphenate(text: &str) -> String {
         } else {
             line.trim_start()
         });
-        let next_lower = lines
-            .get(i + 1)
-            .and_then(|n| n.trim_start().chars().next())
-            .is_some_and(char::is_lowercase);
+        let next = lines.get(i + 1).and_then(|n| n.trim_start().chars().next());
         let trimmed = carry.trim_end();
         if let Some(stem) = trimmed.strip_suffix(['-', '–'])
-            && next_lower
             && stem.chars().last().is_some_and(char::is_alphabetic)
+            && let Some(next) = next
         {
-            carry.truncate(stem.len());
-            continue;
+            if next.is_lowercase() {
+                carry.truncate(stem.len());
+                continue;
+            }
+            if next.is_uppercase() && trimmed.ends_with('-') {
+                carry.truncate(trimmed.len());
+                continue;
+            }
         }
         out.push_str(&carry);
         out.push('\n');
@@ -247,8 +251,8 @@ mod tests {
     #[test]
     fn dehyphenate_joins_line_end_hyphens() {
         assert_eq!(
-            dehyphenate("Ausfüh-\nrungs-\nform ok\nWi-\nFi\n"),
-            "Ausführungsform ok\nWi-\nFi\n"
+            dehyphenate("Ausfüh-\nrungs-\nform ok\nWi-\nFi\nBroadcast-\nTerrestrial\n"),
+            "Ausführungsform ok\nWi-Fi\nBroadcast-Terrestrial\n"
         );
         assert_eq!(dehyphenate("a 5-\n10 b"), "a 5-\n10 b\n");
     }

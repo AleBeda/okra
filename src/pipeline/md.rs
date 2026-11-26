@@ -17,7 +17,7 @@ pub fn render(pages: &[PageContent]) -> String {
             .collect();
         out += &format!("## {heading}\n\n");
         match page {
-            PageContent::Ocr(layout) => {
+            PageContent::Layout(layout) => {
                 for item in items(layout) {
                     match item {
                         Item::Column(c) => out += &format!("### Column {c}\n\n"),
@@ -79,7 +79,7 @@ mod tests {
             None,
         );
         let out = render(&[
-            PageContent::Ocr(&page),
+            PageContent::Layout(&page),
             PageContent::Extracted("# 5\n1. claim\n"),
         ]);
         assert_eq!(

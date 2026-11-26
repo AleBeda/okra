@@ -2,6 +2,7 @@
 # Layout eval (Phase 3): scores the layout analysis on cached OCR pages against references.
 # Needs: poppler (pdftotext), the corpus (tests/corpus, incl. gt/), and the OCR cache in
 # tests/derived/ocrcache/<set>/ (fill it with `cargo run --release --example ocr_dump`,
+# with `--digital` for the born-digital sets epd_a1, epd_b1, ded_u1;
 # see docs/BENCHMARK.md). References go to tests/derived/layoutref/<set>/.
 # RAW=1 scores the Phase 2 output (no layout analysis) instead (gates not applied).
 # Exits 1 if a set misses its gate (minimum word F1, 4-gram F1, paragraph-number recall,
@@ -36,6 +37,10 @@ SETS=(
   "ep_b1|$R/ep_b1|3-30|0.955 0.889 0.995 2"
   "de_u1|$R/de_u1|2-37|0.990 0.977 0.995 2"
   "us_b2|$R/us_b2/body.txt|34-55|0.995 0.987 0 2"
+  # born-digital originals (ocr_dump --digital): words from the PDF text, same layout
+  "epd_a1|$R/ep_a1|2-27|0.999 0.995 0.995 2"
+  "epd_b1|$R/ep_b1|3-30|0.999 0.993 0.995 2"
+  "ded_u1|$R/de_u1|2-37|0.996 0.983 0.995 2"
 )
 fail=0
 for set in "${SETS[@]}"; do

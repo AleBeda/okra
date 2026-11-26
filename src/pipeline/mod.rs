@@ -8,7 +8,7 @@ pub mod raster;
 pub mod txt;
 
 use anyhow::Result;
-use layout::PageLayout;
+use layout::{PageLayout, digital};
 use ocr::{OcrEngine, PageText};
 use std::path::Path;
 use txt::PageContent;
@@ -23,7 +23,11 @@ pub struct Summary {
 }
 
 enum Page {
+    /// OCR'd image-only page: gets a text layer.
     Ocr(PageLayout),
+    /// Born-digital page laid out from its own text (ADR-0015): no text layer.
+    Digital(PageLayout),
+    /// Born-digital page whose text pdfium can't map to characters: raw extraction.
     Extracted(String),
 }
 
@@ -44,7 +48,12 @@ pub fn process(
     let mut pages = Vec::with_capacity(total);
     for (i, page) in doc.pages().iter().enumerate() {
         pages.push(if raster::has_visible_text(&page) {
-            Page::Extracted(raster::extract_text(&page)?)
+            let (glyphs, w, h) = raster::glyphs(&page, DPI)?;
+            if glyphs.iter().any(|g| !g.c.is_whitespace()) {
+                Page::Digital(layout::analyze(&digital::page_text(&glyphs, w, h)))
+            } else {
+                Page::Extracted(raster::extract_text(&page)?)
+            }
         } else {
             Page::Ocr(layout::analyze(
                 &engine.recognize(&raster::render_gray(&page, DPI)?, DPI)?,
@@ -52,21 +61,21 @@ pub fn process(
         });
         progress(i + 1, total);
     }
-    let mut ocr_pages: Vec<Option<&mut PageLayout>> = pages
+    let mut laid_out: Vec<Option<&mut PageLayout>> = pages
         .iter_mut()
         .map(|p| match p {
-            Page::Ocr(l) => Some(l),
+            Page::Ocr(l) | Page::Digital(l) => Some(l),
             Page::Extracted(_) => None,
         })
         .collect();
-    layout::reconcile(&mut ocr_pages);
+    layout::reconcile(&mut laid_out);
 
     let texts: Vec<(u32, PageText)> = pages
         .iter()
         .enumerate()
         .filter_map(|(i, p)| match p {
             Page::Ocr(l) => Some((i as u32 + 1, l.to_page_text())),
-            Page::Extracted(_) => None,
+            Page::Digital(_) | Page::Extracted(_) => None,
         })
         .collect();
     let layers: Vec<(u32, &PageText)> = texts.iter().map(|(n, t)| (*n, t)).collect();
@@ -75,7 +84,7 @@ pub fn process(
     let contents: Vec<PageContent> = pages
         .iter()
         .map(|p| match p {
-            Page::Ocr(t) => PageContent::Ocr(t),
+            Page::Ocr(l) | Page::Digital(l) => PageContent::Layout(l),
             Page::Extracted(s) => PageContent::Extracted(s),
         })
         .collect();

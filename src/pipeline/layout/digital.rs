@@ -1,0 +1,215 @@
+//! Born-digital pages (ADR-0015): groups the page's characters, in content order, into
+//! words, lines and blocks, so the same layout analysis as for OCR runs on them.
+//!
+//! Content order is the order the PDF draws text, which for patent publications is reading
+//! order (line numbers and headers come first or last; the layout removes them anyway).
+
+use crate::pipeline::ocr::{Line, PageText, Paragraph, Word};
+
+/// A character with its box in rendered-image pixels (top-left origin).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Glyph {
+    pub c: char,
+    pub x0: f32,
+    pub y0: f32,
+    pub x1: f32,
+    pub y1: f32,
+}
+
+/// A horizontal gap wider than this fraction of the character height ends a word (for
+/// PDFs that position words instead of drawing spaces).
+const WORD_GAP: f32 = 0.25;
+/// A vertical gap between lines wider than this fraction of the line height starts a new
+/// block (paragraph spacing; the normal gap between lines is well below it).
+const BLOCK_GAP: f32 = 0.6;
+
+/// CJK characters (Han, kana, Hangul, CJK punctuation, full-width forms): justified CJK
+/// text spaces them unevenly, and a gap between two of them is not a word break.
+pub fn cjk(c: char) -> bool {
+    matches!(c as u32,
+        0x1100..=0x11FF | 0x2E80..=0x9FFF | 0xAC00..=0xD7AF | 0xF900..=0xFAFF | 0xFF00..=0xFFEF)
+}
+
+fn height(g: &Glyph) -> f32 {
+    (g.y1 - g.y0).max(1.0)
+}
+
+fn word(chars: &[Glyph]) -> Word {
+    Word {
+        text: chars.iter().map(|g| g.c).collect(),
+        x0: chars.iter().map(|g| g.x0).fold(f32::MAX, f32::min),
+        y0: chars.iter().map(|g| g.y0).fold(f32::MAX, f32::min),
+        x1: chars.iter().map(|g| g.x1).fold(f32::MIN, f32::max),
+        y1: chars.iter().map(|g| g.y1).fold(f32::MIN, f32::max),
+    }
+}
+
+/// Splits glyphs into lines (a character whose vertical centre leaves the current line, or
+/// that jumps back left, starts a new one) and lines into words (whitespace, or a gap).
+fn lines(glyphs: &[Glyph]) -> Vec<Line> {
+    let mut lines: Vec<Line> = Vec::new();
+    let mut line: Vec<Word> = Vec::new();
+    let mut cur: Vec<Glyph> = Vec::new();
+    let (mut ly0, mut ly1) = (0.0f32, 0.0f32);
+    for g in glyphs {
+        if g.c.is_whitespace() || g.c.is_control() {
+            if !cur.is_empty() {
+                line.push(word(&cur));
+                cur.clear();
+            }
+            continue;
+        }
+        let centre = (g.y0 + g.y1) / 2.0;
+        let last_x1 = cur
+            .last()
+            .map(|p| p.x1)
+            .or_else(|| line.last().map(|w| w.x1));
+        let new_line =
+            last_x1.is_some_and(|x1| centre < ly0 || centre > ly1 || g.x0 < x1 - height(g));
+        if new_line {
+            if !cur.is_empty() {
+                line.push(word(&cur));
+                cur.clear();
+            }
+            lines.push(Line {
+                words: std::mem::take(&mut line),
+            });
+        }
+        if line.is_empty() && cur.is_empty() {
+            (ly0, ly1) = (g.y0, g.y1);
+        } else {
+            (ly0, ly1) = (ly0.min(g.y0), ly1.max(g.y1));
+        }
+        if cur
+            .last()
+            .is_some_and(|p| g.x0 - p.x1 > WORD_GAP * height(g) && !(cjk(p.c) && cjk(g.c)))
+        {
+            line.push(word(&cur));
+            cur.clear();
+        }
+        cur.push(g.clone());
+    }
+    if !cur.is_empty() {
+        line.push(word(&cur));
+    }
+    if !line.is_empty() {
+        lines.push(Line { words: line });
+    }
+    lines.retain(|l| !l.words.is_empty());
+    lines
+}
+
+fn extent(l: &Line) -> (f32, f32, f32, f32) {
+    let ws = &l.words;
+    (
+        ws.iter().map(|w| w.x0).fold(f32::MAX, f32::min),
+        ws.iter().map(|w| w.y0).fold(f32::MAX, f32::min),
+        ws.iter().map(|w| w.x1).fold(f32::MIN, f32::max),
+        ws.iter().map(|w| w.y1).fold(f32::MIN, f32::max),
+    )
+}
+
+/// Groups lines into blocks: a new block starts when the line doesn't continue the previous
+/// one downwards in the same column (it starts above it, or doesn't overlap it
+/// horizontally) or after a paragraph gap.
+fn blocks(lines: Vec<Line>) -> Vec<Paragraph> {
+    let mut out: Vec<Paragraph> = Vec::new();
+    let mut prev: Option<(f32, f32, f32, f32)> = None;
+    for l in lines {
+        let e = extent(&l);
+        let start = prev.is_none_or(|p| {
+            let h = (p.3 - p.1).max(e.3 - e.1);
+            let below = e.1 >= p.1 + 0.5 * h;
+            let overlap = e.0 < p.2 && e.2 > p.0;
+            !below || !overlap || e.1 - p.3 > BLOCK_GAP * h
+        });
+        if start {
+            out.push(Paragraph::default());
+        }
+        out.last_mut().unwrap().lines.push(l);
+        prev = Some(e);
+    }
+    out
+}
+
+/// The page's text as `PageText` (width and height of the rendered image).
+pub fn page_text(glyphs: &[Glyph], width: u32, height: u32) -> PageText {
+    PageText {
+        width,
+        height,
+        paragraphs: blocks(lines(glyphs)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Glyphs for `text` starting at (x, y), 20 px per char, 40 px high.
+    fn run(text: &str, x: f32, y: f32) -> Vec<Glyph> {
+        text.chars()
+            .enumerate()
+            .map(|(i, c)| Glyph {
+                c,
+                x0: x + 20.0 * i as f32,
+                y0: y,
+                x1: x + 20.0 * i as f32 + 18.0,
+                y1: y + 40.0,
+            })
+            .collect()
+    }
+
+    fn texts(p: &PageText) -> Vec<Vec<String>> {
+        p.paragraphs
+            .iter()
+            .map(|b| b.lines.iter().map(Line::text).collect())
+            .collect()
+    }
+
+    #[test]
+    fn lines_words_and_blocks() {
+        let mut g = run("[0027] Description of", 300.0, 100.0);
+        g.push(Glyph {
+            c: '\n',
+            x0: 0.0,
+            y0: 0.0,
+            x1: 0.0,
+            y1: 0.0,
+        });
+        g.extend(run("the embodiment.", 300.0, 150.0));
+        // Paragraph gap, then a word positioned without a space character.
+        g.extend(run("[0028]", 300.0, 260.0));
+        g.extend(run("Next", 450.0, 260.0));
+        // Right column: starts above the previous line.
+        g.extend(run("column two", 1330.0, 100.0));
+        let p = page_text(&g, 2480, 3508);
+        assert_eq!(
+            texts(&p),
+            [
+                vec!["[0027] Description of", "the embodiment."],
+                vec!["[0028] Next"],
+                vec!["column two"],
+            ]
+        );
+        assert_eq!(p.paragraphs[1].lines[0].words[1].x0, 450.0);
+    }
+
+    #[test]
+    fn cjk_gaps_are_not_word_breaks() {
+        let mut g = run("国际申请", 300.0, 100.0);
+        g.extend(run("日为", 390.0, 100.0)); // a justification gap after 请
+        g.extend(run("10", 1254.0, 100.0));
+        let p = page_text(&g, 2480, 3508);
+        assert_eq!(texts(&p), [vec!["国际申请日为 10"]]);
+    }
+
+    #[test]
+    fn line_numbers_in_the_gutter_stay_separate() {
+        // A line number drawn after the text of the line, in the gutter.
+        let mut g = run("text of the left column", 300.0, 500.0);
+        g.extend(run("10", 1254.0, 505.0));
+        let p = page_text(&g, 2480, 3508);
+        assert_eq!(texts(&p), [vec!["text of the left column 10"]]);
+        assert_eq!(p.paragraphs[0].lines[0].words.last().unwrap().x0, 1254.0);
+    }
+}

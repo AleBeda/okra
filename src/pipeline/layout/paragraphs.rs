@@ -106,15 +106,21 @@ pub fn merge_lone_numbers(blocks: Vec<Block>) -> Vec<Block> {
     out
 }
 
+/// True if the line starts a new item: a paragraph number, or a JP section heading in
+/// lenticular brackets (`【背景技術】`, `【請求項１】`).
+fn starts_item(line: &Line) -> bool {
+    starts_with_number(line) || line.words.first().is_some_and(|w| w.text.starts_with('【'))
+}
+
 /// Splits blocks before every line (other than the first) that starts with a paragraph
-/// number. Returns the number of splits.
+/// number or a JP section heading. Returns the number of splits.
 pub fn split_at_numbers(blocks: Vec<Block>) -> (Vec<Block>, usize) {
     let mut out = Vec::new();
     let mut splits = 0;
     for b in blocks {
         let mut cur: Block = Vec::new();
         for l in b {
-            if starts_with_number(&l) && !cur.is_empty() {
+            if starts_item(&l) && !cur.is_empty() {
                 out.push(std::mem::take(&mut cur));
                 splits += 1;
             }
@@ -324,6 +330,11 @@ mod tests {
         ]]);
         assert_eq!(n, 1);
         assert_eq!(texts(&b), ["[0034] a / b.", "[0035] c"]);
+        let (b, _) = split_at_numbers(vec![vec![
+            line(&["【０００１】", "本発明は"], 300.0, 100.0),
+            line(&["【背景技術】"], 300.0, 150.0),
+        ]]);
+        assert_eq!(texts(&b), ["【０００１】 本発明は", "【背景技術】"]);
     }
 
     #[test]

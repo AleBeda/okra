@@ -7,14 +7,15 @@
 //! pages with column numbers instead of page numbers, a `[col. N]` marker starts each
 //! column: on its own line before a paragraph, or inside a paragraph that runs over the
 //! column break, so line counts stay right. Line numbers, running headers and footers are
-//! left out (ADR-0027).
-//! Born-digital pages contribute their extracted text (ADR-0015).
+//! left out (ADR-0027). Born-digital pages go through the same layout analysis from their
+//! own text (ADR-0015); only pages whose text can't be mapped give the raw extraction.
 
 use crate::eval::dehyphenate;
-use crate::pipeline::layout::{PageLayout, pages::PageNumber};
+use crate::pipeline::layout::{PageLayout, digital::cjk, pages::PageNumber};
 
+/// A page for the text writers: laid out (OCR'd or born-digital), or raw extracted text.
 pub enum PageContent<'a> {
-    Ocr(&'a PageLayout),
+    Layout(&'a PageLayout),
     Extracted(&'a str),
 }
 
@@ -23,7 +24,7 @@ impl PageContent<'_> {
     /// has no number.
     pub fn marker(&self, index: usize) -> String {
         match self {
-            PageContent::Ocr(l) => l.page_label.as_ref().map(PageNumber::marker),
+            PageContent::Layout(l) => l.page_label.as_ref().map(PageNumber::marker),
             PageContent::Extracted(_) => None,
         }
         .unwrap_or_else(|| format!("page {index}"))
@@ -45,7 +46,7 @@ pub fn items(layout: &PageLayout) -> Vec<Item> {
     let mut cur: Vec<String> = Vec::new();
     let flush = |cur: &mut Vec<String>, out: &mut Vec<Item>| {
         if !cur.is_empty() {
-            let joined = dehyphenate(&cur.join("\n"));
+            let joined = dehyphenate(&join_lines(cur));
             out.push(Item::Paragraph(
                 joined.split_whitespace().collect::<Vec<_>>().join(" "),
             ));
@@ -77,6 +78,20 @@ pub fn items(layout: &PageLayout) -> Vec<Item> {
     out
 }
 
+/// Joins a paragraph's lines with line breaks, except between two CJK characters, which
+/// are written without a space (Chinese and Japanese don't separate words).
+fn join_lines(lines: &[String]) -> String {
+    let mut out = String::new();
+    for l in lines {
+        let cjk_break = out.chars().last().is_some_and(cjk) && l.chars().next().is_some_and(cjk);
+        if !out.is_empty() && !cjk_break {
+            out.push('\n');
+        }
+        out += l;
+    }
+    out
+}
+
 pub fn render(pages: &[PageContent]) -> String {
     let mut out = String::new();
     for (i, page) in pages.iter().enumerate() {
@@ -85,7 +100,7 @@ pub fn render(pages: &[PageContent]) -> String {
         }
         out += &format!("[{}]\n", page.marker(i + 1));
         match page {
-            PageContent::Ocr(layout) => {
+            PageContent::Layout(layout) => {
                 for item in items(layout) {
                     match item {
                         Item::Column(c) => out += &format!("[col. {c}]\n"),
@@ -163,12 +178,28 @@ pub(crate) mod tests {
             Some("7"),
         );
         let out = render(&[
-            PageContent::Ocr(&page),
+            PageContent::Layout(&page),
             PageContent::Extracted("born digital\n"),
         ]);
         assert_eq!(
             out,
             "[page 7]\n[0012] The embodiment works across columns.\n\nNext.\n\n\x0c[page 2]\nborn digital\n\n"
+        );
+    }
+
+    #[test]
+    fn cjk_lines_join_without_spaces() {
+        let page = layout(
+            vec![block(
+                vec![line(&["国际申请"]), line(&["日为2013年"]), line(&["Next"])],
+                false,
+                None,
+            )],
+            None,
+        );
+        assert_eq!(
+            render(&[PageContent::Layout(&page)]),
+            "[page 1]\n国际申请日为2013年 Next\n\n"
         );
     }
 
@@ -188,7 +219,7 @@ pub(crate) mod tests {
             None,
         );
         assert_eq!(
-            render(&[PageContent::Ocr(&page)]),
+            render(&[PageContent::Layout(&page)]),
             "[page 1]\n[col. 13]\nEach BS.\n\na server 310, a [col. 14] mobile terminal may typ-\n\nNext.\n\n"
         );
         // A hyphenated word split by the column break: marker after the rejoined word.
@@ -200,11 +231,11 @@ pub(crate) mod tests {
             None,
         );
         assert_eq!(
-            render(&[PageContent::Ocr(&page)]),
+            render(&[PageContent::Layout(&page)]),
             "[page 1]\nunit may typically [col. 14] include\n\n"
         );
         let mut cover = layout(vec![], None);
         cover.page_label = Some(PageNumber::Cover(2));
-        assert_eq!(render(&[PageContent::Ocr(&cover)]), "[cover page 2]\n");
+        assert_eq!(render(&[PageContent::Layout(&cover)]), "[cover page 2]\n");
     }
 }

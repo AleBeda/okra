@@ -15,10 +15,11 @@ src/
   sched/             page-level priority queue, worker pool (core cap), ETA
   pipeline/
     mod.rs           process(): render → OCR → text layer + .txt/.md                 [done, Phase 2]
-    raster.rs        pdfium-render → page images (300 dpi); visible-text check, extraction [done]
+    raster.rs        pdfium-render → page images (300 dpi); visible-text check; characters with pixel boxes [done]
     preprocess.rs    (none yet: no image deskew, ADR-0026; layout is skew-aware)
-    layout/          on OCR word boxes, pure functions with evidence (ADR-0027)          [Phase 3, Latin done]
+    layout/          on OCR word boxes, pure functions with evidence (ADR-0027)          [Phase 3 done]
       mod.rs         analyze(page) → PageLayout; reconcile(pages): page numbers, paragraph-number repair
+      digital.rs     born-digital pages: pdfium characters → words, lines, blocks (ADR-0015)
       linenum.rs     line-number bands (constant pitch, multiples of 5) and removal
       margins.rs     running headers/footers (digit rule), printed page and column numbers
       pages.rs       document-level page-number offset fill

@@ -118,3 +118,15 @@ Page 28 of EP A1 is the first drawing sheet, so its body range is 2–27 (correc
 
 Paragraph-number recall: EP A1 0.997 → 1.000, EP B1 0.994 → 1.000 (sequence repair). The remaining EP gap is OCR word spacing on the 300-dpi raster of tightly justified text ("stereoscopicimage"), not layout; a candidate for post-correction. Not gated: FR, US A1, WO, JP, file-wrapper DESC/CLMS (no clean reference; checked by reading the joins and page numbers), KR/WO Korean and JP (Tesseract output too fragmented, wait for PaddleOCR).
 
+## 2026-11-26 — Born-digital pages through the layout
+
+The born-digital originals (cache: `ocr_dump … --digital`), scored against the same references. Before the layout analysis these pages gave pdfium's raw text (EP A1: paragraph numbers at a paragraph start 11/341, 301 leaked line numbers).
+
+| set (body pages) | word F1 | 4-gram F1 | para numbers at start | leaked line numbers | gate |
+|---|---|---|---|---|---|
+| EP A1 born-digital (2–27) | 0.9995 | 0.996 | 341/341 | 0 | 0.999 0.995 0.995 2 |
+| EP B1 born-digital (3–30) | 0.9993 | 0.994 | 330/330 | 1 | 0.999 0.993 0.995 2 |
+| DE U1 born-digital (2–37) | 0.997 | 0.984 | 343/343 | 1 | 0.996 0.983 0.995 2 |
+
+The remaining DE differences are in the reference, not the output: `pdftotext` keeps the header date and drops real hyphens at line ends (`Drahtlos-AP-Informationen`). CN B and JP A (no clean reference) checked by reading: headers and JP right-margin line numbers removed, CN footer page numbers found on 32 pages (offset 0), every `[0001]` / `【０００１】` / `【請求項Ｎ】` starts a paragraph, no spaces at CJK line breaks.
+

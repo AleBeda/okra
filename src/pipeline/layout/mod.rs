@@ -6,6 +6,7 @@
 //! Every heuristic family lives in its own submodule as pure functions; `analyze`
 //! returns the evidence it used, for logging and tuning.
 
+pub mod digital;
 pub mod linenum;
 pub mod margins;
 pub mod pages;
@@ -14,10 +15,11 @@ pub mod paranum;
 
 use crate::pipeline::ocr::{Line, PageText, Paragraph, Word};
 
-/// A text page needs at least this many lines of at least `TEXT_LINE_WORDS` words;
+/// A text page needs at least this many lines of at least `TEXT_LINE_CHARS` characters
+/// (characters, not words, so that CJK lines without spaces count);
 /// other pages (drawings, ADR-0018) keep the OCR result unchanged.
 const TEXT_LINES: usize = 8;
-const TEXT_LINE_WORDS: usize = 5;
+const TEXT_LINE_CHARS: usize = 20;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Block {
@@ -184,7 +186,13 @@ pub fn analyze(page: &PageText) -> PageLayout {
     let mut ev = Evidence {
         line_height,
         text_page: all_lines()
-            .filter(|l| l.words.len() >= TEXT_LINE_WORDS)
+            .filter(|l| {
+                l.words
+                    .iter()
+                    .map(|w| w.text.chars().count())
+                    .sum::<usize>()
+                    >= TEXT_LINE_CHARS
+            })
             .count()
             >= TEXT_LINES,
         ..Default::default()
@@ -247,9 +255,10 @@ pub fn analyze(page: &PageText) -> PageLayout {
         .iter()
         .flat_map(|b| b.windows(2))
         .map(|p| line_top(&p[1]) - line_bottom(&p[0]))
-        .filter(|g| *g > 0.0)
         .collect();
-    let min_gap = (1.5 * median(gaps).unwrap_or(line_height)).max(0.3 * line_height);
+    // Born-digital line boxes include the line spacing, so their gaps are ≤ 0.
+    let normal_gap = median(gaps).map_or(line_height, |g| g.max(0.0));
+    let min_gap = (1.5 * normal_gap).max(0.3 * line_height);
     let (hi, fi) = margins::find(&lines, h, min_gap);
     let header: Vec<&Line> = hi.iter().map(|&i| &lines[i]).collect();
     let footer: Vec<&Line> = fi.iter().map(|&i| &lines[i]).collect();
