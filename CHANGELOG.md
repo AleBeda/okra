@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.2.0] — 2026-11-26
 ### Changed
 - `.txt` and Markdown: page and column breaks are inline markers `[[page N]]`, `[[cover page N]]`, `[[col. N]]` where the page or column begins (in backticks in Markdown), the same for every break. A paragraph that runs over a page break now stays whole, like one over a column break, and a word split across the break is rejoined with the marker after it. No more form feeds or `## Page N` / `### Column N` headings. Both files start with a one-line `<!-- … -->` comment that explains the markers (hidden when Markdown is rendered).
 

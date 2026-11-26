@@ -59,7 +59,7 @@ tests/ examples/ docs/ build.rs
 - **5. File operations and dedup [Sonnet, Opus review for Windows]:** backup clone with identical times and permissions (tested on both OSes), atomic replace, hash DB plus PDF marker, failure and retry policy.
 - **6. Watcher and scheduler [Opus design, Sonnet impl]:** directory-priority page queue, core cap that can change while running, live global ETA that takes new arrivals into account.
 - **7. TUI, settings, CLI [Sonnet]:** every UI feature in the prompt, with settings, log and state persisted; includes the text-output settings of ADR-0024.
-- **8. Packaging [Sonnet]:** macOS universal binary; Windows portable zip with pdfium.dll, onnxruntime.dll and models, no admin rights. Release workflow, semver tags.
+- **8. Packaging [Sonnet]:** macOS Apple Silicon binary (universal dropped, ADR-0035); Windows portable zip with pdfium.dll, onnxruntime.dll and models, no admin rights. Release workflow, semver tags.
 - **9. Hardening [Opus]:** run the regression corpus in CI, check performance, document every layout template. Re-check whether layout templates and a classifier are needed (ADR-0027).
 
 Progress tracking: docs/PROGRESS.md holds a checklist per phase with dated entries and a "next step" line. Every session reads CLAUDE.md, then PROGRESS.md, and updates both before it ends. ADRs go in DECISIONS.md.

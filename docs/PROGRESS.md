@@ -1,7 +1,7 @@
 # Progress
 
-**Current phase:** 8 — Packaging (bundles and release workflow done; first release and the macOS Intel decision pending); Phase 4 leftovers open
-**Next step:** (1) Owner: decide macOS Intel support (ADR-0035: ONNX Runtime has no prebuilt Intel library; options in the last log entry). (2) Owner: try the Windows bundle on Windows 11 (artifact `okra-windows-x64` of release run 45892044970, or the first release) and the TUI. (3) First release: bump to 0.2.0, CHANGELOG section, tag `v0.2.0` (owner's go-ahead). Then Phase 9 (hardening). Phase 4 leftovers: vertical text, zh tiny vs medium, TW check. Carried over: header/footer re-OCR for single-digit page numbers; drawing light OCR and rotation (ADR-0018/0020).
+**Current phase:** 8 — Packaging (done: 0.2.0 released); Phase 9 next; Phase 4 leftovers open
+**Next step:** (1) Owner: try the 0.2.0 Windows zip on Windows 11 (clean machine: VC++ DLLs app-local) and the TUI on both, report what to change. (2) Phase 9 (hardening). Phase 4 leftovers: vertical text, zh tiny vs medium, TW check. Carried over: header/footer re-OCR for single-digit page numbers; drawing light OCR and rotation (ADR-0018/0020).
 
 ## Phase checklist
 - [x] 0. Scaffold (repo, docs, CI, version/build-time)
@@ -12,7 +12,7 @@
 - [x] 5. File ops & dedup
 - [x] 6. Watcher & scheduler
 - [x] 7. TUI, settings, CLI
-- [ ] 8. Packaging
+- [x] 8. Packaging
 - [ ] 9. Hardening
 
 ## Open items
@@ -141,3 +141,4 @@
 - Actions moved to Node.js 24 versions (cache v6, upload-artifact v7, download-artifact v8) after the owner noticed the deprecation warnings.
 - macOS Intel (universal binary): `ort-sys` has no prebuilt ONNX Runtime for `x86_64-apple-darwin`. Options: (a) Apple Silicon only (macOS 26 is the last release for Intel Macs); (b) Intel build without Chinese/Japanese/Korean (Tesseract only); (c) ONNX Runtime loaded dynamically from Microsoft's universal2 dylib (changes ADR-0023's static linking; Intel untestable on our machines except a CI Intel runner). Owner to decide.
 - Not signed or notarized (README.txt explains the macOS quarantine and SmartScreen).
+- Owner decisions: Apple Silicon only (ADR-0035); release 0.2.0 now. Version bumped to 0.2.0, CHANGELOG section `[0.2.0] — 2026-11-26`, tag `v0.2.0` pushed.
