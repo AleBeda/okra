@@ -12,6 +12,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - Text layer: search and selection highlights now cover whole words in Chrome/Edge (the space after each word is positioned separately).
 
 ### Added
+- Terminal UI: `r` enters a resize mode where the arrow keys move the pane dividers (←/→ directories | queue, ↑/↓ the log pane); Esc leaves it. The sizes are saved.
 - `okra forget FILE...` / `okra forget --all`, and `F` in the terminal UI: forget files in the state database, so failed and dismissed files are tried again. Files okra already converted stay skipped (they carry okra's marker).
 - Terminal UI: run `okra` to watch the saved directories, with a progress bar per file, a global progress bar with ETA, the log and the settings (directories and their priority, cores, language, text outputs); keys to add/remove/reorder directories, pause, clear the queue, the log or the directories. Settings are saved; `--dir`, `--cores`, `--lang`, `--text` override them for one session.
 - `okra watch DIR...` watches directories (top level) and processes new PDFs once they've stopped changing; the first directory has priority. Pages are OCR'd in parallel on all cores (`--cores N`), also by `okra process`; a 55-page scan takes ~11 s instead of ~87 s on 14 cores.

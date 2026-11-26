@@ -19,6 +19,10 @@ pub struct Settings {
     pub txt: bool,
     pub md: bool,
     pub md_name: MdName,
+    /// Terminal UI: width of the directories pane, percent (the vertical divider).
+    pub split: u16,
+    /// Terminal UI: height of the log pane, rows (the horizontal divider).
+    pub log_height: u16,
 }
 
 impl Default for Settings {
@@ -30,6 +34,8 @@ impl Default for Settings {
             txt: true,
             md: false,
             md_name: MdName::Md,
+            split: 40,
+            log_height: 8,
         }
     }
 }
@@ -93,12 +99,15 @@ mod tests {
             txt: false,
             md: true,
             md_name: MdName::UnderscoreMdTxt,
+            split: 30,
+            log_height: 12,
         };
         s.save(&p).unwrap();
         assert_eq!(Settings::load(&p).unwrap(), s);
         // Partial files keep defaults for the rest.
         std::fs::write(&p, "cores = 2\n").unwrap();
         assert_eq!(Settings::load(&p).unwrap().language, "auto");
+        assert_eq!(Settings::load(&p).unwrap().split, 40);
         let _ = std::fs::remove_file(&p);
     }
 }

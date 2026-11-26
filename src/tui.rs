@@ -50,12 +50,16 @@ pub struct View {
     pub message: String,
     /// The state DB was cleared: the watcher hands its files again.
     pub recheck: bool,
+    /// Terminal height in rows, for the limits of the log pane.
+    pub rows: u16,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Prompt {
     AddDir(String),
     Confirm(Action),
+    /// Resize mode: the arrow keys move the pane dividers (ADR-0031 addendum).
+    Resize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -91,6 +95,7 @@ pub fn run(
         prompt: None,
         message: String::new(),
         recheck: false,
+        rows: 0,
     };
     let mut terminal = ratatui::init();
     let mut last_poll = Instant::now() - Duration::from_secs(1);
@@ -109,6 +114,7 @@ pub fn run(
                 }
             }
             view.status = sched.status();
+            view.rows = terminal.size()?.height;
             terminal.draw(|f| draw(f, &view))?;
             if event::poll(Duration::from_millis(200))?
                 && let Term::Key(key) = event::read()?
@@ -158,6 +164,12 @@ fn carry(before: &Settings, after: &Settings, mut saved: Settings) -> Settings {
     if before.md_name != after.md_name {
         saved.md_name = after.md_name;
     }
+    if before.split != after.split {
+        saved.split = after.split;
+    }
+    if before.log_height != after.log_height {
+        saved.log_height = after.log_height;
+    }
     saved
 }
 
@@ -198,6 +210,21 @@ fn apply(before: &Settings, after: &Settings, sched: &Scheduler, watcher: &mut W
     sched.set_options(options(after));
 }
 
+/// A key in resize mode: ←/→ move the vertical divider, ↑/↓ the horizontal one (the top of
+/// the log pane), within limits (`rows`: terminal height). True when the key ends the mode
+/// (Esc, Enter, `r`).
+fn resize(key: KeyCode, s: &mut Settings, rows: u16) -> bool {
+    match key {
+        KeyCode::Esc | KeyCode::Enter | KeyCode::Char('r') => return true,
+        KeyCode::Left => s.split = s.split.saturating_sub(SPLIT_STEP).max(SPLIT_MIN),
+        KeyCode::Right => s.split = (s.split + SPLIT_STEP).min(SPLIT_MAX),
+        KeyCode::Up => s.log_height = (s.log_height + 1).min(max_log(rows)),
+        KeyCode::Down => s.log_height = s.log_height.saturating_sub(1).max(LOG_MIN),
+        _ => {}
+    }
+    false
+}
+
 /// Handles a key; false to quit.
 pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
     v.message.clear();
@@ -222,6 +249,12 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
                     v.prompt = Some(Prompt::AddDir(text));
                 }
                 _ => v.prompt = Some(Prompt::AddDir(text)),
+            }
+            return true;
+        }
+        Some(Prompt::Resize) => {
+            if !resize(key.code, &mut v.settings, v.rows) {
+                v.prompt = Some(Prompt::Resize);
             }
             return true;
         }
@@ -272,6 +305,7 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
         KeyCode::Char('L') => v.prompt = Some(Prompt::Confirm(Action::ClearLog)),
         KeyCode::Char('D') => v.prompt = Some(Prompt::Confirm(Action::ClearDirs)),
         KeyCode::Char('F') => v.prompt = Some(Prompt::Confirm(Action::ForgetFiles)),
+        KeyCode::Char('r') => v.prompt = Some(Prompt::Resize),
         KeyCode::Char('a') => v.prompt = Some(Prompt::AddDir(String::new())),
         KeyCode::Up | KeyCode::Char('k') if v.focus == Focus::Dirs => {
             v.selected = v.selected.saturating_sub(1)
@@ -347,15 +381,40 @@ fn global(v: &View) -> f64 {
     }
 }
 
+/// Resize mode steps and limits: directories pane width in percent, log height in rows.
+const SPLIT_STEP: u16 = 5;
+const SPLIT_MIN: u16 = 15;
+const SPLIT_MAX: u16 = 85;
+const LOG_MIN: u16 = 3;
+/// Rows of the fixed parts (header 1, overall bar 3, footer 3) and the queue's minimum 6.
+const FIXED_ROWS: u16 = 13;
+
+/// The tallest log pane that leaves the other panes their minimum (`rows` = terminal height).
+fn max_log(rows: u16) -> u16 {
+    rows.saturating_sub(FIXED_ROWS).max(LOG_MIN)
+}
+
 pub fn draw(f: &mut Frame, v: &View) {
+    let log_height = v
+        .settings
+        .log_height
+        .clamp(LOG_MIN, max_log(f.area().height));
     let [header, middle, overall, log, footer] = Layout::vertical([
         Constraint::Length(1),
         Constraint::Min(6),
         Constraint::Length(3),
-        Constraint::Length(8),
+        Constraint::Length(log_height),
         Constraint::Length(3),
     ])
     .areas(f.area());
+    let resizing = matches!(v.prompt, Some(Prompt::Resize));
+    let divider = |style: Style| {
+        if resizing {
+            Style::new().fg(Color::Yellow)
+        } else {
+            style
+        }
+    };
     let state = if v.paused { "paused" } else { "running" };
     f.render_widget(
         Paragraph::new(format!(
@@ -367,8 +426,12 @@ pub fn draw(f: &mut Frame, v: &View) {
         header,
     );
 
-    let [dirs_area, queue_area] =
-        Layout::horizontal([Constraint::Percentage(40), Constraint::Percentage(60)]).areas(middle);
+    let split = v.settings.split.clamp(SPLIT_MIN, SPLIT_MAX);
+    let [dirs_area, queue_area] = Layout::horizontal([
+        Constraint::Percentage(split),
+        Constraint::Percentage(100 - split),
+    ])
+    .areas(middle);
     let focused = |f: Focus| {
         if v.focus == f {
             Style::new().fg(Color::Cyan)
@@ -391,13 +454,13 @@ pub fn draw(f: &mut Frame, v: &View) {
                 Block::new()
                     .borders(Borders::ALL)
                     .title(" Directories (priority) ")
-                    .border_style(focused(Focus::Dirs)),
+                    .border_style(divider(focused(Focus::Dirs))),
             )
             .highlight_style(Style::new().add_modifier(Modifier::REVERSED)),
         dirs_area,
         &mut list_state,
     );
-    draw_queue(f, v, queue_area);
+    draw_queue(f, v, queue_area, divider(Style::new()));
 
     f.render_widget(
         Gauge::default()
@@ -422,7 +485,12 @@ pub fn draw(f: &mut Frame, v: &View) {
         })
         .collect();
     f.render_widget(
-        Paragraph::new(lines).block(Block::new().borders(Borders::ALL).title(" Log ")),
+        Paragraph::new(lines).block(
+            Block::new()
+                .borders(Borders::ALL)
+                .title(" Log ")
+                .border_style(divider(Style::new())),
+        ),
         log,
     );
 
@@ -439,11 +507,12 @@ pub fn draw(f: &mut Frame, v: &View) {
     );
     let help = match &v.prompt {
         Some(Prompt::AddDir(t)) => format!("add directory: {t}▏ (Enter / Esc)"),
+        Some(Prompt::Resize) => "resize: ←/→ vertical divider · ↑/↓ horizontal divider · Esc done".into(),
         Some(Prompt::Confirm(Action::ForgetFiles)) => "forget all processed, failed and dismissed files? They are checked again; files okra already converted stay skipped (marker). y/n".into(),
         Some(Prompt::Confirm(a)) => format!("{a:?}? y/n"),
         None if !v.message.is_empty() => v.message.clone(),
         None => match v.focus {
-            Focus::Dirs => "a add · x remove · K/J move · Tab settings · p pause · +/- cores · c clear queue · L clear log · D clear dirs · F forget files · q quit".into(),
+            Focus::Dirs => "a add · x remove · K/J move · Tab settings · p pause · +/- cores · c clear queue · L clear log · D clear dirs · F forget files · r resize · q quit".into(),
             Focus::Settings => "l language · t txt · m md · n md name · Tab directories · q quit".into(),
         },
     };
@@ -457,10 +526,11 @@ pub fn draw(f: &mut Frame, v: &View) {
     );
 }
 
-fn draw_queue(f: &mut Frame, v: &View, area: Rect) {
+fn draw_queue(f: &mut Frame, v: &View, area: Rect, border: Style) {
     let block = Block::new()
         .borders(Borders::ALL)
-        .title(format!(" Queue ({}) ", v.status.files.len()));
+        .title(format!(" Queue ({}) ", v.status.files.len()))
+        .border_style(border);
     let inner = block.inner(area);
     f.render_widget(block, area);
     for (i, file) in v
@@ -529,6 +599,7 @@ mod tests {
             prompt: None,
             message: String::new(),
             recheck: false,
+            rows: 30,
         }
     }
 
@@ -555,6 +626,44 @@ mod tests {
         }
         // 6 done, 6 remaining.
         assert!((global(&view()) - 0.5).abs() < 1e-9);
+    }
+
+    #[test]
+    fn resize_mode_moves_dividers_within_limits() {
+        let mut s = Settings::default();
+        assert!(!resize(KeyCode::Right, &mut s, 30));
+        assert!(!resize(KeyCode::Up, &mut s, 30));
+        assert_eq!((s.split, s.log_height), (45, 9));
+        for _ in 0..50 {
+            resize(KeyCode::Right, &mut s, 30);
+            resize(KeyCode::Up, &mut s, 30);
+        }
+        assert_eq!((s.split, s.log_height), (SPLIT_MAX, 30 - FIXED_ROWS));
+        for _ in 0..50 {
+            resize(KeyCode::Left, &mut s, 30);
+            resize(KeyCode::Down, &mut s, 30);
+        }
+        assert_eq!((s.split, s.log_height), (SPLIT_MIN, LOG_MIN));
+        assert!(resize(KeyCode::Esc, &mut s, 30));
+        // The saved settings get the new positions.
+        let saved = carry(&Settings::default(), &s, Settings::default());
+        assert_eq!((saved.split, saved.log_height), (SPLIT_MIN, LOG_MIN));
+    }
+
+    #[test]
+    fn layout_follows_the_dividers() {
+        let mut v = view();
+        v.settings.split = 25;
+        v.settings.log_height = 12;
+        v.prompt = Some(Prompt::Resize);
+        let mut t = Terminal::new(TestBackend::new(100, 30)).unwrap();
+        t.draw(|f| draw(f, &v)).unwrap();
+        let buf = t.backend().buffer();
+        // The queue pane starts at 25% of the width; the log pane is 12 rows above the footer.
+        assert_eq!(buf[(25, 1)].symbol(), "┌");
+        assert_eq!(buf[(0, 30 - 3 - 12)].symbol(), "┌");
+        let row: String = (0..100).map(|x| buf[(x, 29)].symbol()).collect();
+        assert!(row.contains("resize:"), "{row}");
     }
 
     #[test]
