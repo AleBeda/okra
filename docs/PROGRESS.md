@@ -114,4 +114,5 @@
 - `config.rs` (TOML settings, config dir, defaults for missing keys), `tui.rs` (ratatui: header with LONG_VERSION/state/cores/ETA, directories, per-file gauges, global gauge, log from the state DB, settings line, keys per ADR-0031), plain `okra` starts it with session overrides; UI changes saved field by field. Scheduler: `rerank`, `set_options`, `log`/`clear_log`; `fsops::clean_temps`; `State::clear_log`.
 - Verified: unit tests (settings round trip and partial file; screen render on ratatui's TestBackend shows version, directories, queue gauge label, log, ETA; global progress; overrides not carried to the saved file; stale temp cleanup). Smoke run under a pseudo-terminal: watched directory processed, `q` quits. Not verified interactively (no real terminal here): owner to try.
 - Known: `+`/`-` while paused resumes (cap reapplied).
+- Windows CI found two Render services in one test process (pdfium binds once per process): `Render::start` now returns one shared service per process.
 

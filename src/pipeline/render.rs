@@ -8,6 +8,7 @@ use anyhow::{Context, Result, anyhow};
 use image::GrayImage;
 use pdfium_render::prelude::{PdfDocument, Pdfium};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::sync::mpsc::{self, Receiver, Sender};
 
 /// Documents kept open (a few files in flight per worker).
@@ -42,8 +43,17 @@ pub struct Render {
 }
 
 impl Render {
-    /// Starts the render thread (binds pdfium; fails if the library isn't found).
+    /// The process's render service, started on first use (binds pdfium, which can be bound
+    /// only once per process; fails if the library isn't found). Later calls share it.
     pub fn start() -> Result<Render> {
+        static SERVICE: OnceLock<Result<Render, String>> = OnceLock::new();
+        SERVICE
+            .get_or_init(|| Render::spawn().map_err(|e| format!("{e:#}")))
+            .clone()
+            .map_err(|e| anyhow!(e))
+    }
+
+    fn spawn() -> Result<Render> {
         let (tx, rx) = mpsc::channel();
         let (ready_tx, ready_rx) = mpsc::channel();
         std::thread::Builder::new()
