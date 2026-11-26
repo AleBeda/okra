@@ -93,6 +93,12 @@ The document-level decision is a prior. Each page is checked against it (script 
 - No OCR or I/O inside: the pipeline gathers the inputs and calls the module.
 - Unit tests use the strings observed on real front pages as fixtures, so tuning can't silently break known cases.
 
+*Addendum 2026-11-26 (Phase 4, implemented in `pipeline/lang.rs`, inputs gathered by `pipeline::detect_language`):* checked on all 59 corpus PDFs (`examples/lang_detect.rs`), all decided correctly after these changes:
+- **Page-1 office is a hint, not a decision.** In EPO file-wrapper documents the first publication number on page 1 is often a citation or priority (the English translated search report, description and IPRP cite `JP2017/025880`; an English ABEX cites a DE document). Only the office in the file name decides. A page-1 office only chooses Traditional Han (TW) when the body script is Han.
+- **OSD at 150 dpi.** At 300 dpi Tesseract OSD returns noise ("Other", confidence 0.02) on the Korean pages; at 150 dpi it answers "Korean" (not "Hangul") with confidence 0.2–0.7, Latin text ~2, drawing sheets ~0. Confidence threshold 0.1.
+- **Page 1 always takes the document's language** (bilingual front pages: English bibliographic data, abstract in the publication language; Paddle's Korean/Chinese/Japanese models read the Latin parts too). Other pages switch when their script differs (Korean WO: drawing sheets with Latin labels and English search-report pages → Tesseract eng).
+- CLI: `-l auto` (default) or one language code for every page.
+
 ## ADR-0022 — License audit: MIT project license is feasible · Accepted · 2026-11-26
 Audited the dependency tree of the packaging spike (`spikes/packaging`, same stack as the product: tesseract-rs, oar-ocr/ort, pdfium-render, lopdf, image): 421 crates, all permissive (MIT, Apache-2.0, BSD-2/3, ISC, Zlib, Unicode-3.0, BSL-1.0, CC0, Unlicense). Special cases: `r-efi` is MIT OR Apache-2.0 OR LGPL-2.1 (we take MIT); `webpki-root-certs` is CDLA-Permissive-2.0 (certificate data, only used for downloads).
 
@@ -149,4 +155,12 @@ Amends ADR-0011 (template-first) and adds to ADR-0006, ADR-0017 and ADR-0019. Me
 - **Paragraph-number repair (ADR-0019):** a number whose neighbours imply a different value (previous + 1 = next − 1) is replaced by that value if it is within 2 character edits (`[0066]` → `[0056]`, `[00568]` → `[0058]`); 5 such fixes in 7 documents, none wrong.
 - **Drawings:** pages with fewer than 8 lines of at least 20 characters (characters, so CJK lines count) keep the raw OCR result (ADR-0018 light OCR to come).
 - **Limits:** a document without any detected numbering (US B2, most file-wrapper texts) uses the physical index for every page. Born-digital pages keep the physical index too. Korean, Japanese and Chinese layouts can't be tuned with Tesseract's output (fragmented); they wait for the PaddleOCR engine (ADR-0004, Phase 4).
+
+## ADR-0028 — PaddleOCR in the pipeline: character boxes, own reading order, engine per page · Accepted · 2026-11-26
+Implements the CJK half of ADR-0004.
+- **Engine:** `ocr::paddle` (oar-ocr 0.11, already covered by the ADR-0022 license audit), models by language in one table (`ocr::paddle::models`): PP-OCRv6 medium detector for all; PP-OCRv6 medium recognizer for zh-Hans, zh-Hant, ja (tiny vs medium for zh still open); Korean PP-OCRv5 recognizer for ko. `return_word_box` gives one box per character (from the CTC timesteps); characters become words with the born-digital rules (`layout::digital`), so the layout sees the same kind of input from all engines.
+- **Reading order is ours** (`layout::order`, engine-neutral, pure): Paddle returns lines in detection order. Lines on the same baseline in the same column are merged (a hanging paragraph number and its line, a line number beside the text); on two-column pages each band between full-width lines is read left column first; lines are grouped into blocks like born-digital lines.
+- **Engines per page** (`pipeline::engines`): created on first use; the page's language (ADR-0021) picks Tesseract (Latin) or Paddle. Models directory: `models/` next to the executable (bundle layout, ADR-0023), `$OKRA_MODELS` or `--models`; `scripts/fetch-runtime.sh` links `tests/models` there for development. CI has no Paddle models and doesn't need them.
+- **Results** (`scripts/layout_eval.sh`, scored by characters): KR B1 scan 0.995 char F1, all 343 paragraph numbers at paragraph start; CN B raster copy 0.994, 365/365; JP A raster copy 0.963 (OCR errors 。/0 and formulas missing from the reference). Speed: ~5 CPU-s per page (≈1 s wall per page on 8 cores).
+- **Limits:** Paddle's Korean output often drops the spaces between words (character content is right; the boxes are spread evenly, so gaps don't show word breaks). A line break between two CJK characters is joined without a space, Hangul included (Korean lines in patents break inside words about twice as often as between words). Width forms are written as recognized (`0004` for a printed `０００４`); the eval folds them (`eval::fold_width`).
 

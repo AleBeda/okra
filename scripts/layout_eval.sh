@@ -2,7 +2,8 @@
 # Layout eval (Phase 3): scores the layout analysis on cached OCR pages against references.
 # Needs: poppler (pdftotext), the corpus (tests/corpus, incl. gt/), and the OCR cache in
 # tests/derived/ocrcache/<set>/ (fill it with `cargo run --release --example ocr_dump`,
-# with `--digital` for the born-digital sets epd_a1, epd_b1, ded_u1;
+# with `--digital` for the born-digital sets epd_a1, epd_b1, ded_u1, cnd_b, jpd_a and
+# `--paddle` for krp_b1 (kor), cnp_b (chi_sim, CN raster copy), jpp_a (jpn, JP raster copy);
 # see docs/BENCHMARK.md). References go to tests/derived/layoutref/<set>/.
 # RAW=1 scores the Phase 2 output (no layout analysis) instead (gates not applied).
 # Exits 1 if a set misses its gate (minimum word F1, 4-gram F1, paragraph-number recall,
@@ -28,6 +29,9 @@ ref_pages() { # $1 set, $2 gt pdf, $3 header regex
 ref_pages ep_a1 $C/gt/EP3614251A1.pdf '^EP 3 614 251 A1$'
 ref_pages ep_b1 $C/gt/EP3614251B1.pdf '^EP 3 614 251 B1$'
 ref_pages de_u1 $C/gt/DE202013012697U1.pdf '^DE 20 2013 012 697 U1|^[0-9]+/[0-9]+$'
+ref_pages kr_b1 $C/gt/KR101444091B1.pdf '^등록특허 10-1444091$'
+ref_pages cn_b $C/CN_110262743_B.pdf '^CN 110262743 B$|^(说|明|书|权|利|要|求)$|^[0-9]+/[0-9]+ 页$'
+ref_pages jp_a $C/gt/JP2024177045A.pdf '^\([0-9]+\)$|^JP 2024-177045 A 2024\.12\.19$'
 mkdir -p $R/us_b2; cp $O/bench/us/gt_body.txt $R/us_b2/body.txt
 
 # set | reference | body pages (description and claims, without front page and drawings)
@@ -41,11 +45,18 @@ SETS=(
   "epd_a1|$R/ep_a1|2-27|0.999 0.995 0.995 2"
   "epd_b1|$R/ep_b1|3-30|0.999 0.993 0.995 2"
   "ded_u1|$R/de_u1|2-37|0.996 0.983 0.995 2"
+  # CJK scans with PaddleOCR (ocr_dump --paddle), scored by characters (--cjk)
+  "krp_b1|$R/kr_b1|3-31|0.990 0.960 0.995 2|--cjk"
+  "cnp_b|$R/cn_b|2-33|0.990 0.975 0.995 2|--cjk"
+  "jpp_a|$R/jp_a|2-14|0.955 0.915 0 6|--cjk"
+  # CJK born-digital
+  "cnd_b|$R/cn_b|2-33|0.999 0.985 0.995 2|--cjk"
+  "jpd_a|$R/jp_a|2-14|0.999 0.995 0 2|--cjk"
 )
 fail=0
 for set in "${SETS[@]}"; do
-  IFS='|' read -r name ref pages gate <<<"$set"
-  out=$($EVAL $O/ocrcache/$name "$ref" "$pages" ${RAW:+--raw})
+  IFS='|' read -r name ref pages gate flags <<<"$set"
+  out=$($EVAL $O/ocrcache/$name "$ref" "$pages" ${RAW:+--raw} $flags)
   verdict=$(awk -v g="$gate" '{
     split(g, m, " "); for (i = 1; i <= NF; i++) { split($i, kv, "="); v[kv[1]] = kv[2] }
     ok = v["wordF1"] >= m[1] && v["4gramF1"] >= m[2] && v["paraR"] >= m[3] && v["lineNumLeak"] <= m[4]

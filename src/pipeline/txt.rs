@@ -155,6 +155,8 @@ pub(crate) mod tests {
             height: 1,
             body,
             removed: vec![line(&["35"])],
+            header: vec![],
+            footer: vec![],
             page_label: page_label.map(|n| PageNumber::Printed(n.into())),
             evidence: Evidence::default(),
         }

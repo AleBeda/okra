@@ -1,0 +1,427 @@
+//! Language detection (ADR-0021). Every language heuristic lives here, as pure functions:
+//! the pipeline gathers the inputs (file name, page-1 text, script of a body page, a text
+//! sample) and gets back a decision with the evidence that led to it.
+//!
+//! Evidence, strongest first: the issuing office (decisive for national publications), the
+//! script of a body page, statistical language (en/de/fr), Simplified vs Traditional Han
+//! from the office. Default English. Each page is then checked against the document's
+//! language by its own script (a Korean WO pamphlet ends with an English search report).
+
+use std::fmt;
+
+/// Languages with an OCR model (ADR-0004).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Lang {
+    Eng,
+    Deu,
+    Fra,
+    Jpn,
+    Kor,
+    ChiSim,
+    ChiTra,
+}
+
+impl Lang {
+    /// Model code (Tesseract's language codes; also keys the Paddle model table).
+    pub fn code(self) -> &'static str {
+        match self {
+            Lang::Eng => "eng",
+            Lang::Deu => "deu",
+            Lang::Fra => "fra",
+            Lang::Jpn => "jpn",
+            Lang::Kor => "kor",
+            Lang::ChiSim => "chi_sim",
+            Lang::ChiTra => "chi_tra",
+        }
+    }
+
+    pub fn from_code(code: &str) -> Option<Lang> {
+        ALL.into_iter().find(|l| l.code() == code)
+    }
+
+    /// Latin-script languages are OCR'd by Tesseract, the others by PaddleOCR (ADR-0004).
+    pub fn is_latin(self) -> bool {
+        matches!(self, Lang::Eng | Lang::Deu | Lang::Fra)
+    }
+
+    fn script(self) -> Script {
+        match self {
+            Lang::Eng | Lang::Deu | Lang::Fra => Script::Latin,
+            Lang::Jpn => Script::Japanese,
+            Lang::Kor => Script::Hangul,
+            Lang::ChiSim | Lang::ChiTra => Script::Han,
+        }
+    }
+}
+
+const ALL: [Lang; 7] = [
+    Lang::Eng,
+    Lang::Deu,
+    Lang::Fra,
+    Lang::Jpn,
+    Lang::Kor,
+    Lang::ChiSim,
+    Lang::ChiTra,
+];
+
+impl fmt::Display for Lang {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(self.code())
+    }
+}
+
+/// Writing system of a page, from Tesseract OSD or from text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Script {
+    Latin,
+    Hangul,
+    Han,
+    Japanese,
+    Other,
+}
+
+impl Script {
+    /// From Tesseract OSD's script name.
+    pub fn from_osd(name: &str) -> Script {
+        match name {
+            "Latin" => Script::Latin,
+            "Hangul" | "Korean" => Script::Hangul,
+            "Han" | "HanS" | "HanT" => Script::Han,
+            "Japanese" | "Katakana" | "Hiragana" => Script::Japanese,
+            _ => Script::Other,
+        }
+    }
+}
+
+/// OSD script answers below this confidence are ignored. Tesseract's script confidence is
+/// small for CJK (Korean body pages 0.2–0.7 at 150 dpi) and ~2 for Latin text; drawing
+/// sheets score near 0.
+pub const MIN_OSD_CONFIDENCE: f32 = 0.1;
+
+/// Offices whose publications are in one language (ADR-0021). EP and WO publish in
+/// several languages, so they're not decisive.
+const OFFICES: [(&str, Option<Lang>); 11] = [
+    ("US", Some(Lang::Eng)),
+    ("GB", Some(Lang::Eng)),
+    ("DE", Some(Lang::Deu)),
+    ("FR", Some(Lang::Fra)),
+    ("JP", Some(Lang::Jpn)),
+    ("KR", Some(Lang::Kor)),
+    ("CN", Some(Lang::ChiSim)),
+    ("TW", Some(Lang::ChiTra)),
+    ("EP", None),
+    ("WO", None),
+    ("PCT", None),
+];
+
+fn office_lang(office: &str) -> Option<Option<Lang>> {
+    OFFICES.iter().find(|(o, _)| *o == office).map(|(_, l)| *l)
+}
+
+/// The language of a national office's publications (`None` for EP, WO and unknown codes).
+pub fn office_language(office: &str) -> Option<Lang> {
+    office_lang(office).flatten()
+}
+
+/// Office from the file name: the leading letters of `US_9977536_B2.pdf`,
+/// `EP3614251A1.pdf`, `WO2015020283A1.pdf`. EPO file-wrapper names (`17830981-…`) have none.
+pub fn office_from_filename(name: &str) -> Option<&'static str> {
+    let letters: String = name.chars().take_while(char::is_ascii_alphabetic).collect();
+    let rest = &name[letters.len()..];
+    let next_ok =
+        rest.starts_with(|c: char| c.is_ascii_digit() || c == '_' || c == '-' || c == ' ');
+    (next_ok)
+        .then(|| {
+            OFFICES
+                .iter()
+                .find(|(o, _)| o.eq_ignore_ascii_case(&letters))
+        })
+        .flatten()
+        .map(|(o, _)| *o)
+}
+
+/// Office from page-1 text: the first publication number (`KR1020100052378`,
+/// `WO 2015/020283`, `TW 1611548`, `FR 3 147 484`) of a known office.
+pub fn office_from_text(text: &str) -> Option<&'static str> {
+    let chars: Vec<char> = text.chars().collect();
+    for i in 0..chars.len() {
+        let boundary = i == 0 || !chars[i - 1].is_ascii_alphanumeric();
+        if !boundary {
+            continue;
+        }
+        for (office, _) in OFFICES {
+            let n = office.len();
+            if i + n >= chars.len() || chars[i..i + n].iter().copied().ne(office.chars()) {
+                continue;
+            }
+            let mut j = i + n;
+            if chars[j] == ' ' {
+                j += 1;
+            }
+            if chars.get(j).is_some_and(char::is_ascii_digit)
+                && chars.get(i + n).is_some_and(|c| !c.is_ascii_alphabetic())
+            {
+                return Some(office);
+            }
+        }
+    }
+    None
+}
+
+/// Script of a text (born-digital or OCR'd): the most frequent of Hangul, kana, Han and
+/// Latin letters; kana with Han counts as Japanese.
+pub fn script_of_text(text: &str) -> Option<Script> {
+    let (mut hangul, mut kana, mut han, mut latin) = (0, 0, 0, 0);
+    for c in text.chars() {
+        match c as u32 {
+            0xAC00..=0xD7AF | 0x1100..=0x11FF | 0x3130..=0x318F => hangul += 1,
+            0x3040..=0x30FF => kana += 1,
+            0x4E00..=0x9FFF | 0x3400..=0x4DBF => han += 1,
+            _ if c.is_ascii_alphabetic() => latin += 1,
+            _ => {}
+        }
+    }
+    // Japanese text mixes kana and kanji; a few kana per hundred Han characters suffice.
+    let japanese = if kana * 10 >= han && kana > 0 {
+        kana + han
+    } else {
+        0
+    };
+    let best = [
+        (hangul, Script::Hangul),
+        (japanese, Script::Japanese),
+        (han, Script::Han),
+        (latin / 3, Script::Latin), // Latin letters per word ≈ CJK characters per word × 3
+    ]
+    .into_iter()
+    .max_by_key(|(n, _)| *n)?;
+    (best.0 >= 20).then_some(best.1)
+}
+
+/// Statistical language of a Latin text sample (en/de/fr), via whatlang.
+pub fn latin_language(sample: &str) -> Option<Lang> {
+    let info = whatlang::detect(sample)?;
+    match info.lang() {
+        whatlang::Lang::Eng => Some(Lang::Eng),
+        whatlang::Lang::Deu => Some(Lang::Deu),
+        whatlang::Lang::Fra => Some(Lang::Fra),
+        _ => None,
+    }
+}
+
+/// Inputs gathered by the pipeline.
+#[derive(Debug, Default, Clone)]
+pub struct Input<'a> {
+    pub filename: &'a str,
+    /// Latin text of page 1 (OCR'd with the English model, or extracted).
+    pub page1: Option<&'a str>,
+    /// Script of a body page (not page 1: bilingual front pages mislead OSD).
+    pub body_script: Option<Script>,
+    /// Text of a body page, for the statistical language of Latin documents.
+    pub sample: Option<&'a str>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Decision {
+    pub lang: Lang,
+    /// What led to it, strongest evidence first, for the log.
+    pub evidence: Vec<String>,
+}
+
+/// The document's language (ADR-0021). A national office in the file name decides. An
+/// office found in page-1 text is only a hint, because file-wrapper documents cite other
+/// offices on page 1 (an English search report citing `JP2017/025880`): it only chooses
+/// Traditional over Simplified Han (TW).
+pub fn decide(input: &Input) -> Decision {
+    let mut ev = Vec::new();
+    let file_office = office_from_filename(input.filename);
+    if let Some(o) = file_office {
+        ev.push(format!("office {o} (file name)"));
+        if let Some(lang) = office_language(o) {
+            ev.push(format!("{o} publishes in {lang}"));
+            return Decision { lang, evidence: ev };
+        }
+    }
+    let hint = input.page1.and_then(office_from_text);
+    if let Some(o) = hint.filter(|_| file_office.is_none()) {
+        ev.push(format!("office {o} on page 1 (hint)"));
+    }
+    let script = input.body_script;
+    if let Some(s) = script {
+        ev.push(format!("body page script {s:?}"));
+    }
+    let lang = match script {
+        Some(Script::Hangul) => Some(Lang::Kor),
+        Some(Script::Japanese) => Some(Lang::Jpn),
+        Some(Script::Han) if hint == Some("TW") => Some(Lang::ChiTra),
+        Some(Script::Han) => Some(Lang::ChiSim),
+        Some(Script::Latin) | Some(Script::Other) | None => {
+            let stat = input.sample.and_then(latin_language);
+            if let Some(l) = stat {
+                ev.push(format!("statistical language {l}"));
+            }
+            stat
+        }
+    };
+    let lang = lang.unwrap_or_else(|| {
+        ev.push("default eng".into());
+        Lang::Eng
+    });
+    Decision { lang, evidence: ev }
+}
+
+/// A page's language: the document's, unless the page's own script (OSD, confident) is a
+/// different one; then that script's language (Latin pages: English, e.g. a search report).
+/// Page 1 always takes the document's language: front pages are bilingual (English
+/// bibliographic data, abstract in the publication language).
+pub fn page_language(doc: Lang, page: usize, page_script: Option<(Script, f32)>) -> Lang {
+    let Some((script, confidence)) = page_script.filter(|_| page > 1) else {
+        return doc;
+    };
+    if confidence < MIN_OSD_CONFIDENCE || script == Script::Other || script == doc.script() {
+        return doc;
+    }
+    match script {
+        Script::Latin => Lang::Eng,
+        Script::Hangul => Lang::Kor,
+        Script::Japanese => Lang::Jpn,
+        Script::Han if doc == Lang::ChiTra => Lang::ChiTra,
+        Script::Han => Lang::ChiSim,
+        Script::Other => doc,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn offices_from_file_names() {
+        assert_eq!(office_from_filename("US_9977536_B2.pdf"), Some("US"));
+        assert_eq!(office_from_filename("EP3614251A1.pdf"), Some("EP"));
+        assert_eq!(office_from_filename("kr_101444091_b1.pdf"), Some("KR"));
+        assert_eq!(
+            office_from_filename("17830981-2019-01-18-DESC-Description.pdf"),
+            None
+        );
+        assert_eq!(office_from_filename("DESCRIPTION.pdf"), None);
+    }
+
+    #[test]
+    fn offices_from_front_pages() {
+        // Strings from the English OCR of real front pages (2026-11-26).
+        assert_eq!(
+            office_from_text("(56) KR1020100052378 A\nKR1020100081575"),
+            Some("KR")
+        );
+        assert_eq!(
+            office_from_text("(19) AAA] A alata 7)\n(10) WO 2015/020283 A1"),
+            Some("WO")
+        );
+        assert_eq!(
+            office_from_text("TW 1611548 B\nUS 2015/0069480"),
+            Some("TW")
+        );
+        assert_eq!(office_from_text("FR 3 147 484 - A1"), Some("FR"));
+        assert_eq!(office_from_text("WORD 12 and EPOCH 3"), None);
+    }
+
+    #[test]
+    fn national_office_decides() {
+        let d = decide(&Input {
+            filename: "KR_101444091_B1.pdf",
+            body_script: Some(Script::Latin),
+            ..Default::default()
+        });
+        assert_eq!(d.lang, Lang::Kor);
+        assert_eq!(d.evidence[0], "office KR (file name)");
+    }
+
+    #[test]
+    fn wo_and_ep_go_by_script_and_statistics() {
+        let wo = decide(&Input {
+            filename: "17830981-2018-01-25-A1PAMPHLETXX.pdf",
+            page1: Some("(10) WO 2018/016464 A1 JP2017/025880"),
+            body_script: Some(Script::Japanese),
+            ..Default::default()
+        });
+        assert_eq!(wo.lang, Lang::Jpn);
+        let ep = decide(&Input {
+            filename: "EP3614251B1.pdf",
+            body_script: Some(Script::Latin),
+            sample: Some(
+                "Die vorliegende Erfindung betrifft ein mobiles Endgerät und ein Verfahren \
+                 zu dessen Steuerung, bei dem die Anzeigeeinheit deaktiviert ist.",
+            ),
+            ..Default::default()
+        });
+        assert_eq!(ep.lang, Lang::Deu);
+        let unknown = decide(&Input::default());
+        assert_eq!(unknown.lang, Lang::Eng);
+        // File wrapper: an English search report citing a JP document on page 1.
+        let isr = decide(&Input {
+            filename: "17830981-2018-01-25-ISRTRAN.pdf",
+            page1: Some("(56) JP 2016-123456 A"),
+            body_script: Some(Script::Latin),
+            sample: Some(
+                "The present invention relates to an image display system and a method \
+                 for evaluating the eye gaze of the user directed at an image.",
+            ),
+        });
+        assert_eq!(isr.lang, Lang::Eng);
+        let tw = decide(&Input {
+            filename: "scan.pdf",
+            page1: Some("TW 1611548 B"),
+            body_script: Some(Script::Han),
+            ..Default::default()
+        });
+        assert_eq!(tw.lang, Lang::ChiTra);
+    }
+
+    #[test]
+    fn scripts_of_texts() {
+        assert_eq!(
+            script_of_text(&"등록특허 이동 단말기 ".repeat(5)),
+            Some(Script::Hangul)
+        );
+        assert_eq!(
+            script_of_text(&"本発明は、トンネル工事の技術分野に関し".repeat(3)),
+            Some(Script::Japanese)
+        );
+        assert_eq!(
+            script_of_text(&"本发明涉及移动终端和响应于施加".repeat(3)),
+            Some(Script::Han)
+        );
+        assert_eq!(
+            script_of_text(&"The present disclosure relates ".repeat(4)),
+            Some(Script::Latin)
+        );
+        assert_eq!(script_of_text("12 34"), None);
+    }
+
+    #[test]
+    fn pages_follow_their_script() {
+        // Korean WO pamphlet, English search report page.
+        assert_eq!(
+            page_language(Lang::Kor, 4, Some((Script::Latin, 5.0))),
+            Lang::Eng
+        );
+        assert_eq!(
+            page_language(Lang::Kor, 4, Some((Script::Hangul, 5.0))),
+            Lang::Kor
+        );
+        assert_eq!(
+            page_language(Lang::Deu, 4, Some((Script::Latin, 5.0))),
+            Lang::Deu
+        );
+        // Unsure OSD (a drawing sheet): keep the document's language.
+        assert_eq!(
+            page_language(Lang::Kor, 4, Some((Script::Latin, 0.02))),
+            Lang::Kor
+        );
+        assert_eq!(
+            page_language(Lang::ChiTra, 4, Some((Script::Han, 4.0))),
+            Lang::ChiTra
+        );
+    }
+}

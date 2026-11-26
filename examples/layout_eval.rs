@@ -6,6 +6,7 @@
 //!   FIRST-LAST page range (default: all cached pages)
 //!   --raw      skip the layout analysis (Phase 2 behaviour), for comparison
 //!   --dump     print the evidence per page and write the .txt to CACHE_DIR/../<name>.layout.txt
+//!   --cjk      score characters (F1, 6-grams) instead of words (CJK; printed as wordF1/4gramF1)
 //!
 //! Prints: word F1, word 4-gram F1 (order), paragraph-number recall, paragraph numbers at a
 //! paragraph start / inside a paragraph (hypothesis vs reference count), leaked line numbers.
@@ -40,6 +41,8 @@ fn load(path: &Path) -> PageLayout {
                 })
                 .collect(),
             removed: vec![],
+            header: vec![],
+            footer: vec![],
             page_label: None,
             evidence: Evidence::default(),
         }
@@ -154,10 +157,26 @@ fn main() {
     } else {
         std::fs::read_to_string(reference).unwrap()
     };
-    let prep = |t: &str| eval::fold_quotes(&eval::dehyphenate(t));
+    let prep = |t: &str| eval::fold_width(&eval::fold_quotes(&eval::dehyphenate(t)));
     let (r, h) = (prep(&ref_text), prep(&body(&out)));
-    let words = eval::word_prf(&r, &h);
-    let grams = eval::ngram_prf(&r, &h, 4);
+    // CJK: characters instead of words (spacing in OCR output is arbitrary), 6-grams of
+    // characters for order.
+    let cjk = args.iter().any(|a| a == "--cjk");
+    let chars = |t: &str| -> String {
+        let v: Vec<String> = eval::strip_whitespace(t)
+            .chars()
+            .map(String::from)
+            .collect();
+        v.join(" ")
+    };
+    let (words, grams) = if cjk {
+        (
+            eval::char_prf(&r, &h),
+            eval::ngram_prf(&chars(&r), &chars(&h), 6),
+        )
+    } else {
+        (eval::word_prf(&r, &h), eval::ngram_prf(&r, &h, 4))
+    };
     let para = eval::paragraph_number_prf(&r, &h);
     let (start, mid) = eval::paragraph_number_placement(&h);
     let leaked = eval::line_number_tokens(&h).saturating_sub(eval::line_number_tokens(&r));

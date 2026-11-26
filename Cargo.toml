@@ -12,8 +12,10 @@ anyhow = "1.0.105"
 clap = { version = "4", features = ["derive"] }
 image = "0.25.10"
 lopdf = "0.47.0"
+oar-ocr = "0.11.0"
 pdfium-render = "0.9.6"
 tesseract-rs = "0.4.0"
+whatlang = "0.18.0"
 
 [build-dependencies]
 chrono = { version = "0.4", default-features = false, features = ["clock"] }

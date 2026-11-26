@@ -9,6 +9,7 @@
 pub mod digital;
 pub mod linenum;
 pub mod margins;
+pub mod order;
 pub mod pages;
 pub mod paragraphs;
 pub mod paranum;
@@ -52,15 +53,20 @@ pub struct PageLayout {
     pub height: u32,
     /// Body text in reading order.
     pub body: Vec<Block>,
-    /// Line numbers, headers and footers: kept in the PDF text layer, not in the text files.
+    /// Printed line numbers: kept in the PDF text layer, not in the text files.
     pub removed: Vec<Line>,
+    /// Running header and footer lines, top to bottom (PDF layer only). Candidates per
+    /// page; `reconcile` puts back into the body those that don't repeat across pages.
+    pub header: Vec<Line>,
+    pub footer: Vec<Line>,
     /// The page number for the marker (ADR-0017, ADR-0027).
     pub page_label: Option<pages::PageNumber>,
     pub evidence: Evidence,
 }
 
 impl PageLayout {
-    /// The text for the PDF layer: body in reading order, then the removed lines.
+    /// The text for the PDF layer: body in reading order, then headers, footers and line
+    /// numbers.
     pub fn to_page_text(&self) -> PageText {
         let mut paragraphs: Vec<Paragraph> = self
             .body
@@ -69,9 +75,15 @@ impl PageLayout {
                 lines: b.lines.clone(),
             })
             .collect();
-        paragraphs.extend(self.removed.iter().map(|l| Paragraph {
-            lines: vec![l.clone()],
-        }));
+        paragraphs.extend(
+            self.header
+                .iter()
+                .chain(&self.footer)
+                .chain(&self.removed)
+                .map(|l| Paragraph {
+                    lines: vec![l.clone()],
+                }),
+        );
         PageText {
             width: self.width,
             height: self.height,
@@ -84,6 +96,8 @@ impl PageLayout {
 /// numbers OCR missed from the common offset, marks the unnumbered leading pages of a
 /// numbered document as cover pages, fills column numbers OCR missed, and repairs paragraph numbers that break the sequence (ADR-0019).
 pub fn reconcile(pages: &mut [Option<&mut PageLayout>]) -> Reconciled {
+    let restored = confirm_margins(pages);
+    let propagated = propagate_line_numbers(pages);
     let repaired = repair_paragraph_numbers(pages);
     let found: Vec<Option<String>> = pages
         .iter()
@@ -122,6 +136,8 @@ pub fn reconcile(pages: &mut [Option<&mut PageLayout>]) -> Reconciled {
     Reconciled {
         numbering,
         repaired,
+        restored,
+        propagated,
     }
 }
 
@@ -130,6 +146,120 @@ pub struct Reconciled {
     pub numbering: pages::Numbering,
     /// Paragraph numbers repaired: (as read, repaired).
     pub repaired: Vec<(String, String)>,
+    /// Header/footer candidates put back into the body (they don't repeat across pages).
+    pub restored: Vec<String>,
+    /// Line numbers removed on pages without a band of their own, by the document's
+    /// recurring line-number column.
+    pub propagated: usize,
+}
+
+/// A band must recur on this many pages to be applied to pages without one.
+const BAND_PAGES: usize = 3;
+
+/// Applies the document's recurring line-number columns (`linenum::recurring`) to text
+/// pages that have no band there: line-number values in that column are removed.
+fn propagate_line_numbers(pages: &mut [Option<&mut PageLayout>]) -> usize {
+    let bands: Vec<Vec<(f32, f32)>> = pages
+        .iter()
+        .flatten()
+        .map(|l| {
+            l.evidence
+                .line_numbers
+                .iter()
+                .map(|b| (b.x0, b.x1))
+                .collect()
+        })
+        .collect();
+    let tolerance = pages
+        .iter()
+        .flatten()
+        .map(|l| l.evidence.line_height)
+        .fold(0.0f32, f32::max);
+    let columns = linenum::recurring(&bands, BAND_PAGES, tolerance);
+    let mut count = 0;
+    for l in pages.iter_mut().flatten().filter(|l| l.evidence.text_page) {
+        let tol = 0.5 * l.evidence.line_height;
+        let own: Vec<(f32, f32)> = l
+            .evidence
+            .line_numbers
+            .iter()
+            .map(|b| (b.x0, b.x1))
+            .collect();
+        let missing: Vec<(f32, f32)> = columns
+            .iter()
+            .copied()
+            .filter(|&(x0, x1)| !own.iter().any(|&(a, b)| a < x1 + tol && b > x0 - tol))
+            .collect();
+        if missing.is_empty() {
+            continue;
+        }
+        let in_column = |w: &Word| {
+            linenum::value(w).is_some()
+                && missing
+                    .iter()
+                    .any(|&(x0, x1)| w.x0 >= x0 - tol && w.x1 <= x1 + tol)
+        };
+        let mut removed = Vec::new();
+        for b in &mut l.body {
+            for line in &mut b.lines {
+                let (gone, kept): (Vec<Word>, Vec<Word>) =
+                    line.words.drain(..).partition(|w| in_column(w));
+                line.words = kept;
+                if !gone.is_empty() {
+                    count += gone.len();
+                    removed.push(Line { words: gone });
+                }
+            }
+            b.lines.retain(|line| !line.words.is_empty());
+        }
+        l.body.retain(|b| !b.lines.is_empty());
+        l.removed.extend(removed);
+    }
+    count
+}
+
+/// Keeps header/footer candidates that repeat across pages (`margins::repeated`) and puts
+/// the others back into the body: header lines first, footer lines last.
+fn confirm_margins(pages: &mut [Option<&mut PageLayout>]) -> Vec<String> {
+    let candidates: Vec<Vec<String>> = pages
+        .iter()
+        .flatten()
+        .map(|l| l.header.iter().chain(&l.footer).map(Line::text).collect())
+        .collect();
+    let keep = margins::repeated(&candidates);
+    let mut restored = Vec::new();
+    for (l, keep) in pages.iter_mut().flatten().zip(keep) {
+        let n_header = l.header.len();
+        let (mut top, mut bottom) = (Vec::new(), Vec::new());
+        let header = std::mem::take(&mut l.header);
+        let footer = std::mem::take(&mut l.footer);
+        for (i, line) in header.into_iter().chain(footer).enumerate() {
+            let is_header = i < n_header;
+            match (keep[i], is_header) {
+                (true, true) => l.header.push(line),
+                (true, false) => l.footer.push(line),
+                (false, h) => {
+                    restored.push(line.text());
+                    let block = Block {
+                        lines: vec![line],
+                        continues: false,
+                        column_label: None,
+                    };
+                    if h {
+                        top.push(block)
+                    } else {
+                        bottom.push(block)
+                    }
+                }
+            }
+        }
+        if !top.is_empty() {
+            top.append(&mut l.body);
+            l.body = top;
+        }
+        l.body.append(&mut bottom);
+    }
+    restored
 }
 
 fn repair_paragraph_numbers(pages: &mut [Option<&mut PageLayout>]) -> Vec<(String, String)> {
@@ -210,6 +340,8 @@ pub fn analyze(page: &PageText) -> PageLayout {
             })
             .collect(),
         removed: Vec::new(),
+        header: Vec::new(),
+        footer: Vec::new(),
         page_label: None,
         evidence: ev,
     };
@@ -259,7 +391,7 @@ pub fn analyze(page: &PageText) -> PageLayout {
     // Born-digital line boxes include the line spacing, so their gaps are ≤ 0.
     let normal_gap = median(gaps).map_or(line_height, |g| g.max(0.0));
     let min_gap = (1.5 * normal_gap).max(0.3 * line_height);
-    let (hi, fi) = margins::find(&lines, h, min_gap);
+    let (hi, fi) = margins::find(&lines, w, h, min_gap);
     let header: Vec<&Line> = hi.iter().map(|&i| &lines[i]).collect();
     let footer: Vec<&Line> = fi.iter().map(|&i| &lines[i]).collect();
     let page_label =
@@ -270,7 +402,8 @@ pub fn analyze(page: &PageText) -> PageLayout {
     ev.footer = footer.iter().map(|l| l.text()).collect();
     let drop: std::collections::HashSet<(usize, usize)> =
         hi.iter().chain(&fi).map(|&i| flat[i]).collect();
-    removed.extend(drop.iter().map(|&(b, l)| blocks[b][l].clone()));
+    let header_lines: Vec<Line> = hi.iter().map(|&i| lines[i].clone()).collect();
+    let footer_lines: Vec<Line> = fi.iter().rev().map(|&i| lines[i].clone()).collect();
     let blocks: Vec<Vec<Line>> = blocks
         .into_iter()
         .enumerate()
@@ -315,6 +448,8 @@ pub fn analyze(page: &PageText) -> PageLayout {
         height: page.height,
         body,
         removed,
+        header: header_lines,
+        footer: footer_lines,
         page_label,
         evidence: ev,
     }

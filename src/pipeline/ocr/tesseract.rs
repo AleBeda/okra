@@ -24,6 +24,16 @@ impl Tesseract {
 }
 
 impl Tesseract {
+    /// Orientation and script detection (needs `osd.traineddata`; create with lang "osd"):
+    /// (script name, script confidence). Errors when the page has too little text.
+    pub fn script(&mut self, image: &GrayImage, dpi: u32) -> Result<(String, f32)> {
+        let (w, h) = (image.width() as i32, image.height() as i32);
+        self.api.set_image(image.as_raw(), w, h, 1, w)?;
+        self.api.set_source_resolution(dpi as i32)?;
+        let (_, _, script, confidence) = self.api.detect_os()?;
+        Ok((script, confidence))
+    }
+
     /// Tesseract's raw TSV for `image` (cached by the layout eval harness).
     pub fn tsv(&mut self, image: &GrayImage, dpi: u32) -> Result<String> {
         let (w, h) = (image.width() as i32, image.height() as i32);

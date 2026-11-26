@@ -1,7 +1,7 @@
 # Progress
 
 **Current phase:** 4 — Languages (Sonnet; Opus for CJK layout)
-**Next step:** Phase 4. (1) `pipeline/lang.rs` per ADR-0021 (office from filename/page 1, script of a body page via OSD, whatlang for en/de/fr), pure functions with evidence. (2) PaddleOCR engine behind `OcrEngine` (oar-ocr, ADR-0004/0023: v6 for zh/ja, Korean v5 for ko), producing word or line boxes for the layout. (3) Check the ko/ja/zh scan layouts with Paddle boxes (KR/WO hanging numbers, JP right-margin line numbers, TW) and add them to `scripts/layout_eval.sh` (KR and WO have born-digital references). Carried over: optional re-OCR of the header/footer strip for single-digit page numbers; drawing-page light OCR and rotation (ADR-0018/0020). Owner still to try the spike bundle on Windows (Acrobat/Edge). In parallel: post-correction error analysis.
+**Next step:** Phase 4 remaining: (1) vertical-text check (PLAN: detect vertical CJK text, e.g. older JP/TW documents; at least flag it); (2) zh tiny vs medium (ADR-0004: medium ~15× CPU; measure on CN/TW); (3) TW quality check (no reference; compare the EPO and TIPO copies, read samples); (4) owner: confirm the per-page language switching and the Korean spacing limit (ADR-0028). Then Phase 5 (file operations, dedup; Sonnet with Opus review for Windows). Carried over: optional header/footer re-OCR for single-digit page numbers; drawing light OCR and rotation (ADR-0018/0020). Owner still to try the spike bundle on Windows (Acrobat/Edge). In parallel: post-correction error analysis.
 
 ## Phase checklist
 - [x] 0. Scaffold (repo, docs, CI, version/build-time)
@@ -89,4 +89,12 @@
 - Gates (`scripts/layout_eval.sh`) now 7 sets incl. born-digital EP A1/B1, DE U1: 0.9995 / 0.9993 / 0.997 word F1, all paragraph numbers at paragraph start. CN/JP checked by reading. End-to-end `okra process` on EP A1, CN, JP born-digital: 0.1–0.2 s per document.
 - Debug tools: `examples/pdf_chars.rs` (pdfium's special characters), `ocr_dump --digital`.
 - Phase 3 closed: all PLAN items done or deferred by decision (templates: ADR-0027, reminder in Open items). Carried to Phase 4: ko/ja/zh scan layouts (need PaddleOCR boxes).
+
+### 2026-11-26 — Phase 4: language detection and PaddleOCR (Opus)
+- `pipeline/lang.rs` (ADR-0021, pure functions with evidence; fixtures from real front pages), `pipeline::detect_language` gathers the inputs (file name; page-1 English OCR or extracted text; OSD or text script of page 4; text sample for whatlang), `pipeline::engines` (engine per language on first use, Tesseract OSD at 150 dpi). CLI `-l auto` default, `--models`. New dependencies: oar-ocr (in the ADR-0022 audit), whatlang (MIT).
+- Corpus check (`examples/lang_detect.rs`): 59/59 PDFs correct after fixing three things found on the way: page-1 office cues mislead in file-wrapper docs (now a hint only), OSD is noise at 300 dpi and says "Korean" not "Hangul" at 150 dpi, page 1 must keep the document language (bilingual front pages). ADR-0021 addendum.
+- `ocr::paddle` with per-character boxes → words by the born-digital rules; `layout::order` (baseline merging, column order, blocks) for engines without reading order (ADR-0028). `ocr_dump --paddle`.
+- Layout fixes found on CJK: header lines must also be short or sparse (Korean body lines full of reference numerals passed the digit rule); header/footer candidates confirmed by repetition across pages, one-offs restored to the body (`margins::repeated`; restored lines across the corpus are front-page titles and paragraph ends, all correct); recurring line-number columns applied to pages with too few numbers for a band (`linenum::recurring`, JP); Hangul gaps are word breaks (Han/kana gaps aren't). Eval: `--cjk` character scoring, `eval::fold_width`.
+- Gates: 12 sets, all green, incl. KR scan 0.995, CN raster 0.995, JP raster 0.963 (char F1), CN/JP born-digital ≥0.9999. End-to-end `okra process` on the Korean WO (auto): kor from the page-4 script, 20 drawing/search-report pages switched to eng, 74 s for 71 pages.
+- Open: Korean word spacing from Paddle (char content right, spaces often missing); vertical text; zh tiny vs medium; TW without reference.
 

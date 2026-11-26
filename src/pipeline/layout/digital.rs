@@ -23,11 +23,18 @@ const WORD_GAP: f32 = 0.25;
 /// block (paragraph spacing; the normal gap between lines is well below it).
 const BLOCK_GAP: f32 = 0.6;
 
-/// CJK characters (Han, kana, Hangul, CJK punctuation, full-width forms): justified CJK
-/// text spaces them unevenly, and a gap between two of them is not a word break.
+/// CJK characters (Han, kana, Hangul, CJK punctuation, full-width forms). A line break
+/// between two of them is joined without a space (CJK text breaks lines inside words).
 pub fn cjk(c: char) -> bool {
     matches!(c as u32,
         0x1100..=0x11FF | 0x2E80..=0x9FFF | 0xAC00..=0xD7AF | 0xF900..=0xFAFF | 0xFF00..=0xFFEF)
+}
+
+/// Scripts written without spaces (Han, kana, CJK punctuation, full-width forms; not
+/// Hangul, which separates words with spaces): justified text spaces them unevenly, so a
+/// gap between two of them is not a word break.
+fn unspaced(c: char) -> bool {
+    cjk(c) && !matches!(c as u32, 0x1100..=0x11FF | 0x3130..=0x318F | 0xAC00..=0xD7AF)
 }
 
 fn height(g: &Glyph) -> f32 {
@@ -46,7 +53,7 @@ fn word(chars: &[Glyph]) -> Word {
 
 /// Splits glyphs into lines (a character whose vertical centre leaves the current line, or
 /// that jumps back left, starts a new one) and lines into words (whitespace, or a gap).
-fn lines(glyphs: &[Glyph]) -> Vec<Line> {
+pub(crate) fn lines(glyphs: &[Glyph]) -> Vec<Line> {
     let mut lines: Vec<Line> = Vec::new();
     let mut line: Vec<Word> = Vec::new();
     let mut cur: Vec<Glyph> = Vec::new();
@@ -80,10 +87,9 @@ fn lines(glyphs: &[Glyph]) -> Vec<Line> {
         } else {
             (ly0, ly1) = (ly0.min(g.y0), ly1.max(g.y1));
         }
-        if cur
-            .last()
-            .is_some_and(|p| g.x0 - p.x1 > WORD_GAP * height(g) && !(cjk(p.c) && cjk(g.c)))
-        {
+        if cur.last().is_some_and(|p| {
+            g.x0 - p.x1 > WORD_GAP * height(g) && !(unspaced(p.c) && unspaced(g.c))
+        }) {
             line.push(word(&cur));
             cur.clear();
         }
@@ -99,7 +105,7 @@ fn lines(glyphs: &[Glyph]) -> Vec<Line> {
     lines
 }
 
-fn extent(l: &Line) -> (f32, f32, f32, f32) {
+pub(crate) fn extent(l: &Line) -> (f32, f32, f32, f32) {
     let ws = &l.words;
     (
         ws.iter().map(|w| w.x0).fold(f32::MAX, f32::min),
@@ -112,7 +118,7 @@ fn extent(l: &Line) -> (f32, f32, f32, f32) {
 /// Groups lines into blocks: a new block starts when the line doesn't continue the previous
 /// one downwards in the same column (it starts above it, or doesn't overlap it
 /// horizontally) or after a paragraph gap.
-fn blocks(lines: Vec<Line>) -> Vec<Paragraph> {
+pub(crate) fn blocks(lines: Vec<Line>) -> Vec<Paragraph> {
     let mut out: Vec<Paragraph> = Vec::new();
     let mut prev: Option<(f32, f32, f32, f32)> = None;
     for l in lines {
@@ -201,6 +207,13 @@ mod tests {
         g.extend(run("10", 1254.0, 100.0));
         let p = page_text(&g, 2480, 3508);
         assert_eq!(texts(&p), [vec!["国际申请日为 10"]]);
+    }
+
+    #[test]
+    fn hangul_gaps_are_word_breaks() {
+        let mut g = run("이동", 300.0, 100.0);
+        g.extend(run("단말기", 360.0, 100.0)); // a space-wide gap, no space character
+        assert_eq!(texts(&page_text(&g, 2480, 3508)), [vec!["이동 단말기"]]);
     }
 
     #[test]

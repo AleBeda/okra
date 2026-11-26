@@ -1,0 +1,133 @@
+//! PaddleOCR engine (oar-ocr with ONNX Runtime; ADR-0004, ADR-0023, ADR-0028).
+//!
+//! Paddle returns text lines with one box per character. Characters become words with the
+//! born-digital rules (spaces and gaps, never between two CJK characters), and the lines
+//! are put in reading order by `layout::order`.
+
+use super::{OcrEngine, PageText};
+use crate::pipeline::layout::{digital, order};
+use anyhow::{Context, Result};
+use image::GrayImage;
+use oar_ocr::oarocr::{OAROCR, OAROCRBuilder};
+use std::path::Path;
+
+/// Paddle models per language (ADR-0004). One table, so a model change is one line.
+/// (detector, recognizer, dictionary), file names in the models directory.
+pub fn models(lang: &str) -> Option<(&'static str, &'static str, &'static str)> {
+    const DET: &str = "pp-ocrv6_medium_det.onnx";
+    match lang {
+        // PP-OCRv6 medium: tiny has no kana (ADR-0023); zh tiny vs medium still open.
+        "chi_sim" | "chi_tra" | "jpn" => {
+            Some((DET, "pp-ocrv6_medium_rec.onnx", "ppocrv6_dict.txt"))
+        }
+        "kor" => Some((
+            DET,
+            "korean_pp-ocrv5_mobile_rec.onnx",
+            "ppocrv5_korean_dict.txt",
+        )),
+        _ => None,
+    }
+}
+
+pub struct Paddle {
+    ocr: OAROCR,
+}
+
+impl Paddle {
+    /// `models_dir` holds the files of `models(lang)`; `lang` uses Tesseract codes
+    /// (`kor`, `jpn`, `chi_sim`, `chi_tra`).
+    pub fn new(models_dir: &Path, lang: &str) -> Result<Self> {
+        let (det, rec, dict) =
+            models(lang).with_context(|| format!("no Paddle model for {lang}"))?;
+        let path = |f: &str| models_dir.join(f);
+        for f in [det, rec, dict] {
+            anyhow::ensure!(
+                path(f).exists(),
+                "Paddle model file missing: {}",
+                path(f).display()
+            );
+        }
+        let ocr = OAROCRBuilder::new(path(det), path(rec), path(dict))
+            .return_word_box(true)
+            .build()
+            .with_context(|| format!("PaddleOCR init ({lang})"))?;
+        Ok(Self { ocr })
+    }
+}
+
+impl OcrEngine for Paddle {
+    fn recognize(&mut self, image: &GrayImage, _dpi: u32) -> Result<PageText> {
+        let rgb = image::DynamicImage::ImageLuma8(image.clone()).to_rgb8();
+        let results = self.ocr.predict(vec![rgb])?;
+        let mut lines = Vec::new();
+        for region in results.into_iter().flat_map(|r| r.text_regions) {
+            let Some(text) = region.text.as_deref() else {
+                continue;
+            };
+            let b = &region.bounding_box;
+            let bbox = (b.x_min(), b.y_min(), b.x_max(), b.y_max());
+            let boxes: Vec<(f32, f32, f32, f32)> = region
+                .word_boxes
+                .iter()
+                .flatten()
+                .map(|w| (w.x_min(), w.y_min(), w.x_max(), w.y_max()))
+                .collect();
+            lines.extend(digital::lines(&glyphs(text, bbox, &boxes)));
+        }
+        Ok(order::arrange(lines, image.width(), image.height()))
+    }
+}
+
+/// Characters with boxes: Paddle's per-character boxes if there is one per character,
+/// else the line box divided evenly.
+fn glyphs(
+    text: &str,
+    (x0, y0, x1, y1): (f32, f32, f32, f32),
+    boxes: &[(f32, f32, f32, f32)],
+) -> Vec<digital::Glyph> {
+    let chars: Vec<char> = text.chars().collect();
+    let even = boxes.len() != chars.len();
+    let step = (x1 - x0) / chars.len().max(1) as f32;
+    chars
+        .iter()
+        .enumerate()
+        .map(|(i, &c)| {
+            let (gx0, gy0, gx1, gy1) = if even {
+                (x0 + step * i as f32, y0, x0 + step * (i + 1) as f32, y1)
+            } else {
+                boxes[i]
+            };
+            digital::Glyph {
+                c,
+                x0: gx0,
+                y0: gy0,
+                x1: gx1,
+                y1: gy1,
+            }
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn line_box_is_split_evenly_without_char_boxes() {
+        let g = glyphs("ab c", (0.0, 0.0, 40.0, 10.0), &[]);
+        assert_eq!(g.len(), 4);
+        assert_eq!((g[1].x0, g[1].x1), (10.0, 20.0));
+        let words: Vec<String> = digital::lines(&g)
+            .into_iter()
+            .flat_map(|l| l.words)
+            .map(|w| w.text)
+            .collect();
+        assert_eq!(words, ["ab", "c"]);
+    }
+
+    #[test]
+    fn model_table() {
+        assert_eq!(models("kor").unwrap().1, "korean_pp-ocrv5_mobile_rec.onnx");
+        assert!(models("jpn").is_some() && models("eng").is_none());
+    }
+}

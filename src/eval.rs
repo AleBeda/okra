@@ -57,6 +57,27 @@ pub fn fold_quotes(text: &str) -> String {
         .collect()
 }
 
+/// Map full-width ASCII forms (`０-９`, `Ａ-Ｚ`, `［`) and Roman numeral characters (`Ⅰ`, `Ⅴ`)
+/// to ASCII, so a recognizer writing `0004` for a printed `０００４` doesn't count as an
+/// error (OCR can't tell the widths apart reliably).
+pub fn fold_width(text: &str) -> String {
+    const ROMAN: [&str; 16] = [
+        "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "L", "C", "D",
+        "M",
+    ];
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c as u32 {
+            0xFF01..=0xFF5E => out.push(char::from_u32(c as u32 - 0xFF01 + 0x21).unwrap()),
+            0x3000 => out.push(' '),
+            n @ 0x2160..=0x216F => out.push_str(ROMAN[(n - 0x2160) as usize]),
+            n @ 0x2170..=0x217F => out.push_str(&ROMAN[(n - 0x2170) as usize].to_lowercase()),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
 /// Remove all whitespace (for CJK text, where spacing in OCR output is arbitrary).
 pub fn strip_whitespace(text: &str) -> String {
     text.chars().filter(|c| !c.is_whitespace()).collect()
@@ -270,6 +291,11 @@ mod tests {
             paragraph_number_placement("[0012] a [1] b [0013] c\nx [0014] y\n"),
             (1, 3)
         );
+    }
+
+    #[test]
+    fn fold_width_maps_to_ascii() {
+        assert_eq!(fold_width("【０００４】ＩＩ Ⅴ ｍ"), "【0004】II V m");
     }
 
     #[test]

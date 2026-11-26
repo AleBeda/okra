@@ -26,7 +26,8 @@ pub struct Band {
     pub pitch: f32,
 }
 
-fn value(w: &Word) -> Option<u32> {
+/// The line-number value of a word: a multiple of 5 up to `MAX_VALUE`, no leading zero.
+pub fn value(w: &Word) -> Option<u32> {
     let n: u32 = w.text.parse().ok()?;
     (!w.text.starts_with('0') && n.is_multiple_of(5) && n <= MAX_VALUE).then_some(n)
 }
@@ -130,6 +131,31 @@ pub fn in_band(w: &Word, bands: &[Band], tolerance: f32) -> bool {
         })
 }
 
+/// Bands seen on at least `min_pages` pages (horizontal extents within `tolerance`): a
+/// document's line-number column, for pages where too few numbers are visible to form a
+/// band of their own (short pages, formulas). Returns (x0, x1) per column.
+pub fn recurring(bands: &[Vec<(f32, f32)>], min_pages: usize, tolerance: f32) -> Vec<(f32, f32)> {
+    let mut columns: Vec<((f32, f32), usize)> = Vec::new();
+    for page in bands {
+        for &(x0, x1) in page {
+            match columns
+                .iter_mut()
+                .find(|((a, b), _)| (a - x0).abs() <= tolerance && (b - x1).abs() <= tolerance)
+            {
+                Some(((a, b), n)) => {
+                    (*a, *b, *n) = (a.min(x0), b.max(x1), *n + 1);
+                }
+                None => columns.push(((x0, x1), 1)),
+            }
+        }
+    }
+    columns
+        .into_iter()
+        .filter(|(_, n)| *n >= min_pages)
+        .map(|(c, _)| c)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -165,6 +191,19 @@ mod tests {
         assert!(in_band(&word("1O", 1212.0, 1500.0), &bands, 15.0));
         assert!(!in_band(&word("100", 1393.0, 596.0), &bands, 15.0));
         assert!(!in_band(&word("an", 1210.0, 900.0), &bands, 15.0));
+    }
+
+    #[test]
+    fn recurring_columns() {
+        let pages = vec![
+            vec![(2257.0, 2321.0)],
+            vec![(2253.0, 2324.0)],
+            vec![],
+            vec![(2258.0, 2320.0)],
+            vec![(1254.0, 1285.0)],
+        ];
+        assert_eq!(recurring(&pages, 3, 20.0), [(2253.0, 2324.0)]);
+        assert!(recurring(&pages, 4, 20.0).is_empty());
     }
 
     #[test]

@@ -130,3 +130,17 @@ The born-digital originals (cache: `ocr_dump … --digital`), scored against the
 
 The remaining DE differences are in the reference, not the output: `pdftotext` keeps the header date and drops real hyphens at line ends (`Drahtlos-AP-Informationen`). CN B and JP A (no clean reference) checked by reading: headers and JP right-margin line numbers removed, CN footer page numbers found on 32 pages (offset 0), every `[0001]` / `【０００１】` / `【請求項Ｎ】` starts a paragraph, no spaces at CJK line breaks.
 
+## 2026-11-26 — CJK layouts (Phase 4), scored by characters
+
+`--cjk` scores character F1 and character 6-grams, whitespace ignored, width forms folded. Scans OCR'd with PaddleOCR (`ocr_dump --paddle`, same engine as `okra`).
+
+| set (body pages) | char F1 | char 6-gram F1 | para numbers at start | gate |
+|---|---|---|---|---|
+| KR B1 scan, Paddle Korean (3–31) | 0.995 | 0.970 | 343/343 | 0.990 0.960 0.995 2 |
+| CN B raster copy, Paddle (2–33) | 0.995 | 0.981 | 365/365 | 0.990 0.975 0.995 2 |
+| JP A raster copy, Paddle (2–14) | 0.963 | 0.927 | (【】 not counted) | 0.955 0.915 – 6 |
+| CN B born-digital (2–33) | 1.000 | 0.991 | 365/365 | 0.999 0.985 0.995 2 |
+| JP A born-digital (2–14) | 0.9999 | 0.998 | – | 0.999 0.995 – 2 |
+
+JP Paddle differences: OCR errors (`。`/`0`, dropped `、`, `工`/`エ`) and formulas, which are images in the born-digital original (missing from the reference). Line numbers on JP pages with fewer than 3 visible are removed by the document's recurring column (`linenum::recurring`). WO (Korean) and TW have no text reference (the gt WO PDF is image-only); checked by reading: paragraph numbers `[48]` start paragraphs, the Korean and English pages are read by the right engine.
+

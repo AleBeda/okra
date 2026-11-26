@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Puts the runtime files next to the dev binaries (target/debug, target/release), the same
-# layout as the portable bundle (ADR-0023): the pdfium library and tessdata/.
+# layout as the portable bundle (ADR-0023): the pdfium library, tessdata/ and, if the Paddle
+# models are in tests/models (not fetched here, ~170 MB), a models/ link to them.
 # Usage: scripts/fetch-runtime.sh   (re-run after `cargo clean`)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -19,7 +20,10 @@ cache=target/runtime; mkdir -p "$cache/tessdata"
 # eng: standard model; deu/fra: best models (ADR-0004)
 fetch() { [[ -f $cache/tessdata/$1.traineddata ]] || curl -sSfL -o "$cache/tessdata/$1.traineddata" "https://github.com/tesseract-ocr/$2/raw/main/$1.traineddata"; }
 fetch eng tessdata; fetch deu tessdata_best; fetch fra tessdata_best
+# osd: script detection for the language decision (ADR-0021)
+fetch osd tessdata
 for d in target/debug target/release; do
   mkdir -p "$d"; cp "$cache/$(basename $lib)" "$d/"; rm -rf "$d/tessdata"; cp -R "$cache/tessdata" "$d/"
+  if [[ -d tests/models ]]; then ln -sfn "$PWD/tests/models" "$d/models"; fi
 done
 echo "runtime files installed in target/debug and target/release"

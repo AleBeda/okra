@@ -1,5 +1,6 @@
 //! OCR engines and their common result type.
 
+pub mod paddle;
 pub mod tesseract;
 
 use image::GrayImage;

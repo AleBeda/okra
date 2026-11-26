@@ -1,14 +1,20 @@
 //! Running headers and footers, printed page numbers and column numbers (ADR-0017, ADR-0027).
 //!
-//! A header is the group of lines at the top of the page (within `BAND`), each containing a
-//! digit (page, column or publication number, date), that a blank gap of at least `min_gap`
-//! separates from the rest; a footer likewise at the bottom. The digit rule keeps headings
-//! such as "Description" in the body.
+//! A header is the group of lines at the top of the page (within `BAND`) that a blank gap of
+//! at least `min_gap` separates from the rest; a footer likewise at the bottom. Each header
+//! line must contain a digit (page, column or publication number, date), which keeps
+//! headings such as "Description" in the body, and be short or sparse (less than
+//! `SHORT` of the page width, or words covering less than `SPARSE` of its extent), which
+//! keeps body lines full of reference numerals (KR, CN) in the body.
 
 use crate::pipeline::ocr::{Line, Word};
 
 /// Headers and footers lie within this fraction of the page height from the edge.
 const BAND: f32 = 0.12;
+/// A header line is shorter than this fraction of the page width…
+const SHORT: f32 = 0.5;
+/// …or its words cover less than this fraction of its extent.
+const SPARSE: f32 = 0.6;
 /// A page number is centred within this fraction of the page width.
 const CENTRE: f32 = 0.08;
 
@@ -19,8 +25,21 @@ fn extent(l: &Line) -> (f32, f32) {
     (y0, y1)
 }
 
+/// True if `l` can be part of a header or footer: a digit, and short or sparse.
+fn marginal(l: &Line, page_width: f32) -> bool {
+    let digit = l
+        .words
+        .iter()
+        .any(|w| w.text.chars().any(|c| c.is_ascii_digit()));
+    let x0 = l.words.iter().map(|w| w.x0).fold(f32::MAX, f32::min);
+    let x1 = l.words.iter().map(|w| w.x1).fold(f32::MIN, f32::max);
+    let covered: f32 = l.words.iter().map(|w| w.x1 - w.x0).sum();
+    let width = (x1 - x0).max(1.0);
+    digit && (width < SHORT * page_width || covered / width < SPARSE)
+}
+
 /// Number of lines, counted from the top (`extents` sorted by y), that form a header: the
-/// largest k such that the first k lines have a digit, end above `limit`, and a gap of at
+/// largest k such that the first k lines are marginal, end above `limit`, and a gap of at
 /// least `min_gap` follows them.
 fn header_count(extents: &[(f32, f32)], digits: &[bool], limit: f32, min_gap: f32) -> usize {
     let mut best = 0;
@@ -38,16 +57,14 @@ fn header_count(extents: &[(f32, f32)], digits: &[bool], limit: f32, min_gap: f3
 }
 
 /// Indices (into `lines`) of header and footer lines.
-pub fn find(lines: &[Line], page_height: f32, min_gap: f32) -> (Vec<usize>, Vec<usize>) {
+pub fn find(
+    lines: &[Line],
+    page_width: f32,
+    page_height: f32,
+    min_gap: f32,
+) -> (Vec<usize>, Vec<usize>) {
     let ext: Vec<(f32, f32)> = lines.iter().map(extent).collect();
-    let digit: Vec<bool> = lines
-        .iter()
-        .map(|l| {
-            l.words
-                .iter()
-                .any(|w| w.text.chars().any(|c| c.is_ascii_digit()))
-        })
-        .collect();
+    let digit: Vec<bool> = lines.iter().map(|l| marginal(l, page_width)).collect();
     let mut by_top: Vec<usize> = (0..lines.len()).collect();
     by_top.sort_by(|&a, &b| ext[a].0.total_cmp(&ext[b].0));
     let top: Vec<(f32, f32)> = by_top.iter().map(|&i| ext[i]).collect();
@@ -71,6 +88,37 @@ pub fn find(lines: &[Line], page_height: f32, min_gap: f32) -> (Vec<usize>, Vec<
         .filter(|i| !h.contains(i))
         .collect();
     (h, f)
+}
+
+/// For each page's header/footer candidates (texts), whether it is a running header or
+/// footer: digits only (page and column numbers), or its text without digits and spaces
+/// appears on at least `min(3, pages)` pages. A one-off line (the end of a paragraph from
+/// the previous page) is not.
+pub fn repeated(candidates: &[Vec<String>]) -> Vec<Vec<bool>> {
+    let key = |t: &str| -> String {
+        t.chars()
+            .filter(|c| !c.is_ascii_digit() && !c.is_whitespace())
+            .collect()
+    };
+    let mut counts: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    for page in candidates {
+        let keys: std::collections::HashSet<String> = page.iter().map(|t| key(t)).collect();
+        for k in keys {
+            *counts.entry(k).or_default() += 1;
+        }
+    }
+    let need = candidates.len().clamp(1, 3);
+    candidates
+        .iter()
+        .map(|page| {
+            page.iter()
+                .map(|t| {
+                    let k = key(t);
+                    k.chars().all(|c| !c.is_alphanumeric()) || counts[&k] >= need
+                })
+                .collect()
+        })
+        .collect()
 }
 
 /// Words with no other word within `gap` on the same line.
@@ -187,7 +235,7 @@ mod tests {
                 293.0 + 49.0 * i as f32,
             ));
         }
-        let (h, f) = find(&lines, 3508.0, 22.0);
+        let (h, f) = find(&lines, 2480.0, 3508.0, 22.0);
         assert_eq!(h, vec![0]);
         assert!(f.is_empty());
         let header: Vec<&Line> = h.iter().map(|&i| &lines[i]).collect();
@@ -215,14 +263,51 @@ mod tests {
                 371.0 + 46.0 * i as f32,
             ));
         }
-        let (h, _) = find(&lines, 3508.0, 15.0);
+        let (h, _) = find(&lines, 2480.0, 3508.0, 15.0);
         assert_eq!(h.len(), 3);
         let header: Vec<&Line> = h.iter().map(|&i| &lines[i]).collect();
         assert_eq!(column_labels(&header, 2479.0, 36.0), Some([13, 14]));
         // A heading without digits above a gap stays in the body.
         let mut lines = vec![line(&[("Description", 1100.0)], 300.0)];
         lines.extend((0..40).map(|i| line(&[("body", 318.0)], 400.0 + 46.0 * i as f32)));
-        assert!(find(&lines, 3508.0, 15.0).0.is_empty());
+        assert!(find(&lines, 2480.0, 3508.0, 15.0).0.is_empty());
+        // KR: a dense body line full of reference numerals above a paragraph gap.
+        let mut lines = vec![
+            line(&[("등록특허10-1444091", 1805.0)], 129.0),
+            line(&[("[0015]", 24.0)], 250.0),
+        ];
+        // Dense: words one after another, 10 px apart, across the page.
+        for _ in 0..12 {
+            let x = lines[1].words.last().unwrap().x1 + 10.0;
+            let w = line(&[("실시예(151)", x)], 250.0).words;
+            lines[1].words.extend(w);
+        }
+        lines.extend((0..40).map(|i| line(&[("body", 258.0)], 397.0 + 60.0 * i as f32)));
+        assert_eq!(find(&lines, 2480.0, 3508.0, 16.0).0, vec![0]);
+    }
+
+    #[test]
+    fn running_headers_repeat_one_offs_dont() {
+        let pages: Vec<Vec<String>> = vec![
+            vec!["등록특허10-1444091".into()],
+            vec![
+                "등록특허10-1444091".into(),
+                "스플레이부(151)에 표시될 수 있다.".into(),
+            ],
+            vec!["등록특허10-1444091".into(), "7/56".into()],
+            vec!["13".into(), "14".into()],
+        ];
+        assert_eq!(
+            repeated(&pages),
+            [
+                vec![true],
+                vec![true, false],
+                vec![true, true],
+                vec![true, true]
+            ]
+        );
+        // A single page: nothing to compare with, keep.
+        assert_eq!(repeated(&[vec!["Page header 1".into()]]), [vec![true]]);
     }
 
     #[test]
@@ -231,7 +316,7 @@ mod tests {
             .map(|i| line(&[("body", 300.0)], 300.0 + 49.0 * i as f32))
             .collect();
         lines.push(line(&[("3/66", 1200.0)], 3350.0));
-        let (h, f) = find(&lines, 3508.0, 22.0);
+        let (h, f) = find(&lines, 2480.0, 3508.0, 22.0);
         assert!(h.is_empty());
         assert_eq!(f, vec![30]);
         assert_eq!(
