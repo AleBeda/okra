@@ -3,11 +3,17 @@
 //! its creation time and permissions, atomic writes of the text files, and the stability
 //! check before a file is taken (ADR-0008).
 //!
-//! macOS: `clonefile` (copy-on-write, falls back to a copy), then the times are set again
-//! explicitly. Windows: `CopyFileW` (via `std::fs::copy`), then creation and modification
-//! times are set through a handle opened with `FILE_WRITE_ATTRIBUTES` only, which works on
-//! read-only files too. A rename over a file another program holds open fails on Windows,
-//! so it is retried.
+//! All attributes are kept (owner, 2026-11-26): times, permissions, ACLs, extended
+//! attributes / alternate data streams (e.g. the mark of the web), file attributes.
+//!
+//! macOS: the backup is a `clonefile` (copy-on-write, with extended attributes; falls back
+//! to a copy), then the ACL is copied (`copyfile`) and the times are set again explicitly. The replacement gets the
+//! old file's ACL and extended attributes (`copyfile`), mode and creation time, then is
+//! renamed over it. Windows: the backup is a `CopyFileW` (content, attributes, streams),
+//! then the DACL is copied and the times are set through a handle opened with
+//! `FILE_WRITE_ATTRIBUTES` only (works on read-only files). The replacement uses
+//! `ReplaceFileW`, which keeps the replaced file's creation time, DACL, attributes and
+//! named streams. A replace blocked by a program holding the file open is retried.
 
 use std::fs::{self, File, FileTimes, Metadata};
 use std::io;
@@ -77,7 +83,19 @@ pub fn temp_path(target: &Path, tag: &str) -> PathBuf {
 pub fn clone_backup(src: &Path, dst: &Path) -> io::Result<()> {
     let meta = fs::metadata(src)?;
     copy_content(src, dst)?;
+    // clonefile drops the ACL (and a fallback copy may rewrite the quarantine attribute);
+    // writing them needs a writable file, so the final permissions come after.
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = meta.permissions().mode();
+        fs::set_permissions(dst, fs::Permissions::from_mode(mode | 0o200))?;
+        copy_acl_and_xattrs(src, dst)?;
+    }
     fs::set_permissions(dst, meta.permissions())?;
+    // CopyFileW keeps attributes and streams but not the DACL.
+    #[cfg(windows)]
+    win::copy_dacl(src, dst)?;
     set_times(dst, times_of(&meta, true))
 }
 
@@ -164,37 +182,115 @@ fn open_for_attributes(path: &Path) -> io::Result<File> {
     File::open(path)
 }
 
-/// Replaces `target` with `new` (a file in the same directory) atomically. `target` keeps
-/// its creation time and permissions; its modification time becomes `new`'s (the time it
-/// was written). Retries while another program blocks the rename (Windows).
+/// Replaces `target` with `new` (a file in the same directory). `target` keeps its
+/// creation time, permissions, ACL, extended attributes / named streams and file
+/// attributes; its modification time becomes `new`'s (the time it was written). Retries
+/// while another program blocks it (Windows).
 pub fn replace(target: &Path, new: &Path, retry: Retry) -> io::Result<()> {
     let meta = fs::metadata(target)?;
-    let perms = meta.permissions();
     set_times(new, times_of(&meta, false))?;
+    replace_keeping_metadata(target, new, &meta, retry)
+}
+
+#[cfg(windows)]
+fn replace_keeping_metadata(
+    target: &Path,
+    new: &Path,
+    meta: &Metadata,
+    retry: Retry,
+) -> io::Result<()> {
+    let perms = meta.permissions();
     let readonly = perms.readonly();
-    if cfg!(windows) && readonly {
-        // Windows refuses to rename over a read-only file: clear it, restore it after.
+    if readonly {
+        // ReplaceFileW refuses a read-only target: clear it, restore it after.
         let mut writable = perms.clone();
         #[allow(clippy::permissions_set_readonly_false)]
         writable.set_readonly(false);
         fs::set_permissions(target, writable)?;
-    } else {
-        fs::set_permissions(new, perms.clone())?;
     }
-    match rename_with_retry(new, target, retry) {
-        Ok(()) => {
-            if cfg!(windows) && readonly {
-                fs::set_permissions(target, perms)?;
-            }
-            Ok(())
+    let result = with_retry(retry, || win::replace_file(target, new));
+    if readonly {
+        fs::set_permissions(target, perms)?;
+    }
+    result
+}
+
+#[cfg(not(windows))]
+fn replace_keeping_metadata(
+    target: &Path,
+    new: &Path,
+    meta: &Metadata,
+    retry: Retry,
+) -> io::Result<()> {
+    #[cfg(target_os = "macos")]
+    copy_acl_and_xattrs(target, new)?;
+    fs::set_permissions(new, meta.permissions())?;
+    rename_with_retry(new, target, retry)
+}
+
+/// The ACL and extended attributes of `from` onto `to` (no data, no times). Extended
+/// attributes are copied byte for byte: `copyfile` would rewrite `com.apple.quarantine`.
+#[cfg(target_os = "macos")]
+fn copy_acl_and_xattrs(from: &Path, to: &Path) -> io::Result<()> {
+    use std::ffi::{CStr, CString};
+    use std::os::unix::ffi::OsStrExt;
+    let c = |p: &Path| CString::new(p.as_os_str().as_bytes()).map_err(io::Error::other);
+    let (f, t) = (c(from)?, c(to)?);
+    let fail = || Err(io::Error::last_os_error());
+    // SAFETY (all calls below): valid NUL-terminated paths and names; buffers sized by the
+    // preceding size query; a null copyfile state is allowed.
+    unsafe {
+        if libc::copyfile(
+            f.as_ptr(),
+            t.as_ptr(),
+            std::ptr::null_mut(),
+            libc::COPYFILE_ACL,
+        ) != 0
+        {
+            return fail();
         }
-        Err(e) => {
-            if cfg!(windows) && readonly {
-                let _ = fs::set_permissions(target, perms);
+        let opts = libc::XATTR_NOFOLLOW;
+        let len = libc::listxattr(f.as_ptr(), std::ptr::null_mut(), 0, opts);
+        if len < 0 {
+            return fail();
+        }
+        let mut names = vec![0u8; len as usize];
+        let len = libc::listxattr(f.as_ptr(), names.as_mut_ptr().cast(), names.len(), opts);
+        if len < 0 {
+            return fail();
+        }
+        for name in names[..len as usize].split_inclusive(|&b| b == 0) {
+            let name = CStr::from_bytes_with_nul(name).map_err(io::Error::other)?;
+            let size = libc::getxattr(f.as_ptr(), name.as_ptr(), std::ptr::null_mut(), 0, 0, opts);
+            if size < 0 {
+                return fail();
             }
-            Err(e)
+            let mut value = vec![0u8; size as usize];
+            let size = libc::getxattr(
+                f.as_ptr(),
+                name.as_ptr(),
+                value.as_mut_ptr().cast(),
+                value.len(),
+                0,
+                opts,
+            );
+            if size < 0 {
+                return fail();
+            }
+            if libc::setxattr(
+                t.as_ptr(),
+                name.as_ptr(),
+                value.as_ptr().cast(),
+                size as usize,
+                0,
+                opts,
+            ) != 0
+            {
+                return fail();
+            }
         }
     }
+    Ok(())
 }
 
 /// Moves `temp` to `dest` (replacing it), retrying while another program blocks it.
@@ -203,9 +299,15 @@ pub fn persist(temp: &Path, dest: &Path, retry: Retry) -> io::Result<()> {
 }
 
 fn rename_with_retry(from: &Path, to: &Path, retry: Retry) -> io::Result<()> {
+    with_retry(retry, || fs::rename(from, to))
+}
+
+/// Runs `op` until it succeeds, fails for another reason than a lock, or the attempts are
+/// used up.
+fn with_retry(retry: Retry, mut op: impl FnMut() -> io::Result<()>) -> io::Result<()> {
     let mut attempt = 1;
     loop {
-        match fs::rename(from, to) {
+        match op() {
             Ok(()) => return Ok(()),
             Err(e) if attempt < retry.attempts && is_locked(&e) => {
                 attempt += 1;
@@ -216,10 +318,156 @@ fn rename_with_retry(from: &Path, to: &Path, retry: Retry) -> io::Result<()> {
     }
 }
 
-/// Errors a rename gets while another program has the file open (Windows: access denied,
-/// sharing violation, lock violation).
+/// Errors while another program has the file open (Windows: access denied, sharing
+/// violation, lock violation, and ReplaceFileW's "unable to remove/move" codes, which
+/// leave both files as they were).
 fn is_locked(e: &io::Error) -> bool {
-    matches!(e.raw_os_error(), Some(5 | 32 | 33)) && cfg!(windows)
+    matches!(e.raw_os_error(), Some(5 | 32 | 33 | 1175 | 1176)) && cfg!(windows)
+}
+
+/// Windows API calls std doesn't offer.
+#[cfg(windows)]
+mod win {
+    use std::ffi::c_void;
+    use std::io;
+    use std::os::windows::ffi::OsStrExt;
+    use std::path::Path;
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn ReplaceFileW(
+            replaced: *const u16,
+            replacement: *const u16,
+            backup: *const u16,
+            flags: u32,
+            exclude: *mut c_void,
+            reserved: *mut c_void,
+        ) -> i32;
+        fn LocalFree(mem: *mut c_void) -> *mut c_void;
+    }
+
+    #[link(name = "advapi32")]
+    unsafe extern "system" {
+        fn GetNamedSecurityInfoW(
+            name: *const u16,
+            object_type: i32,
+            info: u32,
+            owner: *mut *mut c_void,
+            group: *mut *mut c_void,
+            dacl: *mut *mut c_void,
+            sacl: *mut *mut c_void,
+            descriptor: *mut *mut c_void,
+        ) -> u32;
+        fn SetNamedSecurityInfoW(
+            name: *const u16,
+            object_type: i32,
+            info: u32,
+            owner: *mut c_void,
+            group: *mut c_void,
+            dacl: *mut c_void,
+            sacl: *mut c_void,
+        ) -> u32;
+        fn GetSecurityDescriptorControl(
+            descriptor: *mut c_void,
+            control: *mut u16,
+            revision: *mut u32,
+        ) -> i32;
+    }
+
+    const REPLACEFILE_IGNORE_MERGE_ERRORS: u32 = 0x2;
+    const REPLACEFILE_IGNORE_ACL_ERRORS: u32 = 0x4;
+    const SE_FILE_OBJECT: i32 = 1;
+    const DACL_SECURITY_INFORMATION: u32 = 0x4;
+    const PROTECTED_DACL_SECURITY_INFORMATION: u32 = 0x8000_0000;
+    const UNPROTECTED_DACL_SECURITY_INFORMATION: u32 = 0x2000_0000;
+    const SE_DACL_PROTECTED: u16 = 0x1000;
+
+    /// `\\?\` form of an absolute path, NUL-terminated (no MAX_PATH limit).
+    fn wide(p: &Path) -> io::Result<Vec<u16>> {
+        let abs = std::path::absolute(p)?;
+        let s = abs.as_os_str().to_string_lossy();
+        let verbatim = if s.starts_with(r"\\?\") {
+            s.into_owned()
+        } else if let Some(unc) = s.strip_prefix(r"\\") {
+            format!(r"\\?\UNC\{unc}")
+        } else {
+            format!(r"\\?\{s}")
+        };
+        Ok(std::ffi::OsStr::new(&verbatim)
+            .encode_wide()
+            .chain([0])
+            .collect())
+    }
+
+    /// `replacement` takes the place of `replaced`, which keeps its creation time, DACL,
+    /// attributes and named streams.
+    pub fn replace_file(replaced: &Path, replacement: &Path) -> io::Result<()> {
+        let (a, b) = (wide(replaced)?, wide(replacement)?);
+        let flags = REPLACEFILE_IGNORE_MERGE_ERRORS | REPLACEFILE_IGNORE_ACL_ERRORS;
+        // SAFETY: valid NUL-terminated wide paths; optional arguments are null.
+        let ok = unsafe {
+            ReplaceFileW(
+                a.as_ptr(),
+                b.as_ptr(),
+                std::ptr::null(),
+                flags,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            )
+        };
+        if ok != 0 {
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error())
+        }
+    }
+
+    /// The DACL of `src` onto `dst`, with its protection (whether it inherits from the
+    /// directory) as on `src`.
+    pub fn copy_dacl(src: &Path, dst: &Path) -> io::Result<()> {
+        let (s, d) = (wide(src)?, wide(dst)?);
+        let null = std::ptr::null_mut;
+        let (mut dacl, mut sd) = (null(), null());
+        // SAFETY: valid path; out-pointers to locals; `sd` is freed with LocalFree below and
+        // `dacl` points into it.
+        unsafe {
+            let err = GetNamedSecurityInfoW(
+                s.as_ptr(),
+                SE_FILE_OBJECT,
+                DACL_SECURITY_INFORMATION,
+                null(),
+                null(),
+                &mut dacl,
+                null(),
+                &mut sd,
+            );
+            if err != 0 {
+                return Err(io::Error::from_raw_os_error(err as i32));
+            }
+            let (mut control, mut revision) = (0u16, 0u32);
+            let protection = if GetSecurityDescriptorControl(sd, &mut control, &mut revision) != 0
+                && control & SE_DACL_PROTECTED != 0
+            {
+                PROTECTED_DACL_SECURITY_INFORMATION
+            } else {
+                UNPROTECTED_DACL_SECURITY_INFORMATION
+            };
+            let err = SetNamedSecurityInfoW(
+                d.as_ptr(),
+                SE_FILE_OBJECT,
+                DACL_SECURITY_INFORMATION | protection,
+                null(),
+                null(),
+                dacl,
+                null(),
+            );
+            LocalFree(sd);
+            if err != 0 {
+                return Err(io::Error::from_raw_os_error(err as i32));
+            }
+        }
+        Ok(())
+    }
 }
 
 /// Waits until the size and modification time of `path` stay the same for `checks`
@@ -403,6 +651,177 @@ mod tests {
         replace(&target, &new, retry).unwrap();
         closer.join().unwrap();
         assert_eq!(fs::read(&target).unwrap(), b"new");
+    }
+
+    /// Extended attribute `name` of `path` (macOS).
+    #[cfg(target_os = "macos")]
+    fn xattr(path: &Path, name: &str) -> Option<Vec<u8>> {
+        use std::ffi::CString;
+        use std::os::unix::ffi::OsStrExt;
+        let p = CString::new(path.as_os_str().as_bytes()).unwrap();
+        let n = CString::new(name).unwrap();
+        let mut buf = vec![0u8; 256];
+        // SAFETY: valid C strings and buffer.
+        let len = unsafe {
+            libc::getxattr(
+                p.as_ptr(),
+                n.as_ptr(),
+                buf.as_mut_ptr().cast(),
+                buf.len(),
+                0,
+                0,
+            )
+        };
+        (len >= 0).then(|| buf[..len as usize].to_vec())
+    }
+
+    #[cfg(target_os = "macos")]
+    fn acl(path: &Path) -> Vec<String> {
+        let out = std::process::Command::new("ls")
+            .arg("-le")
+            .arg(path)
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .skip(1)
+            .map(str::to_string)
+            .collect()
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn xattrs_and_acl_survive_backup_and_replace() {
+        use std::ffi::CString;
+        use std::os::unix::ffi::OsStrExt;
+        let d = TempDir::new("xattr");
+        let target = d.0.join("X.pdf");
+        write(&target, b"old");
+        let p = CString::new(target.as_os_str().as_bytes()).unwrap();
+        let name = CString::new("com.apple.quarantine").unwrap();
+        let value = b"0081;5f5e1000;Safari;";
+        // SAFETY: valid C strings and value buffer.
+        let rc = unsafe {
+            libc::setxattr(
+                p.as_ptr(),
+                name.as_ptr(),
+                value.as_ptr().cast(),
+                value.len(),
+                0,
+                0,
+            )
+        };
+        assert_eq!(rc, 0);
+        let st = std::process::Command::new("chmod")
+            .args(["+a", "group:staff allow read"])
+            .arg(&target)
+            .status()
+            .unwrap();
+        assert!(st.success());
+        let acl_before = acl(&target);
+        assert_eq!(acl_before.len(), 1, "{acl_before:?}");
+
+        let backup = backup_path(&target);
+        clone_backup(&target, &backup).unwrap();
+        assert_eq!(
+            xattr(&backup, "com.apple.quarantine").as_deref(),
+            Some(&value[..])
+        );
+        assert_eq!(acl(&backup), acl_before);
+
+        let new = temp_path(&target, "pdf");
+        write(&new, b"new");
+        replace(&target, &new, Retry::default()).unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"new");
+        assert_eq!(
+            xattr(&target, "com.apple.quarantine").as_deref(),
+            Some(&value[..])
+        );
+        assert_eq!(acl(&target), acl_before);
+        // The deny-delete ACE would block the temp dir cleanup.
+        for f in [&target, &backup] {
+            let _ = std::process::Command::new("chmod")
+                .args(["-N"])
+                .arg(f)
+                .status();
+        }
+    }
+
+    #[cfg(windows)]
+    mod win_attrs {
+        use super::*;
+
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn SetFileAttributesW(name: *const u16, attributes: u32) -> i32;
+        }
+        pub const HIDDEN: u32 = 0x2;
+
+        pub fn set_attributes(p: &Path, attributes: u32) {
+            use std::os::windows::ffi::OsStrExt;
+            let w: Vec<u16> = p.as_os_str().encode_wide().chain([0]).collect();
+            // SAFETY: valid NUL-terminated wide path.
+            assert_ne!(unsafe { SetFileAttributesW(w.as_ptr(), attributes) }, 0);
+        }
+
+        pub fn attributes(p: &Path) -> u32 {
+            use std::os::windows::fs::MetadataExt;
+            fs::metadata(p).unwrap().file_attributes()
+        }
+
+        /// The ACEs `icacls` lists for `p` (without the path).
+        pub fn aces(p: &Path) -> Vec<String> {
+            let out = std::process::Command::new("icacls")
+                .arg(p)
+                .output()
+                .unwrap();
+            let text = String::from_utf8_lossy(&out.stdout).replace(&*p.to_string_lossy(), "");
+            text.lines()
+                .map(str::trim)
+                .filter(|l| l.contains(':') && !l.starts_with("Successfully"))
+                .map(str::to_string)
+                .collect()
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn attributes_streams_and_acl_survive_backup_and_replace() {
+        use win_attrs::*;
+        let d = TempDir::new("attrs");
+        let target = d.0.join("X.pdf");
+        write(&target, b"old");
+        // Mark of the web, an explicit ACE (Users: read), hidden.
+        let zone = b"[ZoneTransfer]\r\nZoneId=3\r\n";
+        fs::write(format!("{}:Zone.Identifier", target.display()), zone).unwrap();
+        let st = std::process::Command::new("icacls")
+            .arg(&target)
+            .args(["/grant", "*S-1-5-32-545:(R)"])
+            .status()
+            .unwrap();
+        assert!(st.success());
+        let aces_before = aces(&target);
+        set_attributes(&target, HIDDEN);
+
+        let backup = backup_path(&target);
+        clone_backup(&target, &backup).unwrap();
+        assert_ne!(attributes(&backup) & HIDDEN, 0);
+        assert_eq!(
+            fs::read(format!("{}:Zone.Identifier", backup.display())).unwrap(),
+            zone
+        );
+        assert_eq!(aces(&backup), aces_before);
+
+        let new = temp_path(&target, "pdf");
+        write(&new, b"new");
+        replace(&target, &new, Retry::default()).unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"new");
+        assert_ne!(attributes(&target) & HIDDEN, 0);
+        assert_eq!(
+            fs::read(format!("{}:Zone.Identifier", target.display())).unwrap(),
+            zone
+        );
+        assert_eq!(aces(&target), aces_before);
     }
 
     #[test]
