@@ -258,6 +258,16 @@ fn add_layer(doc: &mut Document, page_id: ObjectId, font: ObjectId, text: &PageT
 /// line height and horizontal scaling (Tz) stretching it to the box width. Words except
 /// the last of a line carry a trailing space that spans the gap to the next word, so
 /// extracted text has spaces.
+/// One text piece: `text` at (x, y) with font size `size`, horizontally scaled (Tz) to
+/// `width`.
+fn piece(text: &str, x: f32, width: f32, y: f32, size: f32) -> String {
+    let units: Vec<u16> = text.encode_utf16().collect();
+    let natural = units.len() as f32 * GLYPH_WIDTH / 1000.0 * size;
+    let tz = 100.0 * width.max(0.1) / natural;
+    let hex: String = units.iter().map(|u| format!("{u:04X}")).collect();
+    format!("{tz:.2} Tz 1 0 0 1 {x:.2} {y:.2} Tm <{hex}> Tj\n")
+}
+
 fn layer_content(text: &PageText, m: [f32; 6], dw: f32, dh: f32) -> String {
     let (sx, sy) = (dw / text.width as f32, dh / text.height as f32);
     let mut c = format!(
@@ -275,18 +285,13 @@ fn layer_content(text: &PageText, m: [f32; 6], dw: f32, dh: f32) -> String {
         c += &format!("/{FONT_NAME} {size:.2} Tf\n");
         let y = dh - bottom * sy;
         for (i, w) in line.words.iter().enumerate() {
-            let next = line.words.get(i + 1);
-            let s = if next.is_some() {
-                format!("{} ", w.text)
-            } else {
-                w.text.clone()
-            };
-            let units: Vec<u16> = s.encode_utf16().collect();
-            let right = next.map_or(w.x1, |n| n.x0.max(w.x1));
-            let natural = units.len() as f32 * GLYPH_WIDTH / 1000.0 * size;
-            let tz = 100.0 * ((right - w.x0) * sx).max(0.1) / natural;
-            let hex: String = units.iter().map(|u| format!("{u:04X}")).collect();
-            c += &format!("{tz:.2} Tz 1 0 0 1 {:.2} {y:.2} Tm <{hex}> Tj\n", w.x0 * sx);
+            // The word's letters fill exactly its box, then a space fills the gap to the next
+            // word: viewers that size character boxes by glyph advance (pdfium: Chrome, Edge)
+            // highlight the whole word, and extraction still gives "word word".
+            c += &piece(&w.text, w.x0 * sx, (w.x1 - w.x0) * sx, y, size);
+            if let Some(n) = line.words.get(i + 1) {
+                c += &piece(" ", w.x1 * sx, (n.x0 - w.x1) * sx, y, size);
+            }
         }
     }
     c += "ET\nQ\n";
@@ -356,9 +361,15 @@ mod tests {
             }],
         };
         let c = layer_content(&text, [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], 100.0, 100.0);
-        let ab = c.find("<006100620020>").unwrap(); // "ab " with trailing space
-        let c_pos = c.find("<0063>").unwrap();
-        assert!(ab < c_pos);
+        // "ab" fills its box (x 0–10), the space the gap (10–20), then "c".
+        let ab = c
+            .find("100.00 Tz 1 0 0 1 0.00 90.00 Tm <00610062> Tj")
+            .unwrap();
+        let space = c
+            .find("200.00 Tz 1 0 0 1 10.00 90.00 Tm <0020> Tj")
+            .unwrap();
+        let c_pos = c.find("Tm <0063> Tj").unwrap();
+        assert!(ab < space && space < c_pos, "{c}");
         assert!(c.contains("3 Tr"));
     }
 }

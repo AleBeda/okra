@@ -1,7 +1,7 @@
 # Progress
 
 **Current phase:** 7 — TUI, settings, CLI (done, owner to try interactively); Phase 8 next; Phase 4 leftovers open
-**Next step:** (1) Owner: try the TUI (`okra` after `cargo build --release && scripts/fetch-runtime.sh`, or `okra --dir DIR`) and report what to change. (2) Phase 8 (packaging; Sonnet): macOS universal binary, Windows portable zip (okra.exe, pdfium.dll, VC++ runtime DLLs, tessdata incl. osd, models), release workflow, semver tags, THIRD-PARTY-NOTICES (ADR-0022). Phase 4 leftovers: vertical text, zh tiny vs medium, TW check. Carried over: header/footer re-OCR for single-digit page numbers; drawing light OCR and rotation (ADR-0018/0020). Owner still to try the spike bundle on Windows (Acrobat/Edge).
+**Next step:** (0) Owner: open `tests/data/viewer-check.pdf` (after `git pull`) in Edge and Acrobat: is the search highlight now full width, and is the selection still a few pixels low in Edge? (1) Owner: try the TUI (`okra` after `cargo build --release && scripts/fetch-runtime.sh`, or `okra --dir DIR`) and report what to change. (2) Phase 8 (packaging; Sonnet): macOS universal binary, Windows portable zip (okra.exe, pdfium.dll, VC++ runtime DLLs, tessdata incl. osd, models), release workflow, semver tags, THIRD-PARTY-NOTICES (ADR-0022). Phase 4 leftovers: vertical text, zh tiny vs medium, TW check. Carried over: header/footer re-OCR for single-digit page numbers; drawing light OCR and rotation (ADR-0018/0020).
 
 ## Phase checklist
 - [x] 0. Scaffold (repo, docs, CI, version/build-time)
@@ -115,4 +115,8 @@
 - Verified: unit tests (settings round trip and partial file; screen render on ratatui's TestBackend shows version, directories, queue gauge label, log, ETA; global progress; overrides not carried to the saved file; stale temp cleanup). Smoke run under a pseudo-terminal: watched directory processed, `q` quits. Not verified interactively (no real terminal here): owner to try.
 - Known: `+`/`-` while paused resumes (cap reapplied).
 - Windows CI found two Render services in one test process (pdfium binds once per process): `Render::start` now returns one shared service per process.
+
+### 2026-11-26 — Windows viewer check; text layer word boxes (Opus)
+- Owner on Windows 11: spike bundle runs, output byte-identical to CI; Acrobat Pro perfect (render, select, copy, search); Edge: highlight slightly low, search highlight short on the right. CJK "not carried over" was the English sample page read by the CJK engines (no CJK text in it); CJK extraction to check with a real Korean output.
+- `examples/layer_check.rs` measures the layer as pdfium sees it (Edge's engine family): right edges were 0.3–0.9 pt short (worst 7 pt) because a word and its trailing space were scaled together. Fix in `pdfwrite`: word letters scaled to the word box, the space to the gap; now within 0.03 pt on all edges against the word and line boxes. Vertical already exact in pdfium, so Edge's remaining offset is its own drawing. `tests/data/viewer-check.pdf` (synthetic sample) for the owner's recheck.
 
