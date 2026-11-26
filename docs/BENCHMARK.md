@@ -79,7 +79,7 @@ Same pages and references as round 2. `tessdata_best` = float LSTM models (Apach
 | en (crop) | best | 6.3 | 0.990 | 0.997 | 0.9933 | n/a |
 | ko | standard / best | 3.2 / 4.9 | | | 0.815 / 0.816 | 0.49 / 0.26 |
 
-- German: best is slightly better on words and recovers the 2 paragraph numbers the standard model missed (`[0O16]`-type misreads). English: no measurable difference. The US grant has no paragraph numbers, so English paragraph-number recall is still unmeasured (needs a US A1 sample). Korean: best doesn't fix Tesseract's lost text blocks.
+- German: best is slightly better on words and gets right the 2 paragraph numbers the standard model misread (`[0088]`→`[0083]`, `[0138]`→`[0133]`: 8/3 confusion; both would also be caught by a sequence check, since they duplicate the preceding numbers). English: no measurable difference. The US grant has no paragraph numbers, so English paragraph-number recall is still unmeasured (needs a US A1 sample). Korean: best doesn't fix Tesseract's lost text blocks.
 - Best costs ~2.3× the CPU of standard.
 - Scoring bug found and fixed: stale unpadded reference files (`p2.txt` next to `p02.txt`) from an earlier run were concatenated into the reference. The script now rebuilds the reference folder on every run. Round 2 numbers above were scored before the stale files existed and are unaffected. (Uncropped de Paddle rows and kr Korean v5 CER come from old unpadded output names, so their CER is order-distorted; F1 is not.)
 
