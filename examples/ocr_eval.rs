@@ -4,7 +4,7 @@
 //! Line-end hyphenation is joined and typographic quotes are folded to ASCII in both texts first.
 //! Prints one tab-separated line: cer, bag precision, recall, f1, paragraph-number recall.
 
-use ocrauto::eval;
+use okra::eval;
 use std::{env, fs};
 
 fn main() {

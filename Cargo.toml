@@ -1,10 +1,10 @@
 [package]
-name = "ocrauto"
+name = "okra"
 version = "0.1.0"
 edition = "2024"
 description = "Batch OCR for PDF files (patent publications) appearing in monitored directories"
 license = "MIT"
-repository = "https://github.com/AleBeda/ocrauto"
+repository = "https://github.com/AleBeda/okra"
 publish = false
 
 [dependencies]

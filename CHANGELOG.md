@@ -4,7 +4,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 ### Added
-- `ocrauto process FILE [-o OUT] [-l LANG]`: OCRs a PDF with Tesseract and writes a searchable PDF (invisible text layer in reading order, pages unchanged) and a `.txt`. Old invisible OCR layers are replaced; pages with visible text (born-digital) are not OCR'd, their text is extracted.
+- Project renamed from `ocrauto` to `okra`.
+- `--text txt,md|none` chooses the text outputs (default `txt`); the Markdown file (`## Page N` headings, escaped markup) is named by `--md-name md|md.txt|_md.txt`.
+- `okra process FILE [-o OUT] [-l LANG]`: OCRs a PDF with Tesseract and writes a searchable PDF (invisible text layer in reading order, pages unchanged) and a `.txt`. Old invisible OCR layers are replaced; pages with visible text (born-digital) are not OCR'd, their text is extracted.
 
 ## [0.1.0] — 2026-11-25
 ### Added

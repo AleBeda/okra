@@ -13,7 +13,7 @@ use std::path::Path;
 
 const GLYPHLESS_TTF: &[u8] = include_bytes!("../../assets/glyphless.ttf");
 /// Resource name of our font; unusual enough not to clash with existing fonts.
-const FONT_NAME: &str = "OcrautoGlyphless";
+const FONT_NAME: &str = "OkraGlyphless";
 /// Glyph advance of the glyphless font, in text space units per 1000 (font /DW).
 const GLYPH_WIDTH: f32 = 500.0;
 

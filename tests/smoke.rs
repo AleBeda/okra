@@ -2,7 +2,7 @@ use std::process::Command;
 
 #[test]
 fn version_flag_prints_semver_and_build_time() {
-    let out = Command::new(env!("CARGO_BIN_EXE_ocrauto"))
+    let out = Command::new(env!("CARGO_BIN_EXE_okra"))
         .arg("--version")
         .output()
         .unwrap();

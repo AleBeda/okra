@@ -25,9 +25,10 @@ About 90% of the corpus is English, so English quality comes first. Phase 1 benc
 
 ## ADR-0006 — .txt format · Accepted · 2026-11-25 (owner)
 Reading order (columns in sequence). Each paragraph starts with its `[0012]` number. A form feed plus the page number at each page break. Line numbers removed; hyphens at line ends rejoined. The .txt is generated **from the OCR result** (not re-extracted with `anydoc`), so reading order and paragraph numbers survive exactly.
+*Addendum 2026-11-26:* the `.txt` is now optional and can be written alongside, or replaced by, a Markdown file (ADR-0024). Its format is unchanged.
 
 ## ADR-0007 — Dedup: SQLite state DB + PDF marker · Accepted · 2026-11-25 (owner)
-The DB (rusqlite, bundled) stores content hashes of inputs and outputs. The output PDF carries a custom metadata key (e.g. `/OcrAutoVersion`), so a processed file is recognised after a rename or move. Clearing the queue marks files *dismissed*; they're picked up again only if their content changes.
+The DB (rusqlite, bundled) stores content hashes of inputs and outputs. The output PDF carries a custom metadata key (e.g. `/OkraVersion`), so a processed file is recognised after a rename or move. Clearing the queue marks files *dismissed*; they're picked up again only if their content changes.
 
 ## ADR-0008 — Failure policy · Accepted · 2026-11-25 (owner)
 Wait until the file size and mtime stop changing before starting. On failure, retry once, then mark failed in the log and leave the original untouched.
@@ -113,8 +114,19 @@ Validated by the packaging spike (`spikes/packaging`, CI workflow `spike-packagi
 - **PaddleOCR:** `oar-ocr` (Apache-2.0) with `ort` `download-binaries`, which links ONNX Runtime statically.
 - **pdfium:** `pdfium-render`, binding at runtime to `pdfium.dll` / `libpdfium.dylib` from bblanchon/pdfium-binaries, placed next to the executable.
 - **Text layer:** lopdf writes a Type0/Identity-H glyphless font (Tesseract's `pdf.ttf`, embedded) with ToUnicode, text render mode 3, one text object per OCR box, Tz-scaled to the box. Verified on corpus pages (en, ko, zh, ja) on macOS: extracts correctly and in reading order, pixel-identical rendering. Selection and search still need checking in Acrobat, Edge and Preview (owner).
-- **Portable layout** (no installer, no admin): `ocrauto.exe`, `pdfium.dll`, `tessdata/`, `models/` in one folder. The program ran from such a folder on Windows CI.
+- **Portable layout** (no installer, no admin): `okra.exe`, `pdfium.dll`, `tessdata/`, `models/` in one folder. The program ran from such a folder on Windows CI.
 - **Windows runtime dependencies** (dumpbin): system DLLs plus `DirectML.dll` (in System32 since Windows 10 1903; pulled in by ONNX Runtime) and the **Visual C++ runtime** (`VCRUNTIME140(_1).dll`, `MSVCP140(_1).dll`), which a clean Windows 11 may lack. Decision: ship the VC++ runtime DLLs app-local in the folder (Microsoft allows this for the redistributable files). A static CRT (`+crt-static`) would need every C++ part built /MT, including the prebuilt ONNX Runtime, so it's not worth it.
 - **macOS dependencies:** system libraries only (libc++, libSystem, libiconv, libobjc) plus `libpdfium.dylib`.
 - **Models:** PP-OCRv6 *tiny* has no Japanese kana (dictionary of 6,904 Chinese characters), so ja must use PP-OCRv6 *medium* (or another kana-capable recognizer). PP-OCRv6 medium dropped the brackets of `[0006]` on a JP page, so the layout/paragraph-number step must restore them.
 
+
+## ADR-0024 — Text outputs: `.txt` and/or Markdown, user-selectable · Accepted · 2026-11-26 (owner)
+The owner doesn't yet know which text format will be most useful, so both are offered, both rendered from the same in-memory page text:
+- **Setting "text outputs"**: any of `txt`, `md`, or none (PDF only). Default `txt`. CLI: `--text txt,md` / `--text none`.
+- **Setting "Markdown file name"**: `X.md` (default), `X.md.txt` or `X_md.txt`; the last two exist because some LLM upload forms reject `.md`. CLI: `--md-name md|md.txt|_md.txt`. All three differ from `X.txt`, so both files can coexist.
+- **Markdown format**: each page under a `## Page N` heading (instead of form feed + `[page N]`); paragraphs as in the `.txt` (one line each, `[0012]` first, dehyphenated) separated by blank lines; characters Markdown would read as markup are backslash-escaped (`\ * _ ` < |`, and line starts `#`, `>`, `-`, `+`, `=`, `1.`). Born-digital pages keep their extracted lines.
+- The heading style is fixed for now; a heading/comment toggle can be added if needed. Richer structure (titles, claims, tables) comes with the layout engine.
+- Module `pipeline::md`. The eval harness keeps scoring the `.txt`. Saved settings and the TUI controls arrive in Phase 7; until then the CLI flags are the only way to choose.
+
+## ADR-0025 — Project renamed `okra` · Accepted · 2026-11-26 (owner)
+The project, crate, binary and GitHub repo are renamed from `ocrauto` to `okra` (catchier). Build env var `OKRA_BUILD_TIME`; PDF font resource `OkraGlyphless`; planned dedup marker `/OkraVersion`. Git history is kept as is. The name `okra` is taken on crates.io (unrelated crate); irrelevant as the crate isn't published.

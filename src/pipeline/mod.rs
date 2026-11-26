@@ -1,6 +1,7 @@
-//! The per-file OCR pipeline: render → OCR → text layer + .txt (Phase 2: no layout
+//! The per-file OCR pipeline: render → OCR → text layer + .txt/.md (Phase 2: no layout
 //! engine yet, Tesseract's own page segmentation gives the reading order).
 
+pub mod md;
 pub mod ocr;
 pub mod pdfwrite;
 pub mod raster;
@@ -26,12 +27,13 @@ enum Page {
 }
 
 /// OCRs `input` and writes `output_pdf` (input plus a text layer on its image-only pages)
-/// and `output_txt`. Pages with visible text are left alone and their text is extracted
+/// and the text outputs that are `Some` (plain text, ADR-0006; Markdown, ADR-0024). Pages with visible text are left alone and their text is extracted
 /// (ADR-0015). `progress` is called after each page with (done, total).
 pub fn process(
     input: &Path,
     output_pdf: &Path,
-    output_txt: &Path,
+    output_txt: Option<&Path>,
+    output_md: Option<&Path>,
     engine: &mut dyn OcrEngine,
     mut progress: impl FnMut(usize, usize),
 ) -> Result<Summary> {
@@ -65,7 +67,12 @@ pub fn process(
             Page::Extracted(s) => PageContent::Extracted(s),
         })
         .collect();
-    std::fs::write(output_txt, txt::render(&contents))?;
+    if let Some(path) = output_txt {
+        std::fs::write(path, txt::render(&contents))?;
+    }
+    if let Some(path) = output_md {
+        std::fs::write(path, md::render(&contents))?;
+    }
 
     Ok(Summary {
         pages: total,

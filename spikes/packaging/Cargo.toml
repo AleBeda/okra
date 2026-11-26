@@ -5,7 +5,7 @@ edition = "2024"
 publish = false
 description = "Throwaway spike: prove Tesseract/Paddle/pdfium/lopdf build, bundle and produce a searchable PDF on macOS and Windows"
 
-# Not part of the ocrauto workspace.
+# Not part of the okra workspace.
 [workspace]
 
 [dependencies]

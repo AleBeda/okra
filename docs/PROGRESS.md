@@ -1,7 +1,7 @@
 # Progress
 
 **Current phase:** 2 — Core pipeline v1 (Opus)
-**Next step:** Phase 2 remaining: deskew in preprocess (check skewed samples first); PDF metadata marker can wait for Phase 5. Then Phase 3 (layout engine: templates, gutter/line-number removal, paragraph-number placement, printed page markers), measured on the EP A1 raster copy (word F1 0.919 baseline) and the US B2 body (0.991). In parallel: error analysis for the post-correction proposal. Owner still to try the spike bundle on Windows (Acrobat/Edge).
+**Next step:** Owner renames the GitHub repo and the project folder to `okra`; then update `git remote` and check CI (ADR-0025). Phase 2 remaining: deskew in preprocess (check skewed samples first); PDF metadata marker can wait for Phase 5. Then Phase 3 (layout engine: templates, gutter/line-number removal, paragraph-number placement, printed page markers), measured on the EP A1 raster copy (word F1 0.919 baseline) and the US B2 body (0.991). In parallel: error analysis for the post-correction proposal. Owner still to try the spike bundle on Windows (Acrobat/Edge).
 
 ## Phase checklist
 - [x] 0. Scaffold (repo, docs, CI, version/build-time)
@@ -20,9 +20,9 @@
 ## Log
 ### 2026-11-25 — Phase 0 (Opus)
 - Interviewed the owner. Decisions recorded in PLAN.md and DECISIONS.md.
-- Ran `cargo init` (edition 2024, v0.1.0). `build.rs` embeds the build time. `ocrauto --version` prints `0.1.0 (built …)`.
+- Ran `cargo init` (edition 2024, v0.1.0). `build.rs` embeds the build time. `okra --version` prints `0.1.0 (built …)`.
 - Added docs, MIT LICENSE (provisional pending the audit) and a GitHub Actions CI matrix (macOS, Windows).
-- Pushed to github.com/AleBeda/ocrauto.
+- Pushed to github.com/AleBeda/okra.
 
 ### 2026-11-25 — Phase 1 start (Opus)
 - Owner supplied the corpus in `tests/corpus/` (gitignored): CN B, DE U1, KR B1, US B2, WO A1, plus two full EPO file-wrapper downloads (EP17830981, EP19193791; 28 PDFs + toc.xml).
@@ -51,9 +51,14 @@
 ### 2026-11-26 — Phase 2 start: core pipeline (Opus)
 - Owner: viewer check passed in Preview (text selectable and searchable); Windows viewers not tried yet. The spike's text order was wrong (columns merged, paragraph numbers lumped), as expected: it had no reading order.
 - `cmake` installed by the owner; tesseract-rs now builds Tesseract from source locally too.
-- New modules: `pipeline::raster` (pdfium render at 300 dpi, grayscale, square pixels; visible-text check that looks into form XObjects; text extraction), `pipeline::ocr` (`OcrEngine` trait, `PageText` = paragraphs → lines → words; Tesseract engine via tesseract-rs, parsing TSV), `pipeline::pdfwrite` (strip Tr 3 text from old OCR, glyphless Type0 layer written in reading order with trailing spaces between words; CropBox/MediaBox inheritance, /Rotate via one display→user matrix), `pipeline::txt` (`[page N]` markers + form feeds, one line per paragraph, dehyphenated). CLI `ocrauto process FILE [-o OUT] [-l LANG] [--tessdata DIR]`. `scripts/fetch-runtime.sh` puts pdfium + tessdata next to the dev binaries.
+- New modules: `pipeline::raster` (pdfium render at 300 dpi, grayscale, square pixels; visible-text check that looks into form XObjects; text extraction), `pipeline::ocr` (`OcrEngine` trait, `PageText` = paragraphs → lines → words; Tesseract engine via tesseract-rs, parsing TSV), `pipeline::pdfwrite` (strip Tr 3 text from old OCR, glyphless Type0 layer written in reading order with trailing spaces between words; CropBox/MediaBox inheritance, /Rotate via one display→user matrix), `pipeline::txt` (`[page N]` markers + form feeds, one line per paragraph, dehyphenated). CLI `okra process FILE [-o OUT] [-l LANG] [--tessdata DIR]`. `scripts/fetch-runtime.sh` puts pdfium + tessdata next to the dev binaries.
 - Bugs found and fixed: Tesseract's library defaults to PSM_SINGLE_BLOCK (merged columns, CER 0.70); now PSM_AUTO like the CLI. Born-digital CN text sits in a form XObject, so the visible-text check now recurses into forms.
 - Verified: US B2 (55 pp, 81 s on one core), body pages vs USPTO text word F1 **0.991**, CER 0.8% (matches the benchmark). EP A1 raster copy vs its born-digital text: F1 0.919 (gutter line numbers and 2-column handling are Phase 3). FR, US A1 run fine; the US A1's old OCR layer is replaced, not doubled. Rendering pixel-identical on all checked pages. CN/JP/EP born-digital: 0 pages OCR'd, text extracted. Unit tests (rotation matrix corners, Tr 3 stripping with q/Q, layer order, TSV grouping, txt format) + an end-to-end test on the committed synthetic `tests/data/sample.pdf`.
 - CI: caches the tesseract-rs build, runs `fetch-runtime.sh` before the tests, `actions/checkout@v5` (Node 20 warning).
 - Open: born-digital pages that also contain drawings as images get no OCR for the image part (ADR-0015 as written); the pdf marker (Phase 5); deskew.
 
+
+### 2026-11-26 — Rename to okra; Markdown output (Opus)
+- Renamed `ocrauto` → `okra` in the crate, binary, env var (`OKRA_BUILD_TIME`), font resource, code and all docs (ADR-0025). Git history unchanged. Pending: the owner renames the GitHub repo and the folder; then `git remote set-url origin https://github.com/AleBeda/okra.git`. Claude Code keeps per-project memory under `~/.claude/projects/<folder path>`; after the folder rename move `-Users-alexb-Documents-Rust-ocrauto` to the new path name to keep it.
+- New `pipeline::md` and CLI options `--text txt,md|none` and `--md-name md|md.txt|_md.txt` (ADR-0024; ADR-0006 addendum). Saved settings/TUI controls in Phase 7.
+- Verified: fmt, clippy, all tests; unit tests for Markdown escaping and the three file names; the end-to-end test now writes both outputs (`_md.txt`) and checks them.

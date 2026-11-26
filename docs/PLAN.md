@@ -1,4 +1,4 @@
-# ocrauto — Project Plan
+# okra — Project Plan
 
 ## Context
 Original requirements: `docs/REQUIREMENTS.md` (the project brief, 2026-11-25). The requirements interview took place on 2026-11-25; its answers are recorded below. This plan is meant to be carried out in phases by Sonnet- or Opus-class LLMs across sessions. Progress lives in `docs/PROGRESS.md`. OCR work starts in Phase 1, after sample PDFs are supplied.
@@ -10,10 +10,10 @@ Original requirements: `docs/REQUIREMENTS.md` (the project brief, 2026-11-25). T
 - **OCR engine:** the default favours English (about 90% of the corpus). Phase 1 runs a **benchmark** of Tesseract against PaddleOCR (oar-ocr / ONNX) on your samples, then we pick one.
 - The monitor scans **top level only**, with no recursion.
 - **Samples arrive before Phase 1.** Proposed location: `tests/corpus/` (gitignored if confidential).
-- **.txt format:** reading order, columns in sequence, each paragraph starting with its `[0012]` number, a form-feed plus the page number at page breaks, line numbers removed, and hyphens at line ends rejoined.
+- **.txt format:** reading order, columns in sequence, each paragraph starting with its `[0012]` number, a form-feed plus the page number at page breaks, line numbers removed, and hyphens at line ends rejoined. *(2026-11-26: a Markdown output can be written instead of or alongside it, ADR-0024.)*
 - **Dedup:** a SQLite state DB keyed by content hash, plus a custom metadata marker written into the output PDF.
 - **Failures:** wait until the file size stops changing, retry once, then skip. Log it and leave the original untouched.
-- **GitHub repo already exists.** https://github.com/AleBeda/ocrauto (private).
+- **GitHub repo already exists.** https://github.com/AleBeda/okra (private).
 
 ## Challenges and recommendations recorded in docs/DECISIONS.md
 1. **Write the .txt from the OCR result, not with `anydoc`.** The pipeline already has reading order, paragraph numbers and page numbers in hand. Re-extracting from the PDF would lose that order. Drop anydoc.
@@ -44,6 +44,7 @@ src/
     paranum.rs       [0012] detect/repair (O→0, I/l→1), sequence validation
     pdfwrite.rs      strip old Tr3 text, add invisible text layer (GlyphLess Identity-H font + ToUnicode, works for CJK), metadata marker
     txt.rs
+    md.rs            Markdown output (ADR-0024)
   fsops.rs           clone backup: macOS clonefile; Windows copy + std FileTimes set_created/modified + readonly attr
   tui/               ratatui: dirs pane, queue + per-file progress bars, global bar + ETA, log, settings, clear actions, version/build in header
 tests/ examples/ docs/ build.rs
@@ -52,12 +53,12 @@ tests/ examples/ docs/ build.rs
 ## Phases (recommended model in brackets)
 - **0. Scaffold [Sonnet]:** cargo init (0.1.0), build.rs build timestamp, .gitignore, MIT LICENSE (provisional), README, a project-level CLAUDE.md (how to resume work, conventions), and docs/{PLAN, PROGRESS, DECISIONS, ARCHITECTURE, LAYOUTS}.md, CHANGELOG.md. Git init, push to the existing private repo, and add a GitHub Actions CI matrix for macOS and Windows (fmt, clippy, test). *Done 2026-11-25.*
 - **1. Corpus and benchmark [Opus]:** catalogue the sample layouts in LAYOUTS.md, write ground-truth .txt for about 10–20 pages, and build an evaluation harness (CER, paragraph-number accuracy, column-order check, line-number leakage). Benchmark Tesseract against PaddleOCR (EN first, then DE/FR/CJK) and record the result as an ADR. Final license audit.
-- **2. Core pipeline v1 [Opus design, Sonnet impl]:** raster → preprocess → OCR → text-layer PDF writer → txt, for single-column English. CLI `ocrauto process FILE`.
+- **2. Core pipeline v1 [Opus design, Sonnet impl]:** raster → preprocess → OCR → text-layer PDF writer → txt, for single-column English. CLI `okra process FILE`.
 - **3. Layout engine [Opus]:** templates, classifier, gutter and two-column handling, line-number removal, paragraph-number repair, page numbers kept. Gated by eval-harness thresholds.
 - **4. Languages [Sonnet; Opus for CJK layout]:** language detection, DE/FR/JA/KO/zh-Hans/zh-Hant models, vertical-text check.
 - **5. File operations and dedup [Sonnet, Opus review for Windows]:** backup clone with identical times and permissions (tested on both OSes), atomic replace, hash DB plus PDF marker, failure and retry policy.
 - **6. Watcher and scheduler [Opus design, Sonnet impl]:** directory-priority page queue, core cap that can change while running, live global ETA that takes new arrivals into account.
-- **7. TUI, settings, CLI [Sonnet]:** every UI feature in the prompt, with settings, log and state persisted.
+- **7. TUI, settings, CLI [Sonnet]:** every UI feature in the prompt, with settings, log and state persisted; includes the text-output settings of ADR-0024.
 - **8. Packaging [Sonnet]:** macOS universal binary; Windows portable zip with pdfium.dll, onnxruntime.dll and models, no admin rights. Release workflow, semver tags.
 - **9. Hardening [Opus]:** run the regression corpus in CI, check performance, document every layout template.
 

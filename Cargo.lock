@@ -1567,7 +1567,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "ocrauto"
+name = "okra"
 version = "0.1.0"
 dependencies = [
  "anyhow",
