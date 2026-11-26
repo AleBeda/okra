@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Assembles the portable bundle (ADR-0023, ADR-0035) from a release build:
+#   okra[.exe], the pdfium library, tessdata/ (eng, deu, fra, osd), models/ (PaddleOCR),
+#   on Windows the Visual C++ runtime DLLs, README.txt, LICENSE, THIRD-PARTY-NOTICES.txt;
+# then archives it as dist/okra-<version>-<platform>.zip. Downloads are checked against
+# packaging/runtime.sha256. Needs: a `cargo build --release` first, curl, cargo-about.
+# Usage: scripts/bundle.sh            (the platform is the one it runs on)
+set -euo pipefail
+cd "$(dirname "$0")/.."
+version=$(awk -F'"' '/^version/{print $2; exit}' Cargo.toml)
+case "$(uname -s)-$(uname -m)" in
+  Darwin-arm64) platform=macos-arm64 pkg=pdfium-mac-arm64.tgz lib=lib/libpdfium.dylib exe=okra ;;
+  MINGW*|MSYS*) platform=windows-x64 pkg=pdfium-win-x64.tgz lib=bin/pdfium.dll exe=okra.exe ;;
+  *) echo "unsupported platform: $(uname -s)-$(uname -m)" >&2; exit 1 ;;
+esac
+name=okra-$version-$platform
+dist=dist; b=$dist/$name; work=$dist/work
+rm -rf "${b:?}" "${work:?}"; mkdir -p "$b/tessdata" "$b/models" "$work"
+
+cp "target/release/$exe" "$b/"
+
+# pdfium (bblanchon/pdfium-binaries, latest) with its license files.
+curl -sSfL "https://github.com/bblanchon/pdfium-binaries/releases/latest/download/$pkg" | tar xz -C "$work"
+cp "$work/$lib" "$b/"
+
+# OCR models: eng standard, deu/fra best (ADR-0004), osd (ADR-0021); PaddleOCR (ADR-0028).
+fetch() { curl -sSfL --retry 3 -o "$b/$1" "$2"; }
+fetch tessdata/eng.traineddata https://github.com/tesseract-ocr/tessdata/raw/main/eng.traineddata
+fetch tessdata/osd.traineddata https://github.com/tesseract-ocr/tessdata/raw/main/osd.traineddata
+fetch tessdata/deu.traineddata https://github.com/tesseract-ocr/tessdata_best/raw/main/deu.traineddata
+fetch tessdata/fra.traineddata https://github.com/tesseract-ocr/tessdata_best/raw/main/fra.traineddata
+ms="https://www.modelscope.cn/api/v1/models/greatv/oar-ocr/repo?Revision=master&FilePath="
+for f in pp-ocrv6_medium_det.onnx pp-ocrv6_medium_rec.onnx ppocrv6_dict.txt \
+         korean_pp-ocrv5_mobile_rec.onnx ppocrv5_korean_dict.txt; do
+  fetch "models/$f" "$ms$f"
+done
+sums=$PWD/packaging/runtime.sha256
+if [[ $platform == macos-* ]]; then (cd "$b" && shasum -a 256 -c --quiet "$sums")
+else (cd "$b" && sha256sum -c --quiet "$sums"); fi
+
+# Visual C++ runtime, app-local (ADR-0023).
+if [[ $platform == windows-x64 ]]; then
+  vs=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath)
+  crt=$(find "$vs/VC/Redist/MSVC" -type d -path "*/x64/Microsoft.VC14*.CRT" | sort | tail -1)
+  cp "$crt"/vcruntime140*.dll "$crt"/msvcp140*.dll "$b/"
+fi
+
+sed "s/@VERSION@/$version/" packaging/README.txt > "$b/README.txt"
+cp LICENSE "$b/LICENSE.txt"
+
+# Third-party notices (ADR-0022): Rust crates via cargo-about, then the native parts.
+{
+  echo "okra $version — third-party software"
+  echo "======================================"
+  echo
+  echo "okra includes the following software and data, under their own licenses."
+  echo
+  cargo about generate -c packaging/about.toml packaging/about.hbs 2>/dev/null
+  section() { printf '\n%s\n%s\n%s\n\n' "================================================================================" "$1" "================================================================================"; }
+  section "Tesseract OCR 5.5.2 (Apache-2.0), linked statically; also the glyphless font embedded in output PDFs"
+  cat packaging/licenses/tesseract-LICENSE.txt
+  section "Leptonica 1.87 (BSD-2-Clause), linked statically"
+  cat packaging/licenses/leptonica-LICENSE.txt
+  section "ONNX Runtime (MIT), linked statically"
+  cat packaging/licenses/onnxruntime-LICENSE.txt
+  section "ONNX Runtime third-party notices"
+  cat packaging/licenses/onnxruntime-ThirdPartyNotices.txt
+  section "PDFium binaries (bblanchon/pdfium-binaries), $(basename "$lib")"
+  cat "$work/LICENSE"
+  for f in "$work"/licenses/*; do section "PDFium component: $(basename "$f")"; cat "$f"; done
+  section "Tesseract models tessdata (eng, osd) (Apache-2.0)"
+  cat packaging/licenses/tessdata-LICENSE.txt
+  section "Tesseract models tessdata_best (deu, fra) (Apache-2.0)"
+  cat packaging/licenses/tessdata_best-LICENSE.txt
+  section "PaddleOCR models PP-OCRv6 medium, Korean PP-OCRv5 mobile (Apache-2.0), via oar-ocr"
+  cat packaging/licenses/paddleocr-LICENSE.txt
+} > "$b/THIRD-PARTY-NOTICES.txt"
+
+rm -rf "${work:?}"
+(cd "$dist" && rm -f "$name.zip" && if [[ $platform == windows-x64 ]]; then 7z a -tzip -bso0 "$name.zip" "$name"; else ditto -c -k --keepParent "$name" "$name.zip"; fi)
+echo "$dist/$name.zip ($(du -h "$dist/$name.zip" | cut -f1))"

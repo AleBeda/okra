@@ -1,0 +1,40 @@
+okra @VERSION@ — batch OCR for patent PDFs
+==========================================
+
+Portable: no installation, no administrator rights. Keep the files of this folder
+together; okra finds pdfium, tessdata/ and models/ next to itself.
+
+Start
+-----
+  Terminal UI (watches folders, shows progress):   okra
+  OCR files in place:                               okra process FILE.pdf ...
+  Watch folders without the UI:                     okra watch DIR ...
+  Forget processed files (retry failures):          okra forget --all
+  Help:                                             okra --help
+
+What it does: X.pdf gets an invisible, searchable text layer (the original is kept
+as X.ORIG.pdf), and X.txt (and/or X.md) with the text in reading order is written
+next to it. Languages: English, German, French (Tesseract); Chinese, Japanese,
+Korean (PaddleOCR). The language is detected automatically.
+
+First start
+-----------
+macOS: files downloaded with a browser are quarantined, and macOS refuses to open
+  unsigned programs. Remove the quarantine once, in Terminal:
+      xattr -dr com.apple.quarantine /path/to/this/folder
+Windows: if Windows says it protected your PC (SmartScreen), click "More info",
+  then "Run anyway". Or before unzipping: right-click the zip, Properties,
+  tick "Unblock".
+
+Settings and state
+------------------
+Settings (folders, cores, language, outputs) are saved by the terminal UI:
+  macOS   ~/Library/Application Support/okra/settings.toml
+  Windows %APPDATA%\okra\settings.toml
+Processed files are remembered in okra/state.sqlite in the local data folder
+(macOS ~/Library/Application Support, Windows %LOCALAPPDATA%).
+
+Licenses
+--------
+okra is MIT licensed (LICENSE). It includes Tesseract, Leptonica, ONNX Runtime,
+pdfium and OCR models under their own licenses: see THIRD-PARTY-NOTICES.txt.

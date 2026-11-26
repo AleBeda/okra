@@ -1,0 +1,99 @@
+# Release (ADR-0035): on a tag vX.Y.Z, builds the portable bundles on macOS (Apple Silicon)
+# and Windows (x64), smoke-tests them from the unpacked folder, and publishes a GitHub release
+# with the zips and the CHANGELOG section. Run by hand (workflow_dispatch) it builds and
+# tests the bundles and keeps them as workflow artifacts, without a release.
+name: release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  bundle:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            platform: macos-arm64
+            exe: okra
+          - os: windows-latest
+            platform: windows-x64
+            exe: okra.exe
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # Tesseract + Leptonica built from source by tesseract-rs (ADR-0023), as in CI.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Application Support/tesseract-rs
+            ~/AppData/Roaming/tesseract-rs
+          key: tesseract-rs-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: tesseract-rs-${{ runner.os }}-
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about
+      - name: Tag matches the version in Cargo.toml
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          version=$(awk -F'"' '/^version/{print $2; exit}' Cargo.toml)
+          [[ "${GITHUB_REF_NAME}" == "v$version" ]] || { echo "tag ${GITHUB_REF_NAME} != v$version"; exit 1; }
+      - run: cargo build --release
+      - run: scripts/bundle.sh
+      - name: Dependencies of the executable
+        run: |
+          b=$(ls -d dist/okra-*-${{ matrix.platform }})
+          if [[ $RUNNER_OS == Windows ]]; then
+            vs=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath)
+            dumpbin=$(find "$vs/VC/Tools/MSVC" -path "*Hostx64/x64/dumpbin.exe" | head -1)
+            "$dumpbin" -nologo -dependents "$b/${{ matrix.exe }}"
+          else
+            otool -L "$b/${{ matrix.exe }}"
+          fi
+      - name: Smoke test from the unpacked bundle
+        run: |
+          set -eux
+          t=$RUNNER_TEMP/smoke; rm -rf "$t"; mkdir -p "$t"
+          zip=$(ls dist/okra-*-${{ matrix.platform }}.zip)
+          if [[ $RUNNER_OS == Windows ]]; then 7z x -bso0 -o"$t" "$zip"; else ditto -x -k "$zip" "$t"; fi
+          okra=$(ls -d "$t"/okra-*)/${{ matrix.exe }}
+          cp tests/data/sample.pdf "$t/"
+          cd "$t"
+          unset TESSDATA_PREFIX OKRA_MODELS
+          "$okra" --version
+          "$okra" process sample.pdf -o eng.pdf
+          grep -q "sensing unit detects a sequence of taps" eng.txt
+          "$okra" process sample.pdf -l kor -o kor.pdf
+          test -s kor.pdf
+      - uses: actions/upload-artifact@v4
+        with:
+          name: okra-${{ matrix.platform }}
+          path: dist/okra-*.zip
+          compression-level: 0
+
+  release:
+    needs: bundle
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Release notes from CHANGELOG.md
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          awk -v v="$v" '$0 ~ "^## \\[" v "\\]" {on=1; next} on && /^## \[/ {exit} on' CHANGELOG.md > notes.md
+          test -s notes.md || { echo "no CHANGELOG section for $v"; exit 1; }
+      - run: gh release create "$GITHUB_REF_NAME" dist/okra-*.zip --title "okra ${GITHUB_REF_NAME#v}" --notes-file notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}
