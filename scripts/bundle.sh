@@ -34,9 +34,10 @@ for f in pp-ocrv6_medium_det.onnx pp-ocrv6_medium_rec.onnx ppocrv6_dict.txt \
          korean_pp-ocrv5_mobile_rec.onnx ppocrv5_korean_dict.txt; do
   fetch "models/$f" "$ms$f"
 done
+# (tr: a Windows checkout may have CRLF line ends.)
 sums=$PWD/packaging/runtime.sha256
-if [[ $platform == macos-* ]]; then (cd "$b" && shasum -a 256 -c --quiet "$sums")
-else (cd "$b" && sha256sum -c --quiet "$sums"); fi
+if [[ $platform == macos-* ]]; then (cd "$b" && tr -d '\r' < "$sums" | shasum -a 256 -c --quiet -)
+else (cd "$b" && tr -d '\r' < "$sums" | sha256sum -c --quiet -); fi
 
 # Visual C++ runtime, app-local (ADR-0023).
 if [[ $platform == windows-x64 ]]; then

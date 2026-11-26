@@ -2,19 +2,35 @@
 
 Automatic batch OCR for PDF files (mainly patent publications) that appear in monitored directories. Each processed `X.pdf` becomes a searchable PDF with the same name. A metadata-identical backup `X.ORIG.pdf` and a plain-text `X.txt` (reading order, paragraph numbers kept, line numbers removed) are written next to it.
 
-Status: **early development (0.1.0)**. See `docs/PROGRESS.md`.
+Status: **early development**. See `docs/PROGRESS.md`.
 
 - Platforms: macOS 26, Windows 11 (user mode)
 - Languages: English (default), German, French, Japanese, Korean, Chinese (Simplified and Traditional)
 
-Development setup (macOS; Windows: same steps in Git Bash with Visual Studio Build Tools):
+## Install
+
+Download `okra-<version>-macos-arm64.zip` or `okra-<version>-windows-x64.zip` from the [releases](https://github.com/AleBeda/okra/releases), unzip it anywhere and run `okra` from that folder (no installer, no admin rights). The folder's `README.txt` explains the first start (macOS quarantine, Windows SmartScreen).
+
+```
+okra                          # terminal UI: watch folders, progress, settings
+okra process X.pdf ...        # OCR in place: X.pdf + X.ORIG.pdf + X.txt
+okra watch DIR ...            # watch folders without the UI
+okra forget --all             # retry failed and dismissed files
+```
+
+## Development
+
+macOS (Windows: same steps in Git Bash with Visual Studio Build Tools):
 ```
 brew install cmake                # tesseract-rs builds Tesseract + Leptonica from source
 scripts/fetch-runtime.sh          # pdfium library + tessdata next to target/{debug,release}
 cargo build --release
 target/release/okra process input.pdf -o output.pdf   # also writes output.txt
-target/release/okra process input.pdf --text txt,md --md-name md.txt   # + input.ocr.md.txt
+target/release/okra process input.pdf --text txt,md   # in place, + input.md
+scripts/bundle.sh                 # portable bundle in dist/ (needs cargo-about)
 ```
+
+Release: bump `version` in `Cargo.toml`, move the CHANGELOG's Unreleased section under `## [X.Y.Z] — date`, commit, then `git tag vX.Y.Z && git push origin vX.Y.Z`. The `release` workflow builds, smoke-tests and publishes the bundles (ADR-0035).
 
 Docs: [PLAN](docs/PLAN.md) · [PROGRESS](docs/PROGRESS.md) · [DECISIONS](docs/DECISIONS.md) · [ARCHITECTURE](docs/ARCHITECTURE.md) · [LAYOUTS](docs/LAYOUTS.md)
 
