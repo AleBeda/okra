@@ -1,6 +1,8 @@
 //! The Markdown output (ADR-0024): the same text as the `.txt`, with each page under a
-//! `## Page N` heading (`### Column N` for column markers) instead of a form feed and `[page N]` marker. Text that Markdown
-//! would read as formatting is escaped.
+//! `## Page N` heading instead of a form feed and `[page N]` marker. Column markers stay
+//! inline as `[col. N]` (a marker before a paragraph starts that paragraph's first line),
+//! so every column looks the same whether or not a paragraph runs over the column break.
+//! Text that Markdown would read as formatting is escaped.
 
 use crate::pipeline::txt::{Item, PageContent, items};
 use std::path::{Path, PathBuf};
@@ -21,7 +23,7 @@ pub fn render(pages: &[PageContent]) -> String {
             PageContent::Layout(layout) => {
                 for item in items(layout) {
                     match item {
-                        Item::Column(c) => out += &format!("### Column {c}\n\n"),
+                        Item::Column(c) => out += &format!("[col. {c}] "),
                         Item::Paragraph(p) => {
                             out += &escape(&p);
                             out += "\n\n";
@@ -126,7 +128,7 @@ mod tests {
         ]);
         assert_eq!(
             out,
-            "## Page 1\n\n[0012] A \\*b\\* embodiment.\n\n### Column 14\n\nx\n\n## Page 2\n\n\\# 5\n1\\. claim\n\n"
+            "## Page 1\n\n[0012] A \\*b\\* embodiment.\n\n[col. 14] x\n\n## Page 2\n\n\\# 5\n1\\. claim\n\n"
         );
     }
 }

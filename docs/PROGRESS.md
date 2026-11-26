@@ -122,3 +122,6 @@
 - `examples/layer_check.rs` measures the layer as pdfium sees it (Edge's engine family): right edges were 0.3–0.9 pt short (worst 7 pt) because a word and its trailing space were scaled together. Fix in `pdfwrite`: word letters scaled to the word box, the space to the gap; now within 0.03 pt on all edges against the word and line boxes. Vertical already exact in pdfium, so Edge's remaining offset is its own drawing. `tests/data/viewer-check.pdf` (synthetic sample) for the owner's recheck.
 - Owner recheck: Acrobat still perfect, Edge still slightly off. Deferred as nice to have (Open items).
 
+
+### 2026-11-26 — Markdown column markers made uniform (Opus)
+- Owner bug (`other/US5913228_pr2.pdf`): in Markdown, columns starting a paragraph were `### Column N` headings, columns starting mid-paragraph (2, 6, 10, 12, 14) inline `[col. N]`. Markdown now writes every column marker inline as `[col. N]` (before a paragraph: at the start of its first line), keeping markers inside paragraphs for line counts (ADR-0027 detail updated). Verified on the sample: all 14 columns in the same form.

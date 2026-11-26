@@ -4,6 +4,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 ### Fixed
+- Markdown: column markers are all written the same way, inline as `[col. N]` (before, a column starting with a new paragraph got a `### Column N` heading while one starting mid-paragraph got `[col. N]`).
 - Text layer: search and selection highlights now cover whole words in Chrome/Edge (the space after each word is positioned separately).
 
 ### Added
