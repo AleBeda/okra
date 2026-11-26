@@ -68,11 +68,26 @@ Notes:
 - Paragraph-number recall: Paddle 1.000 on de/ko; Tesseract 0.98 on de, 0.49 on ko.
 - Not run (script bug, fixed): Paddle Latin v5 / English v5 on crops.
 
+## Round 2b — 2026-11-26: Tesseract `tessdata_best` vs standard models
+Same pages and references as round 2. `tessdata_best` = float LSTM models (Apache-2.0, github.com/tesseract-ocr/tessdata_best); standard = Homebrew `tesseract-lang` (integer models). `ENGINES="tess tessbest" [CROP=1] scripts/bench_round2.sh`.
+
+| Set | Model | CPU s/page | P | R | F1 | para_R |
+|---|---|---|---|---|---|---|
+| de (crop) | standard | 2.7 | 0.985 | 0.991 | 0.988 | 0.980 |
+| de (crop) | **best** | 6.3 | 0.988 | 0.993 | **0.990** | **1.000** |
+| en (crop) | standard | 2.7 | 0.990 | 0.997 | 0.9933 | n/a |
+| en (crop) | best | 6.3 | 0.990 | 0.997 | 0.9933 | n/a |
+| ko | standard / best | 3.2 / 4.9 | | | 0.815 / 0.816 | 0.49 / 0.26 |
+
+- German: best is slightly better on words and recovers the 2 paragraph numbers the standard model missed (`[0O16]`-type misreads). English: no measurable difference. The US grant has no paragraph numbers, so English paragraph-number recall is still unmeasured (needs a US A1 sample). Korean: best doesn't fix Tesseract's lost text blocks.
+- Best costs ~2.3× the CPU of standard.
+- Scoring bug found and fixed: stale unpadded reference files (`p2.txt` next to `p02.txt`) from an earlier run were concatenated into the reference. The script now rebuilds the reference folder on every run. Round 2 numbers above were scored before the stale files existed and are unaffected. (Uncropped de Paddle rows and kr Korean v5 CER come from old unpadded output names, so their CER is order-distorted; F1 is not.)
+
 ### Conclusion (round 1 + 2)
 | Language | Best | Runner-up |
 |---|---|---|
-| en | Tesseract (0.993, 2.7 s) | Paddle v6 tiny (0.984, 2.8 s) |
-| de (fr assumed similar) | Tesseract (0.988) ≈ Paddle (0.984–0.985) | |
+| en | Tesseract standard (0.993, 2.7 s); best equal at 6.3 s | Paddle v6 tiny (0.984, 2.8 s) |
+| de (fr assumed similar) | Tesseract best (0.990, para_R 1.000) | Tesseract standard (0.988) ≈ Paddle (0.984–0.985) |
 | zh | Paddle v6 (char F1 0.992–1.000) | Tesseract (0.94–0.97) |
 | ja | Paddle v6 (round 1, qualitative) | Tesseract garbles Latin and digits |
 | ko | Paddle Korean v5 (0.996) | Tesseract unusable (0.815) |

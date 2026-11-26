@@ -1,7 +1,7 @@
 # Progress
 
 **Current phase:** 1 — Corpus & benchmark (Opus)
-**Next step:** Finish the Tesseract `tessdata_best` benchmark (`ENGINES="tess tessbest"`, with and without `CROP=1`), record it in `docs/BENCHMARK.md`, and finalize ADR-0004 (hybrid; standard or best models). Then do an error analysis of the remaining OCR errors and answer the owner's post-correction proposal (deterministic/dictionary vs embedded ML/LLM, learning from feedback).
+**Next step:** Packaging spike: Tesseract binding crate + Windows user-mode bundling, pdfium and ONNX Runtime binaries, and check that a lopdf-written invisible text layer is selectable and searchable (incl. CJK) in Preview, Acrobat and Edge. Then the license audit of the chosen stack, then Phase 2. In parallel: error analysis for the owner's post-correction proposal. Owner to confirm ADR-0009.
 
 ## Phase checklist
 - [x] 0. Scaffold (repo, docs, CI, version/build-time)
@@ -42,6 +42,7 @@
 
 ### 2026-11-26 — Engine strategy, language detection (Opus)
 - Owner prefers the **hybrid** (Tesseract for en/de/fr, PaddleOCR for zh/ja, plus the Korean model for ko), on condition that the Tesseract `tessdata_best` models are benchmarked first. Downloaded eng/deu/fra/kor best models (Apache-2.0) to `tests/models/tessdata_best/`. `scripts/bench_round2.sh` gained the `tessbest` engine and an `ENGINES` override. Run in progress.
+- Round 2b result: best = standard on en (0.9933 both), better on de (0.990 vs 0.988, paragraph numbers 1.000 vs 0.980), 2.3× CPU. ADR-0004 accepted: Tesseract (eng standard, deu/fra best) + PaddleOCR (v6 for zh/ja, Korean v5 for ko). Found and fixed a scoring bug (stale unpadded reference files).
 - Language-detection test on front pages and body pages. Latin strings on page 1 give the office (decisive for national publications, not for WO/EP). Tesseract OSD on page 1 is wrong for bilingual WO front pages (answers "Latin" for ko/ja); on body page 4 it was correct for all 6 documents (ko ×2, ja, zh, Latin ×2). Recorded as **ADR-0021** (supersedes ADR-0013), with the owner requirement that every language heuristic lives in one module (`src/pipeline/lang.rs`) as pure functions.
 - Open: owner's post-correction proposal (dictionary/heuristics or embedded ML/LLM, learning from user feedback, patent domain). Error analysis comes first.
 

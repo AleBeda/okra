@@ -58,7 +58,7 @@ for set in "${SETS[@]}"; do
     [[ $name == kr ]] && continue
     src=$O/$name/img; name=${name}_crop
   fi
-  d=$O/$name; mkdir -p "$d/img" "$d/gt"
+  d=$O/$name; rm -rf "$d/gt"; mkdir -p "$d/img" "$d/gt"   # no stale reference pages
   imgs=()
   for p in $pages; do
     if [[ $CROP == 1 ]]; then

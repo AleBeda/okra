@@ -11,8 +11,15 @@ The input is mixed. An existing invisible text layer (Tr 3) is stripped and repl
 ## ADR-0003 — In-place output, `X.ORIG.pdf` backup · Accepted · 2026-11-25 (owner)
 `X.pdf` is replaced by the searchable PDF (same name). The backup `X.ORIG.pdf` is a clone with identical creation/modification times and permissions. The monitor must exclude `*.ORIG.pdf`. Replacement: temp file in the same dir, then atomic rename. `X.pdf` keeps its creation time and permissions; mtime becomes the processing time. On Windows, retry while a viewer has the file locked.
 
-## ADR-0004 — OCR engine chosen by benchmark · Proposed · 2026-11-25 (owner)
+## ADR-0004 — OCR engine chosen by benchmark · Accepted (hybrid) · 2026-11-25 (owner)
 About 90% of the corpus is English, so English quality comes first. Phase 1 benchmarks Tesseract against PaddleOCR (PP-OCRv5 via `oar-ocr` / ONNX Runtime) on the owner's samples. Metrics: CER, paragraph-number accuracy, column order, speed. Engines sit behind a trait `OcrEngine`, so a hybrid (e.g. Tesseract for Latin, Paddle for CJK) remains possible. Notes: `oxidize-pdf` and `kreuzberg` wrap these engines rather than being engines themselves. `ocrs` handles Latin script only and can't cover CJK.
+**Decision (2026-11-26, owner chose the hybrid after benchmark rounds 1, 2 and 2b, see BENCHMARK.md):**
+- en: Tesseract, standard `eng` model (best model gives equal quality at 2.3× CPU). Re-check paragraph-number recall with best when a US A1 sample is available.
+- de, fr: Tesseract, `tessdata_best` models (better words, paragraph-number recall 1.000 vs 0.980).
+- zh-Hans, zh-Hant, ja: PaddleOCR PP-OCRv6 via `oar-ocr` (tiny vs medium still to settle; medium is ~15× the CPU).
+- ko: PaddleOCR Korean PP-OCRv5 recognizer with the PP-OCRv6 detector.
+- The model per language is one table in the engine module, so changing it is a one-line change.
+- Consequences: two engines to bundle (Tesseract + Leptonica, and ONNX Runtime), and the language must be known before OCR (ADR-0021).
 
 ## ADR-0005 — Top-level directory monitoring only · Accepted · 2026-11-25 (owner)
 
