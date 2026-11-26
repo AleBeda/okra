@@ -14,10 +14,13 @@ use crate::watch::{self, Watcher};
 use anyhow::Result;
 use crossterm::event::{self, Event as Term, KeyCode, KeyEvent, KeyEventKind};
 use ratatui::Frame;
-use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::layout::{Constraint, Layout, Margin, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, Gauge, List, ListItem, ListState, Paragraph};
+use ratatui::widgets::{
+    Block, Borders, Gauge, List, ListItem, ListState, Paragraph, Scrollbar, ScrollbarOrientation,
+    ScrollbarState,
+};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
@@ -32,6 +35,8 @@ const STALE_TEMP: Duration = Duration::from_secs(600);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Focus {
     Dirs,
+    Queue,
+    Log,
     Settings,
 }
 
@@ -50,8 +55,11 @@ pub struct View {
     pub message: String,
     /// The state DB was cleared: the watcher hands its files again.
     pub recheck: bool,
-    /// Terminal height in rows, for the limits of the log pane.
+    /// Terminal height in rows, for the limits of the log pane and the page size.
     pub rows: u16,
+    /// First queue file and first log entry shown (scrolling).
+    pub queue_top: usize,
+    pub log_top: usize,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -87,7 +95,7 @@ pub fn run(
     let mut view = View {
         settings: session,
         status: sched.status(),
-        log: sched.log(200),
+        log: sched.log(LOG_ENTRIES),
         paused: false,
         focus: Focus::Dirs,
         selected: 0,
@@ -96,6 +104,8 @@ pub fn run(
         message: String::new(),
         recheck: false,
         rows: 0,
+        queue_top: 0,
+        log_top: 0,
     };
     let mut terminal = ratatui::init();
     let mut last_poll = Instant::now() - Duration::from_secs(1);
@@ -106,7 +116,9 @@ pub fn run(
                     sched.enqueue(rank, &path);
                 }
                 last_poll = Instant::now();
-                view.log = sched.log(200);
+                let log = sched.log(LOG_ENTRIES);
+                view.log_top = anchor(&view.log, &log, view.log_top);
+                view.log = log;
             }
             while let Ok(e) = events.try_recv() {
                 if let Event::PageDone { .. } = e {
@@ -285,7 +297,9 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
         KeyCode::Char('q') => return false,
         KeyCode::Tab => {
             v.focus = match v.focus {
-                Focus::Dirs => Focus::Settings,
+                Focus::Dirs => Focus::Queue,
+                Focus::Queue => Focus::Log,
+                Focus::Log => Focus::Settings,
                 Focus::Settings => Focus::Dirs,
             }
         }
@@ -307,11 +321,24 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
         KeyCode::Char('F') => v.prompt = Some(Prompt::Confirm(Action::ForgetFiles)),
         KeyCode::Char('r') => v.prompt = Some(Prompt::Resize),
         KeyCode::Char('a') => v.prompt = Some(Prompt::AddDir(String::new())),
-        KeyCode::Up | KeyCode::Char('k') if v.focus == Focus::Dirs => {
-            v.selected = v.selected.saturating_sub(1)
-        }
-        KeyCode::Down | KeyCode::Char('j') if v.focus == Focus::Dirs => {
-            v.selected = (v.selected + 1).min(n.saturating_sub(1))
+        code if v.focus != Focus::Settings && scroll(code, 0, 1, 0).is_some() => {
+            let (middle, log) = pane_rows(v.rows, &v.settings);
+            match v.focus {
+                // The selection moves; the list follows it.
+                Focus::Dirs => {
+                    let max = n.saturating_sub(1);
+                    v.selected = scroll(code, v.selected, middle, max).unwrap_or(v.selected);
+                }
+                Focus::Queue => {
+                    let max = v.status.files.len().saturating_sub(middle);
+                    v.queue_top = scroll(code, v.queue_top, middle, max).unwrap_or(0);
+                }
+                Focus::Log => {
+                    let max = v.log.len().saturating_sub(log);
+                    v.log_top = scroll(code, v.log_top, log, max).unwrap_or(0);
+                }
+                Focus::Settings => {}
+            }
         }
         KeyCode::Char('K') if v.focus == Focus::Dirs && v.selected > 0 && v.selected < n => {
             v.settings.dirs.swap(v.selected, v.selected - 1);
@@ -378,6 +405,82 @@ fn global(v: &View) -> f64 {
         1.0
     } else {
         v.pages_done as f64 / total as f64
+    }
+}
+
+/// Log entries loaded from the state DB (newest first).
+const LOG_ENTRIES: usize = 200;
+
+/// A scroll key applied to position `pos` (first line shown, or the selection): ↑/↓ and
+/// `k`/`j` one line, PgUp/PgDn one `page`, Home/End to 0 / `max`; clamped to `max`. None
+/// for other keys.
+fn scroll(key: KeyCode, pos: usize, page: usize, max: usize) -> Option<usize> {
+    let page = page.max(1);
+    let to = match key {
+        KeyCode::Up | KeyCode::Char('k') => pos.saturating_sub(1),
+        KeyCode::Down | KeyCode::Char('j') => pos + 1,
+        KeyCode::PageUp => pos.saturating_sub(page),
+        KeyCode::PageDown => pos + page,
+        KeyCode::Home => 0,
+        KeyCode::End => max,
+        _ => return None,
+    };
+    Some(to.min(max))
+}
+
+/// The log's first shown entry after a refresh (`old` → `new`, newest first): at the top it
+/// stays at the top (newest entries come into view); scrolled down, it moves by the
+/// number of new entries, so the same entries stay in view. A cleared log starts over.
+fn anchor(old: &[LogEntry], new: &[LogEntry], top: usize) -> usize {
+    if top == 0 {
+        return 0;
+    }
+    let same = |a: &LogEntry, b: &LogEntry| {
+        (a.at, &a.path, &a.event, &a.detail) == (b.at, &b.path, &b.event, &b.detail)
+    };
+    match old
+        .first()
+        .and_then(|o| new.iter().position(|n| same(n, o)))
+    {
+        Some(added) => (top + added).min(new.len().saturating_sub(1)),
+        None => 0,
+    }
+}
+
+/// Inner heights (rows inside the borders) of the middle panes (directories, queue) and
+/// of the log pane, for a terminal of `rows` rows.
+fn pane_rows(rows: u16, s: &Settings) -> (usize, usize) {
+    let log = s.log_height.clamp(LOG_MIN, max_log(rows));
+    let middle = rows.saturating_sub(FIXED_ROWS - 6 + log).max(6);
+    (
+        middle.saturating_sub(2) as usize,
+        log.saturating_sub(2) as usize,
+    )
+}
+
+/// A pane title, with the visible range when the content doesn't fit (`Log (21–40 of 200)`).
+fn title(name: &str, top: usize, shown: usize, len: usize) -> String {
+    if len > shown {
+        format!(" {name} ({}–{} of {len}) ", top + 1, (top + shown).min(len))
+    } else {
+        format!(" {name} ({len}) ")
+    }
+}
+
+/// A scrollbar on the right border of `area` when `len` lines don't fit in `shown`.
+fn scrollbar(f: &mut Frame, area: Rect, top: usize, shown: usize, len: usize) {
+    if len > shown {
+        let mut state = ScrollbarState::new(len.saturating_sub(shown))
+            .position(top)
+            .viewport_content_length(shown);
+        f.render_stateful_widget(
+            Scrollbar::new(ScrollbarOrientation::VerticalRight),
+            area.inner(Margin {
+                vertical: 1,
+                horizontal: 0,
+            }),
+            &mut state,
+        );
     }
 }
 
@@ -460,7 +563,15 @@ pub fn draw(f: &mut Frame, v: &View) {
         dirs_area,
         &mut list_state,
     );
-    draw_queue(f, v, queue_area, divider(Style::new()));
+    let n = v.settings.dirs.len();
+    scrollbar(
+        f,
+        dirs_area,
+        v.selected,
+        dirs_area.height.saturating_sub(2) as usize,
+        n.max(1),
+    );
+    draw_queue(f, v, queue_area, divider(focused(Focus::Queue)));
 
     f.render_widget(
         Gauge::default()
@@ -469,9 +580,13 @@ pub fn draw(f: &mut Frame, v: &View) {
         overall,
     );
 
+    let shown = log.height.saturating_sub(2) as usize;
+    let log_top = v.log_top.min(v.log.len().saturating_sub(shown));
     let lines: Vec<Line> = v
         .log
         .iter()
+        .skip(log_top)
+        .take(shown)
         .map(|e| {
             let file = e
                 .path
@@ -488,11 +603,12 @@ pub fn draw(f: &mut Frame, v: &View) {
         Paragraph::new(lines).block(
             Block::new()
                 .borders(Borders::ALL)
-                .title(" Log ")
-                .border_style(divider(Style::new())),
+                .title(title("Log", log_top, shown, v.log.len()))
+                .border_style(divider(focused(Focus::Log))),
         ),
         log,
     );
+    scrollbar(f, log, log_top, shown, v.log.len());
 
     let s = &v.settings;
     let md = if s.md {
@@ -512,8 +628,9 @@ pub fn draw(f: &mut Frame, v: &View) {
         Some(Prompt::Confirm(a)) => format!("{a:?}? y/n"),
         None if !v.message.is_empty() => v.message.clone(),
         None => match v.focus {
-            Focus::Dirs => "a add · x remove · K/J move · Tab settings · p pause · +/- cores · c clear queue · L clear log · D clear dirs · F forget files · r resize · q quit".into(),
-            Focus::Settings => "l language · t txt · m md · n md name · Tab directories · q quit".into(),
+            Focus::Dirs => "a add · x remove · K/J move · Tab next pane · p pause · +/- cores · c clear queue · L clear log · D clear dirs · F forget files · r resize · q quit".into(),
+            Focus::Queue | Focus::Log => "↑/↓ PgUp/PgDn Home/End scroll · Tab next pane · p pause · +/- cores · c clear queue · L clear log · F forget files · r resize · q quit".into(),
+            Focus::Settings => "l language · t txt · m md · n md name · Tab next pane · q quit".into(),
         },
     };
     f.render_widget(
@@ -527,16 +644,21 @@ pub fn draw(f: &mut Frame, v: &View) {
 }
 
 fn draw_queue(f: &mut Frame, v: &View, area: Rect, border: Style) {
+    let len = v.status.files.len();
+    let shown = area.height.saturating_sub(2) as usize;
+    let top = v.queue_top.min(len.saturating_sub(shown));
     let block = Block::new()
         .borders(Borders::ALL)
-        .title(format!(" Queue ({}) ", v.status.files.len()))
+        .title(title("Queue", top, shown, len))
         .border_style(border);
     let inner = block.inner(area);
     f.render_widget(block, area);
+    scrollbar(f, area, top, shown, len);
     for (i, file) in v
         .status
         .files
         .iter()
+        .skip(top)
         .take(inner.height as usize)
         .enumerate()
     {
@@ -600,6 +722,8 @@ mod tests {
             message: String::new(),
             recheck: false,
             rows: 30,
+            queue_top: 0,
+            log_top: 0,
         }
     }
 
@@ -664,6 +788,73 @@ mod tests {
         assert_eq!(buf[(0, 30 - 3 - 12)].symbol(), "┌");
         let row: String = (0..100).map(|x| buf[(x, 29)].symbol()).collect();
         assert!(row.contains("resize:"), "{row}");
+    }
+
+    fn entry(i: usize) -> LogEntry {
+        LogEntry {
+            at: i as i64,
+            path: None,
+            event: "done".into(),
+            detail: format!("entry {i}"),
+        }
+    }
+
+    fn screen(v: &View, w: u16, h: u16) -> Vec<String> {
+        let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
+        t.draw(|f| draw(f, v)).unwrap();
+        let buf = t.backend().buffer();
+        (0..h)
+            .map(|y| (0..w).map(|x| buf[(x, y)].symbol()).collect())
+            .collect()
+    }
+
+    #[test]
+    fn scroll_keys() {
+        use KeyCode::*;
+        assert_eq!(scroll(Down, 0, 10, 50), Some(1));
+        assert_eq!(scroll(Char('k'), 0, 10, 50), Some(0));
+        assert_eq!(scroll(PageDown, 45, 10, 50), Some(50));
+        assert_eq!(scroll(PageUp, 15, 10, 50), Some(5));
+        assert_eq!(scroll(End, 3, 10, 50), Some(50));
+        assert_eq!(scroll(Home, 30, 10, 50), Some(0));
+        assert_eq!(scroll(Char('x'), 3, 10, 50), None);
+    }
+
+    #[test]
+    fn scrolled_log_keeps_its_entries_in_view() {
+        // Newest first: entries 9..0, then two new ones arrive.
+        let old: Vec<LogEntry> = (0..10).rev().map(entry).collect();
+        let new: Vec<LogEntry> = (0..12).rev().map(entry).collect();
+        assert_eq!(anchor(&old, &new, 0), 0);
+        assert_eq!(anchor(&old, &new, 3), 5);
+        assert_eq!(new[5].detail, old[3].detail);
+        assert_eq!(anchor(&old, &[], 3), 0);
+    }
+
+    #[test]
+    fn scrolled_panes_show_range_and_content() {
+        let mut v = view();
+        v.log = (0..50).rev().map(entry).collect();
+        v.log_top = 10;
+        v.focus = Focus::Log;
+        let rows = screen(&v, 100, 30);
+        let all = rows.join("\n");
+        // Log pane: 8 rows, 6 inside; entries 39..34 shown.
+        assert!(all.contains("Log (11–16 of 50)"), "{all}");
+        assert!(
+            all.contains("entry 39") && all.contains("entry 34"),
+            "{all}"
+        );
+        assert!(
+            !all.contains("entry 40") && !all.contains("entry 33"),
+            "{all}"
+        );
+        assert!(all.contains("PgUp/PgDn"), "{all}");
+        // Scrolling past the end stops at the last page.
+        let (_, log) = pane_rows(30, &v.settings);
+        assert_eq!(log, 6);
+        let max = v.log.len() - log;
+        assert_eq!(scroll(KeyCode::End, v.log_top, log, max), Some(44));
     }
 
     #[test]
