@@ -1,0 +1,227 @@
+//! Processing one file in place (ADR-0003, ADR-0007, ADR-0008, ADR-0029).
+//!
+//! Order, chosen so that a failure at any step leaves `X.pdf` as it was:
+//! 1. skip backups, files the state DB knows (done, dismissed, failed twice) and okra's own
+//!    output (PDF marker);
+//! 2. process into temporary files next to `X.pdf`;
+//! 3. no page OCR'd (born-digital): write the text files only, the PDF stays untouched;
+//! 4. else write the text files, clone the backup `X.ORIG.pdf` (an existing backup with the
+//!    same content is reused), replace `X.pdf` atomically, record both hashes.
+//!
+//! A failed attempt removes its temporary files and is recorded; the file is tried once
+//! more, then left alone until its content changes.
+
+use crate::fsops::{self, Retry};
+use crate::pipeline::engines::Engines;
+use crate::pipeline::lang::Lang;
+use crate::pipeline::md::MdName;
+use crate::pipeline::{self, Summary, pdfwrite};
+use crate::state::{self, State, Status};
+use anyhow::{Context, Result};
+use std::path::{Path, PathBuf};
+
+/// Attempts per file content (ADR-0008: retry once).
+pub const MAX_ATTEMPTS: u32 = 2;
+
+#[derive(Debug, Clone)]
+pub struct Options {
+    /// `None`: detect (ADR-0021).
+    pub language: Option<Lang>,
+    /// Write `X.txt`.
+    pub txt: bool,
+    /// Write the Markdown file under this name (ADR-0024).
+    pub md: Option<MdName>,
+    pub retry: Retry,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Skip {
+    /// `X.ORIG.pdf` and the like.
+    Backup,
+    /// Processed before (state DB), possibly under another name.
+    Done,
+    /// okra's own output (state DB or PDF marker).
+    Output,
+    /// Cleared from the queue by the user; taken again only if its content changes.
+    Dismissed,
+    /// Failed `MAX_ATTEMPTS` times; taken again only if its content changes.
+    Failed,
+}
+
+#[derive(Debug)]
+pub enum Outcome {
+    /// Text layer added: `X.pdf` replaced, original in `backup`.
+    Replaced {
+        summary: Summary,
+        backup: PathBuf,
+    },
+    /// Nothing to OCR (born-digital): only the text files were written.
+    TextOnly {
+        summary: Summary,
+    },
+    Skipped(Skip),
+    /// Gave up after the last attempt; `X.pdf` is untouched.
+    Failed {
+        error: String,
+        attempts: u32,
+    },
+}
+
+/// Processes `path` in place. Errors are only returned for the state DB itself; processing
+/// failures become `Outcome::Failed` (recorded and logged).
+pub fn run(
+    path: &Path,
+    opts: &Options,
+    state: &State,
+    engines: &mut Engines,
+    mut progress: impl FnMut(usize, usize),
+) -> Result<Outcome> {
+    let shown = path.display().to_string();
+    if fsops::is_backup(path) {
+        return Ok(Outcome::Skipped(Skip::Backup));
+    }
+    let hash = state::hash_file(path).with_context(|| format!("cannot read {shown}"))?;
+    if let Some(r) = state.find_by_hash(&hash)? {
+        let skip = match r.status {
+            Status::Done if r.input_hash != hash => Some(Skip::Output),
+            Status::Done => Some(Skip::Done),
+            Status::Dismissed => Some(Skip::Dismissed),
+            Status::Failed if r.attempts >= MAX_ATTEMPTS => Some(Skip::Failed),
+            // One failed attempt so far: try again (the count continues in the DB).
+            Status::Failed => None,
+        };
+        if let Some(skip) = skip {
+            return Ok(Outcome::Skipped(skip));
+        }
+    }
+    if pdfwrite::has_marker(path)? {
+        // Our output, not yet in this DB (another machine, a reset DB): remember it.
+        state.record_done(&shown, &hash, Some(&hash))?;
+        state.log(Some(&shown), "skip", "okra output (marker)")?;
+        return Ok(Outcome::Skipped(Skip::Output));
+    }
+    loop {
+        match attempt(path, &hash, opts, engines, &mut progress) {
+            Ok(outcome) => {
+                let out_hash = match &outcome {
+                    Outcome::Replaced { .. } => Some(state::hash_file(path)?),
+                    _ => None,
+                };
+                state.record_done(&shown, &hash, out_hash.as_deref())?;
+                let detail = match &outcome {
+                    Outcome::Replaced { summary, backup } => format!(
+                        "{} pages, {} OCR'd, language {}; backup {}",
+                        summary.pages,
+                        summary.ocr_pages,
+                        summary.language.lang,
+                        backup.display()
+                    ),
+                    Outcome::TextOnly { summary } => {
+                        format!("{} pages, born-digital: text files only", summary.pages)
+                    }
+                    _ => String::new(),
+                };
+                state.log(Some(&shown), "done", &detail)?;
+                return Ok(outcome);
+            }
+            Err(e) => {
+                let error = format!("{e:#}");
+                let attempts = state.record_failure(&shown, &hash, &error)?;
+                state.log(
+                    Some(&shown),
+                    "failed",
+                    &format!("attempt {attempts}: {error}"),
+                )?;
+                if attempts >= MAX_ATTEMPTS {
+                    return Ok(Outcome::Failed { error, attempts });
+                }
+            }
+        }
+    }
+}
+
+/// The text outputs for `path`: `X.txt` and the Markdown file, if wanted.
+fn text_paths(path: &Path, opts: &Options) -> (Option<PathBuf>, Option<PathBuf>) {
+    (
+        opts.txt.then(|| path.with_extension("txt")),
+        opts.md.map(|m| m.path(path)),
+    )
+}
+
+/// Temporary files of one attempt, removed when dropped unless persisted.
+struct Temps(Vec<PathBuf>);
+
+impl Drop for Temps {
+    fn drop(&mut self) {
+        for p in &self.0 {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+}
+
+fn attempt(
+    path: &Path,
+    hash: &str,
+    opts: &Options,
+    engines: &mut Engines,
+    progress: &mut impl FnMut(usize, usize),
+) -> Result<Outcome> {
+    let (txt, md) = text_paths(path, opts);
+    let temp_pdf = fsops::temp_path(path, "pdf");
+    let temp_txt = txt.as_ref().map(|_| fsops::temp_path(path, "txt"));
+    let temp_md = md.as_ref().map(|_| fsops::temp_path(path, "md"));
+    let _temps = Temps(
+        [Some(temp_pdf.clone()), temp_txt.clone(), temp_md.clone()]
+            .into_iter()
+            .flatten()
+            .collect(),
+    );
+    let summary = pipeline::process(
+        path,
+        &temp_pdf,
+        temp_txt.as_deref(),
+        temp_md.as_deref(),
+        engines,
+        opts.language,
+        progress,
+    )?;
+
+    // Text files first: if the PDF step fails, they're still right, and the retry rewrites them.
+    for (temp, dest) in [(temp_txt, txt), (temp_md, md)] {
+        if let (Some(temp), Some(dest)) = (temp, dest) {
+            fsops::persist(&temp, &dest, opts.retry)
+                .with_context(|| format!("cannot write {}", dest.display()))?;
+        }
+    }
+    if summary.ocr_pages == 0 {
+        return Ok(Outcome::TextOnly { summary });
+    }
+
+    let backup = existing_backup(path, hash)?.map_or_else(
+        || -> Result<PathBuf> {
+            let b = fsops::backup_path(path);
+            fsops::clone_backup(path, &b)
+                .with_context(|| format!("cannot create backup {}", b.display()))?;
+            Ok(b)
+        },
+        Ok,
+    )?;
+    fsops::replace(path, &temp_pdf, opts.retry)
+        .with_context(|| format!("cannot replace {}", path.display()))?;
+    Ok(Outcome::Replaced { summary, backup })
+}
+
+/// A backup of exactly this content from an interrupted earlier run (`X.ORIG.pdf`,
+/// `X.ORIG.2.pdf`, …), so a retry doesn't pile up copies.
+fn existing_backup(path: &Path, hash: &str) -> Result<Option<PathBuf>> {
+    for n in 1.. {
+        let candidate = fsops::backup_candidate(path, n);
+        if !candidate.exists() {
+            return Ok(None);
+        }
+        if state::hash_file(&candidate)? == hash {
+            return Ok(Some(candidate));
+        }
+    }
+    unreachable!()
+}

@@ -3,6 +3,7 @@
 //! would read as formatting is escaped.
 
 use crate::pipeline::txt::{Item, PageContent, items};
+use std::path::{Path, PathBuf};
 
 pub fn render(pages: &[PageContent]) -> String {
     let mut out = String::new();
@@ -40,6 +41,31 @@ pub fn render(pages: &[PageContent]) -> String {
     out
 }
 
+/// `X.md`, `X.md.txt` or `X_md.txt` (for tools that refuse `.md` uploads).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum MdName {
+    #[value(name = "md")]
+    Md,
+    #[value(name = "md.txt")]
+    MdTxt,
+    #[value(name = "_md.txt")]
+    UnderscoreMdTxt,
+}
+
+impl MdName {
+    /// The Markdown path for the output PDF `pdf`.
+    pub fn path(self, pdf: &Path) -> PathBuf {
+        let stem = pdf.with_extension("");
+        let mut name = stem.into_os_string();
+        name.push(match self {
+            MdName::Md => ".md",
+            MdName::MdTxt => ".md.txt",
+            MdName::UnderscoreMdTxt => "_md.txt",
+        });
+        PathBuf::from(name)
+    }
+}
+
 /// Escapes inline markup characters, and line starts that would make a heading, quote,
 /// list item or rule.
 fn escape(line: &str) -> String {
@@ -64,6 +90,17 @@ fn escape(line: &str) -> String {
 mod tests {
     use super::*;
     use crate::pipeline::txt::tests::{block, layout, line};
+
+    #[test]
+    fn markdown_names() {
+        let pdf = Path::new("dir/US123.ocr.pdf");
+        assert_eq!(MdName::Md.path(pdf), Path::new("dir/US123.ocr.md"));
+        assert_eq!(MdName::MdTxt.path(pdf), Path::new("dir/US123.ocr.md.txt"));
+        assert_eq!(
+            MdName::UnderscoreMdTxt.path(pdf),
+            Path::new("dir/US123.ocr_md.txt")
+        );
+    }
 
     #[test]
     fn pages_get_headings_and_markup_is_escaped() {

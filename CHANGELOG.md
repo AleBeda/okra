@@ -4,6 +4,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 ### Added
+- `okra process FILE...` works in place: `X.pdf` gets the text layer, the original is kept as `X.ORIG.pdf` (same times and permissions; an existing backup is never overwritten), `X.txt` is written next to it. Processed files are remembered in a state database (`--state`) and recognised by content or by okra's `/OkraVersion` marker, even after renaming; a file that fails twice is left untouched until it changes. Born-digital files are not modified. `--output` still writes a separate file.
 - Chinese, Japanese and Korean scans are OCR'd with PaddleOCR (models in `models/` next to the program, or `--models DIR`).
 - The language is detected automatically (`-l auto`, the default): from the office in the file name, else from the script of a body page and the text; each page is checked by its own script (a Korean WO pamphlet's English search report is read in English). `-l CODE` forces one language. The decision and its evidence are printed.
 - Born-digital pages (e.g. EP, CN, JP publications) get the same clean text as scanned ones: no line numbers or running headers, paragraph numbers at paragraph starts, page and column markers. Born-digital files are left byte-for-byte unchanged.

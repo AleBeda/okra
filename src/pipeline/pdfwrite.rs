@@ -35,10 +35,39 @@ pub fn write(input: &Path, layers: &[(u32, &PageText)], output: &Path) -> Result
         strip_invisible_text(&mut doc, page_id)?;
         add_layer(&mut doc, page_id, font, text)?;
     }
+    add_marker(&mut doc)?;
     doc.compress();
     doc.save(output)
         .with_context(|| format!("cannot write {}", output.display()))?;
     Ok(())
+}
+
+/// Info dictionary key that marks a file okra wrote (ADR-0007), with the version as value.
+pub const MARKER: &[u8] = b"OkraVersion";
+
+/// Sets `/OkraVersion (x.y.z)` in the document's Info dictionary (creating it if needed).
+fn add_marker(doc: &mut Document) -> Result<()> {
+    let value = Object::string_literal(crate::version::VERSION);
+    match doc.trailer.get(b"Info").ok().cloned() {
+        Some(Object::Reference(id)) => doc.get_dictionary_mut(id)?.set(MARKER, value),
+        Some(Object::Dictionary(mut d)) => {
+            d.set(MARKER, value);
+            doc.trailer.set("Info", d);
+        }
+        _ => {
+            let id = doc.add_object(dictionary! { MARKER => value });
+            doc.trailer.set("Info", id);
+        }
+    }
+    Ok(())
+}
+
+/// True if `path` is a PDF okra wrote: lopdf writes the Info dictionary uncompressed, so
+/// the marker key appears literally in the file.
+pub fn has_marker(path: &Path) -> std::io::Result<bool> {
+    let bytes = std::fs::read(path)?;
+    let key = [b"/".as_slice(), MARKER].concat();
+    Ok(bytes.windows(key.len()).any(|w| w == key.as_slice()))
 }
 
 fn add_font(doc: &mut Document) -> ObjectId {

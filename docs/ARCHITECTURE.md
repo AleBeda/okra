@@ -10,7 +10,8 @@ src/
   lib.rs
   version.rs         CARGO_PKG_VERSION + build time (build.rs)       [done]
   config.rs          settings TOML in the OS config dir (`directories`), CLI merge
-  state/             SQLite: files, hashes, status, log
+  state.rs           SQLite: files by content hash, status, attempts, log (ADR-0029)      [done]
+  job.rs             one file in place: dedup, temp files, backup, replace, retry (ADR-0029) [done]
   watch/             notify + periodic rescan, stability check, *.ORIG.pdf exclusion
   sched/             page-level priority queue, worker pool (core cap), ETA
   pipeline/
@@ -29,10 +30,10 @@ src/
     ocr/             trait OcrEngine + PageText (paragraphs/lines/words); tesseract, paddle [done]
     engines.rs       engine per language, created on first use; Tesseract OSD (150 dpi) [done]
     lang.rs          language detection: ALL language heuristics live here, pure functions (ADR-0021) [done]
-    pdfwrite.rs      strip old invisible text, add text layer in reading order [done]; metadata marker
+    pdfwrite.rs      strip old invisible text, add text layer in reading order, /OkraVersion marker [done]
     txt.rs           .txt writer [done; page markers = physical index until ADR-0017 lands]
     md.rs            Markdown writer, ## Page N headings, escaping (ADR-0024) [done]
-  fsops.rs           backup clone (macOS clonefile; Windows copy + set times/attrs), atomic replace
+  fsops.rs           backup clone (macOS clonefile; Windows copy + set times/attrs), atomic replace with retry, stability check [done]
   tui/               ratatui UI
 ```
 

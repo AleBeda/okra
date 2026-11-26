@@ -16,6 +16,10 @@ impl Tesseract {
         let api = TesseractAPI::new();
         api.init(tessdata, lang)
             .with_context(|| format!("Tesseract init ({lang}) with {}", tessdata.display()))?;
+        // Tesseract's diagnostics ("Invalid resolution", "Detected N diacritics") would
+        // clutter the output; send them to the null device.
+        let null = if cfg!(windows) { "NUL" } else { "/dev/null" };
+        api.set_variable("debug_file", null)?;
         // The library defaults to a single text block, which merges columns; the CLI and
         // the benchmark use automatic page segmentation.
         api.set_page_seg_mode(TessPageSegMode::PSM_AUTO)?;

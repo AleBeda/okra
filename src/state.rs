@@ -1,0 +1,338 @@
+//! SQLite state database: dedup and failure tracking (ADR-0007, ADR-0008).
+//!
+//! Files are identified by the BLAKE3 hash of their content, so a renamed or
+//! moved file is still recognised. Each input hash is done, failed (with an
+//! attempt count) or dismissed. An append-only log records events.
+
+use std::fs::File;
+use std::io;
+use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use rusqlite::{Connection, OptionalExtension, Row, params};
+
+const SCHEMA_VERSION: i64 = 1;
+
+const SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS files (
+    input_hash TEXT PRIMARY KEY,
+    path TEXT NOT NULL,
+    output_hash TEXT,
+    status TEXT NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    error TEXT,
+    updated INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS files_output_hash ON files(output_hash);
+CREATE TABLE IF NOT EXISTS log (
+    id INTEGER PRIMARY KEY,
+    at INTEGER,
+    path TEXT,
+    event TEXT,
+    detail TEXT
+);
+";
+
+/// BLAKE3 of the file's content, lowercase hex. Streams the file.
+pub fn hash_file(path: &Path) -> io::Result<String> {
+    let mut hasher = blake3::Hasher::new();
+    let mut file = File::open(path)?;
+    io::copy(&mut file, &mut hasher)?;
+    Ok(hasher.finalize().to_hex().to_string())
+}
+
+/// Processing status of an input hash.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Status {
+    Done,
+    Failed,
+    Dismissed,
+}
+
+impl Status {
+    fn as_str(self) -> &'static str {
+        match self {
+            Status::Done => "done",
+            Status::Failed => "failed",
+            Status::Dismissed => "dismissed",
+        }
+    }
+
+    fn parse(s: &str) -> Option<Status> {
+        match s {
+            "done" => Some(Status::Done),
+            "failed" => Some(Status::Failed),
+            "dismissed" => Some(Status::Dismissed),
+            _ => None,
+        }
+    }
+}
+
+/// One row of the `files` table.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Record {
+    /// Last path the file was seen at.
+    pub path: String,
+    pub input_hash: String,
+    pub output_hash: Option<String>,
+    pub status: Status,
+    /// Failed attempts for this input hash.
+    pub attempts: u32,
+    /// Last error message.
+    pub error: Option<String>,
+    /// Unix seconds.
+    pub updated: i64,
+}
+
+/// One row of the event log.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LogEntry {
+    pub at: i64,
+    pub path: Option<String>,
+    pub event: String,
+    pub detail: String,
+}
+
+/// The state database.
+pub struct State {
+    conn: Connection,
+}
+
+fn now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+fn record_from_row(row: &Row) -> rusqlite::Result<Record> {
+    let status: String = row.get(3)?;
+    let status = Status::parse(&status).ok_or_else(|| {
+        rusqlite::Error::FromSqlConversionFailure(
+            3,
+            rusqlite::types::Type::Text,
+            format!("unknown status {status:?}").into(),
+        )
+    })?;
+    Ok(Record {
+        path: row.get(0)?,
+        input_hash: row.get(1)?,
+        output_hash: row.get(2)?,
+        status,
+        attempts: row.get(4)?,
+        error: row.get(5)?,
+        updated: row.get(6)?,
+    })
+}
+
+impl State {
+    /// Opens the database, creating parent directories, the file and the
+    /// schema if needed. Uses WAL journal mode.
+    pub fn open(path: &Path) -> anyhow::Result<State> {
+        if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+            std::fs::create_dir_all(dir)?;
+        }
+        let conn = Connection::open(path)?;
+        conn.pragma_update(None, "journal_mode", "WAL")?;
+        Ok(Self::init(conn)?)
+    }
+
+    /// An in-memory database (for tests).
+    pub fn open_in_memory() -> rusqlite::Result<State> {
+        Self::init(Connection::open_in_memory()?)
+    }
+
+    fn init(conn: Connection) -> rusqlite::Result<State> {
+        let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
+        if version == 0 {
+            conn.execute_batch(SCHEMA)?;
+            conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+        }
+        Ok(State { conn })
+    }
+
+    /// The record whose input_hash or output_hash equals `hash`
+    /// (most recently updated first).
+    pub fn find_by_hash(&self, hash: &str) -> rusqlite::Result<Option<Record>> {
+        self.conn
+            .query_row(
+                "SELECT path, input_hash, output_hash, status, attempts, error, updated
+                 FROM files WHERE input_hash = ?1 OR output_hash = ?1
+                 ORDER BY updated DESC LIMIT 1",
+                params![hash],
+                record_from_row,
+            )
+            .optional()
+    }
+
+    /// Marks `input_hash` done, with the output's hash if a new file was
+    /// written. Resets attempts and error.
+    pub fn record_done(
+        &self,
+        path: &str,
+        input_hash: &str,
+        output_hash: Option<&str>,
+    ) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "INSERT INTO files (input_hash, path, output_hash, status, attempts, error, updated)
+             VALUES (?1, ?2, ?3, ?4, 0, NULL, ?5)
+             ON CONFLICT(input_hash) DO UPDATE SET path = ?2, output_hash = ?3,
+                 status = ?4, attempts = 0, error = NULL, updated = ?5",
+            params![input_hash, path, output_hash, Status::Done.as_str(), now()],
+        )?;
+        Ok(())
+    }
+
+    /// Records a failed attempt for `input_hash`; returns the attempts so far
+    /// (1 on the first failure). Keeps output_hash as is.
+    pub fn record_failure(
+        &self,
+        path: &str,
+        input_hash: &str,
+        error: &str,
+    ) -> rusqlite::Result<u32> {
+        self.conn.query_row(
+            "INSERT INTO files (input_hash, path, status, attempts, error, updated)
+             VALUES (?1, ?2, ?3, 1, ?4, ?5)
+             ON CONFLICT(input_hash) DO UPDATE SET path = ?2, status = ?3,
+                 attempts = attempts + 1, error = ?4, updated = ?5
+             RETURNING attempts",
+            params![input_hash, path, Status::Failed.as_str(), error, now()],
+            |r| r.get(0),
+        )
+    }
+
+    /// Marks `input_hash` dismissed. Keeps attempts, error and output_hash.
+    pub fn dismiss(&self, path: &str, input_hash: &str) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "INSERT INTO files (input_hash, path, status, updated) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(input_hash) DO UPDATE SET path = ?2, status = ?3, updated = ?4",
+            params![input_hash, path, Status::Dismissed.as_str(), now()],
+        )?;
+        Ok(())
+    }
+
+    /// Appends an event to the log.
+    pub fn log(&self, path: Option<&str>, event: &str, detail: &str) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "INSERT INTO log (at, path, event, detail) VALUES (?1, ?2, ?3, ?4)",
+            params![now(), path, event, detail],
+        )?;
+        Ok(())
+    }
+
+    /// The newest `limit` log entries, newest first.
+    pub fn recent_log(&self, limit: usize) -> rusqlite::Result<Vec<LogEntry>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT at, path, event, detail FROM log ORDER BY id DESC LIMIT ?1")?;
+        let rows = stmt.query_map(params![limit as i64], |r| {
+            Ok(LogEntry {
+                at: r.get(0)?,
+                path: r.get(1)?,
+                event: r.get::<_, Option<String>>(2)?.unwrap_or_default(),
+                detail: r.get::<_, Option<String>>(3)?.unwrap_or_default(),
+            })
+        })?;
+        rows.collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn temp_path(name: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        std::env::temp_dir().join(format!("okra-state-{name}-{}-{nanos}", std::process::id()))
+    }
+
+    #[test]
+    fn hash_file_matches_blake3() {
+        let path = temp_path("hash");
+        let bytes: Vec<u8> = (0..200_000u32).map(|i| (i % 251) as u8).collect();
+        std::fs::write(&path, &bytes).unwrap();
+        let got = hash_file(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(got, blake3::hash(&bytes).to_hex().to_string());
+    }
+
+    #[test]
+    fn find_by_input_and_output_hash() {
+        let s = State::open_in_memory().unwrap();
+        s.record_done("/a/x.pdf", "in1", Some("out1")).unwrap();
+        let by_in = s.find_by_hash("in1").unwrap().unwrap();
+        assert_eq!(by_in.status, Status::Done);
+        assert_eq!(by_in.output_hash.as_deref(), Some("out1"));
+        let by_out = s.find_by_hash("out1").unwrap().unwrap();
+        assert_eq!(by_out.input_hash, "in1");
+        assert_eq!(s.find_by_hash("nope").unwrap(), None);
+    }
+
+    #[test]
+    fn failures_count_and_done_resets() {
+        let s = State::open_in_memory().unwrap();
+        assert_eq!(s.record_failure("/a/x.pdf", "h", "boom").unwrap(), 1);
+        assert_eq!(s.record_failure("/b/x.pdf", "h", "boom2").unwrap(), 2);
+        let r = s.find_by_hash("h").unwrap().unwrap();
+        assert_eq!(r.status, Status::Failed);
+        assert_eq!(r.path, "/b/x.pdf");
+        assert_eq!(r.error.as_deref(), Some("boom2"));
+        s.record_done("/b/x.pdf", "h", None).unwrap();
+        let r = s.find_by_hash("h").unwrap().unwrap();
+        assert_eq!(r.status, Status::Done);
+        assert_eq!(r.attempts, 0);
+        assert_eq!(r.error, None);
+    }
+
+    #[test]
+    fn dismiss_sets_status() {
+        let s = State::open_in_memory().unwrap();
+        s.dismiss("/a/x.pdf", "h").unwrap();
+        assert_eq!(
+            s.find_by_hash("h").unwrap().unwrap().status,
+            Status::Dismissed
+        );
+        s.record_failure("/a/y.pdf", "g", "err").unwrap();
+        s.dismiss("/a/y.pdf", "g").unwrap();
+        let r = s.find_by_hash("g").unwrap().unwrap();
+        assert_eq!(r.status, Status::Dismissed);
+        assert_eq!(r.attempts, 1);
+    }
+
+    #[test]
+    fn log_newest_first_and_limited() {
+        let s = State::open_in_memory().unwrap();
+        for i in 0..5 {
+            s.log(Some("/a/x.pdf"), "ev", &format!("d{i}")).unwrap();
+        }
+        s.log(None, "start", "").unwrap();
+        let entries = s.recent_log(3).unwrap();
+        assert_eq!(entries.len(), 3);
+        assert_eq!(entries[0].event, "start");
+        assert_eq!(entries[0].path, None);
+        assert_eq!(entries[1].detail, "d4");
+        assert_eq!(entries[2].detail, "d3");
+    }
+
+    #[test]
+    fn file_db_persists_across_reopen() {
+        let dir = temp_path("db");
+        let db = dir.join("sub").join("state.sqlite");
+        {
+            let s = State::open(&db).unwrap();
+            s.record_done("/a/x.pdf", "in1", Some("out1")).unwrap();
+            s.log(None, "ev", "kept").unwrap();
+        }
+        let s = State::open(&db).unwrap();
+        let r = s.find_by_hash("out1").unwrap().unwrap();
+        assert_eq!(r.input_hash, "in1");
+        assert_eq!(s.recent_log(10).unwrap()[0].detail, "kept");
+        drop(s);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
