@@ -52,9 +52,23 @@ fn load(path: &Path) -> PageLayout {
 fn body(text: &str) -> String {
     text.replace('\x0c', "")
         .lines()
-        .filter(|l| !(l.starts_with("[page ") || l.starts_with("[col. ")))
+        .filter(|l| {
+            !(l.starts_with("[page ") || l.starts_with("[cover page ") || l.starts_with("[col. "))
+        })
+        .map(strip_col_markers)
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+/// Removes inline `[col. N]` markers.
+fn strip_col_markers(line: &str) -> String {
+    let mut out = String::new();
+    let mut rest = line;
+    while let Some(i) = rest.find("[col. ") {
+        out += &rest[..i];
+        rest = rest[i..].split_once("] ").map_or("", |(_, r)| r);
+    }
+    out + rest
 }
 
 fn main() {

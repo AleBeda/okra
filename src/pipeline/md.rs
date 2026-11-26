@@ -7,7 +7,15 @@ use crate::pipeline::txt::{Item, PageContent, items};
 pub fn render(pages: &[PageContent]) -> String {
     let mut out = String::new();
     for (i, page) in pages.iter().enumerate() {
-        out += &format!("## Page {}\n\n", page.label(i + 1));
+        let marker = page.marker(i + 1);
+        let mut chars = marker.chars();
+        let heading: String = chars
+            .next()
+            .into_iter()
+            .flat_map(char::to_uppercase)
+            .chain(chars)
+            .collect();
+        out += &format!("## {heading}\n\n");
         match page {
             PageContent::Ocr(layout) => {
                 for item in items(layout) {

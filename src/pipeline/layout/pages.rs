@@ -4,12 +4,33 @@
 //! numbers it does find share one offset to the physical page index in most documents
 //! (EP, DE, JP: 0; WO, FR: −1; US A1: −16, unnumbered drawing sheets). The most common
 //! offset fills the gaps, up to a page whose number shows a different offset (a new
-//! numbering, such as the search report at the end of a WO pamphlet).
+//! numbering, such as the search report at the end of a WO pamphlet). In a numbered
+//! document, the unnumbered pages before the first numbered one are cover pages (owner,
+//! ADR-0027), so they don't repeat the numbers that follow.
 
 use std::collections::HashMap;
 
 /// An offset needs at least this many pages agreeing, and at least half the labelled pages.
 const MIN_SUPPORT: usize = 3;
+
+/// A page's number for the page marker.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PageNumber {
+    /// Printed on the page (or filled from the document's numbering).
+    Printed(String),
+    /// k-th unnumbered page at the start of a numbered document.
+    Cover(usize),
+}
+
+impl PageNumber {
+    /// Marker text: `page 4`, `cover page 1`.
+    pub fn marker(&self) -> String {
+        match self {
+            PageNumber::Printed(n) => format!("page {n}"),
+            PageNumber::Cover(k) => format!("cover page {k}"),
+        }
+    }
+}
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Numbering {
@@ -19,11 +40,18 @@ pub struct Numbering {
     pub support: usize,
     /// Pages that got their number from the offset.
     pub filled: usize,
+    /// Unnumbered pages at the start, marked as cover pages.
+    pub cover: usize,
 }
 
 /// `labels[i]` is the printed number found on physical page `i + 1`. Returns every page's
-/// number (found or filled) and the evidence.
-pub fn fill(labels: &[Option<String>]) -> (Vec<Option<String>>, Numbering) {
+/// number (found, filled or cover) and the evidence.
+pub fn fill(labels: &[Option<String>]) -> (Vec<Option<PageNumber>>, Numbering) {
+    let printed = |v: &[Option<String>]| -> Vec<Option<PageNumber>> {
+        v.iter()
+            .map(|l| l.clone().map(PageNumber::Printed))
+            .collect()
+    };
     let offsets: Vec<Option<i64>> = labels
         .iter()
         .enumerate()
@@ -39,7 +67,7 @@ pub fn fill(labels: &[Option<String>]) -> (Vec<Option<String>>, Numbering) {
         .max_by_key(|&(o, n)| (*n, -o.abs()))
         .filter(|&(_, &n)| n >= MIN_SUPPORT && 2 * n >= labelled);
     let Some((&offset, &support)) = best else {
-        return (labels.to_vec(), Numbering::default());
+        return (printed(labels), Numbering::default());
     };
 
     let mut out = labels.to_vec();
@@ -58,10 +86,16 @@ pub fn fill(labels: &[Option<String>]) -> (Vec<Option<String>>, Numbering) {
             None => {}
         }
     }
+    let mut out = printed(&out);
+    let cover = out.iter().take_while(|l| l.is_none()).count();
+    for (k, l) in out.iter_mut().take(cover).enumerate() {
+        *l = Some(PageNumber::Cover(k + 1));
+    }
     let numbering = Numbering {
         offset: Some(offset),
         support,
         filled,
+        cover,
     };
     (out, numbering)
 }
@@ -72,6 +106,12 @@ mod tests {
 
     fn labels(v: &[Option<u32>]) -> Vec<Option<String>> {
         v.iter().map(|n| n.map(|n| n.to_string())).collect()
+    }
+
+    fn printed(v: &[Option<u32>]) -> Vec<Option<PageNumber>> {
+        v.iter()
+            .map(|n| n.map(|n| PageNumber::Printed(n.to_string())))
+            .collect()
     }
 
     #[test]
@@ -89,13 +129,14 @@ mod tests {
             Some(1),
             None,
         ]);
-        let (out, n) = fill(&found);
+        let (mut out, n) = fill(&found);
         assert_eq!(n.offset, Some(-1));
         assert_eq!(n.support, 4);
+        assert_eq!(n.cover, 1);
+        assert_eq!(out.remove(0), Some(PageNumber::Cover(1)));
         assert_eq!(
             out,
-            labels(&[
-                None,
+            printed(&[
                 Some(1),
                 Some(2),
                 Some(3),
@@ -114,6 +155,24 @@ mod tests {
         let found = labels(&[None, Some(9), None, Some(4)]);
         let (out, n) = fill(&found);
         assert_eq!(n.offset, None);
-        assert_eq!(out, found);
+        assert_eq!(out, printed(&[None, Some(9), None, Some(4)]));
+    }
+
+    #[test]
+    fn leading_unnumbered_pages_are_cover_pages() {
+        // US A1: front page and drawing sheets unnumbered, description from page 1.
+        let found = labels(&[None, None, None, None, Some(2), Some(3), Some(4)]);
+        let (out, n) = fill(&found);
+        assert_eq!(n.offset, Some(-3));
+        assert_eq!(
+            out[..4],
+            [
+                Some(PageNumber::Cover(1)),
+                Some(PageNumber::Cover(2)),
+                Some(PageNumber::Cover(3)),
+                Some(PageNumber::Printed("1".into()))
+            ]
+        );
+        assert_eq!(out[0].as_ref().unwrap().marker(), "cover page 1");
     }
 }

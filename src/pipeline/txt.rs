@@ -1,14 +1,17 @@
 //! The `.txt` output (ADR-0006).
 //!
 //! Format: each page starts with a form feed (except the first) and a marker line with the
-//! printed page number (`[page N]`, else the physical index; ADR-0017); a `[col. N]` line
-//! before each column on pages that have column numbers instead of page numbers; then one
-//! line per paragraph, with hyphens at line ends rejoined, and a blank line between
-//! paragraphs. Line numbers, running headers and footers are left out (ADR-0027).
+//! printed page number (`[page N]`; `[cover page k]` for the unnumbered pages at the start
+//! of a numbered document; else the physical index; ADR-0017, ADR-0027); then one line per
+//! paragraph, with hyphens at line ends rejoined, and a blank line between paragraphs. On
+//! pages with column numbers instead of page numbers, a `[col. N]` marker starts each
+//! column: on its own line before a paragraph, or inside a paragraph that runs over the
+//! column break, so line counts stay right. Line numbers, running headers and footers are
+//! left out (ADR-0027).
 //! Born-digital pages contribute their extracted text (ADR-0015).
 
 use crate::eval::dehyphenate;
-use crate::pipeline::layout::PageLayout;
+use crate::pipeline::layout::{PageLayout, pages::PageNumber};
 
 pub enum PageContent<'a> {
     Ocr(&'a PageLayout),
@@ -16,13 +19,14 @@ pub enum PageContent<'a> {
 }
 
 impl PageContent<'_> {
-    /// The page number for the marker: the printed one, else the physical `index` (1-based).
-    pub fn label(&self, index: usize) -> String {
+    /// Marker text (`page 4`, `cover page 1`); the physical `index` (1-based) if the page
+    /// has no number.
+    pub fn marker(&self, index: usize) -> String {
         match self {
-            PageContent::Ocr(l) => l.page_label.clone(),
+            PageContent::Ocr(l) => l.page_label.as_ref().map(PageNumber::marker),
             PageContent::Extracted(_) => None,
         }
-        .unwrap_or_else(|| index.to_string())
+        .unwrap_or_else(|| format!("page {index}"))
     }
 }
 
@@ -34,7 +38,8 @@ pub enum Item {
 }
 
 /// Body paragraphs in reading order, with continued blocks joined to the paragraph they
-/// continue and hyphens at line ends rejoined.
+/// continue and hyphens at line ends rejoined. A column marker inside a joined paragraph
+/// goes where the new column starts, or after the word that a hyphen splits across it.
 pub fn items(layout: &PageLayout) -> Vec<Item> {
     let mut out = Vec::new();
     let mut cur: Vec<String> = Vec::new();
@@ -48,13 +53,25 @@ pub fn items(layout: &PageLayout) -> Vec<Item> {
         }
     };
     for b in &layout.body {
-        if !b.continues || b.column_label.is_some() {
+        let mut lines: Vec<String> = b.lines.iter().map(|l| l.text()).collect();
+        if b.continues && !cur.is_empty() {
+            if let Some(c) = b.column_label {
+                let marker = format!("[col. {c}]");
+                let hyphen = cur.last().is_some_and(|l| l.ends_with(['-', '–']));
+                let first = &mut lines[0];
+                *first = match first.split_once(' ') {
+                    Some((word, rest)) if hyphen => format!("{word} {marker} {rest}"),
+                    None if hyphen => format!("{first} {marker}"),
+                    _ => format!("{marker} {first}"),
+                };
+            }
+        } else {
             flush(&mut cur, &mut out);
+            if let Some(c) = b.column_label {
+                out.push(Item::Column(c));
+            }
         }
-        if let Some(c) = b.column_label {
-            out.push(Item::Column(c));
-        }
-        cur.extend(b.lines.iter().map(|l| l.text()));
+        cur.extend(lines);
     }
     flush(&mut cur, &mut out);
     out
@@ -66,7 +83,7 @@ pub fn render(pages: &[PageContent]) -> String {
         if i > 0 {
             out.push('\x0c');
         }
-        out += &format!("[page {}]\n", page.label(i + 1));
+        out += &format!("[{}]\n", page.marker(i + 1));
         match page {
             PageContent::Ocr(layout) => {
                 for item in items(layout) {
@@ -123,7 +140,7 @@ pub(crate) mod tests {
             height: 1,
             body,
             removed: vec![line(&["35"])],
-            page_label: page_label.map(String::from),
+            page_label: page_label.map(|n| PageNumber::Printed(n.into())),
             evidence: Evidence::default(),
         }
     }
@@ -156,17 +173,38 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn column_markers_split_paragraphs() {
+    fn column_markers_stay_inside_paragraphs() {
         let page = layout(
             vec![
-                block(vec![line(&["a", "server", "310,", "a"])], false, Some(13)),
-                block(vec![line(&["mobile", "terminal"])], true, Some(14)),
+                block(vec![line(&["Each", "BS."])], false, Some(13)),
+                block(vec![line(&["a", "server", "310,", "a"])], false, None),
+                block(
+                    vec![line(&["mobile", "terminal", "may", "typ-"])],
+                    true,
+                    Some(14),
+                ),
+                block(vec![line(&["Next."])], false, None),
             ],
             None,
         );
         assert_eq!(
             render(&[PageContent::Ocr(&page)]),
-            "[page 1]\n[col. 13]\na server 310, a\n\n[col. 14]\nmobile terminal\n\n"
+            "[page 1]\n[col. 13]\nEach BS.\n\na server 310, a [col. 14] mobile terminal may typ-\n\nNext.\n\n"
         );
+        // A hyphenated word split by the column break: marker after the rejoined word.
+        let page = layout(
+            vec![
+                block(vec![line(&["unit", "may", "typ-"])], false, None),
+                block(vec![line(&["ically", "include"])], true, Some(14)),
+            ],
+            None,
+        );
+        assert_eq!(
+            render(&[PageContent::Ocr(&page)]),
+            "[page 1]\nunit may typically [col. 14] include\n\n"
+        );
+        let mut cover = layout(vec![], None);
+        cover.page_label = Some(PageNumber::Cover(2));
+        assert_eq!(render(&[PageContent::Ocr(&cover)]), "[cover page 2]\n");
     }
 }

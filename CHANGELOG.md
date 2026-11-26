@@ -4,7 +4,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 ### Added
-- Layout analysis: printed line numbers, running headers and footers no longer appear in the `.txt`/Markdown; every paragraph starts with its number (hanging and JP-style numbers included); paragraphs broken by a column change are joined; page markers use the printed page number (gaps filled from the document's numbering); US grants get `[col. N]` markers; misread paragraph numbers that break the sequence are repaired.
+- Layout analysis: printed line numbers, running headers and footers no longer appear in the `.txt`/Markdown; every paragraph starts with its number (hanging and JP-style numbers included); paragraphs broken by a column change are joined; page markers use the printed page number (gaps filled from the document's numbering; unnumbered leading pages are `[cover page k]`); US grants get `[col. N]` markers, inside paragraphs that run over a column break; misread paragraph numbers that break the sequence are repaired.
 - Project renamed from `ocrauto` to `okra`.
 - `--text txt,md|none` chooses the text outputs (default `txt`); the Markdown file (`## Page N` headings, escaped markup) is named by `--md-name md|md.txt|_md.txt`.
 - `okra process FILE [-o OUT] [-l LANG]`: OCRs a PDF with Tesseract and writes a searchable PDF (invisible text layer in reading order, pages unchanged) and a `.txt`. Old invisible OCR layers are replaced; pages with visible text (born-digital) are not OCR'd, their text is extracted.

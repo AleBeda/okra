@@ -48,8 +48,8 @@ pub struct PageLayout {
     pub body: Vec<Block>,
     /// Line numbers, headers and footers: kept in the PDF text layer, not in the text files.
     pub removed: Vec<Line>,
-    /// The printed page number (ADR-0017).
-    pub page_label: Option<String>,
+    /// The page number for the marker (ADR-0017, ADR-0027).
+    pub page_label: Option<pages::PageNumber>,
     pub evidence: Evidence,
 }
 
@@ -75,14 +75,18 @@ impl PageLayout {
 }
 
 /// Document-level pass over every page (`None`: not OCR'd), in physical order: fills page
-/// numbers OCR missed from the common offset, drops the column markers in documents that
+/// numbers OCR missed from the common offset, marks the unnumbered leading pages of a
+/// numbered document as cover pages, drops the column markers in documents that
 /// have page numbers (ADR-0017: column markers stand in for missing page numbers), and
 /// repairs paragraph numbers that break the sequence (ADR-0019).
 pub fn reconcile(pages: &mut [Option<&mut PageLayout>]) -> Reconciled {
     let repaired = repair_paragraph_numbers(pages);
     let found: Vec<Option<String>> = pages
         .iter()
-        .map(|p| p.as_ref().and_then(|l| l.page_label.clone()))
+        .map(|p| match p.as_ref()?.page_label.as_ref()? {
+            pages::PageNumber::Printed(n) => Some(n.clone()),
+            pages::PageNumber::Cover(_) => None,
+        })
         .collect();
     let (labels, numbering) = pages::fill(&found);
     for (page, label) in pages.iter_mut().zip(labels) {
@@ -218,7 +222,8 @@ pub fn analyze(page: &PageText) -> PageLayout {
     let (hi, fi) = margins::find(&lines, h, min_gap);
     let header: Vec<&Line> = hi.iter().map(|&i| &lines[i]).collect();
     let footer: Vec<&Line> = fi.iter().map(|&i| &lines[i]).collect();
-    let page_label = margins::page_label(&footer, &header, w, line_height);
+    let page_label =
+        margins::page_label(&footer, &header, w, line_height).map(pages::PageNumber::Printed);
     // Column markers stand in for page numbers (ADR-0017), so only when there is none.
     let column_labels = page_label
         .is_none()

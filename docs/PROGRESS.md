@@ -1,7 +1,7 @@
 # Progress
 
 **Current phase:** 3 — Layout engine (Opus)
-**Next step:** Phase 3 continued. (1) Owner: confirm ADR-0027 (generic layout first, templates only where needed; running headers/footers out of the text). (2) Born-digital pages through the same layout: build word boxes from pdfium's text (chars/segments) so EP/CN/JP born-digital `.txt` loses line numbers and headers too (ADR-0015). (3) Optional: re-OCR the header/footer strip when no page number was found (single digits). (4) KR/WO/JP layout checks once PaddleOCR is in (Phase 4). Gate: `scripts/layout_eval.sh` must stay green. In parallel: post-correction error analysis (EP word-spacing errors are a first candidate). Owner still to try the spike bundle on Windows (Acrobat/Edge).
+**Next step:** Phase 3 continued. (1) Born-digital pages through the same layout: build word boxes from pdfium's text (chars/segments) so EP/CN/JP born-digital `.txt` loses line numbers and headers too (ADR-0015). (2) Optional: re-OCR the header/footer strip when no page number was found (single digits). (3) KR/WO/JP layout checks once PaddleOCR is in (Phase 4). Gate: `scripts/layout_eval.sh` must stay green. In parallel: post-correction error analysis (EP word-spacing errors are a first candidate). Owner still to try the spike bundle on Windows (Acrobat/Edge).
 
 ## Phase checklist
 - [x] 0. Scaffold (repo, docs, CI, version/build-time)
@@ -16,6 +16,7 @@
 - [ ] 9. Hardening
 
 ## Open items
+- **Re-check the need for layout templates and a classifier** (ADR-0027 defers them; owner asked not to forget): after the PaddleOCR layouts (Phase 4) and again with the regression corpus (Phase 9). Trigger: any layout where the generic rules miss the gates.
 
 ## Log
 ### 2026-11-25 — Phase 0 (Opus)
@@ -74,4 +75,10 @@
 - Results (BENCHMARK.md): line-number leakage 274/282/181 → 0/0/1 (EP A1/EP B1/US B2); paragraph numbers at paragraph start 277 → 341/341 (EP A1); para recall 1.000 on EP; US B2 word F1 0.991 → 0.997. Bugs found on the way: the footer page number joined the gutter band and broke it; then it was swallowed as a line number; US column numbers were missed (gap threshold); continuation joins fired on single-column pages; front-page INID fields were joined.
 - Checked by reading: joins on FR, US A1, DE, file-wrapper DESC; page numbering offsets: EP/DE/JP 0, WO/FR −1, US A1 −16, US B2 none (column markers). End-to-end `okra process` on EP A1 raster (90 s) and US B2 (82 s): `.txt`/`.md` as expected, text layer intact.
 - Not done: born-digital pages through the layout; templates/classifier (deferred by ADR-0027); single-digit page numbers are only filled by offset; KR/WO/JP need PaddleOCR (Tesseract output fragmented); drawing-page light OCR (ADR-0018).
+
+### 2026-11-26 — ADR-0027 owner decisions (Opus)
+- Owner confirmed: no templates/classifier yet (reminder added to Open items and PLAN Phase 9), running headers/footers dropped, paragraph-number repair.
+- Column markers now stay inside a paragraph that runs over the column break (`… server 310, a [col. 14] mobile terminal …`; after the rejoined word when a hyphen splits it), so LLMs can count lines from the marker. Own line only before a paragraph that starts a column.
+- Unnumbered pages at the start of a numbered document are `[cover page k]` (Markdown `## Cover page k`) instead of repeating physical numbers: US A1 cover pages 1–16, then page 1; WO/FR cover page 1. `layout::pages::PageNumber` (Printed/Cover).
+- Verified: fmt, clippy, tests (new: inline markers, hyphen case, cover pages); `scripts/layout_eval.sh` gates unchanged and green.
 
