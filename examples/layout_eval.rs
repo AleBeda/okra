@@ -51,25 +51,28 @@ fn load(path: &Path) -> PageLayout {
     }
 }
 
-/// Body text only: marker lines and form feeds removed.
+/// Body text only: the declaration line and the page and column markers removed.
 fn body(text: &str) -> String {
-    text.replace('\x0c', "")
-        .lines()
-        .filter(|l| {
-            !(l.starts_with("[page ") || l.starts_with("[cover page ") || l.starts_with("[col. "))
-        })
-        .map(strip_col_markers)
+    text.lines()
+        .filter(|l| !l.starts_with("<!--"))
+        .map(strip_markers)
         .collect::<Vec<_>>()
         .join("\n")
 }
 
-/// Removes inline `[col. N]` markers.
-fn strip_col_markers(line: &str) -> String {
+/// Removes inline `[[page N]]`, `[[cover page N]]` and `[[col. N]]` markers.
+fn strip_markers(line: &str) -> String {
     let mut out = String::new();
     let mut rest = line;
-    while let Some(i) = rest.find("[col. ") {
+    while let Some(i) = ["[[page ", "[[cover page ", "[[col. "]
+        .iter()
+        .filter_map(|m| rest.find(m))
+        .min()
+    {
         out += &rest[..i];
-        rest = rest[i..].split_once("] ").map_or("", |(_, r)| r);
+        rest = rest[i..]
+            .split_once("]]")
+            .map_or("", |(_, r)| r.trim_start());
     }
     out + rest
 }
@@ -142,7 +145,7 @@ fn main() {
         }
     }
     let contents: Vec<PageContent> = layouts.iter().map(PageContent::Layout).collect();
-    let out = txt::render(&contents);
+    let out = txt::render(&contents, "eval.pdf");
     if dump {
         let name = cache.file_name().unwrap().to_string_lossy();
         std::fs::write(cache.with_file_name(format!("{name}.layout.txt")), &out).unwrap();
@@ -152,6 +155,9 @@ fn main() {
         pages
             .iter()
             .filter_map(|n| std::fs::read_to_string(reference.join(format!("p{n:03}.txt"))).ok())
+            // No blank line between pages, so words hyphenated across a page break are
+            // rejoined, as in okra's output (ADR-0032).
+            .map(|t| t.trim().to_string())
             .collect::<Vec<_>>()
             .join("\n")
     } else {

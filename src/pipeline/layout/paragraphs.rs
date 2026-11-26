@@ -261,6 +261,37 @@ pub fn continuations(
     out
 }
 
+/// Whether a page's first block `next` continues the previous page's last block `prev`
+/// (a paragraph running over the page break): as at a column break, unless `next` starts
+/// with a bracket or a paragraph number, `prev` ends with a hyphen, `next` starts in lower
+/// case, or `prev`'s last line runs to the block's right edge (of two lines or more)
+/// without terminal punctuation (Latin or CJK).
+pub fn continues_page(prev: &[Line], next: &[Line]) -> bool {
+    let Some(first) = next.first().and_then(|l| l.words.first()) else {
+        return false;
+    };
+    if first.text.starts_with(['(', '[', '【', '（']) || is_paragraph_number(&first.text) {
+        return false;
+    }
+    let Some(last) = prev.last().and_then(|l| l.words.last()) else {
+        return false;
+    };
+    let end = last.text.as_str();
+    let hyphen = end.ends_with(['-', '–']);
+    let lower = first.text.chars().next().is_some_and(char::is_lowercase);
+    let right_edge = prev
+        .iter()
+        .flat_map(|l| &l.words)
+        .map(|w| w.x1)
+        .fold(f32::MIN, f32::max);
+    let height = last.y1 - last.y0;
+    // A one-line block always reaches its own right edge: no evidence.
+    let full = prev.len() >= 2 && last.x1 >= right_edge - 2.0 * height;
+    let terminal = ['.', '!', '?', ':', ';', '。', '．', '！', '？', '：', '；'];
+    let open = !end.ends_with(terminal) && full;
+    hyphen || lower || open
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -384,5 +415,39 @@ mod tests {
         let open = vec![line(&["(45)", "Bekanntmachungstag"], 1330.0, 1080.0)];
         let inid = vec![line(&["(73)", "Inhaber"], 1330.0, 1129.0)];
         assert_eq!(continuations(&[open, inid], w, 34.0, 22.0), [false, false]);
+    }
+
+    #[test]
+    fn paragraphs_continue_across_pages() {
+        // A full last line without terminal punctuation, then an upper-case start.
+        let open = vec![
+            line(&["the", "value", "of", "the", "constant"], 100.0, 3000.0),
+            line(
+                &["determined", "by", "the", "relationship", "of"],
+                100.0,
+                3040.0,
+            ),
+        ];
+        let upper = vec![line(&["FIG.", "3", "shows"], 100.0, 300.0)];
+        assert!(continues_page(&open, &upper));
+        // A short last line (paragraph end) or terminal punctuation: a new paragraph.
+        let short = vec![
+            line(&["the", "value", "of", "the", "constant"], 100.0, 3000.0),
+            line(&["Table"], 100.0, 3040.0),
+        ];
+        let ended = vec![line(&["as", "shown", "above."], 100.0, 3000.0)];
+        let one_line = vec![line(&[">(Star)"], 100.0, 3000.0)];
+        assert!(!continues_page(&short, &upper));
+        assert!(!continues_page(&one_line, &upper));
+        assert!(!continues_page(&ended, &upper));
+        // Lower case or a hyphen continue; a paragraph number or a bracket never does.
+        let lower = vec![line(&["ically", "include"], 100.0, 300.0)];
+        let hyphen = vec![line(&["may", "typ-"], 100.0, 3000.0)];
+        assert!(continues_page(&ended, &lower));
+        assert!(continues_page(&hyphen, &upper));
+        let numbered = vec![line(&["[0013]", "Next"], 100.0, 300.0)];
+        let inid = vec![line(&["(45)", "Date"], 100.0, 300.0)];
+        assert!(!continues_page(&hyphen, &numbered));
+        assert!(!continues_page(&hyphen, &inid));
     }
 }

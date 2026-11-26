@@ -3,8 +3,10 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Changed
+- `.txt` and Markdown: page and column breaks are inline markers `[[page N]]`, `[[cover page N]]`, `[[col. N]]` where the page or column begins (in backticks in Markdown), the same for every break. A paragraph that runs over a page break now stays whole, like one over a column break, and a word split across the break is rejoined with the marker after it. No more form feeds or `## Page N` / `### Column N` headings. Both files start with a one-line `<!-- … -->` comment that explains the markers (hidden when Markdown is rendered).
+
 ### Fixed
-- Markdown: column markers are all written the same way, inline as `[col. N]` (before, a column starting with a new paragraph got a `### Column N` heading while one starting mid-paragraph got `[col. N]`).
 - Text layer: search and selection highlights now cover whole words in Chrome/Edge (the space after each word is positioned separately).
 
 ### Added

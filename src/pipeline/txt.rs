@@ -1,17 +1,21 @@
-//! The `.txt` output (ADR-0006).
+//! The `.txt` output (ADR-0006, ADR-0032).
 //!
-//! Format: each page starts with a form feed (except the first) and a marker line with the
-//! printed page number (`[page N]`; `[cover page k]` for the unnumbered pages at the start
-//! of a numbered document; else the physical index; ADR-0017, ADR-0027); then one line per
-//! paragraph, with hyphens at line ends rejoined, and a blank line between paragraphs. On
-//! pages with column numbers instead of page numbers, a `[col. N]` marker starts each
-//! column: on its own line before a paragraph, or inside a paragraph that runs over the
-//! column break, so line counts stay right. Line numbers, running headers and footers are
-//! left out (ADR-0027). Born-digital pages go through the same layout analysis from their
-//! own text (ADR-0015); only pages whose text can't be mapped give the raw extraction.
+//! Format: a first line `<!-- … -->` that declares the format (`declaration`), then one
+//! line per paragraph, with hyphens at line ends rejoined and a blank line between
+//! paragraphs. Page and column breaks are inline milestone markers where the page or
+//! column begins (like TEI's `<pb/>` and `<cb/>`): `[[page N]]` with the printed page
+//! number (`[[cover page k]]` for the unnumbered pages at the start of a numbered
+//! document; else the physical index; ADR-0017, ADR-0027), and `[[col. N]]` on pages with
+//! printed column numbers. A paragraph that runs over a page or column break stays whole
+//! with the marker inside it, after the word a hyphen splits across the break
+//! (`typically [[page 5]] include`), so line counts from the marker stay right. Line
+//! numbers, running headers and footers are left out (ADR-0027). Born-digital pages go
+//! through the same layout analysis from their own text (ADR-0015); only pages whose text
+//! can't be mapped give the raw extraction, kept line by line.
 
 use crate::eval::dehyphenate;
 use crate::pipeline::layout::{PageLayout, digital::cjk, pages::PageNumber};
+use crate::version::VERSION;
 
 /// A page for the text writers: laid out (OCR'd or born-digital), or raw extracted text.
 pub enum PageContent<'a> {
@@ -31,51 +35,202 @@ impl PageContent<'_> {
     }
 }
 
-/// A page's text, shared by the `.txt` and Markdown writers.
-#[derive(Debug, PartialEq)]
-pub enum Item {
-    Column(u32),
-    Paragraph(String),
+/// The first line of the `.txt` and Markdown files: what the file is and how to read its
+/// markers, as an HTML comment (hidden when Markdown is rendered). `source` is the PDF's
+/// file name.
+pub fn declaration(source: &str) -> String {
+    format!(
+        "<!-- {} as text, by okra {VERSION}. [[page N]] marks where printed page N begins \
+         ([[cover page N]]: unnumbered front pages; the PDF page number where none is printed), \
+         [[col. N]] where printed column N begins; paragraphs and hyphenated words run on \
+         across them. In Markdown the markers are in backticks. -->",
+        source.replace("-->", "->")
+    )
 }
 
-/// Body paragraphs in reading order, with continued blocks joined to the paragraph they
-/// continue and hyphens at line ends rejoined. A column marker inside a joined paragraph
-/// goes where the new column starts, or after the word that a hyphen splits across it.
-pub fn items(layout: &PageLayout) -> Vec<Item> {
+/// A page or column marker.
+#[derive(Debug, PartialEq)]
+pub enum Marker {
+    /// `page 5`, `cover page 1`.
+    Page(String),
+    Column(u32),
+}
+
+impl Marker {
+    /// `[[page 5]]`, `[[cover page 1]]`, `[[col. 14]]`.
+    pub fn text(&self) -> String {
+        match self {
+            Marker::Page(p) => format!("[[{p}]]"),
+            Marker::Column(c) => format!("[[col. {c}]]"),
+        }
+    }
+}
+
+/// Stands for a marker inside paragraph text: a private-use character, removed from the
+/// recognised text (`sanitize`).
+const MARK: char = '\u{E000}';
+
+/// A paragraph with its markers: `text` has one `MARK` per marker, in order. Laid-out
+/// paragraphs are one line; a raw extraction keeps its line breaks.
+#[derive(Debug, PartialEq)]
+pub struct Paragraph {
+    text: String,
+    markers: Vec<Marker>,
+}
+
+impl Paragraph {
+    /// The paragraph with each run of text passed through `text` (with whether it starts
+    /// a line) and each marker through `marker`.
+    pub fn render(
+        &self,
+        text: impl Fn(&str, bool) -> String,
+        marker: impl Fn(&Marker) -> String,
+    ) -> String {
+        let mut out = String::new();
+        let mut markers = self.markers.iter();
+        for (i, line) in self.text.split('\n').enumerate() {
+            if i > 0 {
+                out.push('\n');
+            }
+            for (j, piece) in line.split(MARK).enumerate() {
+                if j > 0 {
+                    out += &markers.next().map(&marker).unwrap_or_default();
+                }
+                if !piece.is_empty() {
+                    out += &text(piece, j == 0);
+                }
+            }
+        }
+        out
+    }
+}
+
+/// Recognised text with `MARK` removed and literal markers broken up (`[[page 5]]` →
+/// `[ [page 5]]`), so every marker in the output is okra's.
+fn sanitize(text: &str) -> String {
+    let mut out = text.replace(MARK, "");
+    for m in ["[[page ", "[[cover page ", "[[col. "] {
+        out = out.replace(m, &format!("[ {}", &m[1..]));
+    }
+    out
+}
+
+/// `n` marks separated by spaces.
+fn marks(n: usize) -> String {
+    vec![MARK.to_string(); n].join(" ")
+}
+
+/// The document's paragraphs in reading order, with continued blocks (over a column or
+/// page break) joined to the paragraph they continue and hyphens at line ends rejoined.
+/// Each page and column marker goes where its page or column starts: at the start of a
+/// paragraph, inside a joined one, or after a word that the break splits (`place`). A page without text gets a paragraph of just its marker.
+pub fn paragraphs(pages: &[PageContent]) -> Vec<Paragraph> {
     let mut out = Vec::new();
     let mut cur: Vec<String> = Vec::new();
-    let flush = |cur: &mut Vec<String>, out: &mut Vec<Item>| {
+    let mut markers: Vec<Marker> = Vec::new();
+    let mut pending: Vec<Marker> = Vec::new();
+    let flush = |cur: &mut Vec<String>, markers: &mut Vec<Marker>, out: &mut Vec<Paragraph>| {
         if !cur.is_empty() {
             let joined = dehyphenate(&join_lines(cur));
-            out.push(Item::Paragraph(
-                joined.split_whitespace().collect::<Vec<_>>().join(" "),
-            ));
+            out.push(Paragraph {
+                text: joined.split_whitespace().collect::<Vec<_>>().join(" "),
+                markers: std::mem::take(markers),
+            });
             cur.clear();
         }
     };
-    for b in &layout.body {
-        let mut lines: Vec<String> = b.lines.iter().map(|l| l.text()).collect();
-        if b.continues && !cur.is_empty() {
-            if let Some(c) = b.column_label {
-                let marker = format!("[col. {c}]");
-                let hyphen = cur.last().is_some_and(|l| l.ends_with(['-', '–']));
-                let first = &mut lines[0];
-                *first = match first.split_once(' ') {
-                    Some((word, rest)) if hyphen => format!("{word} {marker} {rest}"),
-                    None if hyphen => format!("{first} {marker}"),
-                    _ => format!("{marker} {first}"),
-                };
+    let alone = |pending: &mut Vec<Marker>, out: &mut Vec<Paragraph>| {
+        if !pending.is_empty() {
+            out.push(Paragraph {
+                text: marks(pending.len()),
+                markers: std::mem::take(pending),
+            });
+        }
+    };
+    for (i, page) in pages.iter().enumerate() {
+        if !pending.is_empty() {
+            flush(&mut cur, &mut markers, &mut out);
+            alone(&mut pending, &mut out);
+        }
+        pending.push(Marker::Page(page.marker(i + 1)));
+        match page {
+            PageContent::Layout(layout) => {
+                for b in &layout.body {
+                    let mut lines: Vec<String> =
+                        b.lines.iter().map(|l| sanitize(&l.text())).collect();
+                    if lines.is_empty() {
+                        continue;
+                    }
+                    pending.extend(b.column_label.map(Marker::Column));
+                    let m = marks(pending.len());
+                    if b.continues && !cur.is_empty() {
+                        if !pending.is_empty() {
+                            let prev = cur.last().map_or("", |l| l.trim_end_matches([MARK, ' ']));
+                            lines[0] = place(prev, &lines[0], &m);
+                        }
+                    } else {
+                        flush(&mut cur, &mut markers, &mut out);
+                        lines[0] = format!("{m} {}", lines[0]);
+                    }
+                    markers.append(&mut pending);
+                    cur.extend(lines);
+                }
             }
-        } else {
-            flush(&mut cur, &mut out);
-            if let Some(c) = b.column_label {
-                out.push(Item::Column(c));
+            PageContent::Extracted(text) => {
+                flush(&mut cur, &mut markers, &mut out);
+                let text = sanitize(text.trim_end());
+                if text.trim().is_empty() {
+                    continue;
+                }
+                let lines: Vec<&str> = text.lines().map(str::trim_end).collect();
+                out.push(Paragraph {
+                    text: format!("{} {}", marks(pending.len()), lines.join("\n")),
+                    markers: std::mem::take(&mut pending),
+                });
             }
         }
-        cur.extend(lines);
     }
-    flush(&mut cur, &mut out);
+    flush(&mut cur, &mut markers, &mut out);
+    alone(&mut pending, &mut out);
     out
+}
+
+/// CJK punctuation that ends a clause or closes a bracket: a break after it is not inside
+/// a word.
+const CJK_BREAK: &[char] = &[
+    '。', '、', '，', '；', '：', '！', '？', '）', '」', '』', '】', '．', '〕',
+];
+
+/// `first`, the first line of a block that continues the paragraph ending in line `prev`,
+/// with the marks `m`: at the start, or, if the break splits a word (a hyphen, or a CJK
+/// character on both sides), after that word, so the word stays whole. In unspaced CJK
+/// text the word runs to the next space or clause punctuation.
+fn place(prev: &str, first: &str, m: &str) -> String {
+    let hyphen = prev.ends_with(['-', '–']);
+    let cjk_split = prev
+        .chars()
+        .last()
+        .is_some_and(|c| cjk(c) && !CJK_BREAK.contains(&c))
+        && first.chars().next().is_some_and(cjk);
+    if !(hyphen || cjk_split) {
+        return format!("{m} {first}");
+    }
+    let end = first
+        .char_indices()
+        .find_map(|(i, c)| {
+            if c.is_whitespace() {
+                Some(i)
+            } else if CJK_BREAK.contains(&c) {
+                Some(i + c.len_utf8())
+            } else {
+                None
+            }
+        })
+        .unwrap_or(first.len());
+    let (word, rest) = first.split_at(end);
+    format!("{word} {m} {}", rest.trim_start())
+        .trim_end()
+        .to_string()
 }
 
 /// Joins a paragraph's lines with line breaks, except between two CJK characters, which
@@ -92,30 +247,12 @@ fn join_lines(lines: &[String]) -> String {
     out
 }
 
-pub fn render(pages: &[PageContent]) -> String {
-    let mut out = String::new();
-    for (i, page) in pages.iter().enumerate() {
-        if i > 0 {
-            out.push('\x0c');
-        }
-        out += &format!("[{}]\n", page.marker(i + 1));
-        match page {
-            PageContent::Layout(layout) => {
-                for item in items(layout) {
-                    match item {
-                        Item::Column(c) => out += &format!("[col. {c}]\n"),
-                        Item::Paragraph(p) => {
-                            out += &p;
-                            out += "\n\n";
-                        }
-                    }
-                }
-            }
-            PageContent::Extracted(text) => {
-                out += text.trim_end();
-                out += "\n\n";
-            }
-        }
+/// The `.txt` file for the PDF named `source`.
+pub fn render(pages: &[PageContent], source: &str) -> String {
+    let mut out = declaration(source) + "\n\n";
+    for p in paragraphs(pages) {
+        out += &p.render(|t, _| t.to_string(), Marker::text);
+        out += "\n\n";
     }
     out
 }
@@ -162,6 +299,14 @@ pub(crate) mod tests {
         }
     }
 
+    /// The text after the declaration line.
+    fn body(pages: &[PageContent]) -> String {
+        let out = render(pages, "X.pdf");
+        let (first, rest) = out.split_once("\n\n").unwrap();
+        assert!(first.starts_with("<!-- X.pdf as text, by okra ") && first.ends_with(" -->"));
+        rest.to_string()
+    }
+
     #[test]
     fn paragraphs_are_joined_and_pages_marked() {
         let page = layout(
@@ -179,13 +324,13 @@ pub(crate) mod tests {
             ],
             Some("7"),
         );
-        let out = render(&[
-            PageContent::Layout(&page),
-            PageContent::Extracted("born digital\n"),
-        ]);
         assert_eq!(
-            out,
-            "[page 7]\n[0012] The embodiment works across columns.\n\nNext.\n\n\x0c[page 2]\nborn digital\n\n"
+            body(&[
+                PageContent::Layout(&page),
+                PageContent::Extracted("born digital\n# raw  \n"),
+            ]),
+            "[[page 7]] [0012] The embodiment works across columns.\n\nNext.\n\n\
+             [[page 2]] born digital\n# raw\n\n"
         );
     }
 
@@ -200,8 +345,8 @@ pub(crate) mod tests {
             None,
         );
         assert_eq!(
-            render(&[PageContent::Layout(&page)]),
-            "[page 1]\n国际申请日为2013年 Next\n\n"
+            body(&[PageContent::Layout(&page)]),
+            "[[page 1]] 国际申请日为2013年 Next\n\n"
         );
     }
 
@@ -221,8 +366,8 @@ pub(crate) mod tests {
             None,
         );
         assert_eq!(
-            render(&[PageContent::Layout(&page)]),
-            "[page 1]\n[col. 13]\nEach BS.\n\na server 310, a [col. 14] mobile terminal may typ-\n\nNext.\n\n"
+            body(&[PageContent::Layout(&page)]),
+            "[[page 1]] [[col. 13]] Each BS.\n\na server 310, a [[col. 14]] mobile terminal may typ-\n\nNext.\n\n"
         );
         // A hyphenated word split by the column break: marker after the rejoined word.
         let page = layout(
@@ -233,11 +378,89 @@ pub(crate) mod tests {
             None,
         );
         assert_eq!(
-            render(&[PageContent::Layout(&page)]),
-            "[page 1]\nunit may typically [col. 14] include\n\n"
+            body(&[PageContent::Layout(&page)]),
+            "[[page 1]] unit may typically [[col. 14]] include\n\n"
+        );
+    }
+
+    #[test]
+    fn page_markers_go_inside_paragraphs_across_pages() {
+        let p1 = layout(
+            vec![block(
+                vec![line(&["[0012]", "unit", "may", "typ-"])],
+                false,
+                Some(5),
+            )],
+            Some("3"),
+        );
+        let p2 = layout(
+            vec![
+                block(vec![line(&["ically", "include"])], true, Some(7)),
+                block(vec![line(&["[0013]", "Next."])], false, None),
+            ],
+            Some("4"),
         );
         let mut cover = layout(vec![], None);
         cover.page_label = Some(PageNumber::Cover(2));
-        assert_eq!(render(&[PageContent::Layout(&cover)]), "[cover page 2]\n");
+        assert_eq!(
+            body(&[
+                PageContent::Layout(&cover),
+                PageContent::Layout(&p1),
+                PageContent::Layout(&p2),
+            ]),
+            "[[cover page 2]]\n\n[[page 3]] [[col. 5]] [0012] unit may typically \
+             [[page 4]] [[col. 7]] include\n\n[0013] Next.\n\n"
+        );
+    }
+
+    #[test]
+    fn cjk_words_split_by_a_page_break_stay_whole() {
+        let p1 = layout(
+            vec![block(vec![line(&["포함할", "수", "있"])], false, None)],
+            None,
+        );
+        let p2 = layout(
+            vec![block(vec![line(&["다.", "도", "1에"])], true, None)],
+            None,
+        );
+        let p3 = layout(
+            vec![block(vec![line(&["摸传感器上的输入、"])], true, None)],
+            None,
+        );
+        let p4 = layout(vec![block(vec![line(&["前記は"])], true, None)], None);
+        let mut p1b = layout(
+            vec![block(vec![line(&["检测对所述触"])], false, None)],
+            None,
+        );
+        p1b.page_label = Some(PageNumber::Printed("3".into()));
+        assert_eq!(
+            body(&[PageContent::Layout(&p1), PageContent::Layout(&p2)]),
+            "[[page 1]] 포함할 수 있다. [[page 2]] 도 1에\n\n"
+        );
+        // A marker after the split word; after clause punctuation, at the line start.
+        assert_eq!(
+            body(&[
+                PageContent::Layout(&p1b),
+                PageContent::Layout(&p3),
+                PageContent::Layout(&p4)
+            ]),
+            "[[page 3]] 检测对所述触摸传感器上的输入、 [[page 2]] [[page 3]] 前記は\n\n"
+        );
+    }
+
+    #[test]
+    fn literal_markers_are_broken_up() {
+        let page = layout(
+            vec![block(
+                vec![line(&["see", "[[page", "5]]", "and", "[[2-amino]ethyl]"])],
+                false,
+                None,
+            )],
+            None,
+        );
+        assert_eq!(
+            body(&[PageContent::Layout(&page)]),
+            "[[page 1]] see [ [page 5]] and [[2-amino]ethyl]\n\n"
+        );
     }
 }

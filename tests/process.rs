@@ -30,14 +30,19 @@ fn process_writes_text_layer_txt_and_md() {
     assert!(status.success());
 
     let txt = std::fs::read_to_string(pdf.with_extension("txt")).unwrap();
-    assert!(txt.starts_with("[page 1]\n"), "{txt}");
+    let (first, rest) = txt.split_once("\n\n").unwrap();
+    assert!(
+        first.starts_with("<!-- sample.pdf as text, by okra "),
+        "{txt}"
+    );
+    assert!(rest.starts_with("[[page 1]] "), "{txt}");
     assert!(
         txt.contains("[0012] In one embodiment, the sensing unit detects a sequence of taps"),
         "{txt}"
     );
     let md = std::fs::read_to_string(out.join("sample_md.txt")).unwrap();
     assert!(
-        md.starts_with("## Page 1\n\n[0012] In one embodiment"),
+        md.contains("\n\n`[[page 1]]` [0012] In one embodiment"),
         "{md}"
     );
     let doc = lopdf::Document::load(&pdf).unwrap();

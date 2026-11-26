@@ -1,44 +1,17 @@
-//! The Markdown output (ADR-0024): the same text as the `.txt`, with each page under a
-//! `## Page N` heading instead of a form feed and `[page N]` marker. Column markers stay
-//! inline as `[col. N]` (a marker before a paragraph starts that paragraph's first line),
-//! so every column looks the same whether or not a paragraph runs over the column break.
-//! Text that Markdown would read as formatting is escaped.
+//! The Markdown output (ADR-0024, ADR-0032): the same text as the `.txt`, with the page
+//! and column markers in backticks (`` `[[page 5]]` ``): set off as code when rendered,
+//! never read as wiki links (Obsidian), and the same search string `[[page 5]]` as in the
+//! `.txt`. Text that Markdown would read as formatting is escaped.
 
-use crate::pipeline::txt::{Item, PageContent, items};
+use crate::pipeline::txt::{Marker, PageContent, declaration, paragraphs};
 use std::path::{Path, PathBuf};
 
-pub fn render(pages: &[PageContent]) -> String {
-    let mut out = String::new();
-    for (i, page) in pages.iter().enumerate() {
-        let marker = page.marker(i + 1);
-        let mut chars = marker.chars();
-        let heading: String = chars
-            .next()
-            .into_iter()
-            .flat_map(char::to_uppercase)
-            .chain(chars)
-            .collect();
-        out += &format!("## {heading}\n\n");
-        match page {
-            PageContent::Layout(layout) => {
-                for item in items(layout) {
-                    match item {
-                        Item::Column(c) => out += &format!("[col. {c}] "),
-                        Item::Paragraph(p) => {
-                            out += &escape(&p);
-                            out += "\n\n";
-                        }
-                    }
-                }
-            }
-            PageContent::Extracted(text) => {
-                for line in text.trim_end().lines() {
-                    out += &escape(line.trim_end());
-                    out += "\n";
-                }
-                out += "\n";
-            }
-        }
+/// The Markdown file for the PDF named `source`.
+pub fn render(pages: &[PageContent], source: &str) -> String {
+    let mut out = declaration(source) + "\n\n";
+    for p in paragraphs(pages) {
+        out += &p.render(escape, |m: &Marker| format!("`{}`", m.text()));
+        out += "\n\n";
     }
     out
 }
@@ -73,15 +46,18 @@ impl MdName {
     }
 }
 
-/// Escapes inline markup characters, and line starts that would make a heading, quote,
-/// list item or rule.
-fn escape(line: &str) -> String {
+/// Escapes inline markup characters, and (`line_start`) line starts that would make a
+/// heading, quote, list item or rule.
+fn escape(line: &str, line_start: bool) -> String {
     let mut out = String::with_capacity(line.len());
     for c in line.chars() {
         if matches!(c, '\\' | '*' | '_' | '`' | '<' | '|') {
             out.push('\\');
         }
         out.push(c);
+    }
+    if !line_start {
+        return out;
     }
     let digits = out.chars().take_while(char::is_ascii_digit).count();
     let rest = &out[digits..];
@@ -110,7 +86,7 @@ mod tests {
     }
 
     #[test]
-    fn pages_get_headings_and_markup_is_escaped() {
+    fn markers_in_backticks_and_markup_escaped() {
         let page = layout(
             vec![
                 block(
@@ -118,17 +94,23 @@ mod tests {
                     false,
                     None,
                 ),
-                block(vec![line(&["x"])], false, Some(14)),
+                block(vec![line(&["#", "x"])], false, Some(14)),
             ],
             None,
         );
-        let out = render(&[
-            PageContent::Layout(&page),
-            PageContent::Extracted("# 5\n1. claim\n"),
-        ]);
+        let out = render(
+            &[
+                PageContent::Layout(&page),
+                PageContent::Extracted("# 5\n1. claim\n"),
+            ],
+            "X.pdf",
+        );
+        let (first, rest) = out.split_once("\n\n").unwrap();
+        assert!(first.starts_with("<!-- X.pdf as text") && first.ends_with(" -->"));
         assert_eq!(
-            out,
-            "## Page 1\n\n[0012] A \\*b\\* embodiment.\n\n[col. 14] x\n\n## Page 2\n\n\\# 5\n1\\. claim\n\n"
+            rest,
+            "`[[page 1]]` [0012] A \\*b\\* embodiment.\n\n`[[col. 14]]` # x\n\n\
+             `[[page 2]]` # 5\n1\\. claim\n\n"
         );
     }
 }

@@ -16,6 +16,7 @@
 - [ ] 9. Hardening
 
 ## Open items
+- **Korean line joins (ADR-0032):** Korean lines are joined without a space, which glues two words when the line breaks between words (`순서도` + `도 6은` → `순서도도 6은`); Korean breaks lines both inside and between words. Needs evidence beyond the text (e.g. line fill, a dictionary); low priority.
 - **Nice to have (owner, 2026-11-26):** Edge highlights in the text layer are still slightly off after the word/space fix (Acrobat perfect). Likely Edge's own highlight geometry (pdfium boxes match within 0.03 pt); try font metrics (Ascent/Descent, baseline position) with the owner checking in Edge, keeping Acrobat perfect. Tools: `examples/layer_check.rs`, `tests/data/viewer-check.pdf`.
 - **Re-check the need for layout templates and a classifier** (ADR-0027 defers them; owner asked not to forget): after the PaddleOCR layouts (Phase 4) and again with the regression corpus (Phase 9). Trigger: any layout where the generic rules miss the gates.
 
@@ -125,3 +126,4 @@
 
 ### 2026-11-26 — Markdown column markers made uniform (Opus)
 - Owner bug (`other/US5913228_pr2.pdf`): in Markdown, columns starting a paragraph were `### Column N` headings, columns starting mid-paragraph (2, 6, 10, 12, 14) inline `[col. N]`. Markdown now writes every column marker inline as `[col. N]` (before a paragraph: at the start of its first line), keeping markers inside paragraphs for line counts (ADR-0027 detail updated). Verified on the sample: all 14 columns in the same form.
+- Owner discussion on page vs column breaks, decided as ADR-0032 (full reasoning, prior art and rejected alternatives recorded there): page and column breaks are both inline milestone markers `[[page N]]` / `[[cover page N]]` / `[[col. N]]` (in backticks in Markdown), paragraphs and split words (hyphen or CJK) run on across page breaks too (`paragraphs::continues_page`, only between text pages, one-line blocks no evidence), no form feeds or headings, and a `<!-- … -->` declaration line at the top of both files. Eval references are now joined without blank lines between pages; all 12 gates pass with equal or better scores; page joins inspected on EP, DE, KR, CN, JP sets and US5913228 (drawing sheets excluded after a first wrong join).

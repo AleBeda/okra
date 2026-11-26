@@ -25,7 +25,8 @@ const TEXT_LINE_CHARS: usize = 20;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Block {
     pub lines: Vec<Line>,
-    /// Continues the previous block (a paragraph broken by a column change).
+    /// Continues the previous block (a paragraph broken by a column change), or, on a
+    /// page's first block, the previous page's last block (set by `reconcile`).
     pub continues: bool,
     /// Printed column number of the column this block starts (US grants, EP).
     pub column_label: Option<u32>,
@@ -94,7 +95,9 @@ impl PageLayout {
 
 /// Document-level pass over every page (`None`: not OCR'd), in physical order: fills page
 /// numbers OCR missed from the common offset, marks the unnumbered leading pages of a
-/// numbered document as cover pages, fills column numbers OCR missed, and repairs paragraph numbers that break the sequence (ADR-0019).
+/// numbered document as cover pages, fills column numbers OCR missed, repairs paragraph
+/// numbers that break the sequence (ADR-0019), and marks a page's first block as
+/// continuing the previous page's last paragraph (ADR-0032).
 pub fn reconcile(pages: &mut [Option<&mut PageLayout>]) -> Reconciled {
     let restored = confirm_margins(pages);
     let propagated = propagate_line_numbers(pages);
@@ -133,12 +136,38 @@ pub fn reconcile(pages: &mut [Option<&mut PageLayout>]) -> Reconciled {
             l.evidence.column_numbers = Some([n, n + 1]);
         }
     }
+    let page_continuations = join_pages(pages);
     Reconciled {
         numbering,
         repaired,
         restored,
         propagated,
+        page_continuations,
     }
+}
+
+/// Sets `continues` on the first body block of each text page that carries on the last
+/// paragraph of the text page before (`paragraphs::continues_page`); returns how many.
+fn join_pages(pages: &mut [Option<&mut PageLayout>]) -> usize {
+    let mut n = 0;
+    for i in 1..pages.len() {
+        let (before, after) = pages.split_at_mut(i);
+        let (Some(prev), Some(next)) = (&before[i - 1], &mut after[0]) else {
+            continue;
+        };
+        // Drawing sheets and other non-text pages never continue or get continued.
+        if !(prev.evidence.text_page && next.evidence.text_page) {
+            continue;
+        }
+        let (Some(last), Some(first)) = (prev.body.last(), next.body.first_mut()) else {
+            continue;
+        };
+        if paragraphs::continues_page(&last.lines, &first.lines) {
+            first.continues = true;
+            n += 1;
+        }
+    }
+    n
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -151,6 +180,8 @@ pub struct Reconciled {
     /// Line numbers removed on pages without a band of their own, by the document's
     /// recurring line-number column.
     pub propagated: usize,
+    /// Pages whose first paragraph continues the previous page's last one.
+    pub page_continuations: usize,
 }
 
 /// A band must recur on this many pages to be applied to pages without one.
