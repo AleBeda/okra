@@ -16,7 +16,7 @@ src/
   pipeline/
     mod.rs           process(): render → OCR → text layer + .txt/.md                 [done, Phase 2]
     raster.rs        pdfium-render → page images (300 dpi); visible-text check, extraction [done]
-    preprocess.rs    deskew, binarize
+    preprocess.rs    (none yet: no image deskew, ADR-0026; layout is skew-aware)
     layout/          template classifier, gutter detection, line-number removal, reading order
     ocr/             trait OcrEngine + PageText (paragraphs/lines/words); tesseract [done], paddle
     lang.rs          language detection: ALL language heuristics live here, pure functions (ADR-0021)

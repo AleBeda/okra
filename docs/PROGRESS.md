@@ -1,12 +1,12 @@
 # Progress
 
-**Current phase:** 2 — Core pipeline v1 (Opus)
-**Next step:** Owner renames the GitHub repo and the project folder to `okra`; then update `git remote` and check CI (ADR-0025). Phase 2 remaining: deskew in preprocess (check skewed samples first); PDF metadata marker can wait for Phase 5. Then Phase 3 (layout engine: templates, gutter/line-number removal, paragraph-number placement, printed page markers), measured on the EP A1 raster copy (word F1 0.919 baseline) and the US B2 body (0.991). In parallel: error analysis for the post-correction proposal. Owner still to try the spike bundle on Windows (Acrobat/Edge).
+**Current phase:** 3 — Layout engine (Opus)
+**Next step:** Phase 3 (layout engine: templates + classifier, skew-aware gutter/two-column handling (ADR-0026), line-number removal, paragraph-number repair/placement, printed page markers), measured on the EP A1 raster copy (word F1 0.919 baseline) and the US B2 body (0.991). In parallel: error analysis for the post-correction proposal. Owner still to try the spike bundle on Windows (Acrobat/Edge).
 
 ## Phase checklist
 - [x] 0. Scaffold (repo, docs, CI, version/build-time)
 - [x] 1. Corpus & benchmark (fr reference and ja/zh-Hant exact references still open)
-- [ ] 2. Core pipeline v1
+- [x] 2. Core pipeline v1 (PDF metadata marker moved to Phase 5)
 - [ ] 3. Layout engine
 - [ ] 4. Languages
 - [ ] 5. File ops & dedup
@@ -62,3 +62,9 @@
 - Renamed `ocrauto` → `okra` in the crate, binary, env var (`OKRA_BUILD_TIME`), font resource, code and all docs (ADR-0025). Git history unchanged. Pending: the owner renames the GitHub repo and the folder; then `git remote set-url origin https://github.com/AleBeda/okra.git`. Claude Code keeps per-project memory under `~/.claude/projects/<folder path>`; after the folder rename move `-Users-alexb-Documents-Rust-ocrauto` to the new path name to keep it.
 - New `pipeline::md` and CLI options `--text txt,md|none` and `--md-name md|md.txt|_md.txt` (ADR-0024; ADR-0006 addendum). Saved settings/TUI controls in Phase 7.
 - Verified: fmt, clippy, all tests; unit tests for Markdown escaping and the three file names; the end-to-end test now writes both outputs (`_md.txt`) and checks them.
+
+### 2026-11-26 — Repo/folder renamed; deskew measured, Phase 2 closed (Opus)
+- Owner renamed the GitHub repo and the folder to `okra`. `git remote` now points at https://github.com/AleBeda/okra.git; fetch works; CI green on the rename commit. Claude Code memory is already at the new project path.
+- Deskew: measured skew on the corpus before writing any code (hOCR baseline slopes; method checked with a synthetic 2° rotation). All text pages ≤0.4°; Tesseract stays at word F1 ≥0.992 up to 2° of skew. No image deskew; the layout engine will be skew-aware instead (ADR-0026). Phase 2 is complete; the PDF metadata marker belongs to Phase 5.
+- No code changes this session.
+

@@ -130,3 +130,10 @@ The owner doesn't yet know which text format will be most useful, so both are of
 
 ## ADR-0025 — Project renamed `okra` · Accepted · 2026-11-26 (owner)
 The project, crate, binary and GitHub repo are renamed from `ocrauto` to `okra` (catchier). Build env var `OKRA_BUILD_TIME`; PDF font resource `OkraGlyphless`; planned dedup marker `/OkraVersion`. Git history is kept as is. The name `okra` is taken on crates.io (unrelated crate); irrelevant as the crate isn't published.
+
+## ADR-0026 — No image deskew in the pipeline for now; measure skew, act only if needed · Accepted · 2026-11-26
+Measured before implementing `preprocess.rs` deskew (Phase 2 plan item). Method: median slope of Tesseract hOCR line baselines (verified: a page rotated by a known 2° reads +2.00°).
+- **Corpus:** pages 1, 2, middle and last of all 10 scanned publications, plus page 1 of all 28 EPO file-wrapper PDFs. Every text page is within ±0.4° (most read 0.00°). The only larger value, −2.2°, is a KR drawing sheet with 11 short label lines.
+- **Tesseract tolerance** (US B2 p40, word-bag F1 against the unrotated page): 0.5° 0.997, 1° 0.994, 2° 0.992, 3° 0.793, 5° 0.425.
+- **Decision:** no image rotation before OCR. Deskewing would not improve OCR on this corpus, and every word box would then have to be mapped back to page coordinates for the text layer. ADR-0011/0016's "deskew" in the generic fallback becomes "skew-aware": the layout engine (Phase 3) estimates the page skew (e.g. from Tesseract baselines) and allows for it in projection profiles; 0.4° shifts a vertical projection by about 20 px over a 300-dpi page.
+- **Revisit** if a scan measures above about 1.5° (Tesseract's quality falls between 2° and 3°): then rotate the image for OCR and map the boxes back with the inverse rotation. Pages are never re-oriented in the output (ADR-0020 covers drawings only).
