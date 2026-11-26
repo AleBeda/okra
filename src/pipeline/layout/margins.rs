@@ -117,8 +117,9 @@ pub fn page_label(
     None
 }
 
-/// Column numbers printed in the header (US grants, EP): two isolated numbers, `n` in the
-/// left half and `n + 1` in the right half, neither centred.
+/// Column numbers printed in the header (US grants, EP): isolated numbers, not centred,
+/// `n` in the left half and `n + 1` in the right half. If OCR found only one of them, the
+/// other is inferred. The caller applies this only to two-column pages.
 pub fn column_labels(header: &[&Line], page_width: f32, line_height: f32) -> Option<[u32; 2]> {
     let mut left = None;
     let mut right = None;
@@ -139,6 +140,8 @@ pub fn column_labels(header: &[&Line], page_width: f32, line_height: f32) -> Opt
     }
     match (left, right) {
         (Some(l), Some(r)) if r == l + 1 => Some([l, r]),
+        (Some(l), None) => Some([l, l + 1]),
+        (None, Some(r)) if r >= 2 => Some([r - 1, r]),
         _ => None,
     }
 }
@@ -190,6 +193,9 @@ mod tests {
         let header: Vec<&Line> = h.iter().map(|&i| &lines[i]).collect();
         assert_eq!(column_labels(&header, 2480.0, 34.0), Some([5, 6]));
         assert_eq!(page_label(&[], &header, 2480.0, 34.0), None);
+        // EP A1 p27: OCR missed the right column number.
+        let one = line(&[("51", 744.0), ("EP", 1050.0), ("3", 1110.0)], 193.0);
+        assert_eq!(column_labels(&[&one], 2480.0, 34.0), Some([51, 52]));
     }
 
     #[test]

@@ -105,13 +105,13 @@ target/release/examples/ocr_dump tests/derived/EP3614251A1.image.pdf tests/deriv
 #   de_u1: tests/corpus/DE_202013012697_U1.pdf (deu)
 ```
 
-References: page-aligned `pdftotext` of the born-digital originals without number-only lines and the running header (EP A1/B1, DE U1); for US B2 the USPTO body text (document level). Metrics: word bag F1; word 4-gram F1 (order: merged columns and broken joins create wrong 4-grams); paragraph-number recall; paragraph numbers at a paragraph start vs inside one; leaked line numbers (standalone multiples of 5 beyond the reference's count). `examples/layout_blocks.rs` shows the blocks and flags of one cached page.
+Page 28 of EP A1 is the first drawing sheet, so its body range is 2–27 (corrected 2026-11-26; earlier runs used 2–28). References: page-aligned `pdftotext` of the born-digital originals without number-only lines and the running header (EP A1/B1, DE U1); for US B2 the USPTO body text (document level). Metrics: word bag F1; word 4-gram F1 (order: merged columns and broken joins create wrong 4-grams); paragraph-number recall; paragraph numbers at a paragraph start vs inside one; leaked line numbers (standalone multiples of 5 beyond the reference's count). `examples/layout_blocks.rs` shows the blocks and flags of one cached page.
 
 ## 2026-11-26 — Phase 2 output (raw) vs layout analysis
 
 | set (body pages) | word F1 raw → layout | 4-gram F1 | para numbers at start | leaked line numbers | gate (word, 4-gram, para R, leak) |
 |---|---|---|---|---|---|
-| EP A1 raster (2–28) | 0.954 → 0.962 | 0.893 → 0.907 | 277 → 341 of 341 | 274 → 0 | 0.960 0.905 0.995 2 |
+| EP A1 raster (2–27) | 0.957 → 0.966 | 0.897 → 0.911 | 277 → 341 of 341 | 273 → 0 | 0.960 0.905 0.995 2 |
 | EP B1 raster (3–30) | 0.950 → 0.959 | 0.878 → 0.891 | 269 → 330 of 330 | 282 → 0 | 0.955 0.889 0.995 2 |
 | DE U1 (2–37) | 0.989 → 0.992 | 0.975 → 0.979 | 343 → 343 of 343 | 36 → 0 | 0.990 0.977 0.995 2 |
 | US B2 (34–55) | 0.991 → 0.997 | 0.978 → 0.988 | n/a | 181 → 1 | 0.995 0.987 – 2 |

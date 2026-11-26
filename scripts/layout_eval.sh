@@ -32,7 +32,7 @@ mkdir -p $R/us_b2; cp $O/bench/us/gt_body.txt $R/us_b2/body.txt
 # set | reference | body pages (description and claims, without front page and drawings)
 #     | gate: min word F1, min 4-gram F1, min paragraph-number recall, max leaked line numbers
 SETS=(
-  "ep_a1|$R/ep_a1|2-28|0.960 0.905 0.995 2"
+  "ep_a1|$R/ep_a1|2-27|0.960 0.905 0.995 2"
   "ep_b1|$R/ep_b1|3-30|0.955 0.889 0.995 2"
   "de_u1|$R/de_u1|2-37|0.990 0.977 0.995 2"
   "us_b2|$R/us_b2/body.txt|34-55|0.995 0.987 0 2"

@@ -81,4 +81,5 @@
 - Column markers now stay inside a paragraph that runs over the column break (`… server 310, a [col. 14] mobile terminal …`; after the rejoined word when a hyphen splits it), so LLMs can count lines from the marker. Own line only before a paragraph that starts a column.
 - Unnumbered pages at the start of a numbered document are `[cover page k]` (Markdown `## Cover page k`) instead of repeating physical numbers: US A1 cover pages 1–16, then page 1; WO/FR cover page 1. `layout::pages::PageNumber` (Printed/Cover).
 - Verified: fmt, clippy, tests (new: inline markers, hyphen case, cover pages); `scripts/layout_eval.sh` gates unchanged and green.
+- Owner: column markers on every two-column layout with printed column numbers, also when the page has a page number. Now on EP A1/B1 (26/27 and 27/28 body pages; the misses are last pages) and US B2 (22/22). One detected number is enough (the other inferred); only on columnar pages; missing numbers filled from the page progression (`pages::fill_columns`). DE U1 and US A1 print no column numbers, so none. The EP A1 eval range is now 2–27 (p28 is a drawing sheet); gates green.
 

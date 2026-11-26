@@ -161,8 +161,8 @@ fn text_end(b: &Block) -> Option<&str> {
 /// Minimum share of lines in each column for a two-column page.
 const COLUMN_SHARE: f32 = 0.25;
 
-/// True if at least `COLUMN_SHARE` of the lines lie in each half of the page.
-pub fn two_columns(blocks: &[Block], page_width: f32) -> bool {
+/// Shares of lines lying within the left and within the right half of the page.
+fn half_shares(blocks: &[Block], page_width: f32) -> (f32, f32) {
     let lines: Vec<&Line> = blocks
         .iter()
         .flatten()
@@ -171,9 +171,23 @@ pub fn two_columns(blocks: &[Block], page_width: f32) -> bool {
     let share = |f: &dyn Fn(&Line) -> bool| {
         lines.iter().filter(|l| f(l)).count() as f32 / lines.len().max(1) as f32
     };
-    let left = share(&|l| l.words.last().unwrap().x1 <= 0.55 * page_width);
-    let right = share(&|l| l.words[0].x0 >= 0.45 * page_width);
+    (
+        share(&|l| l.words.last().unwrap().x1 <= 0.55 * page_width),
+        share(&|l| l.words[0].x0 >= 0.45 * page_width),
+    )
+}
+
+/// True if at least `COLUMN_SHARE` of the lines lie in each half of the page.
+pub fn two_columns(blocks: &[Block], page_width: f32) -> bool {
+    let (left, right) = half_shares(blocks, page_width);
     left >= COLUMN_SHARE && right >= COLUMN_SHARE
+}
+
+/// True if most lines lie within one half of the page: a two-column page, including a last
+/// page whose right column is short or empty. Single-column lines span both halves.
+pub fn columnar(blocks: &[Block], page_width: f32) -> bool {
+    let (left, right) = half_shares(blocks, page_width);
+    left + right >= 0.5
 }
 
 fn top(b: &Block) -> f32 {

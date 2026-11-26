@@ -31,6 +31,10 @@ pub struct Block {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Evidence {
     pub text_page: bool,
+    /// Most lines lie within one half of the page (two columns).
+    pub columnar: bool,
+    /// Printed column numbers (left, right) assigned to this page.
+    pub column_numbers: Option<[u32; 2]>,
     pub line_height: f32,
     pub line_numbers: Vec<linenum::Band>,
     pub header: Vec<String>,
@@ -76,9 +80,7 @@ impl PageLayout {
 
 /// Document-level pass over every page (`None`: not OCR'd), in physical order: fills page
 /// numbers OCR missed from the common offset, marks the unnumbered leading pages of a
-/// numbered document as cover pages, drops the column markers in documents that
-/// have page numbers (ADR-0017: column markers stand in for missing page numbers), and
-/// repairs paragraph numbers that break the sequence (ADR-0019).
+/// numbered document as cover pages, fills column numbers OCR missed, and repairs paragraph numbers that break the sequence (ADR-0019).
 pub fn reconcile(pages: &mut [Option<&mut PageLayout>]) -> Reconciled {
     let repaired = repair_paragraph_numbers(pages);
     let found: Vec<Option<String>> = pages
@@ -92,9 +94,27 @@ pub fn reconcile(pages: &mut [Option<&mut PageLayout>]) -> Reconciled {
     for (page, label) in pages.iter_mut().zip(labels) {
         if let Some(l) = page {
             l.page_label = label;
-            if numbering.offset.is_some() {
-                l.body.iter_mut().for_each(|b| b.column_label = None);
-            }
+        }
+    }
+    let left: Vec<Option<u32>> = pages
+        .iter()
+        .map(|p| Some(p.as_ref()?.evidence.column_numbers?[0]))
+        .collect();
+    let eligible: Vec<bool> = pages
+        .iter()
+        .map(|p| {
+            p.as_ref()
+                .is_some_and(|l| l.evidence.text_page && l.evidence.columnar)
+        })
+        .collect();
+    for (page, (found, filled)) in pages
+        .iter_mut()
+        .zip(left.iter().zip(pages::fill_columns(&left, &eligible)))
+    {
+        if let (Some(l), None, Some(n)) = (page, found, filled) {
+            let w = l.width as f32;
+            assign_columns(&mut l.body, [n, n + 1], w);
+            l.evidence.column_numbers = Some([n, n + 1]);
         }
     }
     Reconciled {
@@ -125,6 +145,17 @@ fn repair_paragraph_numbers(pages: &mut [Option<&mut PageLayout>]) -> Vec<(Strin
         out.push((std::mem::replace(&mut words[i].text, fixed.clone()), fixed));
     }
     out
+}
+
+/// Puts the column numbers on the first block of each column.
+fn assign_columns(body: &mut [Block], [left, right]: [u32; 2], page_width: f32) {
+    let starts_left = |b: &Block| b.lines[0].words[0].x0 < page_width / 2.0;
+    if let Some(b) = body.iter_mut().find(|b| starts_left(b)) {
+        b.column_label = Some(left);
+    }
+    if let Some(b) = body.iter_mut().find(|b| !starts_left(b)) {
+        b.column_label = Some(right);
+    }
 }
 
 fn line_top(l: &Line) -> f32 {
@@ -224,11 +255,8 @@ pub fn analyze(page: &PageText) -> PageLayout {
     let footer: Vec<&Line> = fi.iter().map(|&i| &lines[i]).collect();
     let page_label =
         margins::page_label(&footer, &header, w, line_height).map(pages::PageNumber::Printed);
-    // Column markers stand in for page numbers (ADR-0017), so only when there is none.
-    let column_labels = page_label
-        .is_none()
-        .then(|| margins::column_labels(&header, w, line_height))
-        .flatten();
+    // Column markers wherever columns are numbered, with or without page numbers (owner).
+    let column_labels = margins::column_labels(&header, w, line_height);
     ev.header = header.iter().map(|l| l.text()).collect();
     ev.footer = footer.iter().map(|l| l.text()).collect();
     let drop: std::collections::HashSet<(usize, usize)> =
@@ -266,14 +294,11 @@ pub fn analyze(page: &PageText) -> PageLayout {
             column_label: None,
         })
         .collect();
-    if let Some([left, right]) = column_labels {
-        let starts_left = |b: &Block| b.lines[0].words[0].x0 < w / 2.0;
-        if let Some(b) = body.iter_mut().find(|b| starts_left(b)) {
-            b.column_label = Some(left);
-        }
-        if let Some(b) = body.iter_mut().find(|b| !starts_left(b)) {
-            b.column_label = Some(right);
-        }
+    ev.columnar =
+        paragraphs::columnar(&body.iter().map(|b| b.lines.clone()).collect::<Vec<_>>(), w);
+    if let Some(numbers) = column_labels.filter(|_| ev.columnar) {
+        assign_columns(&mut body, numbers, w);
+        ev.column_numbers = Some(numbers);
     }
 
     PageLayout {

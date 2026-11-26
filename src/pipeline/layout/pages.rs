@@ -100,6 +100,41 @@ pub fn fill(labels: &[Option<String>]) -> (Vec<Option<PageNumber>>, Numbering) {
     (out, numbering)
 }
 
+/// Column numbers OCR missed (EP, US: left column = 2 × page + constant). `left[i]` is the
+/// left column number found on physical page `i + 1`; `eligible[i]` says the page is a
+/// columnar text page. The most common constant (at least `MIN_SUPPORT` pages) fills
+/// eligible pages up to one page after the last page with column numbers (later pages,
+/// such as a search report, are not numbered columns). Returns the left numbers.
+pub fn fill_columns(left: &[Option<u32>], eligible: &[bool]) -> Vec<Option<u32>> {
+    let consts: Vec<Option<i64>> = left
+        .iter()
+        .enumerate()
+        .map(|(i, l)| l.map(|l| l as i64 - 2 * (i as i64 + 1)))
+        .collect();
+    let mut counts: HashMap<i64, usize> = HashMap::new();
+    for c in consts.iter().flatten() {
+        *counts.entry(*c).or_default() += 1;
+    }
+    let Some((&k, _)) = counts
+        .iter()
+        .max_by_key(|&(c, n)| (*n, -c.abs()))
+        .filter(|&(_, &n)| n >= MIN_SUPPORT)
+    else {
+        return left.to_vec();
+    };
+    let last = consts.iter().rposition(|c| *c == Some(k)).unwrap_or(0);
+    left.iter()
+        .enumerate()
+        .map(|(i, l)| {
+            let n = 2 * (i as i64 + 1) + k;
+            match l {
+                None if eligible[i] && i <= last + 1 && n >= 1 => Some(n as u32),
+                _ => *l,
+            }
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -156,6 +191,24 @@ mod tests {
         let (out, n) = fill(&found);
         assert_eq!(n.offset, None);
         assert_eq!(out, printed(&[None, Some(9), None, Some(4)]));
+    }
+
+    #[test]
+    fn missing_column_numbers_follow_the_page() {
+        // EP: page 28 (last body page) lost its numbers; pages 29–30 (search report, also
+        // columnar) lie past the numbered pages and get none.
+        let mut left: Vec<Option<u32>> = (1..=30u32).map(|p| (2 * p).checked_sub(3)).collect();
+        left[0] = None; // front page
+        left[27] = None;
+        left[28] = None;
+        left[29] = None;
+        let mut eligible = vec![true; 30];
+        eligible[0] = false;
+        let out = fill_columns(&left, &eligible);
+        assert_eq!(out[0], None);
+        assert_eq!(out[27], Some(53));
+        assert_eq!(out[28], None);
+        assert_eq!(out[29], None);
     }
 
     #[test]
