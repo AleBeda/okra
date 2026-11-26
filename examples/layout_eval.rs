@@ -1,0 +1,158 @@
+//! Layout eval harness (Phase 3): runs the layout analysis on cached OCR pages (see
+//! `ocr_dump`), renders the `.txt` and compares its body text with a reference.
+//!
+//! Usage: cargo run --release --example layout_eval -- CACHE_DIR REFERENCE [FIRST-LAST] [--raw] [--dump]
+//!   REFERENCE  one text file (document-level) or a directory of page-aligned pNNN.txt
+//!   FIRST-LAST page range (default: all cached pages)
+//!   --raw      skip the layout analysis (Phase 2 behaviour), for comparison
+//!   --dump     print the evidence per page and write the .txt to CACHE_DIR/../<name>.layout.txt
+//!
+//! Prints: word F1, word 4-gram F1 (order), paragraph-number recall, paragraph numbers at a
+//! paragraph start / inside a paragraph (hypothesis vs reference count), leaked line numbers.
+
+use okra::eval;
+use okra::pipeline::layout::{self, Block, Evidence, PageLayout};
+use okra::pipeline::ocr::tesseract::parse_tsv;
+use okra::pipeline::txt::{self, PageContent};
+use std::path::Path;
+
+fn load(path: &Path) -> PageLayout {
+    let tsv = std::fs::read_to_string(path).unwrap();
+    let (size, rest) = tsv.split_once('\n').unwrap();
+    let dims: Vec<u32> = size
+        .trim_start_matches("#size ")
+        .split(' ')
+        .map(|n| n.parse().unwrap())
+        .collect();
+    let page = parse_tsv(rest, dims[0], dims[1]);
+    if std::env::args().any(|a| a == "--raw") {
+        // Phase 2: every OCR paragraph as is.
+        PageLayout {
+            width: page.width,
+            height: page.height,
+            body: page
+                .paragraphs
+                .into_iter()
+                .map(|p| Block {
+                    lines: p.lines,
+                    continues: false,
+                    column_label: None,
+                })
+                .collect(),
+            removed: vec![],
+            page_label: None,
+            evidence: Evidence::default(),
+        }
+    } else {
+        layout::analyze(&page)
+    }
+}
+
+/// Body text only: marker lines and form feeds removed.
+fn body(text: &str) -> String {
+    text.replace('\x0c', "")
+        .lines()
+        .filter(|l| !(l.starts_with("[page ") || l.starts_with("[col. ")))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let pos: Vec<&String> = args.iter().filter(|a| !a.starts_with("--")).collect();
+    let (cache, reference) = (Path::new(pos[0]), Path::new(pos[1]));
+    let range = pos.get(2).map(|r| {
+        let (a, b) = r.split_once('-').unwrap();
+        (a.parse::<usize>().unwrap(), b.parse::<usize>().unwrap())
+    });
+    let dump = args.iter().any(|a| a == "--dump");
+
+    let mut pages: Vec<usize> = std::fs::read_dir(cache)
+        .unwrap()
+        .filter_map(|e| {
+            let name = e.unwrap().file_name().into_string().unwrap();
+            name.strip_prefix('p')?.strip_suffix(".tsv")?.parse().ok()
+        })
+        .filter(|&n| range.is_none_or(|(a, b)| (a..=b).contains(&n)))
+        .collect();
+    pages.sort();
+
+    // Physical page n is at index n - 1, so that page numbering sees the real indices.
+    let last = pages.last().copied().unwrap_or(0);
+    let mut all: Vec<Option<PageLayout>> = (1..=last)
+        .map(|n| {
+            let path = cache.join(format!("p{n:03}.tsv"));
+            path.exists().then(|| load(&path))
+        })
+        .collect();
+    let mut refs: Vec<Option<&mut PageLayout>> = all.iter_mut().map(Option::as_mut).collect();
+    let reconciled = layout::reconcile(&mut refs);
+    let layouts: Vec<PageLayout> = pages.iter().map(|&n| all[n - 1].take().unwrap()).collect();
+    if dump {
+        println!("reconciled: {reconciled:?}");
+    }
+    if dump {
+        for (n, l) in pages.iter().zip(&layouts) {
+            let e = &l.evidence;
+            let bands: Vec<String> = e
+                .line_numbers
+                .iter()
+                .map(|b| {
+                    format!(
+                        "x{:.0}-{:.0} n={} pitch={:.1}",
+                        b.x0,
+                        b.x1,
+                        b.values.len(),
+                        b.pitch
+                    )
+                })
+                .collect();
+            println!(
+                "p{n:03} text={} label={:?} bands=[{}] header={:?} footer={:?} hanging={} splits={} cont={} cols={:?}",
+                e.text_page,
+                l.page_label,
+                bands.join("; "),
+                e.header,
+                e.footer,
+                e.hanging_numbers,
+                e.number_splits,
+                e.continuations,
+                l.body
+                    .iter()
+                    .filter_map(|b| b.column_label)
+                    .collect::<Vec<_>>(),
+            );
+        }
+    }
+    let contents: Vec<PageContent> = layouts.iter().map(PageContent::Ocr).collect();
+    let out = txt::render(&contents);
+    if dump {
+        let name = cache.file_name().unwrap().to_string_lossy();
+        std::fs::write(cache.with_file_name(format!("{name}.layout.txt")), &out).unwrap();
+    }
+
+    let ref_text = if reference.is_dir() {
+        pages
+            .iter()
+            .filter_map(|n| std::fs::read_to_string(reference.join(format!("p{n:03}.txt"))).ok())
+            .collect::<Vec<_>>()
+            .join("\n")
+    } else {
+        std::fs::read_to_string(reference).unwrap()
+    };
+    let prep = |t: &str| eval::fold_quotes(&eval::dehyphenate(t));
+    let (r, h) = (prep(&ref_text), prep(&body(&out)));
+    let words = eval::word_prf(&r, &h);
+    let grams = eval::ngram_prf(&r, &h, 4);
+    let para = eval::paragraph_number_prf(&r, &h);
+    let (start, mid) = eval::paragraph_number_placement(&h);
+    let leaked = eval::line_number_tokens(&h).saturating_sub(eval::line_number_tokens(&r));
+    println!(
+        "pages={} wordF1={:.4} 4gramF1={:.4} paraR={:.4} paraStart={start}/{} paraMid={mid} lineNumLeak={leaked}",
+        pages.len(),
+        words.f1,
+        grams.f1,
+        para.recall,
+        eval::paragraph_numbers(&r).len(),
+    );
+}

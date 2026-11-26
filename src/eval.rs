@@ -61,11 +61,17 @@ pub fn strip_whitespace(text: &str) -> String {
 /// Character error rate: Levenshtein distance over chars divided by the reference length.
 /// Order-sensitive, so it also penalizes wrong column order.
 pub fn cer(reference: &str, hypothesis: &str) -> f64 {
+    let n = reference.chars().count();
+    if n == 0 {
+        return if hypothesis.is_empty() { 0.0 } else { 1.0 };
+    }
+    levenshtein(reference, hypothesis) as f64 / n as f64
+}
+
+/// Levenshtein distance over chars.
+pub fn levenshtein(reference: &str, hypothesis: &str) -> usize {
     let r: Vec<char> = reference.chars().collect();
     let h: Vec<char> = hypothesis.chars().collect();
-    if r.is_empty() {
-        return if h.is_empty() { 0.0 } else { 1.0 };
-    }
     let mut prev: Vec<usize> = (0..=h.len()).collect();
     let mut cur = vec![0; h.len() + 1];
     for (i, rc) in r.iter().enumerate() {
@@ -76,7 +82,7 @@ pub fn cer(reference: &str, hypothesis: &str) -> f64 {
         }
         std::mem::swap(&mut prev, &mut cur);
     }
-    prev[h.len()] as f64 / r.len() as f64
+    prev[h.len()]
 }
 
 /// Precision, recall and F1 over token multisets. Order-insensitive, so it measures
@@ -138,6 +144,43 @@ pub fn char_prf(reference: &str, hypothesis: &str) -> Prf {
         .map(String::from)
         .collect();
     bag_prf(r.iter().map(String::as_str), h.iter().map(String::as_str))
+}
+
+/// Word n-gram bag P/R/F1. Order-sensitive at short range: mixed-up columns, merged
+/// lines and broken paragraph joins create n-grams the reference doesn't have.
+pub fn ngram_prf(reference: &str, hypothesis: &str, n: usize) -> Prf {
+    let grams = |t: &str| -> Vec<String> {
+        let w: Vec<&str> = t.split_whitespace().collect();
+        w.windows(n).map(|g| g.join(" ")).collect()
+    };
+    let (r, h) = (grams(reference), grams(hypothesis));
+    bag_prf(r.iter().map(String::as_str), h.iter().map(String::as_str))
+}
+
+/// Tokens that look like line numbers: multiples of 5 from 5 to 70, standing alone.
+pub fn line_number_tokens(text: &str) -> usize {
+    text.split_whitespace()
+        .filter_map(|t| t.parse::<u32>().ok().filter(|_| !t.starts_with('0')))
+        .filter(|n| (5..=70).contains(n) && n % 5 == 0)
+        .count()
+}
+
+/// Paragraph numbers at the start of a line, and those elsewhere in a line. In a text
+/// with one paragraph per line (the `.txt`), the second count measures merged paragraphs.
+pub fn paragraph_number_placement(text: &str) -> (usize, usize) {
+    let mut start = 0;
+    let mut total = 0;
+    for line in text.lines() {
+        let nums = paragraph_numbers(line);
+        total += nums.len();
+        if nums
+            .first()
+            .is_some_and(|n| line.trim_start().starts_with(n))
+        {
+            start += 1;
+        }
+    }
+    (start, total - start)
 }
 
 /// Paragraph numbers such as `[0012]` or `[48]` (1–5 digits in square brackets), in order.
@@ -208,6 +251,21 @@ mod tests {
             "Ausführungsform ok\nWi-\nFi\n"
         );
         assert_eq!(dehyphenate("a 5-\n10 b"), "a 5-\n10 b\n");
+    }
+
+    #[test]
+    fn ngrams_are_order_sensitive() {
+        assert_eq!(ngram_prf("a b c d", "a b c d", 2).f1, 1.0);
+        assert_eq!(ngram_prf("a b c d", "c d a b", 2).precision, 2.0 / 3.0);
+    }
+
+    #[test]
+    fn line_numbers_and_placement() {
+        assert_eq!(line_number_tokens("unit 15 5 75 05 12 70"), 3);
+        assert_eq!(
+            paragraph_number_placement("[0012] a [1] b [0013] c\nx [0014] y\n"),
+            (1, 3)
+        );
     }
 
     #[test]

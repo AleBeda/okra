@@ -93,3 +93,28 @@ Same pages and references as round 2. `tessdata_best` = float LSTM models (Apach
 | ko | Paddle Korean v5 (0.996) | Tesseract unusable (0.815) |
 
 Open: fr not measured (no reference yet); ja and zh-Hant without exact references; per-core throughput under parallel load.
+
+# Layout eval (Phase 3)
+
+`scripts/layout_eval.sh` scores the layout analysis (`pipeline::layout`) on cached Tesseract results and exits 1 if a set misses its gate. Fill the cache first, once per document (Tesseract via the same library as `okra`; ~1.5 s/page):
+
+```
+cargo build --release --example ocr_dump && ln -sf ../libpdfium.dylib target/release/examples/
+target/release/examples/ocr_dump tests/derived/EP3614251A1.image.pdf tests/derived/ocrcache/ep_a1 eng target/debug/tessdata
+#   ep_b1: tests/derived/EP3614251B1.image.pdf · us_b2: tests/corpus/US_9977536_B2.pdf (eng)
+#   de_u1: tests/corpus/DE_202013012697_U1.pdf (deu)
+```
+
+References: page-aligned `pdftotext` of the born-digital originals without number-only lines and the running header (EP A1/B1, DE U1); for US B2 the USPTO body text (document level). Metrics: word bag F1; word 4-gram F1 (order: merged columns and broken joins create wrong 4-grams); paragraph-number recall; paragraph numbers at a paragraph start vs inside one; leaked line numbers (standalone multiples of 5 beyond the reference's count). `examples/layout_blocks.rs` shows the blocks and flags of one cached page.
+
+## 2026-11-26 — Phase 2 output (raw) vs layout analysis
+
+| set (body pages) | word F1 raw → layout | 4-gram F1 | para numbers at start | leaked line numbers | gate (word, 4-gram, para R, leak) |
+|---|---|---|---|---|---|
+| EP A1 raster (2–28) | 0.954 → 0.962 | 0.893 → 0.907 | 277 → 341 of 341 | 274 → 0 | 0.960 0.905 0.995 2 |
+| EP B1 raster (3–30) | 0.950 → 0.959 | 0.878 → 0.891 | 269 → 330 of 330 | 282 → 0 | 0.955 0.889 0.995 2 |
+| DE U1 (2–37) | 0.989 → 0.992 | 0.975 → 0.979 | 343 → 343 of 343 | 36 → 0 | 0.990 0.977 0.995 2 |
+| US B2 (34–55) | 0.991 → 0.997 | 0.978 → 0.988 | n/a | 181 → 1 | 0.995 0.987 – 2 |
+
+Paragraph-number recall: EP A1 0.997 → 1.000, EP B1 0.994 → 1.000 (sequence repair). The remaining EP gap is OCR word spacing on the 300-dpi raster of tightly justified text ("stereoscopicimage"), not layout; a candidate for post-correction. Not gated: FR, US A1, WO, JP, file-wrapper DESC/CLMS (no clean reference; checked by reading the joins and page numbers), KR/WO Korean and JP (Tesseract output too fragmented, wait for PaddleOCR).
+

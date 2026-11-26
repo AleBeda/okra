@@ -1,0 +1,363 @@
+//! Paragraph structure on top of the OCR blocks: paragraph numbers start paragraphs
+//! (ADR-0006, ADR-0019), and a paragraph broken by a column change is joined again.
+//!
+//! A block is a list of lines (one OCR paragraph). All functions take blocks in reading
+//! order and return them in reading order.
+
+use super::paranum::is_paragraph_number;
+use crate::pipeline::ocr::{Line, Word};
+
+pub type Block = Vec<Line>;
+
+fn starts_with_number(line: &Line) -> bool {
+    line.words
+        .first()
+        .is_some_and(|w| is_paragraph_number(&w.text))
+}
+
+fn lone_number(line: &Line) -> Option<&Word> {
+    match &line.words[..] {
+        [w] if is_paragraph_number(&w.text) => Some(w),
+        _ => None,
+    }
+}
+
+/// Hanging paragraph numbers (KR, WO, FR: a margin column of numbers left of the text):
+/// a line holding only a paragraph number is moved to the front of the text line beside
+/// it (vertical overlap of at least half its height, to its right), and that line then
+/// starts a block. Numbers with no line beside them stay where they are. Returns the
+/// number of numbers moved.
+pub fn attach_hanging(blocks: Vec<Block>) -> (Vec<Block>, usize) {
+    // (block, line) of each lone number, and of its target line.
+    let mut moves: Vec<((usize, usize), (usize, usize))> = Vec::new();
+    for (bi, b) in blocks.iter().enumerate() {
+        for (li, l) in b.iter().enumerate() {
+            let Some(n) = lone_number(l) else { continue };
+            let h = n.y1 - n.y0;
+            let target = blocks
+                .iter()
+                .enumerate()
+                .flat_map(|(tb, b)| b.iter().enumerate().map(move |(tl, l)| (tb, tl, l)))
+                .filter(|&(_, _, l)| lone_number(l).is_none() && !l.words.is_empty())
+                .filter(|&(_, _, l)| {
+                    let (y0, y1) = (l.words[0].y0, l.words[0].y1);
+                    let overlap = n.y1.min(y1) - n.y0.max(y0);
+                    l.words[0].x0 > n.x1 && overlap >= 0.5 * h
+                })
+                .min_by(|a, b| a.2.words[0].x0.total_cmp(&b.2.words[0].x0));
+            if let Some((tb, tl, _)) = target {
+                moves.push(((bi, li), (tb, tl)));
+            }
+        }
+    }
+    if moves.is_empty() {
+        return (blocks, 0);
+    }
+    let count = moves.len();
+    let mut blocks = blocks;
+    // Prepend each number to its target line, and mark the target as a block start.
+    let mut starts = std::collections::HashSet::new();
+    for &((bi, li), (tb, tl)) in &moves {
+        let w = blocks[bi][li].words[0].clone();
+        blocks[tb][tl].words.insert(0, w);
+        starts.insert((tb, tl));
+    }
+    let removed: std::collections::HashSet<(usize, usize)> =
+        moves.iter().map(|&(from, _)| from).collect();
+    let mut out = Vec::new();
+    for (bi, b) in blocks.into_iter().enumerate() {
+        let mut cur: Block = Vec::new();
+        for (li, l) in b.into_iter().enumerate() {
+            if removed.contains(&(bi, li)) {
+                continue;
+            }
+            if starts.contains(&(bi, li)) && !cur.is_empty() {
+                out.push(std::mem::take(&mut cur));
+            }
+            cur.push(l);
+        }
+        if !cur.is_empty() {
+            out.push(cur);
+        }
+    }
+    (out, count)
+}
+
+/// A block that is only a paragraph number (JP `【0001】` on its own line) is merged into
+/// the next block, so the paragraph starts with its number.
+pub fn merge_lone_numbers(blocks: Vec<Block>) -> Vec<Block> {
+    let mut out = Vec::new();
+    let mut pending: Option<Word> = None;
+    for mut b in blocks {
+        if let [l] = &b[..]
+            && let Some(w) = lone_number(l)
+        {
+            if let Some(p) = pending.replace(w.clone()) {
+                out.push(vec![Line { words: vec![p] }]);
+            }
+            continue;
+        }
+        if let Some(p) = pending.take() {
+            b[0].words.insert(0, p);
+        }
+        out.push(b);
+    }
+    out.extend(pending.map(|p| vec![Line { words: vec![p] }]));
+    out
+}
+
+/// Splits blocks before every line (other than the first) that starts with a paragraph
+/// number. Returns the number of splits.
+pub fn split_at_numbers(blocks: Vec<Block>) -> (Vec<Block>, usize) {
+    let mut out = Vec::new();
+    let mut splits = 0;
+    for b in blocks {
+        let mut cur: Block = Vec::new();
+        for l in b {
+            if starts_with_number(&l) && !cur.is_empty() {
+                out.push(std::mem::take(&mut cur));
+                splits += 1;
+            }
+            cur.push(l);
+        }
+        if !cur.is_empty() {
+            out.push(cur);
+        }
+    }
+    (out, splits)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Column {
+    Left,
+    Right,
+    Full,
+}
+
+fn column(b: &Block, page_width: f32) -> Column {
+    let x0 = b
+        .iter()
+        .flat_map(|l| &l.words)
+        .map(|w| w.x0)
+        .fold(f32::MAX, f32::min);
+    let x1 = b
+        .iter()
+        .flat_map(|l| &l.words)
+        .map(|w| w.x1)
+        .fold(f32::MIN, f32::max);
+    if x1 <= 0.55 * page_width {
+        Column::Left
+    } else if x0 >= 0.45 * page_width {
+        Column::Right
+    } else {
+        Column::Full
+    }
+}
+
+fn text_end(b: &Block) -> Option<&str> {
+    b.last()?.words.last().map(|w| w.text.as_str())
+}
+
+/// Minimum share of lines in each column for a two-column page.
+const COLUMN_SHARE: f32 = 0.25;
+
+/// True if at least `COLUMN_SHARE` of the lines lie in each half of the page.
+pub fn two_columns(blocks: &[Block], page_width: f32) -> bool {
+    let lines: Vec<&Line> = blocks
+        .iter()
+        .flatten()
+        .filter(|l| !l.words.is_empty())
+        .collect();
+    let share = |f: &dyn Fn(&Line) -> bool| {
+        lines.iter().filter(|l| f(l)).count() as f32 / lines.len().max(1) as f32
+    };
+    let left = share(&|l| l.words.last().unwrap().x1 <= 0.55 * page_width);
+    let right = share(&|l| l.words[0].x0 >= 0.45 * page_width);
+    left >= COLUMN_SHARE && right >= COLUMN_SHARE
+}
+
+fn top(b: &Block) -> f32 {
+    b.iter()
+        .flat_map(|l| &l.words)
+        .map(|w| w.y0)
+        .fold(f32::MAX, f32::min)
+}
+
+fn bottom(b: &Block) -> f32 {
+    b.last().map_or(f32::MIN, |l| {
+        l.words.iter().map(|w| w.y1).fold(f32::MIN, f32::max)
+    })
+}
+
+/// For each block, whether it continues the previous block (never if it starts with an
+/// opening bracket, as paragraph numbers, INID fields and JP section markers do). Two cases, where `hyphen` = the previous block ends in a hyphen,
+/// `lower` = this block starts in lowercase, `open` = the previous block ends without
+/// sentence punctuation on a full-width line:
+/// - column break, on two-column pages only: the first block of the right column after a
+///   left-column block, if `hyphen || lower || open`;
+/// - OCR split inside a column: the next line directly below (gap < `min_gap`), if
+///   `hyphen && lower` or `lower && open` (a lowercase start alone may be a list item).
+pub fn continuations(
+    blocks: &[Block],
+    page_width: f32,
+    line_height: f32,
+    min_gap: f32,
+) -> Vec<bool> {
+    let mut out = vec![false; blocks.len()];
+    let two = two_columns(blocks, page_width);
+    for i in 1..blocks.len() {
+        let (prev, next) = (&blocks[i - 1], &blocks[i]);
+        // A bracket starts a new item: INID field "(45)", JP section "【図1】", "[0012]".
+        let bracket = next[0]
+            .words
+            .first()
+            .is_none_or(|w| w.text.starts_with(['(', '[', '【', '（']));
+        if bracket {
+            continue;
+        }
+        let Some(end) = text_end(prev) else { continue };
+        let hyphen = end.ends_with(['-', '–']);
+        let lower = next[0]
+            .words
+            .first()
+            .and_then(|w| w.text.chars().next())
+            .is_some_and(char::is_lowercase);
+        let right_edge = prev
+            .iter()
+            .flat_map(|l| &l.words)
+            .map(|w| w.x1)
+            .fold(f32::MIN, f32::max);
+        let full = prev
+            .last()
+            .and_then(|l| l.words.last())
+            .is_some_and(|w| w.x1 >= right_edge - 2.0 * line_height);
+        let open = !end.ends_with(['.', '!', '?', ':', ';']) && full;
+        let (cp, cn) = (column(prev, page_width), column(next, page_width));
+        let column_break = two && cp == Column::Left && cn == Column::Right;
+        let adjacent = cp == cn && (0.0..min_gap).contains(&(top(next) - bottom(prev)));
+        out[i] =
+            (column_break && (hyphen || lower || open)) || (adjacent && lower && (hyphen || open));
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line(words: &[&str], x0: f32, y0: f32) -> Line {
+        let mut x = x0;
+        Line {
+            words: words
+                .iter()
+                .map(|t| {
+                    let w = Word {
+                        text: t.to_string(),
+                        x0: x,
+                        y0,
+                        x1: x + 15.0 * t.chars().count() as f32,
+                        y1: y0 + 30.0,
+                    };
+                    x = w.x1 + 12.0;
+                    w
+                })
+                .collect(),
+        }
+    }
+
+    fn texts(blocks: &[Block]) -> Vec<String> {
+        blocks
+            .iter()
+            .map(|b| b.iter().map(Line::text).collect::<Vec<_>>().join(" / "))
+            .collect()
+    }
+
+    #[test]
+    fn hanging_numbers_join_their_line() {
+        // KR: numbers in a margin column (one OCR block), text in another.
+        let numbers = vec![
+            line(&["[0015]"], 200.0, 500.0),
+            line(&["[0016]"], 200.0, 700.0),
+        ];
+        let text = vec![
+            line(&["first", "para"], 420.0, 498.0),
+            line(&["goes", "on"], 420.0, 550.0),
+            line(&["second", "para"], 420.0, 702.0),
+        ];
+        let (b, n) = attach_hanging(vec![numbers, text]);
+        assert_eq!(n, 2);
+        assert_eq!(
+            texts(&b),
+            ["[0015] first para / goes on", "[0016] second para"]
+        );
+    }
+
+    #[test]
+    fn lone_number_merges_into_next_block() {
+        let b = merge_lone_numbers(vec![
+            vec![line(&["【0001】"], 300.0, 100.0)],
+            vec![line(&["本発明は"], 340.0, 150.0)],
+        ]);
+        assert_eq!(texts(&b), ["【0001】 本発明は"]);
+    }
+
+    #[test]
+    fn inline_numbers_split_blocks() {
+        let (b, n) = split_at_numbers(vec![vec![
+            line(&["[0034]", "a"], 300.0, 100.0),
+            line(&["b."], 300.0, 150.0),
+            line(&["[0035]", "c"], 300.0, 200.0),
+        ]]);
+        assert_eq!(n, 1);
+        assert_eq!(texts(&b), ["[0034] a / b.", "[0035] c"]);
+    }
+
+    #[test]
+    fn column_break_continuation() {
+        let w = 2480.0;
+        let left = vec![
+            line(&["[0032]", "The", "wireless", "unit", "may"], 300.0, 3000.0),
+            line(&["typ-"], 300.0, 3050.0),
+        ];
+        let right = vec![line(&["ically", "include"], 1330.0, 300.0)];
+        let numbered = vec![line(&["[0033]", "The"], 1330.0, 400.0)];
+        let mut page = vec![left.clone(), right, numbered];
+        // Enough left and right lines for a two-column page.
+        page.extend((0..4).map(|i| vec![line(&["x"; 30], 300.0, 500.0 + 50.0 * i as f32)]));
+        page.extend((0..4).map(|i| vec![line(&["x"; 30], 1330.0, 900.0 + 50.0 * i as f32)]));
+        assert_eq!(
+            continuations(&page, w, 34.0, 22.0)[..3],
+            [false, true, false]
+        );
+        let ended = vec![line(&["end."], 300.0, 3000.0)];
+        let capital = vec![line(&["Next", "one"], 1330.0, 300.0)];
+        assert_eq!(
+            continuations(&[ended, capital], w, 34.0, 22.0),
+            [false, false]
+        );
+        // One column with a narrow block at each side (a formula, a table) is not two columns.
+        let wide: Block = (0..10)
+            .map(|i| line(&["a"; 60], 300.0, 100.0 + 50.0 * i as f32))
+            .collect();
+        let narrow_left = vec![line(&["x", "y"], 300.0, 700.0)];
+        let narrow_right = vec![line(&["z"], 1400.0, 750.0)];
+        assert_eq!(
+            continuations(&[wide, narrow_left, narrow_right], w, 34.0, 22.0),
+            [false; 3]
+        );
+        // OCR split inside a column: "typ-" / "ically" on adjacent lines.
+        let a = vec![line(
+            &["[0032]", "The", "unit", "may", "typ-"],
+            1330.0,
+            1080.0,
+        )];
+        let b = vec![line(&["ically", "include"], 1330.0, 1129.0)];
+        let item = vec![line(&["a-", "nettoyage"], 1330.0, 1129.0)];
+        let ended = vec![line(&["[0032]", "The", "unit", "works;"], 1330.0, 1080.0)];
+        assert_eq!(continuations(&[a, b], w, 34.0, 22.0), [false, true]);
+        assert_eq!(continuations(&[ended, item], w, 34.0, 22.0), [false, false]);
+        let open = vec![line(&["(45)", "Bekanntmachungstag"], 1330.0, 1080.0)];
+        let inid = vec![line(&["(73)", "Inhaber"], 1330.0, 1129.0)];
+        assert_eq!(continuations(&[open, inid], w, 34.0, 22.0), [false, false]);
+    }
+}

@@ -23,13 +23,20 @@ impl Tesseract {
     }
 }
 
-impl OcrEngine for Tesseract {
-    fn recognize(&mut self, image: &GrayImage, dpi: u32) -> Result<PageText> {
+impl Tesseract {
+    /// Tesseract's raw TSV for `image` (cached by the layout eval harness).
+    pub fn tsv(&mut self, image: &GrayImage, dpi: u32) -> Result<String> {
         let (w, h) = (image.width() as i32, image.height() as i32);
         self.api.set_image(image.as_raw(), w, h, 1, w)?;
         self.api.set_source_resolution(dpi as i32)?;
         self.api.recognize()?;
-        let tsv = self.api.get_tsv_text(0)?;
+        Ok(self.api.get_tsv_text(0)?)
+    }
+}
+
+impl OcrEngine for Tesseract {
+    fn recognize(&mut self, image: &GrayImage, dpi: u32) -> Result<PageText> {
+        let tsv = self.tsv(image, dpi)?;
         Ok(parse_tsv(&tsv, image.width(), image.height()))
     }
 }
@@ -37,7 +44,7 @@ impl OcrEngine for Tesseract {
 /// Parses Tesseract's TSV output (level, page, block, par, line, word, left, top, width,
 /// height, conf, text). Words (level 5) come in reading order; a new (block, par) starts a
 /// paragraph and a new line number starts a line.
-fn parse_tsv(tsv: &str, width: u32, height: u32) -> PageText {
+pub fn parse_tsv(tsv: &str, width: u32, height: u32) -> PageText {
     let mut page = PageText {
         width,
         height,

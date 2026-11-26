@@ -1,21 +1,23 @@
 //! The Markdown output (ADR-0024): the same text as the `.txt`, with each page under a
-//! `## Page N` heading instead of a form feed and `[page N]` marker. Text that Markdown
+//! `## Page N` heading (`### Column N` for column markers) instead of a form feed and `[page N]` marker. Text that Markdown
 //! would read as formatting is escaped.
 
-use crate::eval::dehyphenate;
-use crate::pipeline::txt::PageContent;
+use crate::pipeline::txt::{Item, PageContent, items};
 
 pub fn render(pages: &[PageContent]) -> String {
     let mut out = String::new();
     for (i, page) in pages.iter().enumerate() {
-        out += &format!("## Page {}\n\n", i + 1);
+        out += &format!("## Page {}\n\n", page.label(i + 1));
         match page {
-            PageContent::Ocr(text) => {
-                for p in &text.paragraphs {
-                    let lines: Vec<String> = p.lines.iter().map(|l| l.text()).collect();
-                    let joined = dehyphenate(&lines.join("\n"));
-                    out += &escape(&joined.split_whitespace().collect::<Vec<_>>().join(" "));
-                    out += "\n\n";
+            PageContent::Ocr(layout) => {
+                for item in items(layout) {
+                    match item {
+                        Item::Column(c) => out += &format!("### Column {c}\n\n"),
+                        Item::Paragraph(p) => {
+                            out += &escape(&p);
+                            out += "\n\n";
+                        }
+                    }
                 }
             }
             PageContent::Extracted(text) => {
@@ -53,41 +55,28 @@ fn escape(line: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pipeline::ocr::{Line, PageText, Paragraph, Word};
+    use crate::pipeline::txt::tests::{block, layout, line};
 
     #[test]
     fn pages_get_headings_and_markup_is_escaped() {
-        let words = ["[0012]", "A", "*b*", "embodi-"].map(|t| Word {
-            text: t.to_string(),
-            x0: 0.0,
-            y0: 0.0,
-            x1: 1.0,
-            y1: 1.0,
-        });
-        let page = PageText {
-            width: 1,
-            height: 1,
-            paragraphs: vec![Paragraph {
-                lines: vec![
-                    Line {
-                        words: words.to_vec(),
-                    },
-                    Line {
-                        words: vec![Word {
-                            text: "ment.".into(),
-                            ..words[0].clone()
-                        }],
-                    },
-                ],
-            }],
-        };
+        let page = layout(
+            vec![
+                block(
+                    vec![line(&["[0012]", "A", "*b*", "embodi-"]), line(&["ment."])],
+                    false,
+                    None,
+                ),
+                block(vec![line(&["x"])], false, Some(14)),
+            ],
+            None,
+        );
         let out = render(&[
             PageContent::Ocr(&page),
             PageContent::Extracted("# 5\n1. claim\n"),
         ]);
         assert_eq!(
             out,
-            "## Page 1\n\n[0012] A \\*b\\* embodiment.\n\n## Page 2\n\n\\# 5\n1\\. claim\n\n"
+            "## Page 1\n\n[0012] A \\*b\\* embodiment.\n\n### Column 14\n\nx\n\n## Page 2\n\n\\# 5\n1\\. claim\n\n"
         );
     }
 }

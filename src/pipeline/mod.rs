@@ -1,6 +1,6 @@
-//! The per-file OCR pipeline: render → OCR → text layer + .txt/.md (Phase 2: no layout
-//! engine yet, Tesseract's own page segmentation gives the reading order).
+//! The per-file OCR pipeline: render → OCR → layout → text layer + .txt/.md.
 
+pub mod layout;
 pub mod md;
 pub mod ocr;
 pub mod pdfwrite;
@@ -8,6 +8,7 @@ pub mod raster;
 pub mod txt;
 
 use anyhow::Result;
+use layout::PageLayout;
 use ocr::{OcrEngine, PageText};
 use std::path::Path;
 use txt::PageContent;
@@ -22,7 +23,7 @@ pub struct Summary {
 }
 
 enum Page {
-    Ocr(PageText),
+    Ocr(PageLayout),
     Extracted(String),
 }
 
@@ -45,19 +46,30 @@ pub fn process(
         pages.push(if raster::has_visible_text(&page) {
             Page::Extracted(raster::extract_text(&page)?)
         } else {
-            Page::Ocr(engine.recognize(&raster::render_gray(&page, DPI)?, DPI)?)
+            Page::Ocr(layout::analyze(
+                &engine.recognize(&raster::render_gray(&page, DPI)?, DPI)?,
+            ))
         });
         progress(i + 1, total);
     }
-
-    let layers: Vec<(u32, &PageText)> = pages
-        .iter()
-        .enumerate()
-        .filter_map(|(i, p)| match p {
-            Page::Ocr(t) => Some((i as u32 + 1, t)),
+    let mut ocr_pages: Vec<Option<&mut PageLayout>> = pages
+        .iter_mut()
+        .map(|p| match p {
+            Page::Ocr(l) => Some(l),
             Page::Extracted(_) => None,
         })
         .collect();
+    layout::reconcile(&mut ocr_pages);
+
+    let texts: Vec<(u32, PageText)> = pages
+        .iter()
+        .enumerate()
+        .filter_map(|(i, p)| match p {
+            Page::Ocr(l) => Some((i as u32 + 1, l.to_page_text())),
+            Page::Extracted(_) => None,
+        })
+        .collect();
+    let layers: Vec<(u32, &PageText)> = texts.iter().map(|(n, t)| (*n, t)).collect();
     pdfwrite::write(input, &layers, output_pdf)?;
 
     let contents: Vec<PageContent> = pages

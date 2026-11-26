@@ -17,10 +17,15 @@ src/
     mod.rs           process(): render → OCR → text layer + .txt/.md                 [done, Phase 2]
     raster.rs        pdfium-render → page images (300 dpi); visible-text check, extraction [done]
     preprocess.rs    (none yet: no image deskew, ADR-0026; layout is skew-aware)
-    layout/          template classifier, gutter detection, line-number removal, reading order
+    layout/          on OCR word boxes, pure functions with evidence (ADR-0027)          [Phase 3, Latin done]
+      mod.rs         analyze(page) → PageLayout; reconcile(pages): page numbers, paragraph-number repair
+      linenum.rs     line-number bands (constant pitch, multiples of 5) and removal
+      margins.rs     running headers/footers (digit rule), printed page and column numbers
+      pages.rs       document-level page-number offset fill
+      paragraphs.rs  hanging/lone paragraph numbers, splits at numbers, continuations
+      paranum.rs     paragraph-number recognition and sequence repair (ADR-0019)
     ocr/             trait OcrEngine + PageText (paragraphs/lines/words); tesseract [done], paddle
     lang.rs          language detection: ALL language heuristics live here, pure functions (ADR-0021)
-    paranum.rs       paragraph-number detection/repair
     pdfwrite.rs      strip old invisible text, add text layer in reading order [done]; metadata marker
     txt.rs           .txt writer [done; page markers = physical index until ADR-0017 lands]
     md.rs            Markdown writer, ## Page N headings, escaping (ADR-0024) [done]
@@ -33,5 +38,5 @@ src/
 2. Dedup check (hash in the DB, or the marker in the PDF). Skip if already processed.
 3. Clone `X.pdf` → `X.ORIG.pdf` (identical times and permissions).
 4. Count pages, then enqueue page tasks under (directory rank, arrival, page).
-5. Workers: raster → preprocess → layout → OCR → paragraph-number repair.
-6. When all pages are done: write the text layer into a temp PDF, atomically replace `X.pdf`, write `X.txt` and/or the Markdown file (ADR-0024), record it in the DB, append to the log.
+5. Workers: raster → OCR → layout analysis per page (ADR-0027).
+6. When all pages are done: document-level layout pass (page numbers, paragraph-number repair), write the text layer into a temp PDF, atomically replace `X.pdf`, write `X.txt` and/or the Markdown file (ADR-0024), record it in the DB, append to the log.
