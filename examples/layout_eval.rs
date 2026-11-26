@@ -26,7 +26,9 @@ fn load(path: &Path) -> PageLayout {
         .split(' ')
         .map(|n| n.parse().unwrap())
         .collect();
-    let page = parse_tsv(rest, dims[0], dims[1]);
+    let mut page = parse_tsv(rest, dims[0], dims[1]);
+    // OCR repairs as in the pipeline (no-ops on born-digital caches in practice).
+    okra::pipeline::fixups::ocr(&mut page);
     if std::env::args().any(|a| a == "--raw") {
         // Phase 2: every OCR paragraph as is.
         PageLayout {
@@ -164,7 +166,15 @@ fn main() {
     } else {
         std::fs::read_to_string(reference).unwrap()
     };
-    let prep = |t: &str| eval::fold_width(&eval::fold_quotes(&eval::dehyphenate(t)));
+    // The reference's line-end hyphens are resolved with the same document evidence as
+    // okra's (ADR-0033), else a `pdftotext` reference would turn a real compound split at a
+    // line end into one word.
+    let counts = okra::pipeline::fixups::word_counts(ref_text.lines());
+    let prep = |t: &str| {
+        let t =
+            eval::dehyphenate_keeping(t, |a, b| okra::pipeline::fixups::keep_hyphen(&counts, a, b));
+        eval::fold_width(&eval::fold_quotes(&t))
+    };
     let (mut r, mut h) = (prep(&ref_text), prep(&body(&out)));
     // A reference with case errors (the USPTO's own OCR layer reads initial "s" as "S").
     if args.iter().any(|a| a == "--fold-case") {

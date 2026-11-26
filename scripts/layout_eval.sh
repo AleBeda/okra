@@ -62,7 +62,7 @@ SETS=(
   "us_b2|$R/us_b2/body.txt|34-55|0.995 0.987 0 2"
   # born-digital originals (ocr_dump --digital): words from the PDF text, same layout
   "epd_a1|$R/ep_a1|2-27|0.999 0.995 0.995 2"
-  "epd_b1|$R/ep_b1|3-30|0.999 0.993 0.995 2"
+  "epd_b1|$R/ep_b1|3-30|0.999 0.992 0.995 2"
   "ded_u1|$R/de_u1|2-37|0.996 0.983 0.995 2"
   "us_a|$R/us_a|11-17|0.970 0.895 0 2|--fold-case"
   # CJK scans with PaddleOCR (ocr_dump --paddle), scored by characters (--cjk)

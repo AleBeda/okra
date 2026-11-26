@@ -32,6 +32,7 @@ src/
     engines.rs       engine per language, created on first use; Tesseract OSD (150 dpi) [done]
     lang.rs          language detection: ALL language heuristics live here, pure functions (ADR-0021) [done]
     pdfwrite.rs      strip old invisible text, add text layer in reading order, /OkraVersion marker [done]
+    fixups.rs        post-correction: line-end hyphen evidence, OCR repairs (ADR-0033) [done]
     txt.rs           .txt writer: declaration line, inline [[page N]]/[[col. N]] markers (ADR-0032) [done]
     md.rs            Markdown writer: markers in backticks, escaping (ADR-0024, ADR-0032) [done]
   fsops.rs           backup clone (macOS clonefile; Windows copy + set times/attrs), atomic replace with retry, stability check [done]

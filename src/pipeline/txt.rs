@@ -13,7 +13,8 @@
 //! through the same layout analysis from their own text (ADR-0015); only pages whose text
 //! can't be mapped give the raw extraction, kept line by line.
 
-use crate::eval::dehyphenate;
+use crate::eval::dehyphenate_keeping;
+use crate::pipeline::fixups;
 use crate::pipeline::layout::{PageLayout, digital::cjk, pages::PageNumber};
 use crate::version::VERSION;
 
@@ -129,9 +130,23 @@ pub fn paragraphs(pages: &[PageContent]) -> Vec<Paragraph> {
     let mut cur: Vec<String> = Vec::new();
     let mut markers: Vec<Marker> = Vec::new();
     let mut pending: Vec<Marker> = Vec::new();
+    // Words written inside a line: a line-end hyphen is kept if the document writes the
+    // hyphenated form more often than the joined one (ADR-0033).
+    let lines: Vec<String> = pages
+        .iter()
+        .filter_map(|p| match p {
+            PageContent::Layout(l) => Some(l),
+            PageContent::Extracted(_) => None,
+        })
+        .flat_map(|l| l.body.iter().flat_map(|b| &b.lines))
+        .map(|l| l.text())
+        .collect();
+    let counts = fixups::word_counts(lines.iter().map(String::as_str));
     let flush = |cur: &mut Vec<String>, markers: &mut Vec<Marker>, out: &mut Vec<Paragraph>| {
         if !cur.is_empty() {
-            let joined = dehyphenate(&join_lines(cur));
+            let joined = dehyphenate_keeping(&join_lines(cur), |stem, next| {
+                fixups::keep_hyphen(&counts, stem, next)
+            });
             out.push(Paragraph {
                 text: joined.split_whitespace().collect::<Vec<_>>().join(" "),
                 markers: std::mem::take(markers),

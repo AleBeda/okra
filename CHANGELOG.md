@@ -7,6 +7,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - `.txt` and Markdown: page and column breaks are inline markers `[[page N]]`, `[[cover page N]]`, `[[col. N]]` where the page or column begins (in backticks in Markdown), the same for every break. A paragraph that runs over a page break now stays whole, like one over a column break, and a word split across the break is rejoined with the marker after it. No more form feeds or `## Page N` / `### Column N` headings. Both files start with a one-line `<!-- … -->` comment that explains the markers (hidden when Markdown is rendered).
 
 ### Fixed
+- Text output: a hyphen at a line end is kept when the document writes that word with a hyphen elsewhere (`discontiguously-arranged`, `prior-art`), instead of gluing the parts together.
+- OCR: claim steps read as `¢)` are written `c)`, and a closing quote read as `™` after an opening `“` is written `”`.
 - Text layer: search and selection highlights now cover whole words in Chrome/Edge (the space after each word is positioned separately).
 
 ### Added

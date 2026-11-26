@@ -14,6 +14,13 @@ pub fn normalize(text: &str) -> String {
 /// starts lowercase; before an uppercase letter it is a real hyphen and is kept, without
 /// the line break ("Broadcast-\nTerrestrial" → "Broadcast-Terrestrial", "Wi-\nFi" → "Wi-Fi").
 pub fn dehyphenate(text: &str) -> String {
+    dehyphenate_keeping(text, |_, _| false)
+}
+
+/// `dehyphenate`, except that a hyphen before a lowercase line start is also kept (without
+/// the line break) when `keep(stem, next)` says it is real; `stem` is the last word before
+/// the hyphen, `next` the first word of the next line.
+pub fn dehyphenate_keeping(text: &str, keep: impl Fn(&str, &str) -> bool) -> String {
     let lines: Vec<&str> = text.lines().collect();
     let mut out = String::with_capacity(text.len());
     let mut carry = String::new();
@@ -30,7 +37,14 @@ pub fn dehyphenate(text: &str) -> String {
             && let Some(next) = next
         {
             if next.is_lowercase() {
-                carry.truncate(stem.len());
+                let last = stem.split_whitespace().last().unwrap_or(stem);
+                let first = lines[i + 1].split_whitespace().next().unwrap_or("");
+                let len = if keep(last, first) {
+                    trimmed.len()
+                } else {
+                    stem.len()
+                };
+                carry.truncate(len);
                 continue;
             }
             if next.is_uppercase() && trimmed.ends_with('-') {

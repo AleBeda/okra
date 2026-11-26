@@ -154,3 +154,5 @@ JP Paddle differences: OCR errors (`。`/`0`, dropped `、`, `工`/`エ`) and fo
 | US A 1999 scan (11–17) | 0.975 | 0.903 | 0 | 0.970 0.895 – 2 |
 
 Word differences on the text pages (case-folded, USPTO hyphen splits rejoined): about 6,800 words, ~90 okra-only tokens, of which ~25 are real okra errors (~0.4%); the rest are the reference's errors. okra's errors: `log,(` for `log₂(` (subscript 2, 7×); `¢)` for the claim step `c)` (4×); `admask™` for `admask”` (closing quote, 3×); `ghit` for `qhit` (2×); a real hyphen dropped at a line end (`discontiguouslyarranged`, `priorart`, 4×; the same compounds appear hyphenated 9× elsewhere in the document); singles (`FIG. 5§`, `0]`). No line numbers or running headers leaked; column markers 1–14 in place.
+
+After ADR-0033 (same day): the hyphen, `¢)` and `™` errors are fixed (US5913228: `discontiguously-arranged`/`prior-art` 0 glued, `c)` 4/4, `”` 3/3); us_a word F1 0.9757, 4-gram 0.9042. EP sets: corrected compounds (`pre-set`, `two-dimensional`, `broadcast-handheld`) count against a `pdftotext` reference that glues them; epd_b1 4-gram 0.9928, gate lowered to 0.992.

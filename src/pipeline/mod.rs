@@ -1,6 +1,7 @@
 //! The per-file OCR pipeline: language → render → OCR → layout → text layer + .txt/.md.
 
 pub mod engines;
+pub mod fixups;
 pub mod lang;
 pub mod layout;
 pub mod md;
@@ -94,7 +95,8 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
     } else {
         lang::page_language(plan.language.lang, index + 1, engines.script(&image, DPI))
     };
-    let text = engines.get(lang)?.recognize(&image, DPI)?;
+    let mut text = engines.get(lang)?.recognize(&image, DPI)?;
+    fixups::ocr(&mut text);
     Ok(Page::Ocr(layout::analyze(&text), lang))
 }
 
