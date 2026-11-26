@@ -16,7 +16,7 @@ About 90% of the corpus is English, so English quality comes first. Phase 1 benc
 **Decision (2026-11-26, owner chose the hybrid after benchmark rounds 1, 2 and 2b, see BENCHMARK.md):**
 - en: Tesseract, standard `eng` model (best model gives equal quality at 2.3× CPU). Re-check paragraph-number recall with best when a US A1 sample is available.
 - de, fr: Tesseract, `tessdata_best` models (better words, paragraph-number recall 1.000 vs 0.980).
-- zh-Hans, zh-Hant, ja: PaddleOCR PP-OCRv6 via `oar-ocr` (tiny vs medium still to settle; medium is ~15× the CPU).
+- zh-Hans, zh-Hant: PaddleOCR PP-OCRv6 via `oar-ocr` (tiny vs medium still to settle; medium is ~15× the CPU). ja: PP-OCRv6 medium (tiny has no kana, ADR-0023).
 - ko: PaddleOCR Korean PP-OCRv5 recognizer with the PP-OCRv6 detector.
 - The model per language is one table in the engine module, so changing it is a one-line change.
 - Consequences: two engines to bundle (Tesseract + Leptonica, and ONNX Runtime), and the language must be known before OCR (ADR-0021).
@@ -41,7 +41,7 @@ Unit of work = one page. A single global priority queue ordered by (directory ra
 ## ADR-0011 — Template-first layout analysis · Accepted · 2026-11-25
 There are fewer than 20 patent layout types. Each gets a TOML template (column boxes, line-number zones, header/footer/page-number zones) chosen by a classifier. Generic fallback: deskew, find the gutter by vertical projection, drop line numbers (small integers in a narrow aligned band, usually multiples of 5). Paragraph numbers `[\d{2,5}]` are repaired (O→0, I/l→1) and checked for monotonic order.
 
-## ADR-0012 — PDF stack: pdfium-render + lopdf · Proposed · 2026-11-25
+## ADR-0012 — PDF stack: pdfium-render + lopdf · Accepted · 2026-11-25 (validated by the packaging spike, ADR-0023)
 pdfium (BSD/Apache) rasterizes; lopdf (MIT) adds an invisible text layer using a glyphless Identity-H font with ToUnicode (works for CJK). Avoid MuPDF (AGPL). Keeps an MIT project license feasible.
 
 ## ADR-0013 — Language detection · Superseded by ADR-0021 · 2026-11-25
@@ -90,4 +90,31 @@ The document-level decision is a prior. Each page is checked against it (script 
 - Tables (office → language, regexes for publication numbers and INID fields) and thresholds are constants in that module.
 - No OCR or I/O inside: the pipeline gathers the inputs and calls the module.
 - Unit tests use the strings observed on real front pages as fixtures, so tuning can't silently break known cases.
+
+## ADR-0022 — License audit: MIT project license is feasible · Accepted · 2026-11-26
+Audited the dependency tree of the packaging spike (`spikes/packaging`, same stack as the product: tesseract-rs, oar-ocr/ort, pdfium-render, lopdf, image): 421 crates, all permissive (MIT, Apache-2.0, BSD-2/3, ISC, Zlib, Unicode-3.0, BSL-1.0, CC0, Unlicense). Special cases: `r-efi` is MIT OR Apache-2.0 OR LGPL-2.1 (we take MIT); `webpki-root-certs` is CDLA-Permissive-2.0 (certificate data, only used for downloads).
+
+Native components and data shipped with the program:
+| Component | License | Linked |
+|---|---|---|
+| Tesseract 5.5.2 | Apache-2.0 | static (built from source by tesseract-rs) |
+| Leptonica 1.87 | BSD-2-Clause | static |
+| ONNX Runtime | MIT (+ third-party notices) | static (ort `download-binaries`) |
+| pdfium (bblanchon/pdfium-binaries) | BSD-3/Apache-2.0; bundled FreeType (FTL), libjpeg-turbo, OpenJPEG, lcms2, zlib, ICU: all permissive | dynamic library next to the executable |
+| tessdata / tessdata_best models | Apache-2.0 | data files |
+| PaddleOCR models (via oar-ocr, ModelScope mirror) | Apache-2.0 | data files |
+| Glyphless font (`pdf.ttf` from Tesseract) | Apache-2.0 | embedded in output PDFs |
+
+No GPL/AGPL anywhere; MuPDF, oxidize-pdf, kreuzberg and pdf-inspector are not used. Obligation: releases ship a `THIRD-PARTY-NOTICES` file with the license texts and Apache NOTICE files (generate the crate part with `cargo about`; add the native components by hand). Re-check on every dependency change (CLAUDE.md convention).
+
+## ADR-0023 — Build and packaging · Accepted · 2026-11-26
+Validated by the packaging spike (`spikes/packaging`, CI workflow `spike-packaging.yml`, run 45729603485, green on windows-latest and macos-latest).
+- **Tesseract:** crate `tesseract-rs` (MIT), which builds Tesseract 5.5.2 + Leptonica 1.87 from source with cmake and links them statically. Needs cmake at build time (preinstalled on CI runners; `brew install cmake` locally). The spike's `system-tesseract` feature links Homebrew's Tesseract instead, for local builds without cmake. The from-source build takes ~2.5 min on macOS and ~14.5 min on Windows CI, so CI must cache it.
+- **PaddleOCR:** `oar-ocr` (Apache-2.0) with `ort` `download-binaries`, which links ONNX Runtime statically.
+- **pdfium:** `pdfium-render`, binding at runtime to `pdfium.dll` / `libpdfium.dylib` from bblanchon/pdfium-binaries, placed next to the executable.
+- **Text layer:** lopdf writes a Type0/Identity-H glyphless font (Tesseract's `pdf.ttf`, embedded) with ToUnicode, text render mode 3, one text object per OCR box, Tz-scaled to the box. Verified on corpus pages (en, ko, zh, ja) on macOS: extracts correctly and in reading order, pixel-identical rendering. Selection and search still need checking in Acrobat, Edge and Preview (owner).
+- **Portable layout** (no installer, no admin): `ocrauto.exe`, `pdfium.dll`, `tessdata/`, `models/` in one folder. The program ran from such a folder on Windows CI.
+- **Windows runtime dependencies** (dumpbin): system DLLs plus `DirectML.dll` (in System32 since Windows 10 1903; pulled in by ONNX Runtime) and the **Visual C++ runtime** (`VCRUNTIME140(_1).dll`, `MSVCP140(_1).dll`), which a clean Windows 11 may lack. Decision: ship the VC++ runtime DLLs app-local in the folder (Microsoft allows this for the redistributable files). A static CRT (`+crt-static`) would need every C++ part built /MT, including the prebuilt ONNX Runtime, so it's not worth it.
+- **macOS dependencies:** system libraries only (libc++, libSystem, libiconv, libobjc) plus `libpdfium.dylib`.
+- **Models:** PP-OCRv6 *tiny* has no Japanese kana (dictionary of 6,904 Chinese characters), so ja must use PP-OCRv6 *medium* (or another kana-capable recognizer). PP-OCRv6 medium dropped the brackets of `[0006]` on a JP page, so the layout/paragraph-number step must restore them.
 

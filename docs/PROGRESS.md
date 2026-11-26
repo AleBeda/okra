@@ -1,7 +1,7 @@
 # Progress
 
 **Current phase:** 1 — Corpus & benchmark (Opus)
-**Next step:** Packaging spike: Tesseract binding crate + Windows user-mode bundling, pdfium and ONNX Runtime binaries, and check that a lopdf-written invisible text layer is selectable and searchable (incl. CJK) in Preview, Acrobat and Edge. Then the license audit of the chosen stack, then Phase 2. In parallel: error analysis for the owner's post-correction proposal. Owner to confirm ADR-0009.
+**Next step:** Owner checks the spike PDFs in Acrobat, Edge and Preview (text selectable and searchable, incl. ko/zh) and runs the Windows bundle from a non-admin account. Then start Phase 2 (core pipeline, single-column English): add the deps per ADR-0023, cache the Tesseract build in CI, ship the VC++ runtime DLLs app-local. In parallel: error analysis for the post-correction proposal.
 
 ## Phase checklist
 - [x] 0. Scaffold (repo, docs, CI, version/build-time)
@@ -45,4 +45,7 @@
 - Round 2b result: best = standard on en (0.9933 both), better on de (0.990 vs 0.988, paragraph numbers 1.000 vs 0.980), 2.3× CPU. ADR-0004 accepted: Tesseract (eng standard, deu/fra best) + PaddleOCR (v6 for zh/ja, Korean v5 for ko). Found and fixed a scoring bug (stale unpadded reference files).
 - Language-detection test on front pages and body pages. Latin strings on page 1 give the office (decisive for national publications, not for WO/EP). Tesseract OSD on page 1 is wrong for bilingual WO front pages (answers "Latin" for ko/ja); on body page 4 it was correct for all 6 documents (ko ×2, ja, zh, Latin ×2). Recorded as **ADR-0021** (supersedes ADR-0013), with the owner requirement that every language heuristic lives in one module (`src/pipeline/lang.rs`) as pure functions.
 - Open: owner's post-correction proposal (dictionary/heuristics or embedded ML/LLM, learning from user feedback, patent domain). Error analysis comes first.
+- ADR-0009 confirmed by the owner.
+- **Packaging spike** (`spikes/packaging`, throwaway; workflow `spike-packaging.yml`): pdfium render → Tesseract (tesseract-rs, static from-source build) or PaddleOCR (oar-ocr, static ONNX Runtime) → invisible glyphless-font text layer with lopdf. Green on Windows and macOS CI, run from a portable folder; Windows output verified (en/ko/zh text extracts correctly). On macOS also verified on corpus pages (en, ko, zh, ja): pixel-identical rendering, correct extraction. Found: Windows needs the VC++ runtime DLLs (ship app-local); PP-OCRv6 tiny has no kana (ja → medium); v6 medium dropped `[0006]` brackets. Recorded as ADR-0023; ADR-0012 accepted. Local from-source build needs `cmake` (not installed; the spike links Homebrew Tesseract via the `system-tesseract` feature).
+- **License audit** (ADR-0022): 421 crates + native parts all permissive; MIT feasible; releases need a THIRD-PARTY-NOTICES file.
 
