@@ -1,0 +1,20 @@
+[package]
+name = "packaging-spike"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Throwaway spike: prove Tesseract/Paddle/pdfium/lopdf build, bundle and produce a searchable PDF on macOS and Windows"
+
+# Not part of the ocrauto workspace.
+[workspace]
+
+[dependencies]
+image = "0.25.10"
+lopdf = "0.47.0"
+oar-ocr = "0.11.0"
+pdfium-render = "0.9.6"
+tesseract-rs = "0.4.0"
+
+[features]
+# Link Homebrew/system Tesseract instead of building it from source (needs cmake).
+system-tesseract = ["tesseract-rs/use-system-tesseract"]

@@ -32,7 +32,7 @@ The DB (rusqlite, bundled) stores content hashes of inputs and outputs. The outp
 ## ADR-0008 — Failure policy · Accepted · 2026-11-25 (owner)
 Wait until the file size and mtime stop changing before starting. On failure, retry once, then mark failed in the log and leave the original untouched.
 
-## ADR-0009 — CLI overrides last for the session only · Proposed · 2026-11-25
+## ADR-0009 — CLI overrides last for the session only · Accepted · 2026-11-25
 CLI args override the saved settings for this run and are not written back. (Assumption, to be confirmed by the owner.)
 
 ## ADR-0010 — Page-level parallelism with strict directory priority · Accepted · 2026-11-25

@@ -1,0 +1,67 @@
+# Throwaway packaging spike (see spikes/packaging and docs/PROGRESS.md).
+# Builds Tesseract from source (static), ONNX Runtime (static via ort), loads pdfium dynamically,
+# assembles a portable bundle and runs it from that folder on the synthetic sample PDF.
+name: spike-packaging
+on:
+  workflow_dispatch:
+  push:
+    paths: ["spikes/packaging/**", ".github/workflows/spike-packaging.yml"]
+
+jobs:
+  spike:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            pdfium: pdfium-win-x64.tgz
+            lib: bin/pdfium.dll
+            exe: packaging-spike.exe
+          - os: macos-latest
+            pdfium: pdfium-mac-arm64.tgz
+            lib: lib/libpdfium.dylib
+            exe: packaging-spike
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: spikes/packaging
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build
+        run: cargo build --release
+      - name: Assemble bundle
+        run: |
+          set -eux
+          B=bundle; mkdir -p $B/tessdata $B/models
+          cp target/release/${{ matrix.exe }} $B/
+          curl -sSfL https://github.com/bblanchon/pdfium-binaries/releases/latest/download/${{ matrix.pdfium }} | tar xz -C /tmp
+          cp /tmp/${{ matrix.lib }} $B/
+          curl -sSfL -o $B/tessdata/eng.traineddata https://github.com/tesseract-ocr/tessdata/raw/main/eng.traineddata
+          ms="https://www.modelscope.cn/api/v1/models/greatv/oar-ocr/repo?Revision=master&FilePath="
+          for f in pp-ocrv6_tiny_det.onnx pp-ocrv6_tiny_rec.onnx ppocrv6_tiny_dict.txt korean_pp-ocrv5_mobile_rec.onnx ppocrv5_korean_dict.txt; do
+            curl -sSfL -o $B/models/$f "$ms$f"
+          done
+          cp assets/sample.pdf $B/
+          ls -la $B $B/models
+      - name: Dependencies of the executable
+        run: |
+          if [[ $RUNNER_OS == Windows ]]; then
+            vs=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath)
+            dumpbin=$(find "$vs/VC/Tools/MSVC" -path "*Hostx64/x64/dumpbin.exe" | head -1)
+            "$dumpbin" -nologo -dependents bundle/${{ matrix.exe }}
+          else
+            otool -L bundle/${{ matrix.exe }}
+          fi
+      - name: Run from the bundle folder
+        working-directory: spikes/packaging/bundle
+        run: |
+          set -eux
+          ./${{ matrix.exe }} tess sample.pdf 1 tessdata eng out_tess.pdf
+          ./${{ matrix.exe }} paddle sample.pdf 1 models/pp-ocrv6_tiny_det.onnx models/pp-ocrv6_tiny_rec.onnx models/ppocrv6_tiny_dict.txt out_zh.pdf
+          ./${{ matrix.exe }} paddle sample.pdf 1 models/pp-ocrv6_tiny_det.onnx models/korean_pp-ocrv5_mobile_rec.onnx models/ppocrv5_korean_dict.txt out_ko.pdf
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spike-bundle-${{ runner.os }}
+          path: spikes/packaging/bundle
