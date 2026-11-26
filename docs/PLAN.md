@@ -18,7 +18,7 @@ Original requirements: `docs/REQUIREMENTS.md` (the project brief, 2026-11-25). T
 ## Challenges and recommendations recorded in docs/DECISIONS.md
 1. **Write the .txt from the OCR result, not with `anydoc`.** The pipeline already has reading order, paragraph numbers and page numbers in hand. Re-extracting from the PDF would lose that order. Drop anydoc.
 2. **oxidize-pdf and kreuzberg are wrappers, not engines.** The real choice is between Tesseract and PaddleOCR. ocrs handles Latin script only, so it can't cover the CJK documents. Check oxidize-pdf's license, which may be AGPL. Avoid MuPDF (AGPL). Use **pdfium-render** (pdfium is BSD/Apache) for rasterizing and **lopdf** (MIT) to write the text layer. That keeps **MIT** feasible: ONNX Runtime, PaddleOCR models, Tesseract, ratatui and rusqlite all have permissive licenses.
-3. **Patent-specific language detection.** The publication-number prefix (US/EP/WO/DE/FR/JP/KR/CN/TW) found on page 1 is a strong prior. Next comes script detection on a fast first-page pass, then `whatlang` to tell en/de/fr apart. Default to en-US.
+3. **Patent-specific language detection** (refined in ADR-0021): the office from the filename and from Latin strings on page 1, then script detection on a body page (not page 1), then `whatlang` for en/de/fr, with per-page checks. Default en-US. All of it is isolated in `lang.rs`.
 4. **Parallelism at page level, not file level.** Pages become the unit of work in one global priority queue ordered by (directory rank, file arrival, page index). Even a single large file in directory 1 can then use every core, and directory 2 gets workers only when directory 1 has no runnable pages. This satisfies the prompt's strict priority rule.
 5. **Template-first layout.** There are fewer than 20 layout types. Each gets a TOML template (column boxes, line-number zones, header/footer and page-number zones) selected by a classifier, with a generic fallback: deskew, find the gutter by vertical projection profile, and remove line numbers as small integers aligned in a narrow vertical band, typically multiples of 5.
 6. **Clearing the queue** marks pending files as *dismissed* in the DB. Otherwise the next rescan would put them straight back. A dismissed file is picked up again only if its content changes.
@@ -40,7 +40,7 @@ src/
     preprocess.rs    deskew, binarize (image/imageproc)
     layout/          template classifier, gutter detection, line-number removal, reading order
     ocr/             trait OcrEngine { tesseract, paddle } (picked in Phase 1)
-    lang.rs          pub-number prefix + script + whatlang
+    lang.rs          office prefix + body-page script + whatlang; all heuristics isolated here (ADR-0021)
     paranum.rs       [0012] detect/repair (O→0, I/l→1), sequence validation
     pdfwrite.rs      strip old Tr3 text, add invisible text layer (GlyphLess Identity-H font + ToUnicode, works for CJK), metadata marker
     txt.rs

@@ -37,7 +37,7 @@ There are fewer than 20 patent layout types. Each gets a TOML template (column b
 ## ADR-0012 — PDF stack: pdfium-render + lopdf · Proposed · 2026-11-25
 pdfium (BSD/Apache) rasterizes; lopdf (MIT) adds an invisible text layer using a glyphless Identity-H font with ToUnicode (works for CJK). Avoid MuPDF (AGPL). Keeps an MIT project license feasible.
 
-## ADR-0013 — Language detection · Proposed · 2026-11-25
+## ADR-0013 — Language detection · Superseded by ADR-0021 · 2026-11-25
 Prior from the publication-number prefix on page 1 (US/EP/WO/DE/FR/JP/KR/CN/TW), then script detection, then `whatlang` for en/de/fr. Default en-US.
 
 ## ADR-0014 — TUI in Rust (ratatui) · Accepted · 2026-11-25
@@ -65,3 +65,22 @@ When orientation detection finds that the figure on a drawing sheet is landscape
 - Mixed sheets (both orientations): rotate only if landscape text clearly dominates (by count/area of text boxes); otherwise leave the page as is.
 - Applies to drawing pages only (ADR-0018). Text pages are deskewed for OCR but never re-oriented in the output.
 - The `.ORIG.pdf` backup keeps the original orientation.
+
+## ADR-0021 — Language detection: layered evidence, isolated in one module · Accepted · 2026-11-26 (owner)
+Supersedes ADR-0013. Based on a test on the corpus front pages and body pages (2026-11-26, see PROGRESS).
+
+Evidence, strongest first:
+1. **Issuing office** from the filename prefix and from Latin strings on page 1. Even Asian-language front pages carry them: the publication number ("CN 110262743 B", "WO 2015/020283"), INID codes, "PCT/KR2013/…", "Tokyo (JP)", citation lists. Decisive for national publications (KR → ko, JP → ja, CN → zh-Hans, TW → zh-Hant, DE → de, US → en). Not decisive for WO and EP: "PCT/KR" names the receiving office, not the publication language, and WO pamphlets and EP publications can be in several languages. Field (26), Publication Language, is printed *in* that language, so English OCR garbles it. That is only a weak hint.
+2. **Script of a body page** (Tesseract OSD, about 0.1 s/page at 150 dpi). Don't use page 1: bilingual front pages make OSD answer "Latin" for the Korean and Japanese WO pamphlets. Page 4 was classified correctly in all 6 test documents.
+3. **Statistical language** (`whatlang`) on the first OCR'd body text, to separate en/de/fr.
+4. **Han script:** Simplified vs Traditional comes from the office (CN vs TW), else from counting characters that exist in only one form.
+5. Default en-US.
+
+The document-level decision is a prior. Each page is checked against it (script per page), because documents mix languages, e.g. a Korean WO pamphlet ends with an English search report.
+
+**Code isolation (owner requirement).** These heuristics will change and be tuned over time, so they all live in one module, `src/pipeline/lang.rs`, and nowhere else:
+- Pure functions in, decision out: inputs are the filename, page-1 Latin OCR text, per-page script results and an OCR text sample. The output is the language per page plus the evidence that led to it, which is logged so wrong decisions can be diagnosed.
+- Tables (office → language, regexes for publication numbers and INID fields) and thresholds are constants in that module.
+- No OCR or I/O inside: the pipeline gathers the inputs and calls the module.
+- Unit tests use the strings observed on real front pages as fixtures, so tuning can't silently break known cases.
+

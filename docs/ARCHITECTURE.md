@@ -18,7 +18,7 @@ src/
     preprocess.rs    deskew, binarize
     layout/          template classifier, gutter detection, line-number removal, reading order
     ocr/             trait OcrEngine { tesseract, paddle }
-    lang.rs          language detection
+    lang.rs          language detection: ALL language heuristics live here, pure functions (ADR-0021)
     paranum.rs       paragraph-number detection/repair
     pdfwrite.rs      strip old invisible text, add new text layer, metadata marker
     txt.rs           .txt writer

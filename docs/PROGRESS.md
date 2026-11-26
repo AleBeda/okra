@@ -1,7 +1,7 @@
 # Progress
 
 **Current phase:** 1 — Corpus & benchmark (Opus)
-**Next step:** Owner decides the engine strategy from `docs/BENCHMARK.md` round 2 (hybrid Tesseract for Latin + Paddle for CJK, or Paddle only). Then build the evaluation harness and the Tesseract vs PaddleOCR benchmark.
+**Next step:** Finish the Tesseract `tessdata_best` benchmark (`ENGINES="tess tessbest"`, with and without `CROP=1`), record it in `docs/BENCHMARK.md`, and finalize ADR-0004 (hybrid; standard or best models). Then do an error analysis of the remaining OCR errors and answer the owner's post-correction proposal (deterministic/dictionary vs embedded ML/LLM, learning from feedback).
 
 ## Phase checklist
 - [x] 0. Scaffold (repo, docs, CI, version/build-time)
@@ -39,3 +39,9 @@
 - Tried Google Patents for English ground truth: blocked automated requests (not worked around).
 - Owner added references in `tests/corpus/gt/`: born-digital DE and KR (page-aligned with the corpus scans), USPTO text-view HTML for US9977536B2. The two new USPTO PDFs turned out to be image-only.
 - Benchmark round 2 (`scripts/bench_round2.sh`, `docs/BENCHMARK.md`): en/de Tesseract ≈ Paddle (Tesseract slightly ahead, ~20× cheaper than Paddle medium); ko Paddle Korean v5 far ahead (Tesseract drops text blocks); zh/ja Paddle. `src/eval.rs` gained `dehyphenate` and `fold_quotes`.
+
+### 2026-11-26 — Engine strategy, language detection (Opus)
+- Owner prefers the **hybrid** (Tesseract for en/de/fr, PaddleOCR for zh/ja, plus the Korean model for ko), on condition that the Tesseract `tessdata_best` models are benchmarked first. Downloaded eng/deu/fra/kor best models (Apache-2.0) to `tests/models/tessdata_best/`. `scripts/bench_round2.sh` gained the `tessbest` engine and an `ENGINES` override. Run in progress.
+- Language-detection test on front pages and body pages. Latin strings on page 1 give the office (decisive for national publications, not for WO/EP). Tesseract OSD on page 1 is wrong for bilingual WO front pages (answers "Latin" for ko/ja); on body page 4 it was correct for all 6 documents (ko ×2, ja, zh, Latin ×2). Recorded as **ADR-0021** (supersedes ADR-0013), with the owner requirement that every language heuristic lives in one module (`src/pipeline/lang.rs`) as pure functions.
+- Open: owner's post-correction proposal (dictionary/heuristics or embedded ML/LLM, learning from user feedback, patent domain). Error analysis comes first.
+

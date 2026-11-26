@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # OCR engine benchmark, round 2 (see docs/BENCHMARK.md).
 # Needs: poppler (pdftoppm, pdftotext), tesseract + tesseract-lang, oar (cargo install oar-ocr-cli),
-# models in tests/models, corpus in tests/corpus (incl. gt/). Output in tests/derived/bench2/.
+# models in tests/models (tessdata_best/ for tessbest), corpus in tests/corpus (incl. gt/). Output in tests/derived/bench2/.
 # CROP=1: only the 2-column sets (de, us), each page split at the gutter before OCR
 # (as the real pipeline will do); results go to <name>_crop.
+# ENGINES="tess tessbest": run only these engines (default: all for the set).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 C=tests/corpus; M=$PWD/tests/models; O=tests/derived/bench2
@@ -77,10 +78,12 @@ for set in "${SETS[@]}"; do
   case $name in
     de*) engines+=("latin5") ;; kr) engines+=("korean5") ;; us*) engines+=("en5") ;;
   esac
+  [[ -n ${ENGINES:-} ]] && read -ra engines <<<"$ENGINES"
   for e in "${engines[@]}"; do
     out=$d/$e; rm -rf "$out"; mkdir -p "$out"
     case $e in
       tess)     cpu=$(OMP_THREAD_LIMIT=1 timed bash -c 'for i in "$@"; do b=$(basename "$i" .png); tesseract "$i" "'"$out"'/$b" -l '"$tlang"' --psm 3; done; for f in "'"$out"'"/*.txt; do mv "$f" "${f%.txt}.md"; done' _ "${imgs[@]}") ;;
+      tessbest) cpu=$(OMP_THREAD_LIMIT=1 timed bash -c 'for i in "$@"; do b=$(basename "$i" .png); tesseract "$i" "'"$out"'/$b" --tessdata-dir "'"$M"'/tessdata_best" -l '"$tlang"' --psm 3; done; for f in "'"$out"'"/*.txt; do mv "$f" "${f%.txt}.md"; done' _ "${imgs[@]}") ;;
       v6tiny)   cpu=$(timed oar ocr --device cpu --size tiny "${imgs[@]}" -o "$out") ;;
       v6medium) cpu=$(timed oar ocr --device cpu --size medium "${imgs[@]}" -o "$out") ;;
       latin5)   cpu=$(timed paddle pp-ocrv6_medium_det.onnx latin_pp-ocrv5_mobile_rec.onnx ppocrv5_latin_dict.txt "${imgs[@]}" -o "$out") ;;
