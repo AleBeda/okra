@@ -16,6 +16,8 @@ pub struct Engines {
     pub tessdata: PathBuf,
     /// Paddle model files (`ocr::paddle::models`).
     pub models: PathBuf,
+    /// ONNX Runtime threads per Paddle model (`None`: all cores).
+    pub threads: Option<usize>,
     engines: HashMap<Lang, Box<dyn OcrEngine>>,
     osd: Option<Tesseract>,
 }
@@ -25,6 +27,7 @@ impl Engines {
         Self {
             tessdata,
             models,
+            threads: None,
             engines: HashMap::new(),
             osd: None,
         }
@@ -36,7 +39,7 @@ impl Engines {
             let engine: Box<dyn OcrEngine> = if lang.is_latin() {
                 Box::new(Tesseract::new(&self.tessdata, lang.code())?)
             } else {
-                Box::new(Paddle::new(&self.models, lang.code())?)
+                Box::new(Paddle::new(&self.models, lang.code(), self.threads)?)
             };
             self.engines.insert(lang, engine);
         }

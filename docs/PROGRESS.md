@@ -1,7 +1,7 @@
 # Progress
 
-**Current phase:** 5 — File operations and dedup (Sonnet, Opus review for Windows); Phase 4 leftovers open
-**Next step:** (1) Phase 6 (watcher and scheduler: exclude `fsops::is_backup` and `*.okra-tmp`, use `fsops::wait_stable`, page-level queue). Phase 4 leftovers: vertical-text check, zh tiny vs medium, TW check. Carried over: header/footer re-OCR for single-digit page numbers; drawing light OCR and rotation (ADR-0018/0020). Owner still to try the spike bundle on Windows (Acrobat/Edge).
+**Current phase:** 6 — Watcher and scheduler (done; Phase 7 next); Phase 4 leftovers open
+**Next step:** Phase 7 (TUI, settings, CLI; Sonnet): ratatui UI over `sched::Scheduler` (`status()`, events, `set_cap`, `drop_where`, `clear`) and `watch::Watcher::set_dirs`; settings and directories persisted (config dir), CLI overrides for the session (ADR-0009); log from the state DB (`recent_log`) with clear; re-rank queued files when the directory order changes; clean stale `*.okra-tmp` at startup. Phase 4 leftovers: vertical text, zh tiny vs medium, TW check. Carried over: header/footer re-OCR for single-digit page numbers; drawing light OCR and rotation (ADR-0018/0020). Owner still to try the spike bundle on Windows (Acrobat/Edge).
 
 ## Phase checklist
 - [x] 0. Scaffold (repo, docs, CI, version/build-time)
@@ -9,8 +9,8 @@
 - [x] 2. Core pipeline v1 (PDF metadata marker moved to Phase 5)
 - [x] 3. Layout engine (templates deferred, ADR-0027; ko/ja/zh scan layouts carried to Phase 4)
 - [ ] 4. Languages
-- [ ] 5. File ops & dedup
-- [ ] 6. Watcher & scheduler
+- [x] 5. File ops & dedup
+- [x] 6. Watcher & scheduler
 - [ ] 7. TUI, settings, CLI
 - [ ] 8. Packaging
 - [ ] 9. Hardening
@@ -103,4 +103,10 @@
 - Verified on macOS: unit tests (clone keeps content, times incl. creation, read-only; replace keeps creation time and permissions, read-only too; numbered backups; stability), end-to-end `tests/inplace.rs` (scan replaced with backup and marker, no temp files left; second run, renamed copy and fresh DB all skipped; corrupt file fails twice, untouched, then skipped; born-digital byte-identical, text only). Real run on a read-only copy of the FR scan: birth time and mode kept on both files. A Windows-only test (viewer holding the file without delete sharing) runs in CI.
 - Not preserved on the replaced file (documented in ADR-0029): Windows hidden/system attributes, explicit ACLs, alternate data streams (mark of the web); macOS xattrs. The backup keeps them.
 - Owner: keep all backups (numbered names confirmed); keep/clone all attributes. Done: Windows replace via `ReplaceFileW` (creation time, DACL, attributes, named streams), backup DACL copy; macOS ACL (`copyfile`) and byte-exact xattr copy (copyfile rewrote `com.apple.quarantine`; clonefile dropped the ACL; both found by the new tests). Tests: macOS xattr + ACL, Windows hidden + Zone.Identifier stream + explicit ACE (icacls), on backup and replace.
+
+### 2026-11-26 — Phase 6: watcher and scheduler (Opus, medium; watcher by a low-effort subagent)
+- Owner decisions on Phase 5: keep all backups; keep all attributes. Implemented (Windows `ReplaceFileW` + DACL copy; macOS ACL + byte-exact xattrs); Windows CI green after fixing FFI pointer types; `fsops.rs` is now type-checked locally for `x86_64-pc-windows-msvc` with `rustc --emit=metadata`.
+- Design ADR-0030; render thread (`pipeline::render`), pipeline stages, `job` split, `watch`, `sched`, CLI `watch`/`process --cores`. Paddle gets one ONNX Runtime thread per worker (`Engines::threads`).
+- Verified: scheduler priority/drop/clear integration tests (`tests/scheduler.rs`, real OCR); watcher unit tests; headless `okra watch A B --cores 2`: a priority-1 file dropped while a 21-page priority-2 file ran finished first; okra's own replacement is re-queued by the watcher and skipped as output. US B2: 87 s → 11 s on 14 cores, text identical to the sequential run.
+- Found: OSD calls drawing sheets "Japanese" (0.18–0.25), which switched a US drawing sheet to the Japanese engine; switching to CJK now needs confidence ≥ 0.5 (ADR-0021 addendum).
 

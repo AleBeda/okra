@@ -4,6 +4,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 ### Added
+- `okra watch DIR...` watches directories (top level) and processes new PDFs once they've stopped changing; the first directory has priority. Pages are OCR'd in parallel on all cores (`--cores N`), also by `okra process`; a 55-page scan takes ~11 s instead of ~87 s on 14 cores.
 - `okra process FILE...` works in place: `X.pdf` gets the text layer, the original is kept as `X.ORIG.pdf` (an exact clone: times, permissions, ACLs, extended attributes/streams; an existing backup is never overwritten, the next one is `X.ORIG.2.pdf`); the replaced `X.pdf` keeps all its attributes too, `X.txt` is written next to it. Processed files are remembered in a state database (`--state`) and recognised by content or by okra's `/OkraVersion` marker, even after renaming; a file that fails twice is left untouched until it changes. Born-digital files are not modified. `--output` still writes a separate file.
 - Chinese, Japanese and Korean scans are OCR'd with PaddleOCR (models in `models/` next to the program, or `--models DIR`).
 - The language is detected automatically (`-l auto`, the default): from the office in the file name, else from the script of a body page and the text; each page is checked by its own script (a Korean WO pamphlet's English search report is read in English). `-l CODE` forces one language. The decision and its evidence are printed.

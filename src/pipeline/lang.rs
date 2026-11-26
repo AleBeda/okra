@@ -98,6 +98,12 @@ impl Script {
 /// sheets score near 0.
 pub const MIN_OSD_CONFIDENCE: f32 = 0.1;
 
+/// A page switches to a CJK script only above this confidence: drawing sheets read
+/// "Japanese" at 0.18–0.25 in US, DE and Korean WO documents (2026-11-26), and a wrong CJK
+/// engine produces garbage. (Switching a CJK document's drawing sheet to English costs
+/// little: reference numerals are Latin.)
+pub const MIN_OSD_CONFIDENCE_TO_CJK: f32 = 0.5;
+
 /// Offices whose publications are in one language (ADR-0021). EP and WO publish in
 /// several languages, so they're not decisive.
 const OFFICES: [(&str, Option<Lang>); 11] = [
@@ -278,7 +284,12 @@ pub fn page_language(doc: Lang, page: usize, page_script: Option<(Script, f32)>)
     let Some((script, confidence)) = page_script.filter(|_| page > 1) else {
         return doc;
     };
-    if confidence < MIN_OSD_CONFIDENCE || script == Script::Other || script == doc.script() {
+    let needed = if script != Script::Latin {
+        MIN_OSD_CONFIDENCE_TO_CJK
+    } else {
+        MIN_OSD_CONFIDENCE
+    };
+    if confidence < needed || script == Script::Other || script == doc.script() {
         return doc;
     }
     match script {

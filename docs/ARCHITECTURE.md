@@ -12,11 +12,12 @@ src/
   config.rs          settings TOML in the OS config dir (`directories`), CLI merge
   state.rs           SQLite: files by content hash, status, attempts, log (ADR-0029)      [done]
   job.rs             one file in place: dedup, temp files, backup, replace, retry (ADR-0029) [done]
-  watch/             notify + periodic rescan, stability check, *.ORIG.pdf exclusion
-  sched/             page-level priority queue, worker pool (core cap), ETA
+  watch.rs           ranked top-level directories, notify + 30 s rescan, stability (ADR-0030) [done]
+  sched.rs           page-level priority queue, workers with live cap, events, ETA (ADR-0030) [done]
   pipeline/
     mod.rs           process(): render → OCR → text layer + .txt/.md                 [done, Phase 2]
     raster.rs        pdfium-render → page images (300 dpi); visible-text check; characters with pixel boxes [done]
+    render.rs        render thread owning pdfium and open documents, used by all workers [done]
     preprocess.rs    (none yet: no image deskew, ADR-0026; layout is skew-aware)
     layout/          on OCR word boxes, pure functions with evidence (ADR-0027)          [Phase 3 done]
       mod.rs         analyze(page) → PageLayout; reconcile(pages): page numbers, paragraph-number repair

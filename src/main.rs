@@ -3,11 +3,15 @@ use clap::{Parser, Subcommand, ValueEnum};
 use okra::fsops::Retry;
 use okra::job::{self, Outcome};
 use okra::pipeline::{self, Summary, engines::Engines, lang::Lang, md::MdName, render::Render};
+use okra::sched::{Config, Event, FileId, Scheduler};
 use okra::state::State;
 use okra::version::LONG_VERSION;
+use okra::watch::{self, Watcher};
+use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::sync::mpsc::Receiver;
+use std::time::{Duration, Instant};
 
 #[derive(Parser)]
 #[command(name = "okra", version = LONG_VERSION, about)]
@@ -49,6 +53,31 @@ enum Command {
         /// local data directory].
         #[arg(long)]
         state: Option<PathBuf>,
+        /// Worker threads (cores) [default: all].
+        #[arg(long)]
+        cores: Option<usize>,
+    },
+    /// Watch directories (top level only) and process new PDFs in place, as `process` does.
+    /// The first directory has priority: the next one gets workers only when the ones
+    /// before it have no work. Runs until interrupted (Ctrl-C).
+    Watch {
+        #[arg(required = true)]
+        dirs: Vec<PathBuf>,
+        #[arg(short, long, default_value = "auto")]
+        lang: String,
+        #[arg(long)]
+        tessdata: Option<PathBuf>,
+        #[arg(long)]
+        models: Option<PathBuf>,
+        #[arg(long, value_delimiter = ',', default_value = "txt")]
+        text: Vec<TextFormat>,
+        #[arg(long, default_value = "md")]
+        md_name: MdName,
+        #[arg(long)]
+        state: Option<PathBuf>,
+        /// Worker threads (cores) [default: all].
+        #[arg(long)]
+        cores: Option<usize>,
     },
 }
 
@@ -57,6 +86,20 @@ enum TextFormat {
     Txt,
     Md,
     None,
+}
+
+fn parse_lang(lang: &str) -> Result<Option<Lang>> {
+    Ok(match lang {
+        "auto" => None,
+        code => Some(Lang::from_code(code).with_context(|| {
+            format!("unknown language {code} (auto, eng, deu, fra, jpn, kor, chi_sim, chi_tra)")
+        })?),
+    })
+}
+
+fn cores(arg: Option<usize>) -> usize {
+    arg.unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()))
+        .max(1)
 }
 
 fn main() -> Result<()> {
@@ -72,43 +115,175 @@ fn main() -> Result<()> {
             text,
             md_name,
             state,
+            cores: n,
         }) => {
-            let language = match lang.as_str() {
-                "auto" => None,
-                code => Some(Lang::from_code(code).with_context(|| {
-                    format!(
-                        "unknown language {code} (auto, eng, deu, fra, jpn, kor, chi_sim, chi_tra)"
-                    )
-                })?),
-            };
-            let mut engines = engines(tessdata, models)?;
-            let render = Render::start()?;
+            let language = parse_lang(&lang)?;
             let txt = text.contains(&TextFormat::Txt);
             let md = text.contains(&TextFormat::Md).then_some(md_name);
+            let render = Render::start()?;
             match output {
                 Some(output) => {
                     let [input] = &input[..] else {
                         bail!("--output takes exactly one input file");
                     };
+                    let mut engines = engines(tessdata, models)?;
                     process_to(&render, input, &output, txt, md, &mut engines, language)?
                 }
                 None => {
-                    let state = State::open(&state_path(state)?)?;
                     let opts = job::Options {
                         language,
                         txt,
                         md,
                         retry: Retry::default(),
                     };
-                    let failed = process_in_place(&render, &input, &opts, &state, &mut engines)?;
+                    let (sched, events) =
+                        scheduler(tessdata, models, state, opts, cores(n), render)?;
+                    for path in &input {
+                        sched.enqueue(0, path);
+                    }
+                    let failed = report_until_idle(&sched, &events);
                     if failed > 0 {
                         bail!("{failed} file(s) failed (details in the state database log)");
                     }
                 }
             }
         }
+        Some(Command::Watch {
+            dirs,
+            lang,
+            tessdata,
+            models,
+            text,
+            md_name,
+            state,
+            cores: n,
+        }) => {
+            let opts = job::Options {
+                language: parse_lang(&lang)?,
+                txt: text.contains(&TextFormat::Txt),
+                md: text.contains(&TextFormat::Md).then_some(md_name),
+                retry: Retry::default(),
+            };
+            let (sched, events) =
+                scheduler(tessdata, models, state, opts, cores(n), Render::start()?)?;
+            let mut watcher = Watcher::new(dirs.clone(), watch::SETTLE);
+            for (rank, d) in dirs.iter().enumerate() {
+                eprintln!("watching {} (priority {})", d.display(), rank + 1);
+            }
+            let mut names = HashMap::new();
+            loop {
+                for (rank, path) in watcher.poll(Instant::now()) {
+                    sched.enqueue(rank, &path);
+                }
+                while let Ok(e) = events.try_recv() {
+                    print_event(&e, &mut names, &sched);
+                }
+                std::thread::sleep(Duration::from_millis(500));
+            }
+        }
     }
     Ok(())
+}
+
+fn scheduler(
+    tessdata: Option<PathBuf>,
+    models: Option<PathBuf>,
+    state: Option<PathBuf>,
+    opts: job::Options,
+    cores: usize,
+    render: Render,
+) -> Result<(Scheduler, Receiver<Event>)> {
+    let engines = engines(tessdata, models)?;
+    let state = State::open(&state_path(state)?)?;
+    let config = Config {
+        cap: cores,
+        opts,
+        tessdata: engines.tessdata,
+        models: engines.models,
+    };
+    Ok(Scheduler::start(config, state, render))
+}
+
+/// Prints one event; returns true if a file failed for good.
+fn print_event(e: &Event, names: &mut HashMap<FileId, String>, sched: &Scheduler) -> bool {
+    let name =
+        |id: &FileId, names: &HashMap<FileId, String>| names.get(id).cloned().unwrap_or_default();
+    match e {
+        Event::Queued { id, path, rank } => {
+            names.insert(*id, path.display().to_string());
+            eprintln!("queued   {} (priority {})", path.display(), rank + 1);
+        }
+        Event::Prepared {
+            id,
+            pages,
+            ocr_pages,
+        } => {
+            eprintln!(
+                "started  {} ({pages} pages, {ocr_pages} to OCR)",
+                name(id, names)
+            );
+        }
+        Event::PageDone { id, done, total } => {
+            let eta = sched.status().eta.as_secs();
+            eprint!(
+                "\r  {} page {done}/{total}  (all work: ~{}:{:02} left)   ",
+                name(id, names),
+                eta / 60,
+                eta % 60
+            );
+            let _ = std::io::stderr().flush();
+        }
+        Event::Retrying { id, error } => {
+            eprintln!("\nretrying {}: {error}", name(id, names));
+        }
+        Event::Removed { id, path } => {
+            names.remove(id);
+            eprintln!("removed  {}", path.display());
+        }
+        Event::Finished { id, path, outcome } => {
+            names.remove(id);
+            match outcome {
+                Outcome::Replaced { summary, backup } => {
+                    eprintln!("\ndone     {}", path.display());
+                    report(summary, None);
+                    eprintln!("  text layer added; original kept as {}", backup.display());
+                }
+                Outcome::TextOnly { summary } => {
+                    eprintln!("\ndone     {}", path.display());
+                    report(summary, None);
+                    eprintln!("  born-digital: PDF unchanged, text files written");
+                }
+                Outcome::Skipped(why) => eprintln!("skipped  {} ({why:?})", path.display()),
+                Outcome::Failed { error, attempts } => {
+                    eprintln!(
+                        "\nFAILED   {} after {attempts} attempts: {error}",
+                        path.display()
+                    );
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+/// Prints events until the scheduler is idle; returns the number of failed files.
+fn report_until_idle(sched: &Scheduler, events: &Receiver<Event>) -> usize {
+    let mut names = HashMap::new();
+    let mut failed = 0;
+    loop {
+        match events.recv_timeout(Duration::from_millis(200)) {
+            Ok(e) => failed += print_event(&e, &mut names, sched) as usize,
+            Err(_) if sched.status().files.is_empty() => {
+                // Drain what's left.
+                while let Ok(e) = events.try_recv() {
+                    failed += print_event(&e, &mut names, sched) as usize;
+                }
+                return failed;
+            }
+            Err(_) => {}
+        }
+    }
 }
 
 fn beside_exe(name: &str) -> Result<PathBuf> {
@@ -157,9 +332,10 @@ fn progress(done: usize, total: usize) {
     let _ = std::io::stderr().flush();
 }
 
-fn report(summary: &Summary, seconds: f32) {
+fn report(summary: &Summary, seconds: Option<f32>) {
+    let time = seconds.map(|s| format!(" in {s:.1} s")).unwrap_or_default();
     eprintln!(
-        "\r{} pages ({} OCR'd, {} born-digital) in {seconds:.1} s; language {} ({})",
+        "\r  {} pages ({} OCR'd, {} born-digital){time}; language {} ({})",
         summary.pages,
         summary.ocr_pages,
         summary.born_digital_pages,
@@ -174,37 +350,6 @@ fn report(summary: &Summary, seconds: f32) {
             .collect();
         eprintln!("  pages in another language: {}", pages.join(", "));
     }
-}
-
-/// Processes each file in place; returns the number that failed.
-fn process_in_place(
-    render: &Render,
-    inputs: &[PathBuf],
-    opts: &job::Options,
-    state: &State,
-    engines: &mut Engines,
-) -> Result<usize> {
-    let mut failed = 0;
-    for input in inputs {
-        eprintln!("{}", input.display());
-        let start = Instant::now();
-        match job::run(render, input, opts, state, engines, progress)? {
-            Outcome::Replaced { summary, backup } => {
-                report(&summary, start.elapsed().as_secs_f32());
-                eprintln!("  text layer added; original kept as {}", backup.display());
-            }
-            Outcome::TextOnly { summary } => {
-                report(&summary, start.elapsed().as_secs_f32());
-                eprintln!("  born-digital: PDF unchanged, text files written");
-            }
-            Outcome::Skipped(why) => eprintln!("  skipped: {why:?}"),
-            Outcome::Failed { error, attempts } => {
-                failed += 1;
-                eprintln!("\r  failed after {attempts} attempts: {error}");
-            }
-        }
-    }
-    Ok(failed)
 }
 
 /// One file to a separate output, no backup or state database (tests, trials).
@@ -230,7 +375,7 @@ fn process_to(
         language,
         progress,
     )?;
-    report(&summary, start.elapsed().as_secs_f32());
+    report(&summary, Some(start.elapsed().as_secs_f32()));
     let written: Vec<String> = [Some(output), txt.as_deref(), md.as_deref()]
         .into_iter()
         .flatten()

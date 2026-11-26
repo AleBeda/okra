@@ -8,6 +8,7 @@ use super::{OcrEngine, PageText};
 use crate::pipeline::layout::{digital, order};
 use anyhow::{Context, Result};
 use image::GrayImage;
+use oar_ocr::core::config::OrtSessionConfig;
 use oar_ocr::oarocr::{OAROCR, OAROCRBuilder};
 use std::path::Path;
 
@@ -35,8 +36,9 @@ pub struct Paddle {
 
 impl Paddle {
     /// `models_dir` holds the files of `models(lang)`; `lang` uses Tesseract codes
-    /// (`kor`, `jpn`, `chi_sim`, `chi_tra`).
-    pub fn new(models_dir: &Path, lang: &str) -> Result<Self> {
+    /// (`kor`, `jpn`, `chi_sim`, `chi_tra`). `threads`: ONNX Runtime threads per model
+    /// (`None`: its default, all cores; the scheduler uses 1 per worker).
+    pub fn new(models_dir: &Path, lang: &str, threads: Option<usize>) -> Result<Self> {
         let (det, rec, dict) =
             models(lang).with_context(|| format!("no Paddle model for {lang}"))?;
         let path = |f: &str| models_dir.join(f);
@@ -47,8 +49,12 @@ impl Paddle {
                 path(f).display()
             );
         }
-        let ocr = OAROCRBuilder::new(path(det), path(rec), path(dict))
-            .return_word_box(true)
+        let mut builder =
+            OAROCRBuilder::new(path(det), path(rec), path(dict)).return_word_box(true);
+        if let Some(n) = threads {
+            builder = builder.ort_session(OrtSessionConfig::new().with_intra_threads(n));
+        }
+        let ocr = builder
             .build()
             .with_context(|| format!("PaddleOCR init ({lang})"))?;
         Ok(Self { ocr })

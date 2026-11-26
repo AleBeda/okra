@@ -6,6 +6,7 @@ pub mod eval;
 pub mod fsops;
 pub mod job;
 pub mod pipeline;
+pub mod sched;
 pub mod state;
 pub mod version;
 pub mod watch;

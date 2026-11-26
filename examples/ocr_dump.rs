@@ -35,6 +35,7 @@ fn main() -> anyhow::Result<()> {
         Some(Engine::Paddle(Box::new(Paddle::new(
             models.as_ref(),
             lang,
+            None,
         )?)))
     } else {
         Some(Engine::Tesseract(Tesseract::new(&tessdata, lang)?))
