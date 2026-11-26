@@ -181,7 +181,7 @@ struct Shared {
     changed: Condvar,
     state: Mutex<State>,
     render: Render,
-    opts: job::Options,
+    opts: Mutex<job::Options>,
     tessdata: PathBuf,
     models: PathBuf,
     events: Sender<Event>,
@@ -194,6 +194,10 @@ impl Shared {
 
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn opts(&self) -> job::Options {
+        self.opts.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     fn send(&self, e: Event) {
@@ -232,7 +236,7 @@ impl Scheduler {
             changed: Condvar::new(),
             state: Mutex::new(state),
             render,
-            opts: config.opts,
+            opts: Mutex::new(config.opts),
             tessdata: config.tessdata,
             models: config.models,
             events: tx,
@@ -351,6 +355,49 @@ impl Scheduler {
             }
         }
         dropped
+    }
+
+    /// New directory ranks (the directory order changed): `rank(path)` gives a queued file's
+    /// new rank, `None` keeps it. Queued work is reordered accordingly.
+    pub fn rerank(&self, rank: impl Fn(&Path) -> Option<usize>) {
+        let mut inner = self.shared.lock();
+        let mut changed = HashMap::new();
+        for (id, e) in inner.files.iter_mut() {
+            if let Some(r) = rank(&e.path)
+                && r != e.rank
+            {
+                e.rank = r;
+                changed.insert(*id, r);
+            }
+        }
+        if changed.is_empty() {
+            return;
+        }
+        let items: Vec<Reverse<Item>> = std::mem::take(&mut inner.queue)
+            .into_iter()
+            .map(|Reverse(mut i)| {
+                if let Some(r) = changed.get(&i.file) {
+                    i.rank = *r;
+                }
+                Reverse(i)
+            })
+            .collect();
+        inner.queue = BinaryHeap::from(items);
+    }
+
+    /// New processing options (language, text outputs) for files prepared or finished from
+    /// now on.
+    pub fn set_options(&self, opts: job::Options) {
+        *self.shared.opts.lock().unwrap_or_else(|e| e.into_inner()) = opts;
+    }
+
+    /// The newest `limit` log entries of the state DB.
+    pub fn log(&self, limit: usize) -> Vec<crate::state::LogEntry> {
+        self.shared.state().recent_log(limit).unwrap_or_default()
+    }
+
+    pub fn clear_log(&self) {
+        let _ = self.shared.state().clear_log();
     }
 
     pub fn status(&self) -> Status {
@@ -477,7 +524,7 @@ fn prepare(shared: &Shared, item: Item, engines: &mut Engines) {
         }
     };
     let started = Instant::now();
-    let plan = pipeline::plan(&shared.render, &path, engines, shared.opts.language);
+    let plan = pipeline::plan(&shared.render, &path, engines, shared.opts().language);
     let plan = match plan {
         Ok(p) => Arc::new(p),
         Err(e) => return failed(shared, item, &path, &hash, e),
@@ -601,7 +648,7 @@ fn finish(shared: &Shared, item: Item) {
     let (Some(plan), Some(hash), Some(pages)) = (plan, hash, pages) else {
         return;
     };
-    let result = job::finish(&plan, pages, &hash, &shared.opts);
+    let result = job::finish(&plan, pages, &hash, &shared.opts());
     shared.render.close(&path);
     let recorded = job::record(&path, &hash, result, &shared.state());
     match recorded {

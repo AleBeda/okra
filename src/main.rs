@@ -1,10 +1,12 @@
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand, ValueEnum};
+use okra::config::{self, Settings};
 use okra::fsops::Retry;
 use okra::job::{self, Outcome};
 use okra::pipeline::{self, Summary, engines::Engines, lang::Lang, md::MdName, render::Render};
 use okra::sched::{Config, Event, FileId, Scheduler};
 use okra::state::State;
+use okra::tui;
 use okra::version::LONG_VERSION;
 use okra::watch::{self, Watcher};
 use std::collections::HashMap;
@@ -18,6 +20,27 @@ use std::time::{Duration, Instant};
 struct Cli {
     #[command(subcommand)]
     command: Option<Command>,
+    /// Without a command: the terminal UI. These options override the saved settings for
+    /// this session only. Monitored directory (repeat for more, highest priority first).
+    #[arg(long = "dir")]
+    dirs: Vec<PathBuf>,
+    #[arg(long)]
+    cores: Option<usize>,
+    #[arg(short, long)]
+    lang: Option<String>,
+    #[arg(long, value_delimiter = ',')]
+    text: Option<Vec<TextFormat>>,
+    #[arg(long)]
+    md_name: Option<MdName>,
+    /// Settings file [default: okra/settings.toml in the user's config directory].
+    #[arg(long)]
+    settings: Option<PathBuf>,
+    #[arg(long)]
+    state: Option<PathBuf>,
+    #[arg(long)]
+    tessdata: Option<PathBuf>,
+    #[arg(long)]
+    models: Option<PathBuf>,
 }
 
 #[derive(Subcommand)]
@@ -105,7 +128,43 @@ fn cores(arg: Option<usize>) -> usize {
 fn main() -> Result<()> {
     let cli = Cli::parse();
     match cli.command {
-        None => println!("okra {LONG_VERSION}"),
+        None => {
+            let path = cli
+                .settings
+                .clone()
+                .or_else(|| config::config_file("settings.toml"));
+            let saved = match &path {
+                Some(p) => Settings::load(p)?,
+                None => Settings::default(),
+            };
+            let mut session = saved.clone();
+            if !cli.dirs.is_empty() {
+                session.dirs = cli.dirs.clone();
+            }
+            if let Some(n) = cli.cores {
+                session.cores = n;
+            }
+            if let Some(l) = &cli.lang {
+                parse_lang(l)?;
+                session.language = l.clone();
+            }
+            if let Some(t) = &cli.text {
+                session.txt = t.contains(&TextFormat::Txt);
+                session.md = t.contains(&TextFormat::Md);
+            }
+            if let Some(m) = cli.md_name {
+                session.md_name = m;
+            }
+            let (sched, events) = scheduler(
+                cli.tessdata,
+                cli.models,
+                cli.state,
+                tui::options(&session),
+                session.effective_cores(),
+                Render::start()?,
+            )?;
+            tui::run(&sched, &events, session, saved, path.as_deref())?;
+        }
         Some(Command::Process {
             input,
             output,

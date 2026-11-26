@@ -42,13 +42,18 @@ pub fn render(pages: &[PageContent]) -> String {
 }
 
 /// `X.md`, `X.md.txt` or `X_md.txt` (for tools that refuse `.md` uploads).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum, serde::Serialize, serde::Deserialize,
+)]
 pub enum MdName {
     #[value(name = "md")]
+    #[serde(rename = "md")]
     Md,
     #[value(name = "md.txt")]
+    #[serde(rename = "md.txt")]
     MdTxt,
     #[value(name = "_md.txt")]
+    #[serde(rename = "_md.txt")]
     UnderscoreMdTxt,
 }
 

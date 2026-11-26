@@ -78,6 +78,25 @@ pub fn temp_path(target: &Path, tag: &str) -> PathBuf {
     target.with_file_name(format!(".{name}.{tag}{TEMP_SUFFIX}"))
 }
 
+/// Removes temporary files okra left in `dir` (killed while writing), if older than
+/// `age`. Returns how many.
+pub fn clean_temps(dir: &Path, age: Duration) -> usize {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return 0;
+    };
+    let now = SystemTime::now();
+    entries
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().ends_with(TEMP_SUFFIX))
+        .filter(|e| {
+            e.metadata()
+                .and_then(|m| m.modified())
+                .is_ok_and(|t| now.duration_since(t).unwrap_or_default() >= age)
+        })
+        .filter(|e| fs::remove_file(e.path()).is_ok())
+        .count()
+}
+
 /// Clones `src` to `dst` (which must not exist): same content, permissions, creation,
 /// modification and access times.
 pub fn clone_backup(src: &Path, dst: &Path) -> io::Result<()> {
@@ -823,6 +842,16 @@ mod tests {
             zone
         );
         assert_eq!(aces(&target), aces_before);
+    }
+
+    #[test]
+    fn stale_temps_are_removed() {
+        let d = TempDir::new("temps");
+        write(&temp_path(&d.0.join("X.pdf"), "pdf"), b"partial");
+        write(&d.0.join("X.pdf"), b"keep");
+        assert_eq!(clean_temps(&d.0, Duration::from_secs(3600)), 0);
+        assert_eq!(clean_temps(&d.0, Duration::ZERO), 1);
+        assert!(d.0.join("X.pdf").exists());
     }
 
     #[test]

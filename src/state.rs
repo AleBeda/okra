@@ -221,6 +221,11 @@ impl State {
         Ok(())
     }
 
+    /// Deletes all log entries.
+    pub fn clear_log(&self) -> rusqlite::Result<()> {
+        self.conn.execute("DELETE FROM log", []).map(|_| ())
+    }
+
     /// The newest `limit` log entries, newest first.
     pub fn recent_log(&self, limit: usize) -> rusqlite::Result<Vec<LogEntry>> {
         let mut stmt = self

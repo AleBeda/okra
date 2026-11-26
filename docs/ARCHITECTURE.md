@@ -9,7 +9,7 @@ src/
   main.rs            CLI (clap) → TUI
   lib.rs
   version.rs         CARGO_PKG_VERSION + build time (build.rs)       [done]
-  config.rs          settings TOML in the OS config dir (`directories`), CLI merge
+  config.rs          settings TOML in the OS config dir, session overrides (ADR-0031)    [done]
   state.rs           SQLite: files by content hash, status, attempts, log (ADR-0029)      [done]
   job.rs             one file in place: dedup, temp files, backup, replace, retry (ADR-0029) [done]
   watch.rs           ranked top-level directories, notify + 30 s rescan, stability (ADR-0030) [done]
@@ -35,7 +35,7 @@ src/
     txt.rs           .txt writer [done; page markers = physical index until ADR-0017 lands]
     md.rs            Markdown writer, ## Page N headings, escaping (ADR-0024) [done]
   fsops.rs           backup clone (macOS clonefile; Windows copy + set times/attrs), atomic replace with retry, stability check [done]
-  tui/               ratatui UI
+  tui.rs             ratatui UI: dirs, queue bars, global bar + ETA, log, settings, keys (ADR-0031) [done]
 ```
 
 ## Per-file flow

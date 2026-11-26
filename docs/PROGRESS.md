@@ -1,7 +1,7 @@
 # Progress
 
-**Current phase:** 6 — Watcher and scheduler (done; Phase 7 next); Phase 4 leftovers open
-**Next step:** Phase 7 (TUI, settings, CLI; Sonnet): ratatui UI over `sched::Scheduler` (`status()`, events, `set_cap`, `drop_where`, `clear`) and `watch::Watcher::set_dirs`; settings and directories persisted (config dir), CLI overrides for the session (ADR-0009); log from the state DB (`recent_log`) with clear; re-rank queued files when the directory order changes; clean stale `*.okra-tmp` at startup. Phase 4 leftovers: vertical text, zh tiny vs medium, TW check. Carried over: header/footer re-OCR for single-digit page numbers; drawing light OCR and rotation (ADR-0018/0020). Owner still to try the spike bundle on Windows (Acrobat/Edge).
+**Current phase:** 7 — TUI, settings, CLI (done, owner to try interactively); Phase 8 next; Phase 4 leftovers open
+**Next step:** (1) Owner: try the TUI (`okra` after `cargo build --release && scripts/fetch-runtime.sh`, or `okra --dir DIR`) and report what to change. (2) Phase 8 (packaging; Sonnet): macOS universal binary, Windows portable zip (okra.exe, pdfium.dll, VC++ runtime DLLs, tessdata incl. osd, models), release workflow, semver tags, THIRD-PARTY-NOTICES (ADR-0022). Phase 4 leftovers: vertical text, zh tiny vs medium, TW check. Carried over: header/footer re-OCR for single-digit page numbers; drawing light OCR and rotation (ADR-0018/0020). Owner still to try the spike bundle on Windows (Acrobat/Edge).
 
 ## Phase checklist
 - [x] 0. Scaffold (repo, docs, CI, version/build-time)
@@ -11,7 +11,7 @@
 - [ ] 4. Languages
 - [x] 5. File ops & dedup
 - [x] 6. Watcher & scheduler
-- [ ] 7. TUI, settings, CLI
+- [x] 7. TUI, settings, CLI
 - [ ] 8. Packaging
 - [ ] 9. Hardening
 
@@ -109,4 +109,9 @@
 - Design ADR-0030; render thread (`pipeline::render`), pipeline stages, `job` split, `watch`, `sched`, CLI `watch`/`process --cores`. Paddle gets one ONNX Runtime thread per worker (`Engines::threads`).
 - Verified: scheduler priority/drop/clear integration tests (`tests/scheduler.rs`, real OCR); watcher unit tests; headless `okra watch A B --cores 2`: a priority-1 file dropped while a 21-page priority-2 file ran finished first; okra's own replacement is re-queued by the watcher and skipped as output. US B2: 87 s → 11 s on 14 cores, text identical to the sequential run.
 - Found: OSD calls drawing sheets "Japanese" (0.18–0.25), which switched a US drawing sheet to the Japanese engine; switching to CJK now needs confidence ≥ 0.5 (ADR-0021 addendum).
+
+### 2026-11-26 — Phase 7: TUI and settings (Opus, low effort)
+- `config.rs` (TOML settings, config dir, defaults for missing keys), `tui.rs` (ratatui: header with LONG_VERSION/state/cores/ETA, directories, per-file gauges, global gauge, log from the state DB, settings line, keys per ADR-0031), plain `okra` starts it with session overrides; UI changes saved field by field. Scheduler: `rerank`, `set_options`, `log`/`clear_log`; `fsops::clean_temps`; `State::clear_log`.
+- Verified: unit tests (settings round trip and partial file; screen render on ratatui's TestBackend shows version, directories, queue gauge label, log, ETA; global progress; overrides not carried to the saved file; stale temp cleanup). Smoke run under a pseudo-terminal: watched directory processed, `q` quits. Not verified interactively (no real terminal here): owner to try.
+- Known: `+`/`-` while paused resumes (cap reapplied).
 

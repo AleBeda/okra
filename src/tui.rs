@@ -1,0 +1,559 @@
+//! The terminal UI (Phase 7, ratatui): monitored directories in priority order, the queue
+//! with a progress bar per file, a global progress bar with the ETA, the log, and the
+//! settings. Every change made here is saved; command-line overrides are not (ADR-0009).
+
+use crate::config::Settings;
+use crate::fsops;
+use crate::job;
+use crate::pipeline::lang::Lang;
+use crate::pipeline::md::MdName;
+use crate::sched::{Event, Scheduler, Status};
+use crate::state::LogEntry;
+use crate::version::LONG_VERSION;
+use crate::watch::{self, Watcher};
+use anyhow::Result;
+use crossterm::event::{self, Event as Term, KeyCode, KeyEvent, KeyEventKind};
+use ratatui::Frame;
+use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::style::{Color, Modifier, Style};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{Block, Borders, Gauge, List, ListItem, ListState, Paragraph};
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::Receiver;
+use std::time::{Duration, Instant};
+
+/// Languages offered by the settings, in cycling order.
+const LANGUAGES: [&str; 8] = [
+    "auto", "eng", "deu", "fra", "jpn", "kor", "chi_sim", "chi_tra",
+];
+/// Temporary files older than this are leftovers of an interrupted run.
+const STALE_TEMP: Duration = Duration::from_secs(600);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Focus {
+    Dirs,
+    Settings,
+}
+
+/// What the screen shows; separate from the terminal so drawing can be tested.
+pub struct View {
+    pub settings: Settings,
+    pub status: Status,
+    pub log: Vec<LogEntry>,
+    pub paused: bool,
+    pub focus: Focus,
+    pub selected: usize,
+    /// Pages done this session (global progress).
+    pub pages_done: usize,
+    /// Text being typed (adding a directory) or a question awaiting y/n.
+    pub prompt: Option<Prompt>,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Prompt {
+    AddDir(String),
+    Confirm(Action),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Action {
+    ClearQueue,
+    ClearLog,
+    ClearDirs,
+}
+
+/// Runs the UI until the user quits. `session` is the effective settings (with command-line
+/// overrides), `saved` what's in the settings file; UI changes go to both.
+pub fn run(
+    sched: &Scheduler,
+    events: &Receiver<Event>,
+    session: Settings,
+    mut saved: Settings,
+    settings_path: Option<&Path>,
+) -> Result<()> {
+    for d in &session.dirs {
+        fsops::clean_temps(d, STALE_TEMP);
+    }
+    let mut watcher = Watcher::new(session.dirs.clone(), watch::SETTLE);
+    let mut view = View {
+        settings: session,
+        status: sched.status(),
+        log: sched.log(200),
+        paused: false,
+        focus: Focus::Dirs,
+        selected: 0,
+        pages_done: 0,
+        prompt: None,
+        message: String::new(),
+    };
+    let mut terminal = ratatui::init();
+    let mut last_poll = Instant::now() - Duration::from_secs(1);
+    let result = (|| -> Result<()> {
+        loop {
+            if last_poll.elapsed() >= Duration::from_millis(500) {
+                for (rank, path) in watcher.poll(Instant::now()) {
+                    sched.enqueue(rank, &path);
+                }
+                last_poll = Instant::now();
+                view.log = sched.log(200);
+            }
+            while let Ok(e) = events.try_recv() {
+                if let Event::PageDone { .. } = e {
+                    view.pages_done += 1;
+                }
+            }
+            view.status = sched.status();
+            terminal.draw(|f| draw(f, &view))?;
+            if event::poll(Duration::from_millis(200))?
+                && let Term::Key(key) = event::read()?
+                && key.kind == KeyEventKind::Press
+            {
+                let before = view.settings.clone();
+                if !handle(key, &mut view, sched) {
+                    return Ok(());
+                }
+                if view.settings != before {
+                    apply(&before, &view.settings, sched, &mut watcher);
+                    // UI changes are saved: carry them over to the saved settings.
+                    saved = carry(&before, &view.settings, saved);
+                    if let Some(p) = settings_path
+                        && let Err(e) = saved.save(p)
+                    {
+                        view.message = format!("{e:#}");
+                    }
+                }
+            }
+        }
+    })();
+    ratatui::restore();
+    result
+}
+
+/// The saved settings with the fields the user just changed (`before` → `after`).
+fn carry(before: &Settings, after: &Settings, mut saved: Settings) -> Settings {
+    if before.dirs != after.dirs {
+        saved.dirs = after.dirs.clone();
+    }
+    if before.cores != after.cores {
+        saved.cores = after.cores;
+    }
+    if before.language != after.language {
+        saved.language = after.language.clone();
+    }
+    if before.txt != after.txt {
+        saved.txt = after.txt;
+    }
+    if before.md != after.md {
+        saved.md = after.md;
+    }
+    if before.md_name != after.md_name {
+        saved.md_name = after.md_name;
+    }
+    saved
+}
+
+/// Job options from the settings.
+pub fn options(s: &Settings) -> job::Options {
+    job::Options {
+        language: Lang::from_code(&s.language),
+        txt: s.txt,
+        md: s.md.then_some(s.md_name),
+        retry: fsops::Retry::default(),
+    }
+}
+
+/// Passes a settings change on to the scheduler and the watcher.
+fn apply(before: &Settings, after: &Settings, sched: &Scheduler, watcher: &mut Watcher) {
+    if before.dirs != after.dirs {
+        let removed: Vec<PathBuf> = before
+            .dirs
+            .iter()
+            .filter(|d| !after.dirs.contains(d))
+            .cloned()
+            .collect();
+        sched.drop_where(|p, _| p.parent().is_some_and(|d| removed.iter().any(|r| r == d)));
+        sched.rerank(|p| {
+            after
+                .dirs
+                .iter()
+                .position(|d| Some(d.as_path()) == p.parent())
+        });
+        for d in &after.dirs {
+            fsops::clean_temps(d, STALE_TEMP);
+        }
+        watcher.set_dirs(after.dirs.clone());
+    }
+    if before.cores != after.cores {
+        sched.set_cap(after.effective_cores());
+    }
+    sched.set_options(options(after));
+}
+
+/// Handles a key; false to quit.
+pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
+    v.message.clear();
+    match v.prompt.take() {
+        Some(Prompt::AddDir(mut text)) => {
+            match key.code {
+                KeyCode::Enter => {
+                    let dir = PathBuf::from(text.trim());
+                    if dir.is_dir() && !v.settings.dirs.contains(&dir) {
+                        v.settings.dirs.push(dir);
+                    } else {
+                        v.message = format!("not a new directory: {}", text.trim());
+                    }
+                }
+                KeyCode::Esc => {}
+                KeyCode::Backspace => {
+                    text.pop();
+                    v.prompt = Some(Prompt::AddDir(text));
+                }
+                KeyCode::Char(c) => {
+                    text.push(c);
+                    v.prompt = Some(Prompt::AddDir(text));
+                }
+                _ => v.prompt = Some(Prompt::AddDir(text)),
+            }
+            return true;
+        }
+        Some(Prompt::Confirm(action)) => {
+            if key.code == KeyCode::Char('y') {
+                match action {
+                    Action::ClearQueue => {
+                        let n = sched.clear().len();
+                        v.message = format!("{n} file(s) dismissed");
+                    }
+                    Action::ClearLog => sched.clear_log(),
+                    Action::ClearDirs => v.settings.dirs.clear(),
+                }
+            }
+            return true;
+        }
+        None => {}
+    }
+    let n = v.settings.dirs.len();
+    match key.code {
+        KeyCode::Char('q') => return false,
+        KeyCode::Tab => {
+            v.focus = match v.focus {
+                Focus::Dirs => Focus::Settings,
+                Focus::Settings => Focus::Dirs,
+            }
+        }
+        KeyCode::Char('p') => {
+            v.paused = !v.paused;
+            sched.set_cap(if v.paused {
+                0
+            } else {
+                v.settings.effective_cores()
+            });
+        }
+        KeyCode::Char('+') => v.settings.cores = v.settings.effective_cores() + 1,
+        KeyCode::Char('-') => {
+            v.settings.cores = v.settings.effective_cores().saturating_sub(1).max(1)
+        }
+        KeyCode::Char('c') => v.prompt = Some(Prompt::Confirm(Action::ClearQueue)),
+        KeyCode::Char('L') => v.prompt = Some(Prompt::Confirm(Action::ClearLog)),
+        KeyCode::Char('D') => v.prompt = Some(Prompt::Confirm(Action::ClearDirs)),
+        KeyCode::Char('a') => v.prompt = Some(Prompt::AddDir(String::new())),
+        KeyCode::Up | KeyCode::Char('k') if v.focus == Focus::Dirs => {
+            v.selected = v.selected.saturating_sub(1)
+        }
+        KeyCode::Down | KeyCode::Char('j') if v.focus == Focus::Dirs => {
+            v.selected = (v.selected + 1).min(n.saturating_sub(1))
+        }
+        KeyCode::Char('K') if v.focus == Focus::Dirs && v.selected > 0 && v.selected < n => {
+            v.settings.dirs.swap(v.selected, v.selected - 1);
+            v.selected -= 1;
+        }
+        KeyCode::Char('J') if v.focus == Focus::Dirs && v.selected + 1 < n => {
+            v.settings.dirs.swap(v.selected, v.selected + 1);
+            v.selected += 1;
+        }
+        KeyCode::Char('x') | KeyCode::Delete if v.focus == Focus::Dirs && v.selected < n => {
+            v.settings.dirs.remove(v.selected);
+            v.selected = v.selected.min(v.settings.dirs.len().saturating_sub(1));
+        }
+        KeyCode::Char('l') if v.focus == Focus::Settings => {
+            let i = LANGUAGES
+                .iter()
+                .position(|l| *l == v.settings.language)
+                .unwrap_or(0);
+            v.settings.language = LANGUAGES[(i + 1) % LANGUAGES.len()].into();
+        }
+        KeyCode::Char('t') if v.focus == Focus::Settings => v.settings.txt = !v.settings.txt,
+        KeyCode::Char('m') if v.focus == Focus::Settings => v.settings.md = !v.settings.md,
+        KeyCode::Char('n') if v.focus == Focus::Settings => {
+            v.settings.md_name = match v.settings.md_name {
+                MdName::Md => MdName::MdTxt,
+                MdName::MdTxt => MdName::UnderscoreMdTxt,
+                MdName::UnderscoreMdTxt => MdName::Md,
+            }
+        }
+        _ => {}
+    }
+    true
+}
+
+fn name(p: &Path) -> String {
+    p.file_name().map_or_else(
+        || p.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    )
+}
+
+fn clock(d: Duration) -> String {
+    let s = d.as_secs();
+    format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
+}
+
+/// Global progress: pages done this session against those plus the remaining ones
+/// (unprepared files count with the average page count of prepared ones, else 30).
+fn global(v: &View) -> f64 {
+    let prepared: Vec<usize> = v.status.files.iter().filter_map(|f| f.pages).collect();
+    let avg = if prepared.is_empty() {
+        30
+    } else {
+        prepared.iter().sum::<usize>() / prepared.len()
+    };
+    let remaining: usize = v
+        .status
+        .files
+        .iter()
+        .map(|f| f.pages.unwrap_or(avg).saturating_sub(f.done))
+        .sum();
+    let total = v.pages_done + remaining;
+    if total == 0 {
+        1.0
+    } else {
+        v.pages_done as f64 / total as f64
+    }
+}
+
+pub fn draw(f: &mut Frame, v: &View) {
+    let [header, middle, overall, log, footer] = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Min(6),
+        Constraint::Length(3),
+        Constraint::Length(8),
+        Constraint::Length(3),
+    ])
+    .areas(f.area());
+    let state = if v.paused { "paused" } else { "running" };
+    f.render_widget(
+        Paragraph::new(format!(
+            " okra {LONG_VERSION} · {state} · cores {} · ETA {}",
+            v.status.cap,
+            clock(v.status.eta)
+        ))
+        .style(Style::new().add_modifier(Modifier::BOLD)),
+        header,
+    );
+
+    let [dirs_area, queue_area] =
+        Layout::horizontal([Constraint::Percentage(40), Constraint::Percentage(60)]).areas(middle);
+    let focused = |f: Focus| {
+        if v.focus == f {
+            Style::new().fg(Color::Cyan)
+        } else {
+            Style::new()
+        }
+    };
+    let dirs: Vec<ListItem> = v
+        .settings
+        .dirs
+        .iter()
+        .enumerate()
+        .map(|(i, d)| ListItem::new(format!("{} {}", i + 1, d.display())))
+        .collect();
+    let mut list_state =
+        ListState::default().with_selected((!dirs.is_empty()).then_some(v.selected));
+    f.render_stateful_widget(
+        List::new(dirs)
+            .block(
+                Block::new()
+                    .borders(Borders::ALL)
+                    .title(" Directories (priority) ")
+                    .border_style(focused(Focus::Dirs)),
+            )
+            .highlight_style(Style::new().add_modifier(Modifier::REVERSED)),
+        dirs_area,
+        &mut list_state,
+    );
+    draw_queue(f, v, queue_area);
+
+    f.render_widget(
+        Gauge::default()
+            .block(Block::new().borders(Borders::ALL).title(" All work "))
+            .ratio(global(v).clamp(0.0, 1.0)),
+        overall,
+    );
+
+    let lines: Vec<Line> = v
+        .log
+        .iter()
+        .map(|e| {
+            let file = e
+                .path
+                .as_deref()
+                .map(|p| name(Path::new(p)))
+                .unwrap_or_default();
+            Line::from(vec![
+                Span::styled(format!("{:<9}", e.event), Style::new().fg(Color::Yellow)),
+                Span::raw(format!("{file}  {}", e.detail)),
+            ])
+        })
+        .collect();
+    f.render_widget(
+        Paragraph::new(lines).block(Block::new().borders(Borders::ALL).title(" Log ")),
+        log,
+    );
+
+    let s = &v.settings;
+    let md = if s.md {
+        format!("on ({:?})", s.md_name)
+    } else {
+        "off".into()
+    };
+    let settings = format!(
+        " language {} · txt {} · md {md} · ",
+        s.language,
+        if s.txt { "on" } else { "off" }
+    );
+    let help = match &v.prompt {
+        Some(Prompt::AddDir(t)) => format!("add directory: {t}▏ (Enter / Esc)"),
+        Some(Prompt::Confirm(a)) => format!("{a:?}? y/n"),
+        None if !v.message.is_empty() => v.message.clone(),
+        None => match v.focus {
+            Focus::Dirs => "a add · x remove · K/J move · Tab settings · p pause · +/- cores · c clear queue · L clear log · D clear dirs · q quit".into(),
+            Focus::Settings => "l language · t txt · m md · n md name · Tab directories · q quit".into(),
+        },
+    };
+    f.render_widget(
+        Paragraph::new(vec![Line::from(settings), Line::from(help)]).block(
+            Block::new()
+                .borders(Borders::TOP)
+                .border_style(focused(Focus::Settings)),
+        ),
+        footer,
+    );
+}
+
+fn draw_queue(f: &mut Frame, v: &View, area: Rect) {
+    let block = Block::new()
+        .borders(Borders::ALL)
+        .title(format!(" Queue ({}) ", v.status.files.len()));
+    let inner = block.inner(area);
+    f.render_widget(block, area);
+    for (i, file) in v
+        .status
+        .files
+        .iter()
+        .take(inner.height as usize)
+        .enumerate()
+    {
+        let row = Rect {
+            y: inner.y + i as u16,
+            height: 1,
+            ..inner
+        };
+        let (ratio, label) = match file.pages {
+            Some(p) if p > 0 => (
+                file.done as f64 / p as f64,
+                format!("{} {}/{p}", name(&file.path), file.done),
+            ),
+            _ => (0.0, format!("{} (waiting)", name(&file.path))),
+        };
+        f.render_widget(
+            Gauge::default()
+                .ratio(ratio.clamp(0.0, 1.0))
+                .label(label)
+                .gauge_style(Style::new().fg(Color::Green)),
+            row,
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sched::FileStatus;
+    use ratatui::Terminal;
+    use ratatui::backend::TestBackend;
+
+    fn view() -> View {
+        View {
+            settings: Settings {
+                dirs: vec!["/data/inbox".into(), "/data/later".into()],
+                ..Settings::default()
+            },
+            status: Status {
+                files: vec![FileStatus {
+                    id: 1,
+                    path: "/data/inbox/US123.pdf".into(),
+                    rank: 0,
+                    pages: Some(10),
+                    done: 4,
+                }],
+                eta: Duration::from_secs(75),
+                cap: 4,
+            },
+            log: vec![LogEntry {
+                at: 0,
+                path: Some("/data/inbox/EP1.pdf".into()),
+                event: "done".into(),
+                detail: "21 pages".into(),
+            }],
+            paused: false,
+            focus: Focus::Dirs,
+            selected: 0,
+            pages_done: 6,
+            prompt: None,
+            message: String::new(),
+        }
+    }
+
+    #[test]
+    fn screen_shows_version_dirs_queue_and_log() {
+        let mut t = Terminal::new(TestBackend::new(120, 30)).unwrap();
+        t.draw(|f| draw(f, &view())).unwrap();
+        let screen: String = t
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|c| c.symbol())
+            .collect();
+        for s in [
+            LONG_VERSION,
+            "1 /data/inbox",
+            "2 /data/later",
+            "US123.pdf 4/10",
+            "EP1.pdf",
+            "ETA 0:01:15",
+        ] {
+            assert!(screen.contains(s), "missing {s:?}");
+        }
+        // 6 done, 6 remaining.
+        assert!((global(&view()) - 0.5).abs() < 1e-9);
+    }
+
+    #[test]
+    fn ui_changes_are_carried_to_the_saved_settings_only_where_changed() {
+        let saved = Settings {
+            cores: 2,
+            ..Settings::default()
+        };
+        let before = Settings {
+            cores: 8,
+            ..Settings::default()
+        }; // --cores 8 on the command line
+        let after = Settings {
+            language: "deu".into(),
+            ..before.clone()
+        };
+        let s = carry(&before, &after, saved);
+        assert_eq!((s.cores, s.language.as_str()), (2, "deu"));
+    }
+}
