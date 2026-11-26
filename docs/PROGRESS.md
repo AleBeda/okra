@@ -1,7 +1,7 @@
 # Progress
 
 **Current phase:** 7 — TUI, settings, CLI (done, owner to try interactively); Phase 8 next; Phase 4 leftovers open
-**Next step:** (0) Owner: open `tests/data/viewer-check.pdf` (after `git pull`) in Edge and Acrobat: is the search highlight now full width, and is the selection still a few pixels low in Edge? (1) Owner: try the TUI (`okra` after `cargo build --release && scripts/fetch-runtime.sh`, or `okra --dir DIR`) and report what to change. (2) Phase 8 (packaging; Sonnet): macOS universal binary, Windows portable zip (okra.exe, pdfium.dll, VC++ runtime DLLs, tessdata incl. osd, models), release workflow, semver tags, THIRD-PARTY-NOTICES (ADR-0022). Phase 4 leftovers: vertical text, zh tiny vs medium, TW check. Carried over: header/footer re-OCR for single-digit page numbers; drawing light OCR and rotation (ADR-0018/0020).
+**Next step:** (1) Owner: try the TUI (`okra` after `cargo build --release && scripts/fetch-runtime.sh`, or `okra --dir DIR`) and report what to change. (2) Phase 8 (packaging; Sonnet): macOS universal binary, Windows portable zip (okra.exe, pdfium.dll, VC++ runtime DLLs, tessdata incl. osd, models), release workflow, semver tags, THIRD-PARTY-NOTICES (ADR-0022). Phase 4 leftovers: vertical text, zh tiny vs medium, TW check. Carried over: header/footer re-OCR for single-digit page numbers; drawing light OCR and rotation (ADR-0018/0020).
 
 ## Phase checklist
 - [x] 0. Scaffold (repo, docs, CI, version/build-time)
@@ -16,6 +16,7 @@
 - [ ] 9. Hardening
 
 ## Open items
+- **Nice to have (owner, 2026-11-26):** Edge highlights in the text layer are still slightly off after the word/space fix (Acrobat perfect). Likely Edge's own highlight geometry (pdfium boxes match within 0.03 pt); try font metrics (Ascent/Descent, baseline position) with the owner checking in Edge, keeping Acrobat perfect. Tools: `examples/layer_check.rs`, `tests/data/viewer-check.pdf`.
 - **Re-check the need for layout templates and a classifier** (ADR-0027 defers them; owner asked not to forget): after the PaddleOCR layouts (Phase 4) and again with the regression corpus (Phase 9). Trigger: any layout where the generic rules miss the gates.
 
 ## Log
@@ -119,4 +120,5 @@
 ### 2026-11-26 — Windows viewer check; text layer word boxes (Opus)
 - Owner on Windows 11: spike bundle runs, output byte-identical to CI; Acrobat Pro perfect (render, select, copy, search); Edge: highlight slightly low, search highlight short on the right. CJK "not carried over" was the English sample page read by the CJK engines (no CJK text in it); CJK extraction to check with a real Korean output.
 - `examples/layer_check.rs` measures the layer as pdfium sees it (Edge's engine family): right edges were 0.3–0.9 pt short (worst 7 pt) because a word and its trailing space were scaled together. Fix in `pdfwrite`: word letters scaled to the word box, the space to the gap; now within 0.03 pt on all edges against the word and line boxes. Vertical already exact in pdfium, so Edge's remaining offset is its own drawing. `tests/data/viewer-check.pdf` (synthetic sample) for the owner's recheck.
+- Owner recheck: Acrobat still perfect, Edge still slightly off. Deferred as nice to have (Open items).
 
