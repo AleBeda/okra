@@ -1,0 +1,97 @@
+//! Tesseract engine (tesseract-rs, statically linked; ADR-0004, ADR-0023).
+
+use super::{Line, OcrEngine, PageText, Paragraph, Word};
+use anyhow::{Context, Result};
+use image::GrayImage;
+use std::path::Path;
+use tesseract_rs::{TessPageSegMode, TesseractAPI};
+
+pub struct Tesseract {
+    api: TesseractAPI,
+}
+
+impl Tesseract {
+    /// `tessdata` holds `<lang>.traineddata`; `lang` is e.g. "eng" or "deu".
+    pub fn new(tessdata: &Path, lang: &str) -> Result<Self> {
+        let api = TesseractAPI::new();
+        api.init(tessdata, lang)
+            .with_context(|| format!("Tesseract init ({lang}) with {}", tessdata.display()))?;
+        // The library defaults to a single text block, which merges columns; the CLI and
+        // the benchmark use automatic page segmentation.
+        api.set_page_seg_mode(TessPageSegMode::PSM_AUTO)?;
+        Ok(Self { api })
+    }
+}
+
+impl OcrEngine for Tesseract {
+    fn recognize(&mut self, image: &GrayImage, dpi: u32) -> Result<PageText> {
+        let (w, h) = (image.width() as i32, image.height() as i32);
+        self.api.set_image(image.as_raw(), w, h, 1, w)?;
+        self.api.set_source_resolution(dpi as i32)?;
+        self.api.recognize()?;
+        let tsv = self.api.get_tsv_text(0)?;
+        Ok(parse_tsv(&tsv, image.width(), image.height()))
+    }
+}
+
+/// Parses Tesseract's TSV output (level, page, block, par, line, word, left, top, width,
+/// height, conf, text). Words (level 5) come in reading order; a new (block, par) starts a
+/// paragraph and a new line number starts a line.
+fn parse_tsv(tsv: &str, width: u32, height: u32) -> PageText {
+    let mut page = PageText {
+        width,
+        height,
+        paragraphs: Vec::new(),
+    };
+    let mut last_par = None;
+    let mut last_line = None;
+    for row in tsv.lines() {
+        let f: Vec<&str> = row.split('\t').collect();
+        if f.len() < 12 || f[0] != "5" || f[11].trim().is_empty() {
+            continue;
+        }
+        let n = |i: usize| f[i].parse::<f32>().unwrap_or(0.0);
+        let par = (f[2], f[3]);
+        if last_par != Some(par) {
+            page.paragraphs.push(Paragraph::default());
+            last_par = Some(par);
+            last_line = None;
+        }
+        let paragraph = page.paragraphs.last_mut().unwrap();
+        if last_line != Some(f[4]) {
+            paragraph.lines.push(Line::default());
+            last_line = Some(f[4]);
+        }
+        let (x, y) = (n(6), n(7));
+        paragraph.lines.last_mut().unwrap().words.push(Word {
+            text: f[11].trim().to_string(),
+            x0: x,
+            y0: y,
+            x1: x + n(8),
+            y1: y + n(9),
+        });
+    }
+    page
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tsv_groups_paragraphs_and_lines() {
+        let tsv = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n\
+1\t1\t0\t0\t0\t0\t0\t0\t100\t100\t-1\t\n\
+5\t1\t1\t1\t1\t1\t10\t10\t20\t8\t96\t[0012]\n\
+5\t1\t1\t1\t1\t2\t35\t10\t20\t8\t96\tThe\n\
+5\t1\t1\t1\t2\t1\t10\t20\t20\t8\t96\tdevice\n\
+5\t1\t1\t2\t1\t1\t10\t40\t20\t8\t96\tNext\n\
+5\t1\t1\t2\t1\t2\t35\t40\t20\t8\t95\t \n";
+        let p = parse_tsv(tsv, 100, 100);
+        assert_eq!(p.paragraphs.len(), 2);
+        assert_eq!(p.paragraphs[0].lines.len(), 2);
+        assert_eq!(p.paragraphs[0].lines[0].text(), "[0012] The");
+        assert_eq!(p.paragraphs[1].lines[0].text(), "Next");
+        assert_eq!(p.paragraphs[0].lines[1].words[0].x1, 30.0);
+    }
+}

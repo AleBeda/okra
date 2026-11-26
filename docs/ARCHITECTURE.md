@@ -1,6 +1,6 @@
 # Architecture
 
-Status: **planned**. Only `version` exists so far. Update this file as modules land.
+Status: `version`, `eval` and the Phase 2 pipeline (`pipeline/{raster,ocr,pdfwrite,txt}`) exist; the rest is planned. Update this file as modules land.
 
 Single Cargo package (lib + bin).
 
@@ -14,14 +14,15 @@ src/
   watch/             notify + periodic rescan, stability check, *.ORIG.pdf exclusion
   sched/             page-level priority queue, worker pool (core cap), ETA
   pipeline/
-    raster.rs        pdfium-render → page images (300 dpi)
+    mod.rs           process(): render → OCR → text layer + .txt                     [done, Phase 2]
+    raster.rs        pdfium-render → page images (300 dpi); visible-text check, extraction [done]
     preprocess.rs    deskew, binarize
     layout/          template classifier, gutter detection, line-number removal, reading order
-    ocr/             trait OcrEngine { tesseract, paddle }
+    ocr/             trait OcrEngine + PageText (paragraphs/lines/words); tesseract [done], paddle
     lang.rs          language detection: ALL language heuristics live here, pure functions (ADR-0021)
     paranum.rs       paragraph-number detection/repair
-    pdfwrite.rs      strip old invisible text, add new text layer, metadata marker
-    txt.rs           .txt writer
+    pdfwrite.rs      strip old invisible text, add text layer in reading order [done]; metadata marker
+    txt.rs           .txt writer [done; page markers = physical index until ADR-0017 lands]
   fsops.rs           backup clone (macOS clonefile; Windows copy + set times/attrs), atomic replace
   tui/               ratatui UI
 ```

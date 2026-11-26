@@ -1,11 +1,11 @@
 # Progress
 
-**Current phase:** 1 — Corpus & benchmark (Opus)
-**Next step:** Owner checks the spike PDFs in Acrobat, Edge and Preview (text selectable and searchable, incl. ko/zh) and runs the Windows bundle from a non-admin account. Then start Phase 2 (core pipeline, single-column English): add the deps per ADR-0023, cache the Tesseract build in CI, ship the VC++ runtime DLLs app-local. In parallel: error analysis for the post-correction proposal.
+**Current phase:** 2 — Core pipeline v1 (Opus)
+**Next step:** Phase 2 remaining: deskew in preprocess (check skewed samples first); PDF metadata marker can wait for Phase 5. Then Phase 3 (layout engine: templates, gutter/line-number removal, paragraph-number placement, printed page markers), measured on the EP A1 raster copy (word F1 0.919 baseline) and the US B2 body (0.991). In parallel: error analysis for the post-correction proposal. Owner still to try the spike bundle on Windows (Acrobat/Edge).
 
 ## Phase checklist
 - [x] 0. Scaffold (repo, docs, CI, version/build-time)
-- [ ] 1. Corpus & benchmark
+- [x] 1. Corpus & benchmark (fr reference and ja/zh-Hant exact references still open)
 - [ ] 2. Core pipeline v1
 - [ ] 3. Layout engine
 - [ ] 4. Languages
@@ -16,8 +16,6 @@
 - [ ] 9. Hardening
 
 ## Open items
-- License audit: oxidize-pdf (possibly AGPL), kreuzberg, pdf-inspector, oar-ocr and model weights.
-- Confirm the assumption that CLI overrides apply only to the session (ADR-0009).
 
 ## Log
 ### 2026-11-25 — Phase 0 (Opus)
@@ -49,4 +47,13 @@
 - **Packaging spike** (`spikes/packaging`, throwaway; workflow `spike-packaging.yml`): pdfium render → Tesseract (tesseract-rs, static from-source build) or PaddleOCR (oar-ocr, static ONNX Runtime) → invisible glyphless-font text layer with lopdf. Green on Windows and macOS CI, run from a portable folder; Windows output verified (en/ko/zh text extracts correctly). On macOS also verified on corpus pages (en, ko, zh, ja): pixel-identical rendering, correct extraction. Found: Windows needs the VC++ runtime DLLs (ship app-local); PP-OCRv6 tiny has no kana (ja → medium); v6 medium dropped `[0006]` brackets. Recorded as ADR-0023; ADR-0012 accepted. Local from-source build needs `cmake` (not installed; the spike links Homebrew Tesseract via the `system-tesseract` feature).
 - **License audit** (ADR-0022): 421 crates + native parts all permissive; MIT feasible; releases need a THIRD-PARTY-NOTICES file.
 - Owner supplied the second sample batch. Scans moved to `tests/corpus/`: US_20100282467_A1 (US A1, scan with an old invisible OCR layer), FR_3147484_A1, TW_I611548_B (EPO copy) and TW_I611548_B_tipo (TIPO copy, same scan). Born-digital ones moved to `tests/corpus/gt/`: EP3614251A1/B1 (= EP19193791), JP2024177045A, with 300-dpi raster copies in `tests/derived/*.image.pdf`. Layouts catalogued in LAYOUTS.md (us-app, ep-a-b, fr-a, jp-a, tw-b). New finding: JP paragraph numbers use `【0001】` and JP line numbers sit in the right margin.
+
+### 2026-11-26 — Phase 2 start: core pipeline (Opus)
+- Owner: viewer check passed in Preview (text selectable and searchable); Windows viewers not tried yet. The spike's text order was wrong (columns merged, paragraph numbers lumped), as expected: it had no reading order.
+- `cmake` installed by the owner; tesseract-rs now builds Tesseract from source locally too.
+- New modules: `pipeline::raster` (pdfium render at 300 dpi, grayscale, square pixels; visible-text check that looks into form XObjects; text extraction), `pipeline::ocr` (`OcrEngine` trait, `PageText` = paragraphs → lines → words; Tesseract engine via tesseract-rs, parsing TSV), `pipeline::pdfwrite` (strip Tr 3 text from old OCR, glyphless Type0 layer written in reading order with trailing spaces between words; CropBox/MediaBox inheritance, /Rotate via one display→user matrix), `pipeline::txt` (`[page N]` markers + form feeds, one line per paragraph, dehyphenated). CLI `ocrauto process FILE [-o OUT] [-l LANG] [--tessdata DIR]`. `scripts/fetch-runtime.sh` puts pdfium + tessdata next to the dev binaries.
+- Bugs found and fixed: Tesseract's library defaults to PSM_SINGLE_BLOCK (merged columns, CER 0.70); now PSM_AUTO like the CLI. Born-digital CN text sits in a form XObject, so the visible-text check now recurses into forms.
+- Verified: US B2 (55 pp, 81 s on one core), body pages vs USPTO text word F1 **0.991**, CER 0.8% (matches the benchmark). EP A1 raster copy vs its born-digital text: F1 0.919 (gutter line numbers and 2-column handling are Phase 3). FR, US A1 run fine; the US A1's old OCR layer is replaced, not doubled. Rendering pixel-identical on all checked pages. CN/JP/EP born-digital: 0 pages OCR'd, text extracted. Unit tests (rotation matrix corners, Tr 3 stripping with q/Q, layer order, TSV grouping, txt format) + an end-to-end test on the committed synthetic `tests/data/sample.pdf`.
+- CI: caches the tesseract-rs build, runs `fetch-runtime.sh` before the tests, `actions/checkout@v5` (Node 20 warning).
+- Open: born-digital pages that also contain drawings as images get no OCR for the image part (ADR-0015 as written); the pdf marker (Phase 5); deskew.
 

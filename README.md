@@ -7,10 +7,14 @@ Status: **early development (0.1.0)**. See `docs/PROGRESS.md`.
 - Platforms: macOS 26, Windows 11 (user mode)
 - Languages: English (default), German, French, Japanese, Korean, Chinese (Simplified and Traditional)
 
+Development setup (macOS; Windows: same steps in Git Bash with Visual Studio Build Tools):
 ```
-cargo run -- --version
+brew install cmake                # tesseract-rs builds Tesseract + Leptonica from source
+scripts/fetch-runtime.sh          # pdfium library + tessdata next to target/{debug,release}
+cargo build --release
+target/release/ocrauto process input.pdf -o output.pdf   # also writes output.txt
 ```
 
 Docs: [PLAN](docs/PLAN.md) · [PROGRESS](docs/PROGRESS.md) · [DECISIONS](docs/DECISIONS.md) · [ARCHITECTURE](docs/ARCHITECTURE.md) · [LAYOUTS](docs/LAYOUTS.md)
 
-License: MIT (provisional, pending the dependency audit in Phase 1).
+License: MIT (dependency audit: ADR-0022).

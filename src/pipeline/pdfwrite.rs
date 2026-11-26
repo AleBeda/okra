@@ -1,0 +1,331 @@
+//! Writes the invisible OCR text layer into a PDF with lopdf (ADR-0012, ADR-0023).
+//!
+//! The layer uses a Type0/Identity-H font whose CIDs are UTF-16 code units, mapped to one
+//! blank glyph and back to Unicode through a ToUnicode CMap, so it works for every script.
+//! Text is written in reading order (paragraph, line, word), so copy and paste and text
+//! extraction follow the OCR reading order.
+
+use crate::pipeline::ocr::PageText;
+use anyhow::{Context, Result, bail};
+use lopdf::content::Content;
+use lopdf::{Dictionary, Document, Object, ObjectId, Stream, dictionary};
+use std::path::Path;
+
+const GLYPHLESS_TTF: &[u8] = include_bytes!("../../assets/glyphless.ttf");
+/// Resource name of our font; unusual enough not to clash with existing fonts.
+const FONT_NAME: &str = "OcrautoGlyphless";
+/// Glyph advance of the glyphless font, in text space units per 1000 (font /DW).
+const GLYPH_WIDTH: f32 = 500.0;
+
+/// Copies `input` to `output`, adding a text layer to each listed page (1-based number).
+/// Old invisible text on those pages (earlier OCR) is removed first (ADR-0002).
+pub fn write(input: &Path, layers: &[(u32, &PageText)], output: &Path) -> Result<()> {
+    let mut doc =
+        Document::load(input).with_context(|| format!("cannot parse {}", input.display()))?;
+    if !layers.is_empty() {
+        let font = add_font(&mut doc);
+        let pages = doc.get_pages();
+        for &(number, text) in layers {
+            let page_id = *pages.get(&number).context("page number out of range")?;
+            strip_invisible_text(&mut doc, page_id)?;
+            add_layer(&mut doc, page_id, font, text)?;
+        }
+    }
+    doc.compress();
+    doc.save(output)
+        .with_context(|| format!("cannot write {}", output.display()))?;
+    Ok(())
+}
+
+fn add_font(doc: &mut Document) -> ObjectId {
+    let font_file = doc.add_object(Stream::new(
+        dictionary! { "Length1" => GLYPHLESS_TTF.len() as i64 },
+        GLYPHLESS_TTF.to_vec(),
+    ));
+    let descriptor = doc.add_object(dictionary! {
+        "Type" => "FontDescriptor", "FontName" => "GlyphLessFont", "Flags" => 5,
+        "FontBBox" => vec![0.into(), 0.into(), 500.into(), 1000.into()],
+        "ItalicAngle" => 0, "Ascent" => 1000, "Descent" => 0, "CapHeight" => 1000,
+        "StemV" => 80, "FontFile2" => font_file,
+    });
+    // Every CID maps to glyph 1, the blank glyph.
+    let cid_to_gid = doc.add_object(Stream::new(dictionary! {}, [0u8, 1].repeat(65536)));
+    let cid_font = doc.add_object(dictionary! {
+        "Type" => "Font", "Subtype" => "CIDFontType2", "BaseFont" => "GlyphLessFont",
+        "CIDSystemInfo" => dictionary! {
+            "Registry" => Object::string_literal("Adobe"),
+            "Ordering" => Object::string_literal("Identity"), "Supplement" => 0,
+        },
+        "FontDescriptor" => descriptor, "DW" => GLYPH_WIDTH as i64, "CIDToGIDMap" => cid_to_gid,
+    });
+    let to_unicode = doc.add_object(Stream::new(
+        dictionary! {},
+        b"/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n\
+/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n\
+/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\n\
+endcodespacerange\n1 beginbfrange\n<0000> <FFFF> <0000>\nendbfrange\nendcmap\n\
+CMapName currentdict /CMap defineresource pop\nend\nend\n"
+            .to_vec(),
+    ));
+    doc.add_object(dictionary! {
+        "Type" => "Font", "Subtype" => "Type0", "BaseFont" => "GlyphLessFont",
+        "Encoding" => "Identity-H", "DescendantFonts" => vec![cid_font.into()],
+        "ToUnicode" => to_unicode,
+    })
+}
+
+/// Removes text-showing operators drawn in render mode 3 (invisible), i.e. old OCR layers.
+/// Leaves the content untouched if there are none or the content can't be parsed.
+fn strip_invisible_text(doc: &mut Document, page_id: ObjectId) -> Result<()> {
+    let Ok(content) = Content::decode(&doc.get_page_content(page_id)) else {
+        return Ok(()); // unparsable content (e.g. odd inline images): keep it as is
+    };
+    let (kept, removed) = filter_invisible(content.operations);
+    if removed {
+        let bytes = Content { operations: kept }.encode()?;
+        doc.change_page_content(page_id, bytes)?;
+    }
+    Ok(())
+}
+
+/// Drops Tj/TJ/'/" operators issued while the text render mode is 3. The render mode is
+/// part of the graphics state, so it follows q/Q.
+fn filter_invisible(ops: Vec<lopdf::content::Operation>) -> (Vec<lopdf::content::Operation>, bool) {
+    let mut mode = 0;
+    let mut stack = Vec::new();
+    let mut removed = false;
+    let kept = ops
+        .into_iter()
+        .filter(|op| {
+            match op.operator.as_str() {
+                "q" => stack.push(mode),
+                "Q" => mode = stack.pop().unwrap_or(0),
+                "Tr" => {
+                    mode = op
+                        .operands
+                        .first()
+                        .and_then(|o| o.as_i64().ok())
+                        .unwrap_or(0)
+                }
+                "Tj" | "TJ" | "'" | "\"" if mode == 3 => {
+                    removed = true;
+                    return false;
+                }
+                _ => {}
+            }
+            true
+        })
+        .collect();
+    (kept, removed)
+}
+
+/// Looks up a page attribute, following /Parent for inheritable ones.
+fn inherited<'a>(doc: &'a Document, page_id: ObjectId, key: &[u8]) -> Option<&'a Object> {
+    let mut dict = doc.get_dictionary(page_id).ok()?;
+    loop {
+        if let Ok(v) = dict.get(key) {
+            return Some(v);
+        }
+        dict = doc
+            .get_dictionary(dict.get(b"Parent").ok()?.as_reference().ok()?)
+            .ok()?;
+    }
+}
+
+fn resolve<'a>(doc: &'a Document, o: &'a Object) -> &'a Object {
+    match o {
+        Object::Reference(id) => doc.get_object(*id).unwrap_or(o),
+        _ => o,
+    }
+}
+
+fn number(o: &Object) -> Option<f32> {
+    o.as_float()
+        .ok()
+        .or_else(|| o.as_i64().ok().map(|i| i as f32))
+}
+
+/// The visible page box (CropBox, else MediaBox) as [x0, y0, x1, y1].
+fn page_box(doc: &Document, page_id: ObjectId) -> Result<[f32; 4]> {
+    let b = inherited(doc, page_id, b"CropBox")
+        .or_else(|| inherited(doc, page_id, b"MediaBox"))
+        .context("page has no MediaBox")?;
+    let v: Vec<f32> = resolve(doc, b)
+        .as_array()?
+        .iter()
+        .filter_map(|o| number(resolve(doc, o)))
+        .collect();
+    if v.len() != 4 {
+        bail!("malformed page box");
+    }
+    Ok([
+        v[0].min(v[2]),
+        v[1].min(v[3]),
+        v[0].max(v[2]),
+        v[1].max(v[3]),
+    ])
+}
+
+/// Matrix from displayed page space (the rendered image's orientation, origin bottom-left,
+/// in points) to user space, for a page box and a /Rotate value (clockwise degrees).
+/// Returns the matrix and the displayed width and height.
+fn display_to_user(b: [f32; 4], rotate: i64) -> ([f32; 6], f32, f32) {
+    let (w, h) = (b[2] - b[0], b[3] - b[1]);
+    match rotate.rem_euclid(360) {
+        90 => ([0.0, 1.0, -1.0, 0.0, b[0] + w, b[1]], h, w),
+        180 => ([-1.0, 0.0, 0.0, -1.0, b[0] + w, b[1] + h], w, h),
+        270 => ([0.0, -1.0, 1.0, 0.0, b[0], b[1] + h], h, w),
+        _ => ([1.0, 0.0, 0.0, 1.0, b[0], b[1]], w, h),
+    }
+}
+
+fn add_layer(doc: &mut Document, page_id: ObjectId, font: ObjectId, text: &PageText) -> Result<()> {
+    let rotate = inherited(doc, page_id, b"Rotate")
+        .and_then(|o| resolve(doc, o).as_i64().ok())
+        .unwrap_or(0);
+    let (m, dw, dh) = display_to_user(page_box(doc, page_id)?, rotate);
+    let content = layer_content(text, m, dw, dh);
+
+    let layer = doc.add_object(Stream::new(dictionary! {}, content.into_bytes()));
+    // Wrap the existing content in q/Q so its graphics state can't leak into the layer.
+    let pre = doc.add_object(Stream::new(dictionary! {}, b"q\n".to_vec()));
+    let post = doc.add_object(Stream::new(dictionary! {}, b"Q\n".to_vec()));
+    let page = doc.get_dictionary(page_id)?;
+    let mut contents: Vec<Object> = match page.get(b"Contents").map(|c| resolve(doc, c)) {
+        Ok(Object::Array(a)) => a.clone(),
+        Ok(_) => vec![page.get(b"Contents")?.clone()],
+        Err(_) => vec![],
+    };
+    contents.insert(0, pre.into());
+    contents.push(post.into());
+    contents.push(layer.into());
+
+    // Give the page its own resource dictionary (a copy of the inherited or referenced
+    // one) with our font added.
+    let mut resources = inherited(doc, page_id, b"Resources")
+        .and_then(|r| resolve(doc, r).as_dict().ok())
+        .cloned()
+        .unwrap_or_default();
+    let mut fonts: Dictionary = resources
+        .get(b"Font")
+        .ok()
+        .and_then(|f| resolve(doc, f).as_dict().ok())
+        .cloned()
+        .unwrap_or_default();
+    fonts.set(FONT_NAME, font);
+    resources.set("Font", fonts);
+
+    let page = doc.get_object_mut(page_id)?.as_dict_mut()?;
+    page.set("Contents", contents);
+    page.set("Resources", resources);
+    Ok(())
+}
+
+/// Content stream for the layer. Each word is positioned at its box, with font size =
+/// line height and horizontal scaling (Tz) stretching it to the box width. Words except
+/// the last of a line carry a trailing space that spans the gap to the next word, so
+/// extracted text has spaces.
+fn layer_content(text: &PageText, m: [f32; 6], dw: f32, dh: f32) -> String {
+    let (sx, sy) = (dw / text.width as f32, dh / text.height as f32);
+    let mut c = format!(
+        "q\n{} {} {} {} {} {} cm\nBT\n3 Tr\n",
+        m[0], m[1], m[2], m[3], m[4], m[5]
+    );
+    for line in text.paragraphs.iter().flat_map(|p| &p.lines) {
+        let (Some(top), Some(bottom)) = (
+            line.words.iter().map(|w| w.y0).reduce(f32::min),
+            line.words.iter().map(|w| w.y1).reduce(f32::max),
+        ) else {
+            continue;
+        };
+        let size = ((bottom - top) * sy).max(1.0);
+        c += &format!("/{FONT_NAME} {size:.2} Tf\n");
+        let y = dh - bottom * sy;
+        for (i, w) in line.words.iter().enumerate() {
+            let next = line.words.get(i + 1);
+            let s = if next.is_some() {
+                format!("{} ", w.text)
+            } else {
+                w.text.clone()
+            };
+            let units: Vec<u16> = s.encode_utf16().collect();
+            let right = next.map_or(w.x1, |n| n.x0.max(w.x1));
+            let natural = units.len() as f32 * GLYPH_WIDTH / 1000.0 * size;
+            let tz = 100.0 * ((right - w.x0) * sx).max(0.1) / natural;
+            let hex: String = units.iter().map(|u| format!("{u:04X}")).collect();
+            c += &format!("{tz:.2} Tz 1 0 0 1 {:.2} {y:.2} Tm <{hex}> Tj\n", w.x0 * sx);
+        }
+    }
+    c += "ET\nQ\n";
+    c
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pipeline::ocr::{Line, Paragraph, Word};
+    use lopdf::content::Operation;
+
+    fn apply(m: [f32; 6], x: f32, y: f32) -> (f32, f32) {
+        (m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5])
+    }
+
+    #[test]
+    fn rotation_maps_display_corners_to_user_space() {
+        let b = [10.0, 20.0, 110.0, 220.0]; // w 100, h 200
+        // Rotate 90 (clockwise): the user top-left corner is displayed at the top right.
+        let (m, dw, dh) = display_to_user(b, 90);
+        assert_eq!((dw, dh), (200.0, 100.0));
+        assert_eq!(apply(m, dw, dh), (10.0, 220.0));
+        assert_eq!(apply(m, 0.0, dh), (10.0, 20.0));
+        let (m, dw, dh) = display_to_user(b, 180);
+        assert_eq!(apply(m, 0.0, 0.0), (110.0, 220.0));
+        assert_eq!(apply(m, dw, dh), (10.0, 20.0));
+        let (m, dw, _) = display_to_user(b, 270);
+        assert_eq!(apply(m, 0.0, 0.0), (10.0, 220.0));
+        assert_eq!(apply(m, dw, 0.0), (10.0, 20.0));
+        let (m, _, _) = display_to_user(b, 0);
+        assert_eq!(apply(m, 0.0, 0.0), (10.0, 20.0));
+    }
+
+    #[test]
+    fn invisible_text_is_removed_and_render_mode_follows_q() {
+        let op = |o: &str, args: Vec<Object>| Operation::new(o, args);
+        let ops = vec![
+            op("q", vec![]),
+            op("Tr", vec![3.into()]),
+            op("Tj", vec![Object::string_literal("old ocr")]),
+            op("Q", vec![]),
+            op("Tj", vec![Object::string_literal("visible")]),
+        ];
+        let (kept, removed) = filter_invisible(ops);
+        assert!(removed);
+        let names: Vec<&str> = kept.iter().map(|o| o.operator.as_str()).collect();
+        assert_eq!(names, ["q", "Tr", "Q", "Tj"]);
+    }
+
+    #[test]
+    fn layer_writes_words_in_order_with_spaces() {
+        let w = |t: &str, x0: f32| Word {
+            text: t.into(),
+            x0,
+            y0: 0.0,
+            x1: x0 + 10.0,
+            y1: 10.0,
+        };
+        let text = PageText {
+            width: 100,
+            height: 100,
+            paragraphs: vec![Paragraph {
+                lines: vec![Line {
+                    words: vec![w("ab", 0.0), w("c", 20.0)],
+                }],
+            }],
+        };
+        let c = layer_content(&text, [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], 100.0, 100.0);
+        let ab = c.find("<006100620020>").unwrap(); // "ab " with trailing space
+        let c_pos = c.find("<0063>").unwrap();
+        assert!(ab < c_pos);
+        assert!(c.contains("3 Tr"));
+    }
+}

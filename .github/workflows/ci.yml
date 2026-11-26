@@ -12,11 +12,22 @@ jobs:
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+      # tesseract-rs builds Tesseract + Leptonica from source (~15 min on Windows) and keeps
+      # the result in a per-user directory; cache it (ADR-0023).
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Application Support/tesseract-rs
+            ~/AppData/Roaming/tesseract-rs
+          key: tesseract-rs-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: tesseract-rs-${{ runner.os }}-
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
+      - run: scripts/fetch-runtime.sh
+        shell: bash
       - run: cargo test
