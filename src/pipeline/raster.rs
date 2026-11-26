@@ -60,6 +60,10 @@ pub fn glyphs(page: &PdfPage, dpi: u32) -> Result<(Vec<Glyph>, u32, u32)> {
         if !generated && ch.render_mode().ok() == Some(PdfPageTextRenderMode::Invisible) {
             continue;
         }
+        // Editing marks (edrex's deletion cross) are not text (ADR-0037).
+        if ch.fill_color().is_ok_and(|c| is_mark(&c)) {
+            continue;
+        }
         if c.is_whitespace() || c.is_control() {
             out.push(Glyph {
                 c,
@@ -101,25 +105,117 @@ pub fn glyphs(page: &PdfPage, dpi: u32) -> Result<(Vec<Glyph>, u32, u32)> {
     Ok((out, size.0, size.1))
 }
 
-/// True if the page shows text (any text object not in invisible render mode),
-/// i.e. it is born-digital and must not be OCR'd (ADR-0015).
-pub fn has_visible_text(page: &PdfPage) -> bool {
-    page.objects().iter().any(|o| shows_text(&o))
+/// How a page is processed (ADR-0015, ADR-0037).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PageKind {
+    /// Shows its own text: laid out from that text, not OCR'd.
+    Digital,
+    /// An image without visible text: OCR'd.
+    Scan,
+    /// A page-size scan with visible text on top (EP "edrex" pages: a header, and edits
+    /// inserted into the scanned lines): the scan is OCR'd without the text, and the text
+    /// is merged in from the PDF.
+    Overlay,
 }
 
-/// Looks into form XObjects too: born-digital pages often wrap their text in one.
-fn shows_text(o: &PdfPageObject) -> bool {
-    if let Some(t) = o.as_text_object() {
-        return t.render_mode() != PdfPageTextRenderMode::Invisible && !t.text().trim().is_empty();
+/// A page whose largest image covers at least this share of the page is a scan, whatever
+/// text it shows on top.
+const SCAN_IMAGE_SHARE: f32 = 0.8;
+
+pub fn page_kind(page: &PdfPage) -> PageKind {
+    let (chars, image) = page_content(page);
+    let area = page.width().value * page.height().value;
+    kind(chars, image / area)
+}
+
+/// The rule of `page_kind`, from the visible characters and the largest image's share of
+/// the page area.
+fn kind(chars: usize, image_share: f32) -> PageKind {
+    match (chars, image_share >= SCAN_IMAGE_SHARE) {
+        (0, _) => PageKind::Scan,
+        (_, true) => PageKind::Overlay,
+        (_, false) => PageKind::Digital,
     }
-    o.as_x_object_form_object().is_some_and(|form| {
-        form.as_range()
-            .filter_map(|i| form.get(i).ok())
-            .any(|child| shows_text(&child))
-    })
+}
+
+/// Editing marks drawn in a light purple-blue (edrex: `#c0c0f0`, the double bars at
+/// insertions and the cross at deletions): not part of the text, not OCR'd.
+pub fn is_mark(c: &PdfColor) -> bool {
+    let (r, g, b) = (c.red() as i32, c.green() as i32, c.blue() as i32);
+    b >= r + 30 && b >= g + 30 && r >= 100 && g >= 100
+}
+
+/// Page `index` of the PDF at `path` rendered without its text objects and editing marks
+/// (an overlay page's scan alone), as `render_gray` would. Loads its own copy of the
+/// document, as removing objects changes it.
+pub fn render_scan_only(pdfium: &Pdfium, path: &Path, index: usize, dpi: u32) -> Result<GrayImage> {
+    let doc = open(pdfium, path)?;
+    let mut page = doc.pages().get(index as i32)?;
+    // Render from the edited object list; don't rewrite the content stream.
+    page.set_content_regeneration_strategy(PdfPageContentRegenerationStrategy::Manual);
+    let objects = page.objects_mut();
+    for i in (0..objects.len()).rev() {
+        let Ok(o) = objects.get(i) else { continue };
+        let mark = o
+            .stroke_color()
+            .is_ok_and(|c| is_mark(&c) && o.as_path_object().is_some())
+            || o.fill_color().is_ok_and(|c| is_mark(&c));
+        if o.as_text_object().is_some() || mark {
+            objects.remove_object_at_index(i)?;
+        }
+    }
+    render_gray(&page, dpi)
+}
+
+/// Visible text characters (not whitespace) and the area of the largest image (points²)
+/// on the page, form XObjects included (born-digital pages often wrap their text in one).
+pub fn page_content(page: &PdfPage) -> (usize, f32) {
+    fn walk(o: &PdfPageObject, chars: &mut usize, image: &mut f32) {
+        if let Some(t) = o.as_text_object() {
+            if t.render_mode() != PdfPageTextRenderMode::Invisible {
+                *chars += t.text().chars().filter(|c| !c.is_whitespace()).count();
+            }
+        } else if o.as_image_object().is_some() {
+            if let Ok(b) = o.bounds() {
+                *image = image.max(b.width().value * b.height().value);
+            }
+        } else if let Some(form) = o.as_x_object_form_object() {
+            for child in form.as_range().filter_map(|i| form.get(i).ok()) {
+                walk(&child, chars, image);
+            }
+        }
+    }
+    let (mut chars, mut image) = (0, 0.0);
+    for o in page.objects().iter() {
+        walk(&o, &mut chars, &mut image);
+    }
+    (chars, image)
 }
 
 /// The page's text as pdfium extracts it (for born-digital pages).
 pub fn extract_text(page: &PdfPage) -> Result<String> {
     Ok(page.text()?.all())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn page_kinds() {
+        assert_eq!(kind(4427, 0.0), PageKind::Digital); // EP description page
+        assert_eq!(kind(34, 0.58), PageKind::Digital); // EP drawing sheet: header, drawing
+        assert_eq!(kind(40, 1.0), PageKind::Overlay); // edrex: header over a scan
+        assert_eq!(kind(1277, 1.0), PageKind::Overlay); // edrex page with many edits
+        assert_eq!(kind(0, 1.0), PageKind::Scan);
+        assert_eq!(kind(0, 0.0), PageKind::Scan); // blank page
+    }
+
+    #[test]
+    fn edrex_marks_are_recognised_by_colour() {
+        assert!(is_mark(&PdfColor::new(192, 192, 240, 255)));
+        for c in [(0, 0, 0), (255, 255, 255), (0, 0, 255), (128, 128, 128)] {
+            assert!(!is_mark(&PdfColor::new(c.0, c.1, c.2, 255)), "{c:?}");
+        }
+    }
 }

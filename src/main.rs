@@ -226,7 +226,17 @@ fn main() -> Result<()> {
                         bail!("--output takes exactly one input file");
                     };
                     let mut engines = engines(tessdata, models)?;
-                    process_to(&render, input, &output, txt, md, &mut engines, language)?
+                    let workers = cores(n);
+                    process_to(
+                        &render,
+                        input,
+                        &output,
+                        txt,
+                        md,
+                        &mut engines,
+                        language,
+                        workers,
+                    )?
                 }
                 None => {
                     let opts = job::Options {
@@ -477,6 +487,9 @@ fn report(summary: &Summary, seconds: Option<f32>) {
 }
 
 /// One file to a separate output, no backup or state database (tests, trials).
+/// `okra process FILE -o OUT`: the pipeline's stages with the pages OCR'd on `workers`
+/// threads, each with its own engines (one ONNX Runtime thread each, as the scheduler).
+#[allow(clippy::too_many_arguments)]
 fn process_to(
     render: &Render,
     input: &Path,
@@ -485,20 +498,46 @@ fn process_to(
     md: Option<MdName>,
     engines: &mut Engines,
     language: Option<Lang>,
+    workers: usize,
 ) -> Result<()> {
     let txt = txt.then(|| output.with_extension("txt"));
     let md = md.map(|m| m.path(output));
     let start = Instant::now();
-    let summary = pipeline::process(
-        render,
-        input,
-        output,
-        txt.as_deref(),
-        md.as_deref(),
-        engines,
-        language,
-        progress,
-    )?;
+    let plan = pipeline::plan(render, input, engines, language)?;
+    let total = plan.info.pages();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let done = std::sync::atomic::AtomicUsize::new(0);
+    let results: std::sync::Mutex<Vec<Option<Result<pipeline::Page>>>> =
+        std::sync::Mutex::new((0..total).map(|_| None).collect());
+    std::thread::scope(|scope| {
+        for _ in 0..workers.min(total).max(1) {
+            scope.spawn(|| {
+                let mut engines = Engines::new(engines.tessdata.clone(), engines.models.clone());
+                engines.threads = Some(1);
+                loop {
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    if i >= total {
+                        break;
+                    }
+                    let page = pipeline::page(render, &plan, i, &mut engines);
+                    results.lock().unwrap()[i] = Some(page);
+                    progress(
+                        done.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1,
+                        total,
+                    );
+                }
+            });
+        }
+    });
+    let pages = results
+        .into_inner()
+        .unwrap()
+        .into_iter()
+        .enumerate()
+        .map(|(i, r)| r.unwrap_or_else(|| bail!("page {} not processed", i + 1)))
+        .collect::<Result<Vec<_>>>()?;
+    let summary = pipeline::assemble(&plan, pages, output, txt.as_deref(), md.as_deref())?;
+    render.close(input);
     report(&summary, Some(start.elapsed().as_secs_f32()));
     let written: Vec<String> = [Some(output), txt.as_deref(), md.as_deref()]
         .into_iter()

@@ -16,6 +16,7 @@
 - [ ] 9. Hardening
 
 ## Open items
+- **edrex leftovers (ADR-0037):** (a) poor scans such as EP24727998 OCR badly (thin dithered serif type): try preprocessing (smoothing/upscaling) before OCR; (b) edrex's own `✗` glyphs remain extractable text in the original page content (okra adds none); owner to say whether okra should hide them; (c) drawing sheets keep their edrex header; (d) check the long file EP25168970 end to end (page labels at the end were taken from the drawing sheets' `47/48 - 48/48`).
 - **`log,(` for `log₂(` (us_a, ADR-0033):** subscript 2 read as a comma (7× in US5913228); not repaired, a guess could be wrong elsewhere.
 - **Korean line joins (ADR-0032):** Korean lines are joined without a space, which glues two words when the line breaks between words (`순서도` + `도 6은` → `순서도도 6은`); Korean breaks lines both inside and between words. Needs evidence beyond the text (e.g. line fill, a dictionary); low priority.
 - **Nice to have (owner, 2026-11-26):** Edge highlights in the text layer are still slightly off after the word/space fix (Acrobat perfect). Likely Edge's own highlight geometry (pdfium boxes match within 0.03 pt); try font metrics (Ascent/Descent, baseline position) with the owner checking in Edge, keeping Acrobat perfect. Tools: `examples/layer_check.rs`, `tests/data/viewer-check.pdf`.
@@ -145,3 +146,8 @@
 
 ### 2026-11-26 — TUI help and settings (Opus)
 - Owner feedback on the TUI (ADR-0036): keys highlighted (bold cyan); settings in their own pane with keys and values, setting keys global, Settings out of the Tab cycle; `?`/F1 help overlay (scrollable) with overview, keys, commands, notes from `src/help.rs`, which also feeds `okra --help` (long form) — commands got one-line summaries, all options descriptions. Unit-tested (settings pane text, key styling, overlay content and scrolling, guide covers every key). Owner to try interactively.
+
+### 2026-11-27 — EP "edrex" files (Opus)
+- Owner report: edrex pages (page-size scan + text header) were taken for born-digital, nothing OCR'd. ADR-0037: page kinds Digital / Scan / Overlay (image ≥ 80% of the page + visible text); overlay pages OCR'd from a render without text and marks, merged by position with the PDF's own text (header, edits); edit marks (`#c0c0f0` bars and crosses) left out of text and layer.
+- Verified on the edited pages the owner named (EP24727998 p. 1, 35–37, 39–40; EP24819479 p. 1–3, 8–10, 12, 32–37): edits land in the right place in the sentence (e.g. EP24819479 [0060] with four edits, claims 12–13), no marks in the text, okra's layer has only OCR'd words. Layout fixes along the way (header similarity, page furniture, continuations on double-spaced and edited pages, reference numerals) with all 13 gates unchanged or better. `process -o` now parallel.
+- Debug tools: `examples/page_kinds.rs` (text chars and image share per page), `page_objects.rs` (objects with bounds and colours), `scan_image.rs` (the scan-only render), `page_layout.rs` (one page through the pipeline: blocks and flags).

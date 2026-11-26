@@ -100,6 +100,17 @@ pub fn arrange(lines: Vec<Line>, width: u32, height: u32) -> PageText {
     }
 }
 
+/// A scan's OCR (`scan`) and the PDF text drawn over it (`text`: an edrex header and
+/// edits, ADR-0037) as one page: all lines, merged where they share a baseline (an edit
+/// inserted into a scanned line), in reading order.
+pub fn overlay(scan: &PageText, text: &PageText) -> PageText {
+    let lines = [scan, text]
+        .iter()
+        .flat_map(|p| p.paragraphs.iter().flat_map(|b| b.lines.iter().cloned()))
+        .collect();
+    arrange(lines, scan.width, scan.height)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

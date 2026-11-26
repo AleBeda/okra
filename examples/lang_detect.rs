@@ -29,7 +29,9 @@ fn main() -> anyhow::Result<()> {
             d.evidence.join("; ")
         );
         if per_page {
-            for i in (0..info.pages()).filter(|&i| !info.visible_text[i]) {
+            for i in (0..info.pages())
+                .filter(|&i| info.kinds[i] != okra::pipeline::raster::PageKind::Digital)
+            {
                 let img = render.image(Path::new(f), i)?;
                 let s = engines.script(&img, DPI);
                 println!(

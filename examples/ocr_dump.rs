@@ -44,7 +44,7 @@ fn main() -> anyhow::Result<()> {
     let doc = raster::open(&pdfium, input.as_ref())?;
     for (i, page) in doc.pages().iter().enumerate() {
         let path = PathBuf::from(out).join(format!("p{:03}.tsv", i + 1));
-        if path.exists() || raster::has_visible_text(&page) != digital {
+        if path.exists() || (raster::page_kind(&page) == raster::PageKind::Digital) != digital {
             continue;
         }
         if let Some(engine) = engine.as_mut() {

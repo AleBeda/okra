@@ -422,6 +422,17 @@ pub fn analyze(page: &PageText) -> PageLayout {
     // Born-digital line boxes include the line spacing, so their gaps are ≤ 0.
     let normal_gap = median(gaps).map_or(line_height, |g| g.max(0.0));
     let min_gap = (1.5 * normal_gap).max(0.3 * line_height);
+    // For joining lines into paragraphs, also the median gap between consecutive lines in
+    // reading order (jumps left out): on double-spaced pages whose lines were grouped by
+    // position (overlay pages, ADR-0037) most blocks are single lines, and the few
+    // multi-line ones (edits squeezed in) have unusually small gaps.
+    let line_gaps: Vec<f32> = lines
+        .windows(2)
+        .map(|p| line_top(&p[1]) - line_bottom(&p[0]))
+        .filter(|g| g.abs() < 3.0 * line_height)
+        .collect();
+    let line_gap = median(line_gaps).map_or(0.0, |g| g.max(0.0));
+    let join_gap = (1.5 * normal_gap.max(line_gap)).max(0.3 * line_height);
     let (hi, fi) = margins::find(&lines, w, h, min_gap);
     let header: Vec<&Line> = hi.iter().map(|&i| &lines[i]).collect();
     let footer: Vec<&Line> = fi.iter().map(|&i| &lines[i]).collect();
@@ -433,9 +444,9 @@ pub fn analyze(page: &PageText) -> PageLayout {
     ev.footer = footer.iter().map(|l| l.text()).collect();
     let drop: std::collections::HashSet<(usize, usize)> =
         hi.iter().chain(&fi).map(|&i| flat[i]).collect();
-    let header_lines: Vec<Line> = hi.iter().map(|&i| lines[i].clone()).collect();
-    let footer_lines: Vec<Line> = fi.iter().rev().map(|&i| lines[i].clone()).collect();
-    let blocks: Vec<Vec<Line>> = blocks
+    let mut header_lines: Vec<Line> = hi.iter().map(|&i| lines[i].clone()).collect();
+    let mut footer_lines: Vec<Line> = fi.iter().rev().map(|&i| lines[i].clone()).collect();
+    let mut blocks: Vec<Vec<Line>> = blocks
         .into_iter()
         .enumerate()
         .map(|(b, ls)| {
@@ -447,12 +458,26 @@ pub fn analyze(page: &PageText) -> PageLayout {
         })
         .filter(|ls| !ls.is_empty())
         .collect();
+    // A page number just above the text.
+    if margins::furniture_head(&blocks, w) {
+        let line = blocks[0].remove(0);
+        ev.header.push(line.text());
+        header_lines.push(line);
+        blocks.retain(|b| !b.is_empty());
+    }
+    // Page numbers right after the text of a short page, or with their digit missed.
+    let furniture = margins::furniture_tail(&blocks);
+    for b in blocks.split_off(blocks.len() - furniture) {
+        footer_lines.extend(b);
+        ev.footer
+            .push(footer_lines.last().map(|l| l.text()).unwrap_or_default());
+    }
 
     // 3. Paragraphs.
     let (blocks, hanging) = paragraphs::attach_hanging(blocks);
     let blocks = paragraphs::merge_lone_numbers(blocks);
     let (blocks, splits) = paragraphs::split_at_numbers(blocks);
-    let continues = paragraphs::continuations(&blocks, w, line_height, min_gap);
+    let continues = paragraphs::continuations(&blocks, w, line_height, join_gap);
     ev.hanging_numbers = hanging;
     ev.number_splits = splits;
     ev.continuations = continues.iter().filter(|&&c| c).count();

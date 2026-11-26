@@ -3,7 +3,7 @@
 //! wait for the reply; the handle is cheap to clone and can be shared by all workers.
 
 use super::layout::digital::Glyph;
-use super::{DPI, raster};
+use super::{DPI, raster, raster::PageKind};
 use anyhow::{Context, Result, anyhow};
 use image::GrayImage;
 use pdfium_render::prelude::{PdfDocument, Pdfium};
@@ -17,13 +17,13 @@ const OPEN_DOCUMENTS: usize = 16;
 /// Page count and kinds of a document.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Info {
-    /// Per page: shows text (born-digital, ADR-0015) rather than only images.
-    pub visible_text: Vec<bool>,
+    /// Per page: born-digital, scan, or scan with a text overlay (ADR-0015, ADR-0037).
+    pub kinds: Vec<PageKind>,
 }
 
 impl Info {
     pub fn pages(&self) -> usize {
-        self.visible_text.len()
+        self.kinds.len()
     }
 }
 
@@ -32,6 +32,7 @@ type Reply<T> = Sender<Result<T, String>>;
 enum Request {
     Info(PathBuf, Reply<Info>),
     Image(PathBuf, usize, Reply<GrayImage>),
+    ScanImage(PathBuf, usize, Reply<GrayImage>),
     Glyphs(PathBuf, usize, Reply<(Vec<Glyph>, u32, u32)>),
     Text(PathBuf, usize, Reply<String>),
     Close(PathBuf),
@@ -85,6 +86,11 @@ impl Render {
         self.ask(|r| Request::Image(path.into(), index, r))
     }
 
+    /// Page `index` without its text and editing marks (an overlay page's scan), as `image`.
+    pub fn scan_image(&self, path: &Path, index: usize) -> Result<GrayImage> {
+        self.ask(|r| Request::ScanImage(path.into(), index, r))
+    }
+
     /// The visible characters of page `index` with pixel boxes, and the image size.
     pub fn glyphs(&self, path: &Path, index: usize) -> Result<(Vec<Glyph>, u32, u32)> {
         self.ask(|r| Request::Glyphs(path.into(), index, r))
@@ -119,11 +125,11 @@ fn serve(rx: Receiver<Request>, ready: Sender<Result<(), String>>) {
         match req {
             Request::Info(path, reply) => {
                 let r = cached(&pdfium, &path, &mut open).map(|i| Info {
-                    visible_text: open[i]
+                    kinds: open[i]
                         .1
                         .pages()
                         .iter()
-                        .map(|p| raster::has_visible_text(&p))
+                        .map(|p| raster::page_kind(&p))
                         .collect(),
                 });
                 let _ = reply.send(r.map_err(err));
@@ -133,6 +139,10 @@ fn serve(rx: Receiver<Request>, ready: Sender<Result<(), String>>) {
                     let page = open[i].1.pages().get(index as i32)?;
                     raster::render_gray(&page, DPI)
                 });
+                let _ = reply.send(r.map_err(err));
+            }
+            Request::ScanImage(path, index, reply) => {
+                let r = raster::render_scan_only(&pdfium, &path, index, DPI);
                 let _ = reply.send(r.map_err(err));
             }
             Request::Glyphs(path, index, reply) => {

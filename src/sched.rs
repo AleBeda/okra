@@ -9,6 +9,7 @@
 
 use crate::job::{self, Check, MAX_ATTEMPTS, Outcome};
 use crate::pipeline::engines::Engines;
+use crate::pipeline::raster::PageKind;
 use crate::pipeline::render::Render;
 use crate::pipeline::{self, Page, Plan};
 use crate::state::State;
@@ -540,12 +541,12 @@ fn prepare(shared: &Shared, item: Item, engines: &mut Engines) {
     let latin = plan.language.lang.is_latin();
     let classes: Vec<Class> = plan
         .info
-        .visible_text
+        .kinds
         .iter()
-        .map(|&digital| match (digital, latin) {
-            (true, _) => Class::Digital,
-            (false, true) => Class::LatinOcr,
-            (false, false) => Class::CjkOcr,
+        .map(|&kind| match (kind, latin) {
+            (PageKind::Digital, _) => Class::Digital,
+            (_, true) => Class::LatinOcr,
+            (_, false) => Class::CjkOcr,
         })
         .collect();
     let total = classes.len();
@@ -606,7 +607,7 @@ fn page(shared: &Shared, item: Item, index: usize, engines: &mut Engines) {
         }
     };
     let class = match &page {
-        Page::Ocr(_, lang) if lang.is_latin() => Class::LatinOcr,
+        Page::Ocr(_, lang, _) if lang.is_latin() => Class::LatinOcr,
         Page::Ocr(..) => Class::CjkOcr,
         _ => Class::Digital,
     };

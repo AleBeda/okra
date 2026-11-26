@@ -209,8 +209,44 @@ fn bottom(b: &Block) -> f32 {
     })
 }
 
-/// For each block, whether it continues the previous block (never if it starts with an
-/// opening bracket, as paragraph numbers, INID fields and JP section markers do). Two cases, where `hyphen` = the previous block ends in a hyphen,
+/// How many normal gaps a sentence running on to the next line may cross (`continuations`).
+const OPEN_GAP: f32 = 3.0;
+
+/// How a line starts, for joining it to the line before.
+#[derive(Debug, PartialEq)]
+enum Start {
+    /// A bracket that starts a new item: INID field "(45)", "[0012]", JP section "【図1】".
+    Bracket,
+    Lower,
+    Other,
+}
+
+/// A reference numeral followed by a lower-case word ("(140) are configured", common in
+/// claims) is running text starting in lower case, not a bracketed item.
+fn line_start(line: &Line) -> Start {
+    let mut words = line.words.iter().map(|w| w.text.as_str());
+    let Some(first) = words.next() else {
+        return Start::Bracket;
+    };
+    let lower = |w: &str| w.chars().next().is_some_and(char::is_lowercase);
+    if first.starts_with(['(', '[', '【', '（']) {
+        let numeral = first.strip_prefix('(').and_then(|t| t.strip_suffix(')'));
+        return match numeral {
+            Some(n) if n.chars().all(|c| c.is_ascii_digit()) && words.next().is_some_and(lower) => {
+                Start::Lower
+            }
+            _ => Start::Bracket,
+        };
+    }
+    if lower(first) {
+        Start::Lower
+    } else {
+        Start::Other
+    }
+}
+
+/// For each block, whether it continues the previous block (never if it starts with a
+/// bracket item, `line_start`). Two cases, where `hyphen` = the previous block ends in a hyphen,
 /// `lower` = this block starts in lowercase, `open` = the previous block ends without
 /// sentence punctuation on a full-width line:
 /// - column break, on two-column pages only: the first block of the right column after a
@@ -227,21 +263,13 @@ pub fn continuations(
     let two = two_columns(blocks, page_width);
     for i in 1..blocks.len() {
         let (prev, next) = (&blocks[i - 1], &blocks[i]);
-        // A bracket starts a new item: INID field "(45)", JP section "【図1】", "[0012]".
-        let bracket = next[0]
-            .words
-            .first()
-            .is_none_or(|w| w.text.starts_with(['(', '[', '【', '（']));
-        if bracket {
+        let start = line_start(&next[0]);
+        if start == Start::Bracket {
             continue;
         }
         let Some(end) = text_end(prev) else { continue };
         let hyphen = end.ends_with(['-', '–']);
-        let lower = next[0]
-            .words
-            .first()
-            .and_then(|w| w.text.chars().next())
-            .is_some_and(char::is_lowercase);
+        let lower = start == Start::Lower;
         let right_edge = prev
             .iter()
             .flat_map(|l| &l.words)
@@ -254,9 +282,38 @@ pub fn continuations(
         let open = !end.ends_with(['.', '!', '?', ':', ';']) && full;
         let (cp, cn) = (column(prev, page_width), column(next, page_width));
         let column_break = two && cp == Column::Left && cn == Column::Right;
-        let adjacent = cp == cn && (0.0..min_gap).contains(&(top(next) - bottom(prev)));
-        out[i] =
-            (column_break && (hyphen || lower || open)) || (adjacent && lower && (hyphen || open));
+        // On a single-column page a short line lies within the left half without being in
+        // a left column: there, blocks that overlap horizontally are in the same column
+        // (blocks side by side, such as table cells, are not).
+        let overlap = |a: &Block, b: &Block| {
+            let span = |b: &Block| {
+                let words = || b.iter().flat_map(|l| &l.words);
+                (
+                    words().map(|w| w.x0).fold(f32::MAX, f32::min),
+                    words().map(|w| w.x1).fold(f32::MIN, f32::max),
+                )
+            };
+            let ((a0, a1), (b0, b1)) = (span(a), span(b));
+            a0 < b1 && b0 < a1
+        };
+        let same_column = cp == cn || (!two && overlap(prev, next));
+        let gap = top(next) - bottom(prev);
+        let adjacent = same_column && (0.0..min_gap).contains(&gap);
+        // A sentence running on (full line without final punctuation, lower-case start)
+        // may cross a wider gap: edrex pushes lines down to make room for an edit.
+        let below = same_column && (0.0..OPEN_GAP * min_gap).contains(&gap);
+        // A short line that stops mid-phrase (no punctuation on its last two words, unlike
+        // "…over time, and" closing a claim item): edrex wraps edits into short lines.
+        let mid_phrase = prev.last().is_some_and(|l| {
+            let n = l.words.len();
+            n >= 2
+                && l.words[n - 2..]
+                    .iter()
+                    .all(|w| w.text.chars().last().is_some_and(char::is_alphanumeric))
+        });
+        out[i] = (column_break && (hyphen || lower || open))
+            || (adjacent && lower && (hyphen || mid_phrase))
+            || (below && lower && open);
     }
     out
 }
@@ -270,15 +327,20 @@ pub fn continues_page(prev: &[Line], next: &[Line]) -> bool {
     let Some(first) = next.first().and_then(|l| l.words.first()) else {
         return false;
     };
-    if first.text.starts_with(['(', '[', '【', '（']) || is_paragraph_number(&first.text) {
+    let start = line_start(&next[0]);
+    if start == Start::Bracket || is_paragraph_number(&first.text) {
         return false;
     }
     let Some(last) = prev.last().and_then(|l| l.words.last()) else {
         return false;
     };
     let end = last.text.as_str();
-    let hyphen = end.ends_with(['-', '–']);
-    let lower = first.text.chars().next().is_some_and(char::is_lowercase);
+    // A word split by a hyphen: a letter before it (not `-10-`).
+    let hyphen = end
+        .strip_suffix(['-', '–'])
+        .and_then(|stem| stem.chars().last())
+        .is_some_and(char::is_alphabetic);
+    let lower = start == Start::Lower;
     let right_edge = prev
         .iter()
         .flat_map(|l| &l.words)
@@ -445,6 +507,14 @@ mod tests {
         let hyphen = vec![line(&["may", "typ-"], 100.0, 3000.0)];
         assert!(continues_page(&ended, &lower));
         assert!(continues_page(&hyphen, &upper));
+        // A reference numeral then a lower-case word continues; an INID field doesn't.
+        let numeral = vec![line(&["(140)", "are", "configured"], 100.0, 300.0)];
+        assert!(continues_page(&open, &numeral));
+        let inid_upper = vec![line(&["(73)", "Proprietor"], 100.0, 300.0)];
+        assert!(!continues_page(&open, &inid_upper));
+        // A page number ending in a hyphen is not a split word.
+        let page_number = vec![line(&["-10-"], 100.0, 3000.0)];
+        assert!(!continues_page(&page_number, &upper));
         let numbered = vec![line(&["[0013]", "Next"], 100.0, 300.0)];
         let inid = vec![line(&["(45)", "Date"], 100.0, 300.0)];
         assert!(!continues_page(&hyphen, &numbered));

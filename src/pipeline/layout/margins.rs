@@ -90,35 +90,100 @@ pub fn find(
     (h, f)
 }
 
+/// Two candidates are the same running header or footer if they share at least this
+/// share of their words (digits masked): `EP 22 917 455.2 DESCRIPTION (08.05.2026) 1→2`,
+/// `… *AMENDED* 10→1` and `… CLAIMS (08.05.2026) 2→1/3` are one header.
+const SIMILAR: f32 = 0.5;
+
 /// For each page's header/footer candidates (texts), whether it is a running header or
-/// footer: digits only (page and column numbers), or its text without digits and spaces
-/// appears on at least `min(3, pages)` pages. A one-off line (the end of a paragraph from
-/// the previous page) is not.
+/// footer: digits only (page and column numbers), or similar (`SIMILAR`) to a candidate
+/// on at least `min(3, pages)` pages, its own included. A one-off line (the end of a
+/// paragraph from the previous page) is not.
 pub fn repeated(candidates: &[Vec<String>]) -> Vec<Vec<bool>> {
-    let key = |t: &str| -> String {
-        t.chars()
-            .filter(|c| !c.is_ascii_digit() && !c.is_whitespace())
+    // Words with every digit as `#`, so numbers of the same shape match.
+    let words = |t: &str| -> std::collections::HashSet<String> {
+        t.split_whitespace()
+            .map(|w| {
+                w.chars()
+                    .map(|c| if c.is_ascii_digit() { '#' } else { c })
+                    .collect()
+            })
             .collect()
     };
-    let mut counts: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
-    for page in candidates {
-        let keys: std::collections::HashSet<String> = page.iter().map(|t| key(t)).collect();
-        for k in keys {
-            *counts.entry(k).or_default() += 1;
-        }
-    }
+    let pages: Vec<Vec<std::collections::HashSet<String>>> = candidates
+        .iter()
+        .map(|page| page.iter().map(|t| words(t)).collect())
+        .collect();
+    let similar = |a: &std::collections::HashSet<String>, b: &std::collections::HashSet<String>| {
+        let shared = a.intersection(b).count() as f32;
+        let all = a.union(b).count().max(1) as f32;
+        shared / all >= SIMILAR
+    };
     let need = candidates.len().clamp(1, 3);
     candidates
         .iter()
-        .map(|page| {
+        .zip(&pages)
+        .map(|(page, sets)| {
             page.iter()
-                .map(|t| {
-                    let k = key(t);
-                    k.chars().all(|c| !c.is_alphanumeric()) || counts[&k] >= need
+                .zip(sets)
+                .map(|(t, set)| {
+                    let digits_only = t
+                        .chars()
+                        .all(|c| !c.is_alphanumeric() || c.is_ascii_digit());
+                    digits_only
+                        || pages
+                            .iter()
+                            .filter(|other| other.iter().any(|o| similar(set, o)))
+                            .count()
+                            >= need
                 })
                 .collect()
         })
         .collect()
+}
+
+/// Longest text (without spaces) of a page-furniture block: `-10-`, `- 9 -`, `12`.
+const FURNITURE_CHARS: usize = 8;
+
+/// How many blocks at the end of a page's body are page furniture: one short line without
+/// letters, such as a page number printed right after the text of a short page (`-10-`)
+/// or one whose digit OCR missed (`-`). The margin search misses them there.
+pub fn furniture_tail(blocks: &[Vec<Line>]) -> usize {
+    blocks
+        .iter()
+        .rev()
+        .take_while(|b| {
+            let text: String = b
+                .iter()
+                .map(|l| l.text())
+                .collect::<String>()
+                .split_whitespace()
+                .collect();
+            b.len() == 1
+                && !text.is_empty()
+                && text.chars().count() <= FURNITURE_CHARS
+                && !text.chars().any(char::is_alphabetic)
+        })
+        .count()
+}
+
+/// Whether the first line of a page's body is page furniture: one short centred line
+/// without letters (a page number printed just above the text, as the claims pages of
+/// edrex scans have), which the margin search misses for want of a gap below it.
+pub fn furniture_head(blocks: &[Vec<Line>], page_width: f32) -> bool {
+    let Some(line) = blocks.first().and_then(|b| b.first()) else {
+        return false;
+    };
+    let text: String = line.text().split_whitespace().collect();
+    let (x0, x1) = match (line.words.first(), line.words.last()) {
+        (Some(a), Some(b)) => (a.x0, b.x1),
+        _ => return false,
+    };
+    let centred = ((x0 + x1) / 2.0 - page_width / 2.0).abs() < 0.1 * page_width;
+    centred
+        && !text.is_empty()
+        && text.chars().count() <= FURNITURE_CHARS
+        && !text.chars().any(char::is_alphabetic)
 }
 
 /// Words with no other word within `gap` on the same line.
