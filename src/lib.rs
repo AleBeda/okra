@@ -8,3 +8,4 @@ pub mod job;
 pub mod pipeline;
 pub mod state;
 pub mod version;
+pub mod watch;

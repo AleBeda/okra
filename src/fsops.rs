@@ -426,8 +426,9 @@ mod win {
     /// directory) as on `src`.
     pub fn copy_dacl(src: &Path, dst: &Path) -> io::Result<()> {
         let (s, d) = (wide(src)?, wide(dst)?);
-        let null = std::ptr::null_mut;
-        let (mut dacl, mut sd) = (null(), null());
+        use std::ptr::null_mut;
+        let mut dacl: *mut c_void = null_mut();
+        let mut sd: *mut c_void = null_mut();
         // SAFETY: valid path; out-pointers to locals; `sd` is freed with LocalFree below and
         // `dacl` points into it.
         unsafe {
@@ -435,10 +436,10 @@ mod win {
                 s.as_ptr(),
                 SE_FILE_OBJECT,
                 DACL_SECURITY_INFORMATION,
-                null(),
-                null(),
+                null_mut(),
+                null_mut(),
                 &mut dacl,
-                null(),
+                null_mut(),
                 &mut sd,
             );
             if err != 0 {
@@ -456,10 +457,10 @@ mod win {
                 d.as_ptr(),
                 SE_FILE_OBJECT,
                 DACL_SECURITY_INFORMATION | protection,
-                null(),
-                null(),
+                null_mut(),
+                null_mut(),
                 dacl,
-                null(),
+                null_mut(),
             );
             LocalFree(sd);
             if err != 0 {

@@ -2,7 +2,7 @@ use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand, ValueEnum};
 use okra::fsops::Retry;
 use okra::job::{self, Outcome};
-use okra::pipeline::{self, Summary, engines::Engines, lang::Lang, md::MdName};
+use okra::pipeline::{self, Summary, engines::Engines, lang::Lang, md::MdName, render::Render};
 use okra::state::State;
 use okra::version::LONG_VERSION;
 use std::io::Write;
@@ -82,6 +82,7 @@ fn main() -> Result<()> {
                 })?),
             };
             let mut engines = engines(tessdata, models)?;
+            let render = Render::start()?;
             let txt = text.contains(&TextFormat::Txt);
             let md = text.contains(&TextFormat::Md).then_some(md_name);
             match output {
@@ -89,7 +90,7 @@ fn main() -> Result<()> {
                     let [input] = &input[..] else {
                         bail!("--output takes exactly one input file");
                     };
-                    process_to(input, &output, txt, md, &mut engines, language)?
+                    process_to(&render, input, &output, txt, md, &mut engines, language)?
                 }
                 None => {
                     let state = State::open(&state_path(state)?)?;
@@ -99,7 +100,7 @@ fn main() -> Result<()> {
                         md,
                         retry: Retry::default(),
                     };
-                    let failed = process_in_place(&input, &opts, &state, &mut engines)?;
+                    let failed = process_in_place(&render, &input, &opts, &state, &mut engines)?;
                     if failed > 0 {
                         bail!("{failed} file(s) failed (details in the state database log)");
                     }
@@ -177,6 +178,7 @@ fn report(summary: &Summary, seconds: f32) {
 
 /// Processes each file in place; returns the number that failed.
 fn process_in_place(
+    render: &Render,
     inputs: &[PathBuf],
     opts: &job::Options,
     state: &State,
@@ -186,7 +188,7 @@ fn process_in_place(
     for input in inputs {
         eprintln!("{}", input.display());
         let start = Instant::now();
-        match job::run(input, opts, state, engines, progress)? {
+        match job::run(render, input, opts, state, engines, progress)? {
             Outcome::Replaced { summary, backup } => {
                 report(&summary, start.elapsed().as_secs_f32());
                 eprintln!("  text layer added; original kept as {}", backup.display());
@@ -207,6 +209,7 @@ fn process_in_place(
 
 /// One file to a separate output, no backup or state database (tests, trials).
 fn process_to(
+    render: &Render,
     input: &Path,
     output: &Path,
     txt: bool,
@@ -218,6 +221,7 @@ fn process_to(
     let md = md.map(|m| m.path(output));
     let start = Instant::now();
     let summary = pipeline::process(
+        render,
         input,
         output,
         txt.as_deref(),

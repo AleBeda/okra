@@ -15,7 +15,8 @@ use crate::fsops::{self, Retry};
 use crate::pipeline::engines::Engines;
 use crate::pipeline::lang::Lang;
 use crate::pipeline::md::MdName;
-use crate::pipeline::{self, Summary, pdfwrite};
+use crate::pipeline::render::Render;
+use crate::pipeline::{self, Page, Plan, Summary, pdfwrite};
 use crate::state::{self, State, Status};
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
@@ -67,19 +68,22 @@ pub enum Outcome {
     },
 }
 
-/// Processes `path` in place. Errors are only returned for the state DB itself; processing
-/// failures become `Outcome::Failed` (recorded and logged).
-pub fn run(
-    path: &Path,
-    opts: &Options,
-    state: &State,
-    engines: &mut Engines,
-    mut progress: impl FnMut(usize, usize),
-) -> Result<Outcome> {
-    let shown = path.display().to_string();
+/// Result of the dedup check.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Check {
+    Skip(Skip),
+    /// To be processed; its content hash.
+    Go(String),
+}
+
+/// The dedup check (ADR-0007, ADR-0029): backups, files the state DB knows (done, dismissed,
+/// failed `MAX_ATTEMPTS` times), okra's own output (state DB or marker; a marked file not yet
+/// in the DB is recorded).
+pub fn check(path: &Path, state: &State) -> Result<Check> {
     if fsops::is_backup(path) {
-        return Ok(Outcome::Skipped(Skip::Backup));
+        return Ok(Check::Skip(Skip::Backup));
     }
+    let shown = path.display().to_string();
     let hash = state::hash_file(path).with_context(|| format!("cannot read {shown}"))?;
     if let Some(r) = state.find_by_hash(&hash)? {
         let skip = match r.status {
@@ -91,51 +95,89 @@ pub fn run(
             Status::Failed => None,
         };
         if let Some(skip) = skip {
-            return Ok(Outcome::Skipped(skip));
+            return Ok(Check::Skip(skip));
         }
     }
     if pdfwrite::has_marker(path)? {
         // Our output, not yet in this DB (another machine, a reset DB): remember it.
         state.record_done(&shown, &hash, Some(&hash))?;
         state.log(Some(&shown), "skip", "okra output (marker)")?;
-        return Ok(Outcome::Skipped(Skip::Output));
+        return Ok(Check::Skip(Skip::Output));
     }
-    loop {
-        match attempt(path, &hash, opts, engines, &mut progress) {
-            Ok(outcome) => {
-                let out_hash = match &outcome {
-                    Outcome::Replaced { .. } => Some(state::hash_file(path)?),
-                    _ => None,
-                };
-                state.record_done(&shown, &hash, out_hash.as_deref())?;
-                let detail = match &outcome {
-                    Outcome::Replaced { summary, backup } => format!(
-                        "{} pages, {} OCR'd, language {}; backup {}",
-                        summary.pages,
-                        summary.ocr_pages,
-                        summary.language.lang,
-                        backup.display()
-                    ),
-                    Outcome::TextOnly { summary } => {
-                        format!("{} pages, born-digital: text files only", summary.pages)
-                    }
-                    _ => String::new(),
-                };
-                state.log(Some(&shown), "done", &detail)?;
-                return Ok(outcome);
-            }
-            Err(e) => {
-                let error = format!("{e:#}");
-                let attempts = state.record_failure(&shown, &hash, &error)?;
-                state.log(
-                    Some(&shown),
-                    "failed",
-                    &format!("attempt {attempts}: {error}"),
-                )?;
-                if attempts >= MAX_ATTEMPTS {
-                    return Ok(Outcome::Failed { error, attempts });
+    Ok(Check::Go(hash))
+}
+
+/// Records an attempt's result in the state DB and the log. A failure returns
+/// `Outcome::Failed` with the attempts so far; the caller tries again while
+/// `attempts < MAX_ATTEMPTS`.
+pub fn record(path: &Path, hash: &str, result: Result<Outcome>, state: &State) -> Result<Outcome> {
+    let shown = path.display().to_string();
+    match result {
+        Ok(outcome) => {
+            let out_hash = match &outcome {
+                Outcome::Replaced { .. } => Some(state::hash_file(path)?),
+                _ => None,
+            };
+            state.record_done(&shown, hash, out_hash.as_deref())?;
+            let detail = match &outcome {
+                Outcome::Replaced { summary, backup } => format!(
+                    "{} pages, {} OCR'd, language {}; backup {}",
+                    summary.pages,
+                    summary.ocr_pages,
+                    summary.language.lang,
+                    backup.display()
+                ),
+                Outcome::TextOnly { summary } => {
+                    format!("{} pages, born-digital: text files only", summary.pages)
                 }
+                _ => String::new(),
+            };
+            state.log(Some(&shown), "done", &detail)?;
+            Ok(outcome)
+        }
+        Err(e) => {
+            let error = format!("{e:#}");
+            let attempts = state.record_failure(&shown, hash, &error)?;
+            state.log(
+                Some(&shown),
+                "failed",
+                &format!("attempt {attempts}: {error}"),
+            )?;
+            Ok(Outcome::Failed { error, attempts })
+        }
+    }
+}
+
+/// Processes `path` in place, one page after the other (the scheduler runs the same steps
+/// in parallel). Errors are only returned for the state DB itself; processing failures
+/// become `Outcome::Failed` (recorded and logged).
+pub fn run(
+    render: &Render,
+    path: &Path,
+    opts: &Options,
+    state: &State,
+    engines: &mut Engines,
+    mut progress: impl FnMut(usize, usize),
+) -> Result<Outcome> {
+    let hash = match check(path, state)? {
+        Check::Skip(skip) => return Ok(Outcome::Skipped(skip)),
+        Check::Go(hash) => hash,
+    };
+    loop {
+        let result = (|| {
+            let plan = pipeline::plan(render, path, engines, opts.language)?;
+            let total = plan.info.pages();
+            let mut pages = Vec::with_capacity(total);
+            for i in 0..total {
+                pages.push(pipeline::page(render, &plan, i, engines)?);
+                progress(i + 1, total);
             }
+            finish(&plan, pages, &hash, opts)
+        })();
+        render.close(path);
+        match record(path, &hash, result, state)? {
+            Outcome::Failed { attempts, .. } if attempts < MAX_ATTEMPTS => continue,
+            outcome => return Ok(outcome),
         }
     }
 }
@@ -159,13 +201,10 @@ impl Drop for Temps {
     }
 }
 
-fn attempt(
-    path: &Path,
-    hash: &str,
-    opts: &Options,
-    engines: &mut Engines,
-    progress: &mut impl FnMut(usize, usize),
-) -> Result<Outcome> {
+/// Writes the outputs of a processed file in place: assembles into temporary files, then
+/// the text files, the backup and the replacement of `X.pdf` (born-digital: text files only).
+pub fn finish(plan: &Plan, pages: Vec<Page>, hash: &str, opts: &Options) -> Result<Outcome> {
+    let path = plan.path.as_path();
     let (txt, md) = text_paths(path, opts);
     let temp_pdf = fsops::temp_path(path, "pdf");
     let temp_txt = txt.as_ref().map(|_| fsops::temp_path(path, "txt"));
@@ -176,14 +215,12 @@ fn attempt(
             .flatten()
             .collect(),
     );
-    let summary = pipeline::process(
-        path,
+    let summary = pipeline::assemble(
+        plan,
+        pages,
         &temp_pdf,
         temp_txt.as_deref(),
         temp_md.as_deref(),
-        engines,
-        opts.language,
-        progress,
     )?;
 
     // Text files first: if the PDF step fails, they're still right, and the retry rewrites them.

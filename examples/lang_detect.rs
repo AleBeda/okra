@@ -1,7 +1,7 @@
 //! Language decision (ADR-0021) for each PDF given, without OCRing the whole file; with
 //! `--pages`, also each image page's OSD script and resulting page language.
 //! Usage: cargo run --release --example lang_detect -- [--pages] FILE.pdf...
-use okra::pipeline::{DPI, detect_language, engines::Engines, lang, raster};
+use okra::pipeline::{DPI, detect_language, engines::Engines, lang, render::Render};
 use std::path::{Path, PathBuf};
 
 fn main() -> anyhow::Result<()> {
@@ -10,11 +10,11 @@ fn main() -> anyhow::Result<()> {
     let exe_dir = std::env::current_exe()?.parent().unwrap().to_path_buf();
     let up = exe_dir.parent().unwrap().to_path_buf();
     let mut engines = Engines::new(up.join("tessdata"), PathBuf::from("tests/models"));
-    let pdfium = raster::bind_pdfium()?;
+    let render = Render::start()?;
     for f in args.iter().filter(|a| !a.starts_with("--")) {
-        let doc = raster::open(&pdfium, Path::new(f))?;
         let t = std::time::Instant::now();
-        let d = detect_language(&doc, Path::new(f), &mut engines)?;
+        let info = render.info(Path::new(f))?;
+        let d = detect_language(&render, Path::new(f), &info, &mut engines)?;
         let name: String = Path::new(f)
             .file_name()
             .unwrap()
@@ -29,11 +29,8 @@ fn main() -> anyhow::Result<()> {
             d.evidence.join("; ")
         );
         if per_page {
-            for (i, page) in doc.pages().iter().enumerate() {
-                if raster::has_visible_text(&page) {
-                    continue;
-                }
-                let img = raster::render_gray(&page, DPI)?;
+            for i in (0..info.pages()).filter(|&i| !info.visible_text[i]) {
+                let img = render.image(Path::new(f), i)?;
                 let s = engines.script(&img, DPI);
                 println!(
                     "  p{} {:?} → {}",
