@@ -1,0 +1,104 @@
+//! The user guide, shared by the terminal UI's help overlay (`?`) and `okra --help`
+//! (ADR-0036). Text only; each front end formats it.
+
+/// What okra does, its outputs and how files are handled. A macro so that `concat!` can
+/// build the `--help` text at compile time.
+#[macro_export]
+macro_rules! help_overview {
+    () => {
+        "okra OCRs PDF files (mainly patent publications) in place and writes their text.
+
+For each X.pdf:
+  X.pdf       gets an invisible, searchable text layer; pages look unchanged
+  X.ORIG.pdf  the original, an exact copy (times, permissions, attributes)
+  X.txt       the text in reading order: paragraphs joined, line numbers, running
+              headers and footers removed, [[page N]] / [[col. N]] where printed
+              pages and columns begin (and/or X.md: Markdown, a setting)
+
+Languages: English, German, French (Tesseract); Chinese, Japanese, Korean
+(PaddleOCR). The language is detected per document from the file name, the
+script and the text, and checked per page; or set one language for all files.
+
+The terminal UI (okra without a command) watches folders: new PDFs are
+processed once they stop changing; the first folder has priority. Pages of a
+file are OCR'd in parallel on the cores allowed."
+    };
+}
+
+/// Behaviour worth knowing.
+#[macro_export]
+macro_rules! help_notes {
+    () => {
+        "Good to know:
+- Files okra converted carry a marker and are never OCR'd again, even after a
+  rename or 'forget'. To OCR one again, copy its X.ORIG.pdf to a new name.
+- Processed files are remembered by content in a state database. A file that
+  fails twice is left alone until it changes; 'forget' (F in the UI) retries
+  failed and dismissed files.
+- Backups are never overwritten: a second backup is X.ORIG.2.pdf, and so on.
+- PDFs that already have visible text (born-digital) are not modified; only
+  their text files are written.
+- An old invisible OCR layer is replaced by okra's.
+- On Windows a file open in a viewer is retried for 30 seconds.
+- Settings: okra/settings.toml in the config folder (macOS ~/Library/Application
+  Support, Windows %APPDATA%). State: okra/state.sqlite in the local data folder
+  (macOS ~/Library/Application Support, Windows %LOCALAPPDATA%)."
+    };
+}
+
+/// The commands, for the help overlay (`okra --help` lists them itself).
+pub const COMMANDS: &str = "Command line:
+  okra                        terminal UI (--dir, --cores, --lang, --text,
+                              --md-name override the settings for the session)
+  okra process FILE...        OCR files in place (-o OUT: write a copy instead)
+  okra watch DIR...           watch folders without the UI
+  okra forget FILE... | --all forget files in the state database
+  okra --help, okra COMMAND --help, okra --version";
+
+pub const OVERVIEW: &str = help_overview!();
+pub const NOTES: &str = help_notes!();
+
+/// Terminal UI keys: (key, what it does), in help-overlay order; `None` key = heading.
+pub const KEYS: &[(Option<&str>, &str)] = &[
+    (None, "Everywhere"),
+    (Some("?"), "this help (↑↓ PgUp/PgDn scroll, Esc close)"),
+    (Some("Tab"), "next pane: Directories, Queue, Log"),
+    (
+        Some("↑↓ PgUp PgDn Home End"),
+        "scroll the pane (Directories: select)",
+    ),
+    (Some("p"), "pause / resume"),
+    (Some("+ -"), "more / fewer cores"),
+    (Some("l"), "language: auto, or one for all files"),
+    (Some("t"), "write X.txt on / off"),
+    (Some("m"), "write the Markdown file on / off"),
+    (Some("n"), "Markdown file name: X.md, X.md.txt, X_md.txt"),
+    (Some("a"), "add a directory"),
+    (Some("c"), "clear the queue (queued files are dismissed)"),
+    (Some("L"), "clear the log"),
+    (Some("F"), "forget processed, failed and dismissed files"),
+    (Some("r"), "resize mode: arrows move the dividers, Esc done"),
+    (Some("q"), "quit"),
+    (None, "Directories pane"),
+    (Some("x"), "remove the selected directory"),
+    (Some("K J"), "move it up / down (priority)"),
+    (Some("D"), "clear all directories"),
+];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn guide_mentions_every_key_and_command() {
+        for k in [
+            "?", "Tab", "p", "l", "t", "m", "n", "a", "c", "L", "F", "r", "q", "x", "D",
+        ] {
+            assert!(KEYS.iter().any(|(key, _)| *key == Some(k)), "{k}");
+        }
+        for c in ["process", "watch", "forget"] {
+            assert!(COMMANDS.contains(c), "{c}");
+        }
+        assert!(OVERVIEW.contains("X.ORIG.pdf") && NOTES.contains("forget"));
+    }
+}

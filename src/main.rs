@@ -16,39 +16,62 @@ use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
 #[derive(Parser)]
-#[command(name = "okra", version = LONG_VERSION, about)]
+#[command(
+    name = "okra",
+    version = LONG_VERSION,
+    about,
+    long_about = okra::help_overview!(),
+    after_long_help = concat!(
+        okra::help_notes!(),
+        "\n\nTerminal UI: run okra without a command; press ? there for the keys.\n",
+        "Short help: okra -h. Help on a command: okra COMMAND --help."
+    )
+)]
 struct Cli {
     #[command(subcommand)]
     command: Option<Command>,
-    /// Without a command: the terminal UI. These options override the saved settings for
-    /// this session only. Monitored directory (repeat for more, highest priority first).
+    /// Terminal UI: monitored directory, repeat for more (highest priority first).
+    /// --dir, --cores, --lang, --text and --md-name override the saved settings for this
+    /// session only.
     #[arg(long = "dir")]
     dirs: Vec<PathBuf>,
+    /// Terminal UI: worker threads (cores).
     #[arg(long)]
     cores: Option<usize>,
+    /// Terminal UI: `auto` or one of eng, deu, fra, jpn, kor, chi_sim, chi_tra.
     #[arg(short, long)]
     lang: Option<String>,
+    /// Terminal UI: text outputs, comma-separated (`none`: only the PDF).
     #[arg(long, value_delimiter = ',')]
     text: Option<Vec<TextFormat>>,
+    /// Terminal UI: file name of the Markdown output.
     #[arg(long)]
     md_name: Option<MdName>,
     /// Settings file [default: okra/settings.toml in the user's config directory].
     #[arg(long)]
     settings: Option<PathBuf>,
+    /// State database [default: $OKRA_STATE, else okra/state.sqlite in the user's local
+    /// data directory].
     #[arg(long)]
     state: Option<PathBuf>,
+    /// Directory with <lang>.traineddata and osd.traineddata [default: $TESSDATA_PREFIX,
+    /// else `tessdata` next to the executable].
     #[arg(long)]
     tessdata: Option<PathBuf>,
+    /// Directory with the PaddleOCR models [default: $OKRA_MODELS, else `models` next to
+    /// the executable].
     #[arg(long)]
     models: Option<PathBuf>,
 }
 
 #[derive(Subcommand)]
 enum Command {
-    /// OCR PDFs in place: X.pdf gets a text layer, the original is kept as X.ORIG.pdf, and
-    /// X.txt (and/or the Markdown file) is written next to it. Files processed before
-    /// (state database or okra's marker in the PDF) are skipped. With --output, one file
-    /// is written to OUTPUT instead, without backup or state database.
+    /// OCR PDF files in place.
+    ///
+    /// X.pdf gets a text layer, the original is kept as X.ORIG.pdf, and X.txt (and/or the
+    /// Markdown file) is written next to it. Files processed before (state database or
+    /// okra's marker in the PDF) are skipped. With --output, one file is written to OUTPUT
+    /// instead, without backup or state database.
     Process {
         #[arg(required = true)]
         input: Vec<PathBuf>,
@@ -80,9 +103,11 @@ enum Command {
         #[arg(long)]
         cores: Option<usize>,
     },
-    /// Watch directories (top level only) and process new PDFs in place, as `process` does.
-    /// The first directory has priority: the next one gets workers only when the ones
-    /// before it have no work. Runs until interrupted (Ctrl-C).
+    /// Watch directories and OCR new PDF files in place, without the terminal UI.
+    ///
+    /// Top level only, as `process` does. The first directory has priority: the next one
+    /// gets workers only when the ones before it have no work. Runs until interrupted
+    /// (Ctrl-C).
     Watch {
         #[arg(required = true)]
         dirs: Vec<PathBuf>,
@@ -102,10 +127,11 @@ enum Command {
         #[arg(long)]
         cores: Option<usize>,
     },
-    /// Forget files in the state database, so they are checked again when next seen:
+    /// Forget files in the state database, so failed and dismissed ones are retried.
+    ///
     /// FILE... forgets those files (as originals or as okra's output); --all forgets every
     /// processed, failed and dismissed file. Files okra converted still carry its marker
-    /// and stay skipped; to OCR one again, process its backup X.ORIG.pdf under a new name.
+    /// and stay skipped; to OCR one again, copy its backup X.ORIG.pdf to a new name.
     Forget {
         #[arg(required_unless_present = "all", conflicts_with = "all")]
         files: Vec<PathBuf>,

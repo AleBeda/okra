@@ -3,6 +3,11 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- Terminal UI: `?` opens a help screen (what okra does, keys, commands, things to know). `okra --help` shows the same overview and notes; `okra -h` a short summary.
+
+### Changed
+- Terminal UI: keys are highlighted. The settings have their own pane showing each key and value (`l` language, `t` txt, `m` md, `n` Markdown name, `+/-` cores), and these keys work from any pane; Tab cycles Directories, Queue and Log.
 
 ## [0.2.0] — 2026-11-26
 ### Changed

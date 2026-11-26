@@ -142,3 +142,6 @@
 - macOS Intel (universal binary): `ort-sys` has no prebuilt ONNX Runtime for `x86_64-apple-darwin`. Options: (a) Apple Silicon only (macOS 26 is the last release for Intel Macs); (b) Intel build without Chinese/Japanese/Korean (Tesseract only); (c) ONNX Runtime loaded dynamically from Microsoft's universal2 dylib (changes ADR-0023's static linking; Intel untestable on our machines except a CI Intel runner). Owner to decide.
 - Not signed or notarized (README.txt explains the macOS quarantine and SmartScreen).
 - Owner decisions: Apple Silicon only (ADR-0035); release 0.2.0 now. Version bumped to 0.2.0, CHANGELOG section `[0.2.0] — 2026-11-26`, tag `v0.2.0` pushed.
+
+### 2026-11-26 — TUI help and settings (Opus)
+- Owner feedback on the TUI (ADR-0036): keys highlighted (bold cyan); settings in their own pane with keys and values, setting keys global, Settings out of the Tab cycle; `?`/F1 help overlay (scrollable) with overview, keys, commands, notes from `src/help.rs`, which also feeds `okra --help` (long form) — commands got one-line summaries, all options descriptions. Unit-tested (settings pane text, key styling, overlay content and scrolling, guide covers every key). Owner to try interactively.

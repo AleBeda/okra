@@ -10,7 +10,7 @@ Start
   OCR files in place:                               okra process FILE.pdf ...
   Watch folders without the UI:                     okra watch DIR ...
   Forget processed files (retry failures):          okra forget --all
-  Help:                                             okra --help
+  Help:                                             okra --help, or ? in the UI
 
 What it does: X.pdf gets an invisible, searchable text layer (the original is kept
 as X.ORIG.pdf), and X.txt (and/or X.md) with the text in reading order is written

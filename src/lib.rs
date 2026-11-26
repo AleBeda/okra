@@ -5,6 +5,7 @@
 pub mod config;
 pub mod eval;
 pub mod fsops;
+pub mod help;
 pub mod job;
 pub mod pipeline;
 pub mod sched;

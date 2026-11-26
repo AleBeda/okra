@@ -4,6 +4,7 @@
 
 use crate::config::Settings;
 use crate::fsops;
+use crate::help;
 use crate::job;
 use crate::pipeline::lang::Lang;
 use crate::pipeline::md::MdName;
@@ -18,8 +19,8 @@ use ratatui::layout::{Constraint, Layout, Margin, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{
-    Block, Borders, Gauge, List, ListItem, ListState, Paragraph, Scrollbar, ScrollbarOrientation,
-    ScrollbarState,
+    Block, Borders, Clear, Gauge, List, ListItem, ListState, Padding, Paragraph, Scrollbar,
+    ScrollbarOrientation, ScrollbarState,
 };
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
@@ -37,7 +38,6 @@ pub enum Focus {
     Dirs,
     Queue,
     Log,
-    Settings,
 }
 
 /// What the screen shows; separate from the terminal so drawing can be tested.
@@ -68,6 +68,8 @@ pub enum Prompt {
     Confirm(Action),
     /// Resize mode: the arrow keys move the pane dividers (ADR-0031 addendum).
     Resize,
+    /// The help overlay, scrolled to this line (ADR-0036).
+    Help(usize),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -264,6 +266,18 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
             }
             return true;
         }
+        Some(Prompt::Help(top)) => {
+            let page = help_rows(v.rows);
+            let max = help_text().len().saturating_sub(page);
+            match key.code {
+                KeyCode::Esc | KeyCode::Enter | KeyCode::Char('q' | '?') | KeyCode::F(1) => {}
+                code => {
+                    let top = scroll(code, top, page, max).unwrap_or(top);
+                    v.prompt = Some(Prompt::Help(top));
+                }
+            }
+            return true;
+        }
         Some(Prompt::Resize) => {
             if !resize(key.code, &mut v.settings, v.rows) {
                 v.prompt = Some(Prompt::Resize);
@@ -299,8 +313,7 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
             v.focus = match v.focus {
                 Focus::Dirs => Focus::Queue,
                 Focus::Queue => Focus::Log,
-                Focus::Log => Focus::Settings,
-                Focus::Settings => Focus::Dirs,
+                Focus::Log => Focus::Dirs,
             }
         }
         KeyCode::Char('p') => {
@@ -321,7 +334,8 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
         KeyCode::Char('F') => v.prompt = Some(Prompt::Confirm(Action::ForgetFiles)),
         KeyCode::Char('r') => v.prompt = Some(Prompt::Resize),
         KeyCode::Char('a') => v.prompt = Some(Prompt::AddDir(String::new())),
-        code if v.focus != Focus::Settings && scroll(code, 0, 1, 0).is_some() => {
+        KeyCode::Char('?') | KeyCode::F(1) => v.prompt = Some(Prompt::Help(0)),
+        code if scroll(code, 0, 1, 0).is_some() => {
             let (middle, log) = pane_rows(v.rows, &v.settings);
             match v.focus {
                 // The selection moves; the list follows it.
@@ -337,7 +351,6 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
                     let max = v.log.len().saturating_sub(log);
                     v.log_top = scroll(code, v.log_top, log, max).unwrap_or(0);
                 }
-                Focus::Settings => {}
             }
         }
         KeyCode::Char('K') if v.focus == Focus::Dirs && v.selected > 0 && v.selected < n => {
@@ -352,16 +365,16 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
             v.settings.dirs.remove(v.selected);
             v.selected = v.selected.min(v.settings.dirs.len().saturating_sub(1));
         }
-        KeyCode::Char('l') if v.focus == Focus::Settings => {
+        KeyCode::Char('l') => {
             let i = LANGUAGES
                 .iter()
                 .position(|l| *l == v.settings.language)
                 .unwrap_or(0);
             v.settings.language = LANGUAGES[(i + 1) % LANGUAGES.len()].into();
         }
-        KeyCode::Char('t') if v.focus == Focus::Settings => v.settings.txt = !v.settings.txt,
-        KeyCode::Char('m') if v.focus == Focus::Settings => v.settings.md = !v.settings.md,
-        KeyCode::Char('n') if v.focus == Focus::Settings => {
+        KeyCode::Char('t') => v.settings.txt = !v.settings.txt,
+        KeyCode::Char('m') => v.settings.md = !v.settings.md,
+        KeyCode::Char('n') => {
             v.settings.md_name = match v.settings.md_name {
                 MdName::Md => MdName::MdTxt,
                 MdName::MdTxt => MdName::UnderscoreMdTxt,
@@ -553,9 +566,9 @@ const SPLIT_STEP: u16 = 5;
 const SPLIT_MIN: u16 = 15;
 const SPLIT_MAX: u16 = 85;
 const LOG_MIN: u16 = 3;
-/// Rows of the fixed parts (header 1, overall bar 3, footer 4: border, settings, two help
-/// lines) and the queue's minimum 6.
-const FIXED_ROWS: u16 = 14;
+/// Rows of the fixed parts (header 1, overall bar 3, settings pane 3, two help lines) and
+/// the queue's minimum 6.
+const FIXED_ROWS: u16 = 15;
 
 /// The tallest log pane that leaves the other panes their minimum (`rows` = terminal height).
 fn max_log(rows: u16) -> u16 {
@@ -567,12 +580,13 @@ pub fn draw(f: &mut Frame, v: &View) {
         .settings
         .log_height
         .clamp(LOG_MIN, max_log(f.area().height));
-    let [header, middle, overall, log, footer] = Layout::vertical([
+    let [header, middle, overall, log, settings_area, help_area] = Layout::vertical([
         Constraint::Length(1),
         Constraint::Min(6),
         Constraint::Length(3),
         Constraint::Length(log_height),
-        Constraint::Length(4),
+        Constraint::Length(3),
+        Constraint::Length(HELP_LINES as u16),
     ])
     .areas(f.area());
     let resizing = matches!(v.prompt, Some(Prompt::Resize));
@@ -675,46 +689,152 @@ pub fn draw(f: &mut Frame, v: &View) {
     );
     scrollbar(f, log, log_top, shown, v.log.len());
 
-    let s = &v.settings;
-    let md = if s.md {
-        format!("on ({:?})", s.md_name)
-    } else {
-        "off".into()
-    };
-    let settings = format!(
-        " language {} · txt {} · md {md} · ",
-        s.language,
-        if s.txt { "on" } else { "off" }
-    );
-    let help = match &v.prompt {
-        Some(Prompt::AddDir(t)) => format!("add directory: {t}▏ · Enter ok · Esc cancel"),
-        Some(Prompt::Resize) => "resize: ←/→ vertical divider · ↑/↓ horizontal divider · Esc done".into(),
-        Some(Prompt::Confirm(Action::ForgetFiles)) => "forget all done, failed and dismissed files? They are checked again; converted files stay skipped · y/n".into(),
-        Some(Prompt::Confirm(a)) => format!("{a:?}? y/n"),
-        None if !v.message.is_empty() => v.message.clone(),
-        None => match v.focus {
-            Focus::Dirs => "a add · x remove · K/J move · p pause · +/- cores · c/L/D clear queue/log/dirs · F forget files · r resize · Tab pane · q quit".into(),
-            Focus::Queue | Focus::Log => "↑↓ PgUp/PgDn Home/End scroll · p pause · +/- cores · c/L clear queue/log · F forget files · r resize · Tab pane · q quit".into(),
-            Focus::Settings => "l language · t txt · m md · n md name · Tab pane · q quit".into(),
-        },
-    };
     f.render_widget(
-        Paragraph::new(
-            std::iter::once(Line::from(settings))
-                .chain(
-                    fit(&help, footer.width as usize, HELP_LINES)
-                        .into_iter()
-                        .map(Line::from),
-                )
-                .collect::<Vec<_>>(),
-        )
-        .block(
-            Block::new()
-                .borders(Borders::TOP)
-                .border_style(focused(Focus::Settings)),
-        ),
-        footer,
+        Paragraph::new(settings_line(v))
+            .block(Block::new().borders(Borders::ALL).title(" Settings ")),
+        settings_area,
     );
+    let (help, keyed) = match &v.prompt {
+        Some(Prompt::AddDir(t)) => (format!("add directory: {t}▏ · Enter ok · Esc cancel"), false),
+        Some(Prompt::Resize) => ("resize: ←/→ vertical divider · ↑/↓ horizontal divider · Esc done".into(), false),
+        Some(Prompt::Confirm(Action::ForgetFiles)) => ("forget all done, failed and dismissed files? They are checked again; converted files stay skipped · y/n".into(), false),
+        Some(Prompt::Confirm(a)) => (format!("{a:?}? y/n"), false),
+        Some(Prompt::Help(_)) => ("Esc close · ↑↓/PgUp/PgDn/Home/End scroll".into(), true),
+        None if !v.message.is_empty() => (v.message.clone(), false),
+        None => (match v.focus {
+            Focus::Dirs => "? help · a add · x remove · K/J move · D clear dirs · c clear queue · L clear log · F forget · p pause · r resize · Tab pane · q quit",
+            Focus::Queue | Focus::Log => "? help · ↑↓/PgUp/PgDn/Home/End scroll · c clear queue · L clear log · F forget · a add dir · p pause · r resize · Tab pane · q quit",
+        }.into(), true),
+    };
+    let lines: Vec<Line> = fit(&help, help_area.width as usize, HELP_LINES)
+        .iter()
+        .map(|l| {
+            if keyed {
+                keyed_line(l)
+            } else {
+                Line::from(l.clone())
+            }
+        })
+        .collect();
+    f.render_widget(Paragraph::new(lines), help_area);
+    if let Some(Prompt::Help(top)) = v.prompt {
+        draw_help(f, top);
+    }
+}
+
+/// Style of a key in the help line, the settings pane and the help overlay.
+fn key_style() -> Style {
+    Style::new().fg(Color::Cyan).add_modifier(Modifier::BOLD)
+}
+
+/// A help line of ` · `-separated items `KEY what`, with each item's key highlighted.
+fn keyed_line(line: &str) -> Line<'static> {
+    let mut spans = Vec::new();
+    for (i, item) in line.split(" · ").enumerate() {
+        if i > 0 {
+            spans.push(Span::raw(" · "));
+        }
+        match item.split_once(' ') {
+            Some((key, what)) if item != "…" => {
+                spans.push(Span::styled(key.to_string(), key_style()));
+                spans.push(Span::raw(format!(" {what}")));
+            }
+            _ => spans.push(Span::raw(item.to_string())),
+        }
+    }
+    Line::from(spans)
+}
+
+/// The settings with their keys: `l language auto · t txt on · …`.
+fn settings_line(v: &View) -> Line<'static> {
+    let s = &v.settings;
+    let on = |b: bool| if b { "on" } else { "off" };
+    let name = match s.md_name {
+        MdName::Md => "X.md",
+        MdName::MdTxt => "X.md.txt",
+        MdName::UnderscoreMdTxt => "X_md.txt",
+    };
+    let items = [
+        ("l", "language", s.language.clone()),
+        ("t", "txt", on(s.txt).to_string()),
+        ("m", "md", on(s.md).to_string()),
+        ("n", "md name", name.to_string()),
+        ("+/-", "cores", s.effective_cores().to_string()),
+    ];
+    let mut spans = vec![Span::raw(" ")];
+    for (i, (key, what, value)) in items.into_iter().enumerate() {
+        if i > 0 {
+            spans.push(Span::raw(" · "));
+        }
+        spans.push(Span::styled(key, key_style()));
+        spans.push(Span::raw(format!(" {what} ")));
+        spans.push(Span::styled(
+            value,
+            Style::new().add_modifier(Modifier::BOLD),
+        ));
+    }
+    Line::from(spans)
+}
+
+/// The help overlay's text (ADR-0036): overview, keys, commands, notes (`crate::help`).
+fn help_text() -> Vec<Line<'static>> {
+    let heading = |t: &str| Line::styled(t.to_string(), Style::new().add_modifier(Modifier::BOLD));
+    let plain = |t: &'static str| t.lines().map(Line::from).collect::<Vec<_>>();
+    let mut out = plain(help::OVERVIEW);
+    out.push(Line::default());
+    out.push(heading("Keys"));
+    for (key, what) in help::KEYS {
+        match key {
+            None => out.push(Line::styled(
+                format!(" {what}"),
+                Style::new().add_modifier(Modifier::ITALIC),
+            )),
+            Some(k) => out.push(Line::from(vec![
+                Span::raw("   "),
+                Span::styled(format!("{k:<24}"), key_style()),
+                Span::raw(what.to_string()),
+            ])),
+        }
+    }
+    out.push(Line::default());
+    out.extend(plain(help::COMMANDS));
+    out.push(Line::default());
+    out.extend(plain(help::NOTES));
+    out
+}
+
+/// Text rows inside the help overlay on a terminal of `rows` rows.
+fn help_rows(rows: u16) -> usize {
+    (rows.saturating_sub(4)).saturating_sub(2).max(1) as usize
+}
+
+/// The help overlay, centred, scrolled to line `top`.
+fn draw_help(f: &mut Frame, top: usize) {
+    let area = f.area();
+    let w = area.width.saturating_sub(4).min(88);
+    let h = area.height.saturating_sub(4);
+    let popup = Rect {
+        x: area.x + (area.width - w) / 2,
+        y: area.y + (area.height - h) / 2,
+        width: w,
+        height: h,
+    };
+    let text = help_text();
+    let shown = h.saturating_sub(2) as usize;
+    let top = top.min(text.len().saturating_sub(shown));
+    let len = text.len();
+    f.render_widget(Clear, popup);
+    f.render_widget(
+        Paragraph::new(text).scroll((top as u16, 0)).block(
+            Block::new()
+                .borders(Borders::ALL)
+                .border_style(Style::new().fg(Color::Cyan))
+                .padding(Padding::horizontal(1))
+                .title(format!(" okra {LONG_VERSION} · help · Esc close ")),
+        ),
+        popup,
+    );
+    scrollbar(f, popup, top, shown, len);
 }
 
 fn draw_queue(f: &mut Frame, v: &View, area: Rect, border: Style) {
@@ -857,11 +977,63 @@ mod tests {
         let mut t = Terminal::new(TestBackend::new(100, 30)).unwrap();
         t.draw(|f| draw(f, &v)).unwrap();
         let buf = t.backend().buffer();
-        // The queue pane starts at 25% of the width; the log pane is 12 rows above the footer.
+        // The queue pane starts at 25% of the width; the log pane is 12 rows above the
+        // settings pane (3 rows) and the help lines (2).
         assert_eq!(buf[(25, 1)].symbol(), "┌");
-        assert_eq!(buf[(0, 30 - 4 - 12)].symbol(), "┌");
+        assert_eq!(buf[(0, 30 - 5 - 12)].symbol(), "┌");
         let row: String = (0..100).map(|x| buf[(x, 28)].symbol()).collect();
         assert!(row.contains("resize:"), "{row}");
+    }
+
+    #[test]
+    fn settings_pane_shows_keys_and_values_and_keys_are_highlighted() {
+        let mut v = view();
+        v.settings.md = true;
+        v.settings.cores = 3;
+        let rows = screen(&v, 120, 30);
+        let all = rows.join("\n");
+        assert!(all.contains(" Settings "), "{all}");
+        assert!(
+            all.contains("l language auto · t txt on · m md on · n md name X.md · +/- cores 3"),
+            "{all}"
+        );
+        // Keys highlighted in the help line.
+        let line = keyed_line("? help · a add · …");
+        let styled: Vec<(&str, bool)> = line
+            .spans
+            .iter()
+            .map(|s| (s.content.as_ref(), s.style == key_style()))
+            .collect();
+        assert_eq!(
+            styled,
+            [
+                ("?", true),
+                (" help", false),
+                (" · ", false),
+                ("a", true),
+                (" add", false),
+                (" · ", false),
+                ("…", false)
+            ]
+        );
+    }
+
+    #[test]
+    fn help_overlay_shows_the_guide_and_scrolls() {
+        let mut v = view();
+        v.prompt = Some(Prompt::Help(0));
+        let all = screen(&v, 100, 30).join("\n");
+        assert!(all.contains("help · Esc close"), "{all}");
+        assert!(all.contains("okra OCRs PDF files"), "{all}");
+        v.prompt = Some(Prompt::Help(10_000));
+        let all = screen(&v, 100, 30).join("\n");
+        // Clamped to the last page: the end of the notes is visible.
+        assert!(all.contains("%LOCALAPPDATA%"), "{all}");
+        // Every key of the guide is in the overlay text.
+        let text: String = help_text().iter().map(|l| l.to_string() + "\n").collect();
+        for (key, _) in help::KEYS.iter().filter_map(|(k, w)| k.map(|k| (k, w))) {
+            assert!(text.contains(key), "{key}");
+        }
     }
 
     fn entry(i: usize) -> LogEntry {
