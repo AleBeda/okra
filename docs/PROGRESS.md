@@ -1,7 +1,7 @@
 # Progress
 
-**Current phase:** 7 — TUI, settings, CLI (done, owner to try interactively); Phase 8 next; Phase 4 leftovers open
-**Next step:** (1) Owner: try the TUI (`okra` after `cargo build --release && scripts/fetch-runtime.sh`, or `okra --dir DIR`) and report what to change. (2) Phase 8 (packaging; Sonnet): macOS universal binary, Windows portable zip (okra.exe, pdfium.dll, VC++ runtime DLLs, tessdata incl. osd, models), release workflow, semver tags, THIRD-PARTY-NOTICES (ADR-0022). Phase 4 leftovers: vertical text, zh tiny vs medium, TW check. Carried over: header/footer re-OCR for single-digit page numbers; drawing light OCR and rotation (ADR-0018/0020).
+**Current phase:** 8 — Packaging (bundles and release workflow done; first release and the macOS Intel decision pending); Phase 4 leftovers open
+**Next step:** (1) Owner: decide macOS Intel support (ADR-0035: ONNX Runtime has no prebuilt Intel library; options in the last log entry). (2) Owner: try the Windows bundle on Windows 11 (artifact `okra-windows-x64` of release run 45892044970, or the first release) and the TUI. (3) First release: bump to 0.2.0, CHANGELOG section, tag `v0.2.0` (owner's go-ahead). Then Phase 9 (hardening). Phase 4 leftovers: vertical text, zh tiny vs medium, TW check. Carried over: header/footer re-OCR for single-digit page numbers; drawing light OCR and rotation (ADR-0018/0020).
 
 ## Phase checklist
 - [x] 0. Scaffold (repo, docs, CI, version/build-time)
@@ -134,3 +134,10 @@
 - TUI resize mode (owner's design, ADR-0031 addendum): `r`, arrows move the vertical and horizontal dividers, Esc leaves; saved as `split` / `log_height`. Unit-tested (limits, layout on a test terminal); the owner still has to try the TUI interactively.
 - TUI scrolling (owner approved the proposal; ADR-0031 addendum): Tab cycles Directories → Queue → Log → Settings; ↑/↓, PgUp/PgDn, Home/End scroll the focused pane; scrollbar and visible range in the title when the content doesn't fit; a scrolled log keeps its entries in view as new ones arrive. Unit-tested (keys, log anchoring, rendered screen). Help line cut on narrow terminals: fixed in the next entry.
 - TUI help line (owner): shortened, wrapped to max 2 lines between items, ` · …` when more is hidden (`tui::fit`, unit-tested); footer now 4 rows. Fits in 2 lines at 80 columns.
+
+### 2026-11-26 — Phase 8: packaging (Opus)
+- `scripts/bundle.sh` builds the portable bundle (ADR-0035): okra, pdfium, tessdata (eng, deu, fra, osd), PaddleOCR models, VC++ runtime DLLs on Windows, README.txt, LICENSE.txt, THIRD-PARTY-NOTICES.txt (cargo-about for 337 crates + native license texts in `packaging/licenses/`); downloads checked against `packaging/runtime.sha256`. Zips: macOS arm64 160 MB, Windows x64 145 MB.
+- `.github/workflows/release.yml`: on tag `vX.Y.Z` builds, smoke-tests from the unpacked zip (English text checked, Korean via Paddle) and publishes the release with the CHANGELOG section; by hand it builds artifacts only. Test run 45892044970 green on both (first run failed: CRLF checkout of the checksum list on Windows; fixed, `.gitattributes`). Windows dependencies: system DLLs, UCRT, DirectML/d3d12 (System32), and the four VC++ DLLs shipped.
+- Actions moved to Node.js 24 versions (cache v6, upload-artifact v7, download-artifact v8) after the owner noticed the deprecation warnings.
+- macOS Intel (universal binary): `ort-sys` has no prebuilt ONNX Runtime for `x86_64-apple-darwin`. Options: (a) Apple Silicon only (macOS 26 is the last release for Intel Macs); (b) Intel build without Chinese/Japanese/Korean (Tesseract only); (c) ONNX Runtime loaded dynamically from Microsoft's universal2 dylib (changes ADR-0023's static linking; Intel untestable on our machines except a CI Intel runner). Owner to decide.
+- Not signed or notarized (README.txt explains the macOS quarantine and SmartScreen).

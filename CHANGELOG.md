@@ -12,6 +12,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - Text layer: search and selection highlights now cover whole words in Chrome/Edge (the space after each word is positioned separately).
 
 ### Added
+- Portable downloads: `okra-<version>-macos-arm64.zip` and `okra-<version>-windows-x64.zip` with everything needed (OCR models, pdfium, on Windows the Visual C++ runtime), a README and the third-party license notices. No installation or admin rights.
 - Terminal UI: the key help is shorter and wraps onto a second line on narrow terminals; if it still doesn't fit, it ends with `…`.
 - Terminal UI: the queue and the log scroll. Tab moves the focus between the directories, queue, log and settings; ↑/↓, PgUp/PgDn and Home/End scroll the focused pane, which shows a scrollbar and the visible range when its content doesn't fit.
 - Terminal UI: `r` enters a resize mode where the arrow keys move the pane dividers (←/→ directories | queue, ↑/↓ the log pane); Esc leaves it. The sizes are saved.
