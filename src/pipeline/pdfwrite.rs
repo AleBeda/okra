@@ -17,9 +17,19 @@ const FONT_NAME: &str = "OkraGlyphless";
 /// Glyph advance of the glyphless font, in text space units per 1000 (font /DW).
 const GLYPH_WIDTH: f32 = 500.0;
 
-/// Copies `input` to `output`, adding a text layer to each listed page (1-based number).
-/// Old invisible text on those pages (earlier OCR) is removed first (ADR-0002).
-pub fn write(input: &Path, layers: &[(u32, &PageText)], output: &Path) -> Result<()> {
+/// What to write on one page.
+pub struct Layer<'a> {
+    /// 1-based page number.
+    pub page: u32,
+    pub text: &'a PageText,
+    /// Boxes (PDF points) of edit marks drawn as text, to redraw as lines (ADR-0037).
+    pub marks: &'a [[f32; 4]],
+}
+
+/// Copies `input` to `output`, adding a text layer to each listed page. Old invisible
+/// text on those pages (earlier OCR) is removed first (ADR-0002); edit marks drawn as
+/// text are redrawn as lines, so they stay visible but are no text (ADR-0037).
+pub fn write(input: &Path, layers: &[Layer], output: &Path) -> Result<()> {
     // Nothing to add (all pages born-digital): the file stays as it is (ADR-0015).
     if layers.is_empty() {
         std::fs::copy(input, output)
@@ -30,10 +40,13 @@ pub fn write(input: &Path, layers: &[(u32, &PageText)], output: &Path) -> Result
         Document::load(input).with_context(|| format!("cannot parse {}", input.display()))?;
     let font = add_font(&mut doc);
     let pages = doc.get_pages();
-    for &(number, text) in layers {
-        let page_id = *pages.get(&number).context("page number out of range")?;
-        strip_invisible_text(&mut doc, page_id)?;
-        add_layer(&mut doc, page_id, font, text)?;
+    for layer in layers {
+        let page_id = *pages.get(&layer.page).context("page number out of range")?;
+        strip_text(&mut doc, page_id, !layer.marks.is_empty())?;
+        if !layer.marks.is_empty() {
+            draw_marks(&mut doc, page_id, layer.marks)?;
+        }
+        add_layer(&mut doc, page_id, font, layer.text)?;
     }
     add_marker(&mut doc)?;
     doc.compress();
@@ -109,11 +122,12 @@ CMapName currentdict /CMap defineresource pop\nend\nend\n"
 
 /// Removes text-showing operators drawn in render mode 3 (invisible), i.e. old OCR layers.
 /// Leaves the content untouched if there are none or the content can't be parsed.
-fn strip_invisible_text(doc: &mut Document, page_id: ObjectId) -> Result<()> {
+/// Removes invisible text (earlier OCR) and, with `marks`, text drawn in the mark colour.
+fn strip_text(doc: &mut Document, page_id: ObjectId, marks: bool) -> Result<()> {
     let Ok(content) = Content::decode(&doc.get_page_content(page_id)) else {
         return Ok(()); // unparsable content (e.g. odd inline images): keep it as is
     };
-    let (kept, removed) = filter_invisible(content.operations);
+    let (kept, removed) = filter_text(content.operations, marks);
     if removed {
         let bytes = Content { operations: kept }.encode()?;
         doc.change_page_content(page_id, bytes)?;
@@ -121,26 +135,43 @@ fn strip_invisible_text(doc: &mut Document, page_id: ObjectId) -> Result<()> {
     Ok(())
 }
 
-/// Drops Tj/TJ/'/" operators issued while the text render mode is 3. The render mode is
-/// part of the graphics state, so it follows q/Q.
-fn filter_invisible(ops: Vec<lopdf::content::Operation>) -> (Vec<lopdf::content::Operation>, bool) {
-    let mut mode = 0;
+/// Drops Tj/TJ/'/" operators issued while the text render mode is 3, and with `marks`
+/// while the fill colour (`rg`/`g`) is the edit-mark colour. Both are part of the graphics
+/// state, so they follow q/Q.
+fn filter_text(
+    ops: Vec<lopdf::content::Operation>,
+    marks: bool,
+) -> (Vec<lopdf::content::Operation>, bool) {
+    // (render mode, fill is the mark colour)
+    let mut state = (0, false);
     let mut stack = Vec::new();
     let mut removed = false;
+    let number = |o: &Object| {
+        o.as_float()
+            .ok()
+            .or_else(|| o.as_i64().ok().map(|i| i as f32))
+    };
+    let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
     let kept = ops
         .into_iter()
         .filter(|op| {
             match op.operator.as_str() {
-                "q" => stack.push(mode),
-                "Q" => mode = stack.pop().unwrap_or(0),
+                "q" => stack.push(state),
+                "Q" => state = stack.pop().unwrap_or((0, false)),
                 "Tr" => {
-                    mode = op
+                    state.0 = op
                         .operands
                         .first()
                         .and_then(|o| o.as_i64().ok())
                         .unwrap_or(0)
                 }
-                "Tj" | "TJ" | "'" | "\"" if mode == 3 => {
+                "rg" => {
+                    let c: Vec<f32> = op.operands.iter().filter_map(number).collect();
+                    state.1 = c.len() == 3
+                        && crate::pipeline::raster::is_mark_rgb(byte(c[0]), byte(c[1]), byte(c[2]));
+                }
+                "g" | "k" | "sc" | "scn" | "cs" => state.1 = false,
+                "Tj" | "TJ" | "'" | "\"" if state.0 == 3 || (marks && state.1) => {
                     removed = true;
                     return false;
                 }
@@ -150,6 +181,30 @@ fn filter_invisible(ops: Vec<lopdf::content::Operation>) -> (Vec<lopdf::content:
         })
         .collect();
     (kept, removed)
+}
+
+/// Mark colour for redrawn crosses: edrex's `#c0c0f0`.
+const MARK_RGB: [f32; 3] = [0.7529, 0.7529, 0.9412];
+
+/// Draws a cross (two diagonals) in the mark colour in each box, at the end of the page's
+/// content, inside its own q/Q after the original content (wrapped in q/Q too).
+fn draw_marks(doc: &mut Document, page_id: ObjectId, marks: &[[f32; 4]]) -> Result<()> {
+    let [r, g, b] = MARK_RGB;
+    let mut c = format!("Q q {r} {g} {b} RG 1 J 1.2 w\n");
+    for [x0, y0, x1, y1] in marks {
+        // Inset a little: a glyph box has side bearings.
+        let (dx, dy) = ((x1 - x0) * 0.1, (y1 - y0) * 0.1);
+        let (a, bb, cc, d) = (x0 + dx, y0 + dy, x1 - dx, y1 - dy);
+        c += &format!("{a:.2} {bb:.2} m {cc:.2} {d:.2} l {a:.2} {d:.2} m {cc:.2} {bb:.2} l S\n");
+    }
+    c += "Q\n";
+    let old = doc.get_page_content(page_id);
+    let mut bytes = b"q\n".to_vec();
+    bytes.extend_from_slice(&old);
+    bytes.extend_from_slice(b"\n");
+    bytes.extend_from_slice(c.as_bytes());
+    doc.change_page_content(page_id, bytes)?;
+    Ok(())
 }
 
 /// Looks up a page attribute, following /Parent for inheritable ones.
@@ -336,10 +391,34 @@ mod tests {
             op("Q", vec![]),
             op("Tj", vec![Object::string_literal("visible")]),
         ];
-        let (kept, removed) = filter_invisible(ops);
+        let (kept, removed) = filter_text(ops, false);
         assert!(removed);
         let names: Vec<&str> = kept.iter().map(|o| o.operator.as_str()).collect();
         assert_eq!(names, ["q", "Tr", "Q", "Tj"]);
+    }
+
+    #[test]
+    fn mark_coloured_text_is_removed_and_other_text_kept() {
+        let op = |o: &str, args: Vec<Object>| Operation::new(o, args);
+        let mark: Vec<Object> = vec![0.7529.into(), 0.7529.into(), 0.9412.into()];
+        let black: Vec<Object> = vec![0.into(), 0.into(), 0.into()];
+        let ops = vec![
+            op("q", vec![]),
+            op("rg", mark.clone()),
+            op("TJ", vec![Object::string_literal("x")]),
+            op("Q", vec![]),
+            op("rg", black),
+            op("Tj", vec![Object::string_literal("edit")]),
+            op("rg", mark),
+            op("g", vec![0.into()]),
+            op("Tj", vec![Object::string_literal("grey")]),
+        ];
+        let (kept, removed) = filter_text(ops.clone(), true);
+        assert!(removed);
+        let names: Vec<&str> = kept.iter().map(|o| o.operator.as_str()).collect();
+        assert_eq!(names, ["q", "rg", "Q", "rg", "Tj", "rg", "g", "Tj"]);
+        // Without marks to redraw, nothing is removed.
+        assert!(!filter_text(ops, false).1);
     }
 
     #[test]

@@ -141,8 +141,32 @@ fn kind(chars: usize, image_share: f32) -> PageKind {
 /// Editing marks drawn in a light purple-blue (edrex: `#c0c0f0`, the double bars at
 /// insertions and the cross at deletions): not part of the text, not OCR'd.
 pub fn is_mark(c: &PdfColor) -> bool {
-    let (r, g, b) = (c.red() as i32, c.green() as i32, c.blue() as i32);
+    is_mark_rgb(c.red(), c.green(), c.blue())
+}
+
+/// `is_mark` on 8-bit RGB components.
+pub fn is_mark_rgb(r: u8, g: u8, b: u8) -> bool {
+    let (r, g, b) = (r as i32, g as i32, b as i32);
     b >= r + 30 && b >= g + 30 && r >= 100 && g >= 100
+}
+
+/// Boxes (left, bottom, right, top, in PDF points) of the page's text objects drawn in
+/// the mark colour: edrex's deletion crosses `✗`, which okra redraws as lines so they
+/// stay visible but are no text (ADR-0037).
+pub fn mark_boxes(page: &PdfPage) -> Vec<[f32; 4]> {
+    page.objects()
+        .iter()
+        .filter(|o| o.as_text_object().is_some() && o.fill_color().is_ok_and(|c| is_mark(&c)))
+        .filter_map(|o| o.bounds().ok())
+        .map(|b| {
+            [
+                b.left().value,
+                b.bottom().value,
+                b.right().value,
+                b.top().value,
+            ]
+        })
+        .collect()
 }
 
 /// Page `index` of the PDF at `path` rendered without its text objects and editing marks

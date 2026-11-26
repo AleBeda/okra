@@ -30,7 +30,15 @@ fn main() -> anyhow::Result<()> {
         layout::analyze(&ocr).to_page_text()
     };
     let out = std::env::temp_dir().join(format!("okra-layer-check-{}.pdf", std::process::id()));
-    pdfwrite::write(&input, &[(page_no, &text)], &out)?;
+    pdfwrite::write(
+        &input,
+        &[pdfwrite::Layer {
+            page: page_no,
+            text: &text,
+            marks: &[],
+        }],
+        &out,
+    )?;
 
     let doc = raster::open(&pdfium, &out)?;
     let page = doc.pages().get(page_no as i32 - 1)?;

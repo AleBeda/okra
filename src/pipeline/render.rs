@@ -33,6 +33,7 @@ enum Request {
     Info(PathBuf, Reply<Info>),
     Image(PathBuf, usize, Reply<GrayImage>),
     ScanImage(PathBuf, usize, Reply<GrayImage>),
+    Marks(PathBuf, usize, Reply<Vec<[f32; 4]>>),
     Glyphs(PathBuf, usize, Reply<(Vec<Glyph>, u32, u32)>),
     Text(PathBuf, usize, Reply<String>),
     Close(PathBuf),
@@ -91,6 +92,11 @@ impl Render {
         self.ask(|r| Request::ScanImage(path.into(), index, r))
     }
 
+    /// Boxes of page `index`'s edit marks drawn as text (`raster::mark_boxes`).
+    pub fn marks(&self, path: &Path, index: usize) -> Result<Vec<[f32; 4]>> {
+        self.ask(|r| Request::Marks(path.into(), index, r))
+    }
+
     /// The visible characters of page `index` with pixel boxes, and the image size.
     pub fn glyphs(&self, path: &Path, index: usize) -> Result<(Vec<Glyph>, u32, u32)> {
         self.ask(|r| Request::Glyphs(path.into(), index, r))
@@ -143,6 +149,13 @@ fn serve(rx: Receiver<Request>, ready: Sender<Result<(), String>>) {
             }
             Request::ScanImage(path, index, reply) => {
                 let r = raster::render_scan_only(&pdfium, &path, index, DPI);
+                let _ = reply.send(r.map_err(err));
+            }
+            Request::Marks(path, index, reply) => {
+                let r = cached(&pdfium, &path, &mut open).and_then(|i| {
+                    let page = open[i].1.pages().get(index as i32)?;
+                    Ok(raster::mark_boxes(&page))
+                });
                 let _ = reply.send(r.map_err(err));
             }
             Request::Glyphs(path, index, reply) => {

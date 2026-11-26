@@ -44,13 +44,21 @@ pub struct Plan {
     pub forced: bool,
 }
 
+/// A scan with a text overlay (ADR-0037).
+#[derive(Debug)]
+pub struct Overlay {
+    /// The text layer: only the OCR'd words, as the overlay's text is already in the PDF.
+    pub layer: PageText,
+    /// Edit marks drawn as text (`raster::mark_boxes`): redrawn as lines.
+    pub marks: Vec<[f32; 4]>,
+}
+
 /// One page's result.
 #[derive(Debug)]
 pub enum Page {
-    /// OCR'd page (gets a text layer), with the language it was read in, and for a scan
-    /// with a text overlay (ADR-0037) the layer: only the OCR'd words, as the overlay's
-    /// text is already in the PDF (`None`: the layout's text).
-    Ocr(PageLayout, Lang, Option<PageText>),
+    /// OCR'd page (gets a text layer), with the language it was read in, and what is
+    /// special about a scan with a text overlay (ADR-0037).
+    Ocr(PageLayout, Lang, Option<Overlay>),
     /// Born-digital page laid out from its own text (ADR-0015): no text layer.
     Digital(PageLayout),
     /// Born-digital page whose text pdfium can't map to characters: raw extraction.
@@ -109,7 +117,11 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         // The scan's OCR and the PDF's own text (header, edits), merged line by line.
         let (glyphs, w, h) = render.glyphs(path, index)?;
         let merged = order::overlay(&text, &digital::page_text(&glyphs, w, h));
-        return Ok(Page::Ocr(layout::analyze(&merged), lang, Some(text)));
+        let overlay = Overlay {
+            layer: text,
+            marks: render.marks(path, index)?,
+        };
+        return Ok(Page::Ocr(layout::analyze(&merged), lang, Some(overlay)));
     }
     Ok(Page::Ocr(layout::analyze(&text), lang, None))
 }
@@ -132,16 +144,23 @@ pub fn assemble(
         .collect();
     layout::reconcile(&mut laid_out);
 
-    let texts: Vec<(u32, PageText)> = pages
+    let texts: Vec<(u32, PageText, &[[f32; 4]])> = pages
         .iter()
         .enumerate()
         .filter_map(|(i, p)| match p {
-            Page::Ocr(_, _, Some(layer)) => Some((i as u32 + 1, layer.clone())),
-            Page::Ocr(l, _, None) => Some((i as u32 + 1, l.to_page_text())),
+            Page::Ocr(_, _, Some(o)) => Some((i as u32 + 1, o.layer.clone(), &o.marks[..])),
+            Page::Ocr(l, _, None) => Some((i as u32 + 1, l.to_page_text(), &[][..])),
             Page::Digital(_) | Page::Extracted(_) => None,
         })
         .collect();
-    let layers: Vec<(u32, &PageText)> = texts.iter().map(|(n, t)| (*n, t)).collect();
+    let layers: Vec<pdfwrite::Layer> = texts
+        .iter()
+        .map(|(n, t, m)| pdfwrite::Layer {
+            page: *n,
+            text: t,
+            marks: m,
+        })
+        .collect();
     pdfwrite::write(&plan.path, &layers, output_pdf)?;
 
     let contents: Vec<PageContent> = pages

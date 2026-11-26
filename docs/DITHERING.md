@@ -1,0 +1,19 @@
+# Investigation: dithered scans (owner request, 2026-11-27)
+
+Many EPO scans (e.g. `tests/corpus/edrex/EP24727998-EDREX_CLEAN.pdf`) have thin serif type whose strokes are full of small white pinholes: dithering left by an earlier grey-to-bilevel conversion. Tesseract misreads them (`prionty`, `{6601}` for `[0001]`, `mchude an ambient Hight sensor`); `tessdata_best` doesn't help. Goal: find image preprocessing that restores the strokes before OCR, measure what it gains and costs, and apply it only where needed.
+
+## Candidate methods
+1. **Pinhole filling by area** (most targeted): binarize; fill white connected components that are enclosed by ink and smaller than a few pixels (pinholes), keeping real counters (`e`, `o`, `a`, which are much larger). Implementable with `imageproc` (MIT) connected components.
+2. **Morphological closing** (dilate, then erode; 2×2 or 3×3): fills holes and gaps, but may merge letters in tight type.
+3. **Median filter** 3×3 on grey, then threshold.
+4. **Gaussian blur** (σ ≈ 0.7–1.2 px) then a local threshold (Sauvola): turns the dither back into grey ink and re-binarizes.
+5. **Upscale ×2** (bicubic) + blur + threshold: Tesseract prefers a larger x-height; doubles OCR time.
+6. **Tesseract settings**: its own Sauvola thresholding (`thresholding_method`), no preprocessing at all.
+
+## When to apply
+Detect dithering per page before OCR: share of tiny enclosed white holes per unit of ink (cheap with the same connected components). Only flagged pages pay the cost; clean scans and born-digital pages are untouched.
+
+## Benchmark
+- **Data:** dithered pages with a known text. Best: the same document as a born-digital publication: e.g. the EP A1 (or WO) publication of EP24727998 from the EP Register / Espacenet (owner to download into `tests/corpus/dither/`), page-aligned like the other layout references. Plus 1–2 more dithered EPO scans with references, and the clean sets of `scripts/layout_eval.sh` as a no-harm check.
+- **Metrics:** word F1 and 4-gram F1 (as `layout_eval`), paragraph-number recall (`[0001]` misreads), and milliseconds per page for the preprocessing and for OCR (preprocessing can change OCR time too).
+- **Procedure:** an `examples/dither_eval.rs` that renders each page, applies each method (with its parameters), OCRs it and scores it; a table in `docs/BENCHMARK.md`. Pick the method with the best F1 gain per millisecond; gate the dithered set in `layout_eval.sh`.
