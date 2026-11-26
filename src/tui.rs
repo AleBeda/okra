@@ -408,6 +408,70 @@ fn global(v: &View) -> f64 {
     }
 }
 
+/// Lines for the help text in the footer.
+const HELP_LINES: usize = 2;
+
+/// `text` in at most `max` lines of `width` characters, broken between its ` · ` items
+/// (an item too long for a line is broken between words, a word too long for a line is
+/// cut). If it needs more lines, the last one ends with `· …` (or `…` if that doesn't fit).
+fn fit(text: &str, width: usize, max: usize) -> Vec<String> {
+    let width = width.max(2);
+    let len = |s: &str| s.chars().count();
+    // Pieces that fit a line; `true` if the piece starts a new item.
+    let mut pieces: Vec<(String, bool)> = Vec::new();
+    for item in text.split(" · ") {
+        if len(item) <= width {
+            pieces.push((item.to_string(), true));
+            continue;
+        }
+        let mut cur = String::new();
+        let mut first = true;
+        for word in item.split(' ') {
+            let word: String = word.chars().take(width).collect();
+            if !cur.is_empty() && len(&cur) + 1 + len(&word) > width {
+                pieces.push((std::mem::take(&mut cur), first));
+                first = false;
+            }
+            if !cur.is_empty() {
+                cur.push(' ');
+            }
+            cur += &word;
+        }
+        pieces.push((cur, first));
+    }
+    let mut lines: Vec<String> = Vec::new();
+    for (piece, new_item) in pieces {
+        let sep = if new_item { " · " } else { " " };
+        match lines.last_mut() {
+            Some(l) if len(l) + len(sep) + len(&piece) <= width => {
+                l.push_str(sep);
+                l.push_str(&piece);
+            }
+            _ => lines.push(piece),
+        }
+    }
+    if lines.len() > max {
+        lines.truncate(max);
+        let last = lines.last_mut().expect("max >= 1");
+        // After a whole item: "… · …" says more items follow.
+        if len(last) + 4 <= width {
+            last.push_str(" · …");
+            return lines;
+        }
+        // Else make room for the ellipsis, preferably at an item boundary.
+        while len(last) + 1 > width {
+            match last.rfind(" · ") {
+                Some(i) => last.truncate(i),
+                None => {
+                    last.pop();
+                }
+            }
+        }
+        last.push('…');
+    }
+    lines
+}
+
 /// Log entries loaded from the state DB (newest first).
 const LOG_ENTRIES: usize = 200;
 
@@ -489,8 +553,9 @@ const SPLIT_STEP: u16 = 5;
 const SPLIT_MIN: u16 = 15;
 const SPLIT_MAX: u16 = 85;
 const LOG_MIN: u16 = 3;
-/// Rows of the fixed parts (header 1, overall bar 3, footer 3) and the queue's minimum 6.
-const FIXED_ROWS: u16 = 13;
+/// Rows of the fixed parts (header 1, overall bar 3, footer 4: border, settings, two help
+/// lines) and the queue's minimum 6.
+const FIXED_ROWS: u16 = 14;
 
 /// The tallest log pane that leaves the other panes their minimum (`rows` = terminal height).
 fn max_log(rows: u16) -> u16 {
@@ -507,7 +572,7 @@ pub fn draw(f: &mut Frame, v: &View) {
         Constraint::Min(6),
         Constraint::Length(3),
         Constraint::Length(log_height),
-        Constraint::Length(3),
+        Constraint::Length(4),
     ])
     .areas(f.area());
     let resizing = matches!(v.prompt, Some(Prompt::Resize));
@@ -622,19 +687,28 @@ pub fn draw(f: &mut Frame, v: &View) {
         if s.txt { "on" } else { "off" }
     );
     let help = match &v.prompt {
-        Some(Prompt::AddDir(t)) => format!("add directory: {t}▏ (Enter / Esc)"),
+        Some(Prompt::AddDir(t)) => format!("add directory: {t}▏ · Enter ok · Esc cancel"),
         Some(Prompt::Resize) => "resize: ←/→ vertical divider · ↑/↓ horizontal divider · Esc done".into(),
-        Some(Prompt::Confirm(Action::ForgetFiles)) => "forget all processed, failed and dismissed files? They are checked again; files okra already converted stay skipped (marker). y/n".into(),
+        Some(Prompt::Confirm(Action::ForgetFiles)) => "forget all done, failed and dismissed files? They are checked again; converted files stay skipped · y/n".into(),
         Some(Prompt::Confirm(a)) => format!("{a:?}? y/n"),
         None if !v.message.is_empty() => v.message.clone(),
         None => match v.focus {
-            Focus::Dirs => "a add · x remove · K/J move · Tab next pane · p pause · +/- cores · c clear queue · L clear log · D clear dirs · F forget files · r resize · q quit".into(),
-            Focus::Queue | Focus::Log => "↑/↓ PgUp/PgDn Home/End scroll · Tab next pane · p pause · +/- cores · c clear queue · L clear log · F forget files · r resize · q quit".into(),
-            Focus::Settings => "l language · t txt · m md · n md name · Tab next pane · q quit".into(),
+            Focus::Dirs => "a add · x remove · K/J move · p pause · +/- cores · c/L/D clear queue/log/dirs · F forget files · r resize · Tab pane · q quit".into(),
+            Focus::Queue | Focus::Log => "↑↓ PgUp/PgDn Home/End scroll · p pause · +/- cores · c/L clear queue/log · F forget files · r resize · Tab pane · q quit".into(),
+            Focus::Settings => "l language · t txt · m md · n md name · Tab pane · q quit".into(),
         },
     };
     f.render_widget(
-        Paragraph::new(vec![Line::from(settings), Line::from(help)]).block(
+        Paragraph::new(
+            std::iter::once(Line::from(settings))
+                .chain(
+                    fit(&help, footer.width as usize, HELP_LINES)
+                        .into_iter()
+                        .map(Line::from),
+                )
+                .collect::<Vec<_>>(),
+        )
+        .block(
             Block::new()
                 .borders(Borders::TOP)
                 .border_style(focused(Focus::Settings)),
@@ -785,8 +859,8 @@ mod tests {
         let buf = t.backend().buffer();
         // The queue pane starts at 25% of the width; the log pane is 12 rows above the footer.
         assert_eq!(buf[(25, 1)].symbol(), "┌");
-        assert_eq!(buf[(0, 30 - 3 - 12)].symbol(), "┌");
-        let row: String = (0..100).map(|x| buf[(x, 29)].symbol()).collect();
+        assert_eq!(buf[(0, 30 - 4 - 12)].symbol(), "┌");
+        let row: String = (0..100).map(|x| buf[(x, 28)].symbol()).collect();
         assert!(row.contains("resize:"), "{row}");
     }
 
@@ -806,6 +880,33 @@ mod tests {
         (0..h)
             .map(|y| (0..w).map(|x| buf[(x, y)].symbol()).collect())
             .collect()
+    }
+
+    #[test]
+    fn help_fits_two_lines_or_ends_with_an_ellipsis() {
+        let help = "a add · x remove · K/J move · p pause · q quit";
+        assert_eq!(fit(help, 80, 2), vec![help]);
+        assert_eq!(
+            fit(help, 30, 2),
+            vec!["a add · x remove · K/J move", "p pause · q quit"]
+        );
+        assert_eq!(fit(help, 16, 2), vec!["a add · x remove", "K/J move · …"]);
+        // Each line within the width; long prompts break between words.
+        let prompt = "forget all done, failed and dismissed files? They are checked again · y/n";
+        assert_eq!(
+            fit(prompt, 40, 2),
+            vec![
+                "forget all done, failed and dismissed",
+                "files? They are checked again · y/n"
+            ]
+        );
+        let lines = fit(prompt, 30, 2);
+        assert_eq!(lines.len(), 2);
+        assert!(lines.iter().all(|l| l.chars().count() <= 30), "{lines:?}");
+        assert!(lines[1].ends_with('…'), "{lines:?}");
+        for (text, w) in [(help, 7), (prompt, 3)] {
+            assert!(fit(text, w, 2).iter().all(|l| l.chars().count() <= w));
+        }
     }
 
     #[test]
