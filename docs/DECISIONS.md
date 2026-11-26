@@ -199,6 +199,7 @@ Implements ADR-0005 (top-level directories), ADR-0008 (stability) and ADR-0010 (
 - **Command-line overrides** (`--dir` repeatable, `--cores`, `--lang`, `--text`, `--md-name`) apply to the session only (ADR-0009). Changes made in the UI are saved, field by field, so an override the user didn't touch in the UI never reaches the file.
 - **Screen:** header with `LONG_VERSION`, run state, core cap and ETA; directories (priority order); queue with a progress bar per file; global progress bar (pages done this session against those plus the remaining ones; files not yet prepared count with the average page count); log from the state DB (persists across runs); settings line and key help.
 - **Keys:** `a` add directory, `x` remove, `K`/`J` move up/down (queued files are re-ranked), `D` clear directories, `c` clear queue (files dismissed, ADR-0007), `L` clear log, `p` pause/resume, `+`/`-` cores (applied at once), `Tab` settings (`l` language, `t` txt, `m` md, `n` Markdown name), `q` quit. Clearing asks y/n.
+- *Addendum 2026-11-26:* `F` forgets all files in the state database (ADR-0034).
 - **Startup and directory changes:** temporary files older than 10 minutes in monitored directories are removed (leftovers of an interrupted run); removing a directory drops its queued files.
 
 
@@ -236,3 +237,9 @@ Found on `us_a` (US5913228 against the USPTO layer); the owner approved both fix
 - **OCR repairs** (OCR'd pages only, before the layout, so the text layer gets them too; `fixups::ocr`): `¢)` / `(¢)` → `c)` / `(c)` (claim/list steps; a cent sign before a parenthesis doesn't occur in patents); `™` closing a quotation opened by `“` on the same line → `”` (`“admask™`). A `™` without an open quote is left alone (real trademarks, `Brand™`).
 - **Not done:** `log,(` for `log₂(` (subscript): guessing the subscript could be wrong elsewhere.
 - **Eval:** the reference's line-end hyphens get the same evidence (`examples/layout_eval.rs`). `pdftotext` already joins hyphenated line ends itself, blindly (`twodimensional`, `broadcasthandheld` mid-line in the EP B1 reference), so the corrected output scores slightly lower there: epd_b1 4-gram gate 0.993 → 0.992; every changed word was checked to be a correction (`pre-set`, `two-dimensional`, `broadcast-handheld`).
+
+## ADR-0034 — Forgetting files in the state database · Accepted · 2026-11-26 (owner request)
+The owner asked for a way to clear the table of processed files.
+- **CLI:** `okra forget FILE...` deletes the records of those files (matched by content hash, as original or as okra's output); `okra forget --all` deletes every record (done, failed, dismissed). Logged. **TUI:** `F` (with a y/n question) forgets all, then the watcher hands every file in the monitored directories to the scheduler again (`Watcher::rehand`).
+- **Effect:** failed (2 attempts) and dismissed files are tried again. Files okra already converted are **not** OCR'd again: they carry the `/OkraVersion` marker (ADR-0007, ADR-0029), so the check skips them and records them anew. That's deliberate: re-OCRing okra's own output would OCR the OCR'd file and make another backup. To OCR a document again, process its backup `X.ORIG.pdf` copied to a new name. A "re-OCR from backup" command can be added if the owner wants it.
+- The log is separate (`L` / `clear_log`), unchanged.

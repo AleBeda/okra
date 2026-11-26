@@ -396,6 +396,14 @@ impl Scheduler {
         self.shared.state().recent_log(limit).unwrap_or_default()
     }
 
+    /// Forgets every file in the state DB (ADR-0034); returns how many records.
+    pub fn forget_all(&self) -> usize {
+        let state = self.shared.state();
+        let n = state.forget_all().unwrap_or(0);
+        let _ = state.log(None, "forget", &format!("{n} file record(s) forgotten"));
+        n
+    }
+
     pub fn clear_log(&self) {
         let _ = self.shared.state().clear_log();
     }

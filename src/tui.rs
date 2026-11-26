@@ -48,6 +48,8 @@ pub struct View {
     /// Text being typed (adding a directory) or a question awaiting y/n.
     pub prompt: Option<Prompt>,
     pub message: String,
+    /// The state DB was cleared: the watcher hands its files again.
+    pub recheck: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -61,6 +63,8 @@ pub enum Action {
     ClearQueue,
     ClearLog,
     ClearDirs,
+    /// Forget processed, failed and dismissed files (state DB, ADR-0034).
+    ForgetFiles,
 }
 
 /// Runs the UI until the user quits. `session` is the effective settings (with command-line
@@ -86,6 +90,7 @@ pub fn run(
         pages_done: 0,
         prompt: None,
         message: String::new(),
+        recheck: false,
     };
     let mut terminal = ratatui::init();
     let mut last_poll = Instant::now() - Duration::from_secs(1);
@@ -112,6 +117,9 @@ pub fn run(
                 let before = view.settings.clone();
                 if !handle(key, &mut view, sched) {
                     return Ok(());
+                }
+                if std::mem::take(&mut view.recheck) {
+                    watcher.rehand();
                 }
                 if view.settings != before {
                     apply(&before, &view.settings, sched, &mut watcher);
@@ -226,6 +234,13 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
                     }
                     Action::ClearLog => sched.clear_log(),
                     Action::ClearDirs => v.settings.dirs.clear(),
+                    Action::ForgetFiles => {
+                        let n = sched.forget_all();
+                        v.recheck = true;
+                        v.message = format!(
+                            "{n} file record(s) forgotten; watched directories are checked again"
+                        );
+                    }
                 }
             }
             return true;
@@ -256,6 +271,7 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
         KeyCode::Char('c') => v.prompt = Some(Prompt::Confirm(Action::ClearQueue)),
         KeyCode::Char('L') => v.prompt = Some(Prompt::Confirm(Action::ClearLog)),
         KeyCode::Char('D') => v.prompt = Some(Prompt::Confirm(Action::ClearDirs)),
+        KeyCode::Char('F') => v.prompt = Some(Prompt::Confirm(Action::ForgetFiles)),
         KeyCode::Char('a') => v.prompt = Some(Prompt::AddDir(String::new())),
         KeyCode::Up | KeyCode::Char('k') if v.focus == Focus::Dirs => {
             v.selected = v.selected.saturating_sub(1)
@@ -423,10 +439,11 @@ pub fn draw(f: &mut Frame, v: &View) {
     );
     let help = match &v.prompt {
         Some(Prompt::AddDir(t)) => format!("add directory: {t}▏ (Enter / Esc)"),
+        Some(Prompt::Confirm(Action::ForgetFiles)) => "forget all processed, failed and dismissed files? They are checked again; files okra already converted stay skipped (marker). y/n".into(),
         Some(Prompt::Confirm(a)) => format!("{a:?}? y/n"),
         None if !v.message.is_empty() => v.message.clone(),
         None => match v.focus {
-            Focus::Dirs => "a add · x remove · K/J move · Tab settings · p pause · +/- cores · c clear queue · L clear log · D clear dirs · q quit".into(),
+            Focus::Dirs => "a add · x remove · K/J move · Tab settings · p pause · +/- cores · c clear queue · L clear log · D clear dirs · F forget files · q quit".into(),
             Focus::Settings => "l language · t txt · m md · n md name · Tab directories · q quit".into(),
         },
     };
@@ -511,6 +528,7 @@ mod tests {
             pages_done: 6,
             prompt: None,
             message: String::new(),
+            recheck: false,
         }
     }
 

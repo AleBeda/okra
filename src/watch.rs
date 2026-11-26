@@ -98,6 +98,13 @@ impl Watcher {
     }
 
     /// The monitored directories, in rank order.
+    /// Hands every stable file again at the next `poll` (after the state DB was cleared).
+    pub fn rehand(&mut self) {
+        for t in self.tracks.values_mut() {
+            t.handed = false;
+        }
+    }
+
     pub fn dirs(&self) -> &[PathBuf] {
         &self.dirs
     }
@@ -274,6 +281,19 @@ mod tests {
         assert_eq!(w.poll(after(t0, SETTLE)), vec![(0, f.clone())]);
         assert!(w.poll(after(t0, SETTLE * 2)).is_empty());
         assert!(w.poll(after(t0, RESCAN * 2)).is_empty());
+    }
+
+    #[test]
+    fn rehand_hands_stable_files_again() {
+        let tmp = TempDir::new();
+        let f = tmp.0.join("a.pdf");
+        fs::write(&f, b"one").unwrap();
+        let mut w = Watcher::new(vec![tmp.0.clone()], SETTLE);
+        let t0 = Instant::now();
+        w.poll(t0);
+        assert_eq!(w.poll(after(t0, SETTLE)).len(), 1);
+        w.rehand();
+        assert_eq!(w.poll(after(t0, SETTLE * 2)), vec![(0, f)]);
     }
 
     #[test]

@@ -102,6 +102,20 @@ enum Command {
         #[arg(long)]
         cores: Option<usize>,
     },
+    /// Forget files in the state database, so they are checked again when next seen:
+    /// FILE... forgets those files (as originals or as okra's output); --all forgets every
+    /// processed, failed and dismissed file. Files okra converted still carry its marker
+    /// and stay skipped; to OCR one again, process its backup X.ORIG.pdf under a new name.
+    Forget {
+        #[arg(required_unless_present = "all", conflicts_with = "all")]
+        files: Vec<PathBuf>,
+        #[arg(long)]
+        all: bool,
+        /// State database [default: $OKRA_STATE, else okra/state.sqlite in the user's
+        /// local data directory].
+        #[arg(long)]
+        state: Option<PathBuf>,
+    },
 }
 
 #[derive(Clone, Copy, PartialEq, ValueEnum)]
@@ -205,6 +219,31 @@ fn main() -> Result<()> {
                         bail!("{failed} file(s) failed (details in the state database log)");
                     }
                 }
+            }
+        }
+        Some(Command::Forget { files, all, state }) => {
+            let state = State::open(&state_path(state)?)?;
+            if all {
+                let n = state.forget_all()?;
+                state.log(None, "forget", &format!("{n} file record(s) forgotten"))?;
+                println!("{n} file record(s) forgotten");
+            }
+            for f in &files {
+                let hash = okra::state::hash_file(f)
+                    .with_context(|| format!("cannot read {}", f.display()))?;
+                let n = state.forget(&hash)?;
+                let shown = f.display().to_string();
+                if n > 0 {
+                    state.log(Some(&shown), "forget", "record forgotten")?;
+                }
+                println!(
+                    "{shown}: {}",
+                    if n > 0 {
+                        "forgotten"
+                    } else {
+                        "not in the state database"
+                    }
+                );
             }
         }
         Some(Command::Watch {

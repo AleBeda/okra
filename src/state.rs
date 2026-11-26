@@ -221,6 +221,20 @@ impl State {
         Ok(())
     }
 
+    /// Forgets every file (done, failed, dismissed): they are checked again when next seen.
+    /// Returns how many records were deleted.
+    pub fn forget_all(&self) -> rusqlite::Result<usize> {
+        self.conn.execute("DELETE FROM files", [])
+    }
+
+    /// Forgets the file with content `hash`, as input or as okra's output.
+    pub fn forget(&self, hash: &str) -> rusqlite::Result<usize> {
+        self.conn.execute(
+            "DELETE FROM files WHERE input_hash = ?1 OR output_hash = ?1",
+            params![hash],
+        )
+    }
+
     /// Deletes all log entries.
     pub fn clear_log(&self) -> rusqlite::Result<()> {
         self.conn.execute("DELETE FROM log", []).map(|_| ())
@@ -276,6 +290,20 @@ mod tests {
         let by_out = s.find_by_hash("out1").unwrap().unwrap();
         assert_eq!(by_out.input_hash, "in1");
         assert_eq!(s.find_by_hash("nope").unwrap(), None);
+    }
+
+    #[test]
+    fn forget_one_by_either_hash_or_all() {
+        let s = State::open_in_memory().unwrap();
+        s.record_done("/a/x.pdf", "in1", Some("out1")).unwrap();
+        s.record_failure("/a/y.pdf", "in2", "boom").unwrap();
+        s.dismiss("/a/z.pdf", "in3").unwrap();
+        assert_eq!(s.forget("out1").unwrap(), 1);
+        assert_eq!(s.find_by_hash("in1").unwrap(), None);
+        assert_eq!(s.forget("nope").unwrap(), 0);
+        assert_eq!(s.forget_all().unwrap(), 2);
+        assert_eq!(s.find_by_hash("in2").unwrap(), None);
+        assert_eq!(s.find_by_hash("in3").unwrap(), None);
     }
 
     #[test]
