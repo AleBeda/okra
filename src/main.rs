@@ -48,6 +48,9 @@ struct Cli {
     /// Terminal UI: file name of the Markdown output.
     #[arg(long)]
     md_name: Option<MdName>,
+    /// Terminal UI: flowcharts on drawing sheets as mermaid in the text files (best effort).
+    #[arg(long)]
+    mermaid: bool,
     /// Settings file [default: okra/settings.toml in the user's config directory].
     #[arg(long)]
     settings: Option<PathBuf>,
@@ -103,6 +106,9 @@ enum Command {
         /// Worker threads (cores) [default: all; at most the machine's].
         #[arg(long)]
         cores: Option<usize>,
+        /// Flowcharts on drawing sheets as mermaid in the text files (best effort).
+        #[arg(long)]
+        mermaid: bool,
     },
     /// Watch directories and OCR new PDF files in place, without the terminal UI.
     ///
@@ -130,6 +136,9 @@ enum Command {
         /// Worker threads (cores) [default: all; at most the machine's].
         #[arg(long)]
         cores: Option<usize>,
+        /// Flowcharts on drawing sheets as mermaid in the text files (best effort).
+        #[arg(long)]
+        mermaid: bool,
     },
     /// Forget files in the state database, so failed and dismissed ones are retried.
     ///
@@ -197,6 +206,9 @@ fn main() -> Result<()> {
                 session.txt = t.contains(&TextFormat::Txt);
                 session.md = t.contains(&TextFormat::Md);
             }
+            if cli.mermaid {
+                session.mermaid = true;
+            }
             if let Some(m) = cli.md_name {
                 session.md_name = m;
             }
@@ -220,6 +232,7 @@ fn main() -> Result<()> {
             md_name,
             state,
             cores: n,
+            mermaid,
         }) => {
             let language = parse_lang(&lang)?;
             let txt = text.contains(&TextFormat::Txt);
@@ -241,6 +254,7 @@ fn main() -> Result<()> {
                         &mut engines,
                         language,
                         workers,
+                        mermaid,
                     )?
                 }
                 None => {
@@ -249,6 +263,7 @@ fn main() -> Result<()> {
                         txt,
                         md,
                         retry: Retry::default(),
+                        mermaid,
                     };
                     let (sched, events) =
                         scheduler(tessdata, models, state, opts, cores(n), render)?;
@@ -296,12 +311,14 @@ fn main() -> Result<()> {
             md_name,
             state,
             cores: n,
+            mermaid,
         }) => {
             let opts = job::Options {
                 language: parse_lang(&lang)?,
                 txt: text.contains(&TextFormat::Txt),
                 md: text.contains(&TextFormat::Md).then_some(md_name),
                 retry: Retry::default(),
+                mermaid,
             };
             let (sched, events) =
                 scheduler(tessdata, models, state, opts, cores(n), Render::start()?)?;
@@ -532,11 +549,13 @@ fn process_to(
     engines: &mut Engines,
     language: Option<Lang>,
     workers: usize,
+    mermaid: bool,
 ) -> Result<()> {
     let txt = txt.then(|| output.with_extension("txt"));
     let md = md.map(|m| m.path(output));
     let start = Instant::now();
-    let plan = pipeline::plan(render, input, engines, language)?;
+    let mut plan = pipeline::plan(render, input, engines, language)?;
+    plan.mermaid = mermaid;
     let total = plan.info.pages();
     let next = std::sync::atomic::AtomicUsize::new(0);
     let done = std::sync::atomic::AtomicUsize::new(0);

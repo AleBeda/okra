@@ -23,6 +23,8 @@ pub struct Settings {
     pub split: u16,
     /// Terminal UI: height of the log pane, rows (the horizontal divider).
     pub log_height: u16,
+    /// Flowcharts on drawing sheets as mermaid in the text files (ADR-0042).
+    pub mermaid: bool,
 }
 
 impl Default for Settings {
@@ -36,6 +38,7 @@ impl Default for Settings {
             md_name: MdName::Md,
             split: 40,
             log_height: 8,
+            mermaid: false,
         }
     }
 }
@@ -119,6 +122,7 @@ mod tests {
             md_name: MdName::UnderscoreMdTxt,
             split: 30,
             log_height: 12,
+            mermaid: true,
         };
         s.save(&p).unwrap();
         assert_eq!(Settings::load(&p).unwrap(), s);

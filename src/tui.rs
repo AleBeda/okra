@@ -207,6 +207,9 @@ fn carry(before: &Settings, after: &Settings, mut saved: Settings) -> Settings {
     if before.log_height != after.log_height {
         saved.log_height = after.log_height;
     }
+    if before.mermaid != after.mermaid {
+        saved.mermaid = after.mermaid;
+    }
     saved
 }
 
@@ -217,6 +220,7 @@ pub fn options(s: &Settings) -> job::Options {
         txt: s.txt,
         md: s.md.then_some(s.md_name),
         retry: fsops::Retry::default(),
+        mermaid: s.mermaid,
     }
 }
 
@@ -439,6 +443,7 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
         }
         KeyCode::Char('t') => v.settings.txt = !v.settings.txt,
         KeyCode::Char('m') => v.settings.md = !v.settings.md,
+        KeyCode::Char('g') => v.settings.mermaid = !v.settings.mermaid,
         KeyCode::Char('n') => {
             v.settings.md_name = match v.settings.md_name {
                 MdName::Md => MdName::MdTxt,
@@ -838,6 +843,7 @@ fn settings_line(v: &View) -> Line<'static> {
         ("t", "txt", on(s.txt).to_string()),
         ("m", "md", on(s.md).to_string()),
         ("n", "md name", name.to_string()),
+        ("g", "flowcharts", on(s.mermaid).to_string()),
         ("+/-", "cores", s.effective_cores().to_string()),
     ];
     let mut spans = vec![Span::raw(" ")];
@@ -1075,7 +1081,9 @@ mod tests {
         let all = rows.join("\n");
         assert!(all.contains(" Settings "), "{all}");
         assert!(
-            all.contains("l language auto · t txt on · m md on · n md name X.md · +/- cores 1"),
+            all.contains(
+                "l language auto · t txt on · m md on · n md name X.md · g flowcharts off · +/- cores 1"
+            ),
             "{all}"
         );
         // Keys highlighted in the help line.

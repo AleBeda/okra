@@ -79,6 +79,8 @@ const MARK: char = '\u{E000}';
 pub struct Paragraph {
     text: String,
     markers: Vec<Marker>,
+    /// Written as is, unescaped (a mermaid code block, ADR-0042).
+    raw: bool,
 }
 
 impl Paragraph {
@@ -89,6 +91,9 @@ impl Paragraph {
         text: impl Fn(&str, bool) -> String,
         marker: impl Fn(&Marker) -> String,
     ) -> String {
+        if self.raw {
+            return self.text.clone();
+        }
         let mut out = String::new();
         let mut markers = self.markers.iter();
         for (i, line) in self.text.split('\n').enumerate() {
@@ -152,6 +157,7 @@ pub fn paragraphs(pages: &[PageContent]) -> Vec<Paragraph> {
             out.push(Paragraph {
                 text: joined.split_whitespace().collect::<Vec<_>>().join(" "),
                 markers: std::mem::take(markers),
+                raw: false,
             });
             cur.clear();
         }
@@ -161,6 +167,7 @@ pub fn paragraphs(pages: &[PageContent]) -> Vec<Paragraph> {
             out.push(Paragraph {
                 text: marks(pending.len()),
                 markers: std::mem::take(pending),
+                raw: false,
             });
         }
     };
@@ -179,7 +186,15 @@ pub fn paragraphs(pages: &[PageContent]) -> Vec<Paragraph> {
                         .trim_end()
                         .to_string(),
                     markers: std::mem::take(&mut pending),
+                    raw: false,
                 });
+                if let Some(m) = &layout.flowchart {
+                    out.push(Paragraph {
+                        text: format!("```mermaid\n{}```", m),
+                        markers: Vec::new(),
+                        raw: true,
+                    });
+                }
             }
             PageContent::Layout(layout) => {
                 for b in &layout.body {
@@ -213,6 +228,7 @@ pub fn paragraphs(pages: &[PageContent]) -> Vec<Paragraph> {
                 out.push(Paragraph {
                     text: format!("{} {}", marks(pending.len()), lines.join("\n")),
                     markers: std::mem::take(&mut pending),
+                    raw: false,
                 });
             }
         }
@@ -350,6 +366,7 @@ pub(crate) mod tests {
             page_label: page_label.map(|n| PageNumber::Printed(n.into())),
             evidence: Evidence::default(),
             drawing: None,
+            flowchart: None,
         }
     }
 

@@ -70,6 +70,8 @@ pub struct PageLayout {
     pub evidence: Evidence,
     /// A drawing sheet: what the text files say instead of its words (ADR-0041).
     pub drawing: Option<drawings::Sheet>,
+    /// The flowchart on the page as mermaid, if asked for and found (ADR-0042).
+    pub flowchart: Option<String>,
 }
 
 impl PageLayout {
@@ -483,6 +485,7 @@ pub fn analyze(page: &PageText) -> PageLayout {
         page_label: None,
         evidence: ev,
         drawing: None,
+        flowchart: None,
     };
     let lines: Vec<Line> = all_lines().cloned().collect();
     ev.figure_line = drawings::has_figure_line(&lines);
@@ -622,5 +625,6 @@ pub fn analyze(page: &PageText) -> PageLayout {
         page_label,
         evidence: ev,
         drawing: None,
+        flowchart: None,
     }
 }

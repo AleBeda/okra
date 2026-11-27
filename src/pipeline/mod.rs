@@ -3,6 +3,7 @@
 pub mod dither;
 pub mod engines;
 pub mod fixups;
+pub mod flowchart;
 pub mod lang;
 pub mod layout;
 pub mod md;
@@ -45,6 +46,8 @@ pub struct Plan {
     pub language: Decision,
     /// The language was set by the user: every page uses it.
     pub forced: bool,
+    /// Look for flowcharts on drawing sheets (ADR-0042); the caller sets it.
+    pub mermaid: bool,
 }
 
 /// A scan with a text overlay (ADR-0037, ADR-0040). Its own text is redrawn as images and
@@ -90,6 +93,7 @@ pub fn plan(
         info,
         language: decision,
         forced: language.is_some(),
+        mermaid: false,
     })
 }
 
@@ -123,7 +127,7 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
     };
     let mut text = engines.get(lang)?.recognize(&image, DPI)?;
     fixups::ocr(&mut text);
-    if kind == PageKind::Overlay {
+    let (mut layout, overlay) = if kind == PageKind::Overlay {
         // The scan's OCR and the PDF's own text (header, edits), merged line by line.
         let (glyphs, w, h) = render.glyphs(path, index)?;
         let merged = order::overlay(&text, &digital::page_text(&glyphs, w, h));
@@ -131,9 +135,16 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
             marks: render.marks(path, index)?,
             masks: render.text_masks(path, index)?,
         };
-        return Ok(Page::Ocr(layout::analyze(&merged), lang, Some(overlay)));
+        (layout::analyze(&merged), Some(overlay))
+    } else {
+        (layout::analyze(&text), None)
+    };
+    // Flowcharts on what may be a drawing sheet, while the image is at hand (ADR-0042).
+    let candidate = layout.drawing.is_some() || layout.evidence.figure_line;
+    if plan.mermaid && candidate {
+        layout.flowchart = flowchart::detect(&image, &text).map(|f| f.to_mermaid());
     }
-    Ok(Page::Ocr(layout::analyze(&text), lang, None))
+    Ok(Page::Ocr(layout, lang, overlay))
 }
 
 /// Stage 3: the document-level pass (ADR-0017/0019/0027), the PDF with its text layer and

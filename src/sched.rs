@@ -542,7 +542,10 @@ fn prepare(shared: &Shared, item: Item, engines: &mut Engines) {
     let started = Instant::now();
     let plan = pipeline::plan(&shared.render, &path, engines, shared.opts().language);
     let plan = match plan {
-        Ok(p) => Arc::new(p),
+        Ok(mut p) => {
+            p.mermaid = shared.opts().mermaid;
+            Arc::new(p)
+        }
         Err(e) => return failed(shared, item, &path, &hash, e),
     };
     let latin = plan.language.lang.is_latin();

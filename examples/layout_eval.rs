@@ -49,6 +49,7 @@ fn load(path: &Path) -> PageLayout {
             page_label: None,
             evidence: Evidence::default(),
             drawing: None,
+            flowchart: None,
         }
     } else {
         layout::analyze(&page)

@@ -172,3 +172,6 @@
 
 ### 2026-11-27 — Drawing sheets, step 1 (Opus)
 - Owner: tag drawing sheets, then flowcharts → mermaid (step 2); multimodal model on hold. ADR-0041: drawing sheets recognised (labels, figures, numerals; US sheet header; figure-only lines, also next to sheets), labelled `[[drawing sheet n/m]]` (filled or counted), described by figures, reference-sign legend from the description, numerals and description words. Born-digital drawing sheets now OCR'd. Checked on US5913228, EP3614251 A1 (born-digital), edrex files; gates unchanged. Committed locally (no CI).
+
+### 2026-11-27 — Flowcharts as mermaid, step 2 (Opus)
+- ADR-0042: opt-in (`--mermaid`, TUI `g`) flowchart detector in pure Rust (boxes = enclosed white regions, text by majority of white around letters, ids from step numbers, connectors = remaining ink, direction from top contacts, only unambiguous fan-outs/joins). Mermaid block after the sheet line in `.txt`/`.md`. Checked on US5913228 FIG. 8A/8B and EP3614251 A1 FIG. 5/23: boxes and texts good, edges correct but incomplete (merged connector trees skipped). Next steps listed in ADR-0042. Committed locally (no CI).

@@ -33,6 +33,8 @@ pub struct Options {
     /// Write the Markdown file under this name (ADR-0024).
     pub md: Option<MdName>,
     pub retry: Retry,
+    /// Flowcharts on drawing sheets as mermaid in the text files (ADR-0042).
+    pub mermaid: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -78,6 +78,10 @@ pub const KEYS: &[(Option<&str>, &str)] = &[
     (Some("m"), "write the Markdown file on / off"),
     (Some("n"), "Markdown file name: X.md, X.md.txt, X_md.txt"),
     (
+        Some("g"),
+        "flowcharts on drawing sheets as mermaid on / off (best effort)",
+    ),
+    (
         Some("a"),
         "add a directory or pattern (Tab completes; ~ = home, foo* · foo/* · foo/**)",
     ),
@@ -99,7 +103,7 @@ mod tests {
     #[test]
     fn guide_mentions_every_key_and_command() {
         for k in [
-            "?", "Tab", "p", "l", "t", "m", "n", "a", "c", "L", "F", "r", "q", "x", "D",
+            "?", "Tab", "p", "l", "t", "m", "n", "g", "a", "c", "L", "F", "r", "q", "x", "D",
         ] {
             assert!(KEYS.iter().any(|(key, _)| *key == Some(k)), "{k}");
         }
