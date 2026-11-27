@@ -169,3 +169,6 @@
 - edrex edits now selected in place in the PDF: overlay pages' own text redrawn as image masks, okra's layer carries the merged text (ADR-0040). Checked with pdftotext and pixel comparison.
 - Per-file processing time and time since queued in the log and CLI output; edrex note in the same line.
 - Owner is out of GitHub Actions credits: committed locally, not pushed (no CI, no release).
+
+### 2026-11-27 — Drawing sheets, step 1 (Opus)
+- Owner: tag drawing sheets, then flowcharts → mermaid (step 2); multimodal model on hold. ADR-0041: drawing sheets recognised (labels, figures, numerals; US sheet header; figure-only lines, also next to sheets), labelled `[[drawing sheet n/m]]` (filled or counted), described by figures, reference-sign legend from the description, numerals and description words. Born-digital drawing sheets now OCR'd. Checked on US5913228, EP3614251 A1 (born-digital), edrex files; gates unchanged. Committed locally (no CI).

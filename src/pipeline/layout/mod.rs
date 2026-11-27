@@ -7,6 +7,7 @@
 //! returns the evidence it used, for logging and tuning.
 
 pub mod digital;
+pub mod drawings;
 pub mod linenum;
 pub mod margins;
 pub mod order;
@@ -15,6 +16,7 @@ pub mod paragraphs;
 pub mod paranum;
 
 use crate::pipeline::ocr::{Line, PageText, Paragraph, Word};
+use std::collections::HashMap;
 
 /// A text page needs at least this many lines of at least `TEXT_LINE_CHARS` characters
 /// (characters, not words, so that CJK lines without spaces count);
@@ -46,6 +48,9 @@ pub struct Evidence {
     pub hanging_numbers: usize,
     pub number_splits: usize,
     pub continuations: usize,
+    /// A line holds nothing but a figure label (`FIG. 1`): a drawing sheet if it sits next
+    /// to one (ADR-0041).
+    pub figure_line: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -63,6 +68,8 @@ pub struct PageLayout {
     /// The page number for the marker (ADR-0017, ADR-0027).
     pub page_label: Option<pages::PageNumber>,
     pub evidence: Evidence,
+    /// A drawing sheet: what the text files say instead of its words (ADR-0041).
+    pub drawing: Option<drawings::Sheet>,
 }
 
 impl PageLayout {
@@ -106,7 +113,7 @@ pub fn reconcile(pages: &mut [Option<&mut PageLayout>]) -> Reconciled {
         .iter()
         .map(|p| match p.as_ref()?.page_label.as_ref()? {
             pages::PageNumber::Printed(n) => Some(n.clone()),
-            pages::PageNumber::Cover(_) => None,
+            pages::PageNumber::Cover(_) | pages::PageNumber::Drawing(_) => None,
         })
         .collect();
     let (labels, numbering) = pages::fill(&found);
@@ -137,12 +144,112 @@ pub fn reconcile(pages: &mut [Option<&mut PageLayout>]) -> Reconciled {
         }
     }
     let page_continuations = join_pages(pages);
+    describe_drawings(pages);
     Reconciled {
         numbering,
         repaired,
         restored,
         propagated,
         page_continuations,
+    }
+}
+
+/// Drawing sheets (ADR-0041): sheet labels filled along the sequence, each sheet labelled
+/// `drawing sheet n/m`, and its reference numerals matched to the terms the text pages give
+/// them. Words that recur on most sheets (a running header) are dropped from their words.
+fn describe_drawings(pages: &mut [Option<&mut PageLayout>]) {
+    // Drawing sheets come in runs: a page with a figure-only line next to a sheet is one too
+    // (a sheet whose long box labels made it pass for a text page).
+    loop {
+        let sheet = |p: &Option<&mut PageLayout>| p.as_ref().is_some_and(|l| l.drawing.is_some());
+        let joins: Vec<usize> = (0..pages.len())
+            .filter(|&i| {
+                pages[i]
+                    .as_ref()
+                    .is_some_and(|l| l.drawing.is_none() && l.evidence.figure_line)
+                    && ((i > 0 && sheet(&pages[i - 1])) || pages.get(i + 1).is_some_and(&sheet))
+            })
+            .collect();
+        if joins.is_empty() {
+            break;
+        }
+        for i in joins {
+            let Some(l) = pages[i].as_mut() else { continue };
+            let lines: Vec<Line> = l
+                .header
+                .iter()
+                .chain(l.body.iter().flat_map(|b| &b.lines))
+                .chain(&l.footer)
+                .chain(&l.removed)
+                .cloned()
+                .collect();
+            l.drawing = drawings::sheet(&lines);
+            if l.drawing.is_none() {
+                l.evidence.figure_line = false; // no sheet after all: don't try again
+            }
+        }
+    }
+    let texts: Vec<String> = pages
+        .iter()
+        .flatten()
+        .filter(|l| l.drawing.is_none())
+        .flat_map(|l| l.body.iter())
+        .map(|b| b.lines.iter().map(Line::text).collect::<Vec<_>>().join(" "))
+        .collect();
+    let signs = drawings::reference_signs(&texts);
+    // A sheet's words are kept if the description uses them: labels repeat its terms,
+    // OCR noise from rotated or tiny lettering doesn't.
+    let vocabulary: std::collections::HashSet<String> = texts
+        .iter()
+        .flat_map(|t| t.split_whitespace())
+        .map(|w| {
+            w.trim_matches(|c: char| !c.is_alphanumeric())
+                .to_lowercase()
+        })
+        .collect();
+    let mut labels: Vec<Option<(u32, u32)>> = Vec::new();
+    // On how many sheets each word and numeral occurs (running headers recur).
+    let mut counts: HashMap<String, usize> = HashMap::new();
+    for l in pages.iter().flatten() {
+        if let Some(s) = &l.drawing {
+            labels.push(s.label);
+            let mut items: Vec<&String> = s.words.iter().chain(&s.numerals).collect();
+            items.sort();
+            items.dedup();
+            for w in items {
+                *counts.entry(w.clone()).or_default() += 1;
+            }
+        }
+    }
+    drawings::fill_labels(&mut labels);
+    let sheets = labels.len();
+    // No sheet numbered (born-digital EP sheets carry the page number only): count them.
+    if labels.iter().all(Option::is_none) {
+        let n = sheets as u32;
+        labels = (1..=n).map(|k| Some((k, n))).collect();
+    }
+    let recurring = |w: &String| sheets >= 3 && counts.get(w).copied().unwrap_or(0) * 2 > sheets;
+    let mut labels = labels.into_iter();
+    for l in pages.iter_mut().flatten() {
+        let Some(s) = l.drawing.as_mut() else {
+            continue;
+        };
+        s.label = labels.next().flatten();
+        // The page's printed number is no reference sign.
+        if let Some(pages::PageNumber::Printed(p)) = &l.page_label {
+            s.numerals.retain(|n| n != p);
+        }
+        s.numerals.retain(|n| !recurring(n));
+        s.words.retain(|w| !recurring(w));
+        s.legend = s
+            .numerals
+            .iter()
+            .filter_map(|n| signs.get(n).map(|t| (n.clone(), t.clone())))
+            .collect();
+        if !vocabulary.is_empty() {
+            s.words.retain(|w| vocabulary.contains(&w.to_lowercase()));
+        }
+        l.page_label = Some(pages::PageNumber::Drawing(s.label));
     }
 }
 
@@ -375,9 +482,15 @@ pub fn analyze(page: &PageText) -> PageLayout {
         footer: Vec::new(),
         page_label: None,
         evidence: ev,
+        drawing: None,
     };
-    if !ev.text_page {
-        return passthrough(ev);
+    let lines: Vec<Line> = all_lines().cloned().collect();
+    ev.figure_line = drawings::has_figure_line(&lines);
+    if !ev.text_page || drawings::is_sheet_page(&lines) {
+        return PageLayout {
+            drawing: drawings::sheet(&lines),
+            ..passthrough(ev)
+        };
     }
 
     // 1. Line numbers.
@@ -508,5 +621,6 @@ pub fn analyze(page: &PageText) -> PageLayout {
         footer: footer_lines,
         page_label,
         evidence: ev,
+        drawing: None,
     }
 }

@@ -20,6 +20,8 @@ pub enum PageNumber {
     Printed(String),
     /// k-th unnumbered page at the start of a numbered document.
     Cover(usize),
+    /// A drawing sheet, with its sheet number and count if known (ADR-0041).
+    Drawing(Option<(u32, u32)>),
 }
 
 impl PageNumber {
@@ -28,6 +30,8 @@ impl PageNumber {
         match self {
             PageNumber::Printed(n) => format!("page {n}"),
             PageNumber::Cover(k) => format!("cover page {k}"),
+            PageNumber::Drawing(Some((n, m))) => format!("drawing sheet {n}/{m}"),
+            PageNumber::Drawing(None) => "drawing sheet".into(),
         }
     }
 }

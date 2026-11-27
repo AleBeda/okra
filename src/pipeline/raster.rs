@@ -121,6 +121,11 @@ pub enum PageKind {
 /// A page whose largest image covers at least this share of the page is a scan, whatever
 /// text it shows on top.
 const SCAN_IMAGE_SHARE: f32 = 0.8;
+/// A page with an image covering at least this share and fewer visible characters than
+/// `SHEET_MAX_CHARS` is a drawing sheet under a header (born-digital EP: 13–34 characters,
+/// images 23–58% of the page): OCR'd like an overlay page, for its labels (ADR-0041).
+const SHEET_IMAGE_SHARE: f32 = 0.2;
+const SHEET_MAX_CHARS: usize = 200;
 
 pub fn page_kind(page: &PdfPage) -> PageKind {
     let (chars, image) = page_content(page);
@@ -131,10 +136,14 @@ pub fn page_kind(page: &PdfPage) -> PageKind {
 /// The rule of `page_kind`, from the visible characters and the largest image's share of
 /// the page area.
 fn kind(chars: usize, image_share: f32) -> PageKind {
-    match (chars, image_share >= SCAN_IMAGE_SHARE) {
-        (0, _) => PageKind::Scan,
-        (_, true) => PageKind::Overlay,
-        (_, false) => PageKind::Digital,
+    if chars == 0 {
+        PageKind::Scan
+    } else if image_share >= SCAN_IMAGE_SHARE
+        || (image_share >= SHEET_IMAGE_SHARE && chars < SHEET_MAX_CHARS)
+    {
+        PageKind::Overlay
+    } else {
+        PageKind::Digital
     }
 }
 
@@ -312,7 +321,9 @@ mod tests {
     #[test]
     fn page_kinds() {
         assert_eq!(kind(4427, 0.0), PageKind::Digital); // EP description page
-        assert_eq!(kind(34, 0.58), PageKind::Digital); // EP drawing sheet: header, drawing
+        assert_eq!(kind(34, 0.58), PageKind::Overlay); // EP drawing sheet: header, drawing
+        assert_eq!(kind(1843, 0.09), PageKind::Digital); // EP front page with a small figure
+        assert_eq!(kind(900, 0.3), PageKind::Digital); // text page with a figure
         assert_eq!(kind(40, 1.0), PageKind::Overlay); // edrex: header over a scan
         assert_eq!(kind(1277, 1.0), PageKind::Overlay); // edrex page with many edits
         assert_eq!(kind(0, 1.0), PageKind::Scan);

@@ -48,6 +48,7 @@ fn load(path: &Path) -> PageLayout {
             footer: vec![],
             page_label: None,
             evidence: Evidence::default(),
+            drawing: None,
         }
     } else {
         layout::analyze(&page)

@@ -1,0 +1,540 @@
+//! Drawing sheets (ADR-0041): recognised among the non-text pages, labelled with their
+//! sheet number (`3/7`, `Sheet 3 of 7`), and described for the text files by their figure
+//! numbers, a legend of the reference signs on them (numerals matched to the terms the
+//! description gives them: `12 first detection unit`) and their other words. Pure
+//! functions over OCR words and paragraph texts.
+
+use crate::pipeline::ocr::Line;
+use std::collections::HashMap;
+
+/// What the text files say about a drawing sheet.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Sheet {
+    /// Sheet number and count (`3/7`), as printed or filled from the sequence.
+    pub label: Option<(u32, u32)>,
+    /// Figure labels in reading order: `FIG. 3`, `FIG. 4A`.
+    pub figures: Vec<String>,
+    /// Reference numerals on the sheet, in reading order, without repeats.
+    pub numerals: Vec<String>,
+    /// The numerals with the term the description gives them (filled by `legend`).
+    pub legend: Vec<(String, String)>,
+    /// Other words (labels in boxes, axis titles), in reading order.
+    pub words: Vec<String>,
+}
+
+/// Most words a reference-sign term may have (`first detection unit`).
+const TERM_WORDS: usize = 4;
+
+/// The sheet as read from the words of a non-text page; `None` if it doesn't look like a
+/// drawing sheet (no sheet label, no figure label and fewer than 2 numerals).
+pub fn sheet(lines: &[Line]) -> Option<Sheet> {
+    let tokens: Vec<&str> = lines
+        .iter()
+        .flat_map(|l| l.words.iter().map(|w| w.text.as_str()))
+        .collect();
+    let label = sheet_label(&tokens);
+    let mut s = Sheet {
+        label: label.as_ref().map(|(n, m, _)| (*n, *m)),
+        ..Default::default()
+    };
+    // Token positions used by the label and the figure labels.
+    let mut used = vec![false; tokens.len()];
+    // The line holding the sheet label is the sheet's header (`U.S. Patent Jun. 15, 1999
+    // Sheet 2 of 9`): no reference numerals from it.
+    let mut header = 0..0;
+    if let Some((_, _, at)) = label {
+        let mut start = 0;
+        for l in lines {
+            let end = start + l.words.len();
+            if (start..end).contains(&at.start) {
+                header = start..end;
+            }
+            start = end;
+        }
+        for u in &mut used[at] {
+            *u = true;
+        }
+    }
+    // Figure labels, the number on the same line as `FIG.`.
+    let mut start = 0;
+    for l in lines {
+        let end = start + l.words.len();
+        let mut i = start;
+        while i < end {
+            if let Some((fig, len)) = figure(&tokens[i..end]) {
+                if !s.figures.contains(&fig) {
+                    s.figures.push(fig);
+                }
+                for u in &mut used[i..i + len] {
+                    *u = true;
+                }
+                i += len;
+                continue;
+            }
+            i += 1;
+        }
+        start = end;
+    }
+    for (k, (t, &u)) in tokens.iter().zip(&used).enumerate() {
+        if u {
+            continue;
+        }
+        let t = trim(t);
+        if is_numeral(t) && !header.contains(&k) {
+            if !s.numerals.iter().any(|n| n == t) {
+                s.numerals.push(t.to_string());
+            }
+        } else if !is_numeral(t)
+            && !t.to_uppercase().starts_with("FIG")
+            && t.chars().filter(|c| c.is_alphabetic()).count() >= 3
+        {
+            s.words.push(t.to_string());
+        }
+    }
+    (s.label.is_some() || !s.figures.is_empty() || s.numerals.len() >= 2).then_some(s)
+}
+
+/// A token without surrounding punctuation and brackets.
+fn trim(t: &str) -> &str {
+    t.trim_matches(|c: char| !c.is_alphanumeric() && c != '\'')
+}
+
+/// A reference numeral: 1–4 digits, optionally a lower-case letter and/or a prime
+/// (`10`, `110a`, `702'`), not starting with 0.
+pub fn is_numeral(t: &str) -> bool {
+    let digits = t.chars().take_while(char::is_ascii_digit).count();
+    let rest: Vec<char> = t.chars().skip(digits).collect();
+    (1..=4).contains(&digits)
+        && !t.starts_with('0')
+        && match rest[..] {
+            [] => true,
+            [c] => c.is_ascii_lowercase() || c == '\'',
+            [c, '\''] => c.is_ascii_lowercase(),
+            _ => false,
+        }
+}
+
+/// The sheet label and the token range it uses: `3/7` (also `3 / 7`), or `Sheet 3 of 7`.
+/// The first one in reading order (an edrex header `1/3 → 2/3` names the current sheet
+/// first).
+fn sheet_label(tokens: &[&str]) -> Option<(u32, u32, std::ops::Range<usize>)> {
+    let number = |t: &str| -> Option<u32> {
+        let n: u32 = trim(t).parse().ok()?;
+        (1..=999).contains(&n).then_some(n)
+    };
+    let valid = |n: u32, m: u32| n <= m && m <= 999;
+    for i in 0..tokens.len() {
+        let t = trim(tokens[i]);
+        if let Some((a, b)) = t.split_once('/')
+            && let (Some(n), Some(m)) = (number(a), number(b))
+            && valid(n, m)
+            && a.chars().all(|c| c.is_ascii_digit())
+        {
+            return Some((n, m, i..i + 1));
+        }
+        if i + 2 < tokens.len()
+            && tokens[i + 1] == "/"
+            && let (Some(n), Some(m)) = (number(tokens[i]), number(tokens[i + 2]))
+            && valid(n, m)
+        {
+            return Some((n, m, i..i + 3));
+        }
+        if t.eq_ignore_ascii_case("sheet")
+            && i + 3 < tokens.len()
+            && tokens[i + 2].eq_ignore_ascii_case("of")
+            && let (Some(n), Some(m)) = (number(tokens[i + 1]), number(tokens[i + 3]))
+            && valid(n, m)
+        {
+            return Some((n, m, i..i + 4));
+        }
+    }
+    None
+}
+
+/// A figure label at the start of `tokens` and how many tokens it takes: `FIG. 3`,
+/// `Fig 3A`, `FIG.3`, `FIGS. 4`.
+fn figure(tokens: &[&str]) -> Option<(String, usize)> {
+    let first = tokens.first()?;
+    let upper = first.to_uppercase();
+    let rest = upper
+        .strip_prefix("FIGS")
+        .or_else(|| upper.strip_prefix("FIG"))?;
+    let rest = rest.trim_start_matches(['.', ' ']);
+    let number = |t: &str| -> Option<String> {
+        let t = t.trim_end_matches(['.', ',', ':', ')']);
+        let digits = t.chars().take_while(char::is_ascii_digit).count();
+        (digits > 0 && digits <= 3 && t.len() - digits <= 1).then(|| t.to_uppercase())
+    };
+    if !rest.is_empty() {
+        return number(rest).map(|n| (format!("FIG. {n}"), 1));
+    }
+    number(tokens.get(1)?).map(|n| (format!("FIG. {n}"), 2))
+}
+
+/// Words that end a reference-sign term when reading back from its numeral.
+const STOP: &[&str] = &[
+    "a",
+    "an",
+    "the",
+    "said",
+    "of",
+    "and",
+    "or",
+    "to",
+    "in",
+    "on",
+    "with",
+    "by",
+    "from",
+    "for",
+    "at",
+    "is",
+    "are",
+    "be",
+    "which",
+    "that",
+    "each",
+    "its",
+    "their",
+    "this",
+    "these",
+    "those",
+    "wherein",
+    "comprising",
+    "comprises",
+    "includes",
+    "including",
+    "as",
+    "via",
+    "into",
+    "onto",
+    "between",
+    "such",
+    "when",
+    "if",
+    "then",
+    "than",
+    "also",
+    "may",
+    "can",
+    "will",
+    "has",
+    "have",
+    "not",
+    "where",
+    "while",
+    "using",
+    "through",
+    "under",
+    "over",
+    "above",
+    "below",
+    "e.g.",
+    "i.e.",
+    "several",
+    "multiple",
+    "plurality",
+    "some",
+    "all",
+    "any",
+    "another",
+    "both",
+    "respective",
+    "corresponding",
+];
+
+/// Words before a number that make it something else than a reference sign.
+const NOT_BEFORE: &[&str] = &[
+    "fig",
+    "figs",
+    "figure",
+    "figures",
+    "claim",
+    "claims",
+    "step",
+    "steps",
+    "no",
+    "number",
+    "page",
+    "pages",
+    "table",
+    "equation",
+    "formula",
+    "example",
+    "embodiment",
+    "about",
+    "approximately",
+    "least",
+    "most",
+    "than",
+    "up",
+    "to",
+    "of",
+    "per",
+    "and",
+    "or",
+    "sheet",
+    "item",
+    "items",
+    "case",
+    "cases",
+    "type",
+    "mode",
+    "option",
+    "version",
+    "phase",
+    "stage",
+    "round",
+    "group",
+    "class",
+    "level",
+    "series",
+];
+
+/// Words after a number that make it a quantity.
+const UNITS: &[&str] = &[
+    "mm", "cm", "m", "km", "nm", "µm", "%", "°", "degrees", "volts", "v", "mv", "ma", "a", "w",
+    "kw", "hz", "khz", "mhz", "ghz", "s", "ms", "seconds", "minutes", "hours", "days", "times",
+    "bits", "bit", "bytes", "kb", "mb", "gb", "tb", "kg", "g", "mg", "ml", "l", "pixels", "px",
+    "dpi", "rpm", "°c", "k", "years",
+];
+
+/// The term the description gives each reference numeral: for every numeral, the words
+/// right before it (up to `TERM_WORDS`, back to a stop word or punctuation), and of those
+/// the most frequent (`processor 140`, `a body (10)`, `the first detection unit 12`).
+/// `texts`: the description's paragraphs.
+pub fn reference_signs(texts: &[String]) -> HashMap<String, String> {
+    let mut seen: HashMap<String, HashMap<String, usize>> = HashMap::new();
+    for text in texts {
+        let tokens: Vec<&str> = text.split_whitespace().collect();
+        for (i, raw) in tokens.iter().enumerate() {
+            let t = trim(raw);
+            if !is_numeral(t) || i == 0 {
+                continue;
+            }
+            // "(10)" or "10": the term ends right before it, unless punctuation does.
+            let before = tokens[i - 1];
+            if before.ends_with([',', ';', ':', '.', ')']) && !before.ends_with("e.g.") {
+                continue;
+            }
+            let prev = trim(before).to_lowercase();
+            if NOT_BEFORE.contains(&prev.as_str()) {
+                continue;
+            }
+            let next = tokens.get(i + 1).map(|n| trim(n).to_lowercase());
+            if next.as_deref().is_some_and(|n| UNITS.contains(&n)) {
+                continue;
+            }
+            let mut words = Vec::new();
+            let bracketed = raw.starts_with('(');
+            for w in tokens[..i].iter().rev() {
+                let clean = trim(w);
+                let lower = clean.to_lowercase();
+                if words.len() == TERM_WORDS
+                    || clean.is_empty()
+                    || STOP.contains(&lower.as_str())
+                    || UNITS.contains(&lower.as_str())
+                    || !clean.chars().all(|c| c.is_alphabetic() || c == '-')
+                    || (w.ends_with([',', ';', ':', '.']) && !words.is_empty())
+                {
+                    break;
+                }
+                words.push(lower);
+                if w.starts_with('(') {
+                    break;
+                }
+            }
+            if words.is_empty() {
+                continue;
+            }
+            words.reverse();
+            // `term (10)` counts as settled; a bare `term 10` needs a second sighting.
+            *seen
+                .entry(t.to_string())
+                .or_default()
+                .entry(words.join(" "))
+                .or_default() += if bracketed { 2 } else { 1 };
+        }
+    }
+    seen.into_iter()
+        .filter_map(|(n, terms)| {
+            // Most frequent; ties: the longer (more specific) term.
+            let (term, count) = terms.into_iter().max_by(|a, b| {
+                a.1.cmp(&b.1)
+                    .then(a.0.len().cmp(&b.0.len()))
+                    .then(b.0.cmp(&a.0))
+            })?;
+            (count >= 2).then_some((n, term))
+        })
+        .collect()
+}
+
+/// Whether the words carry a US drawing-sheet header (`Sheet 3 of 9`): such a page is a
+/// drawing sheet even when it holds enough text to pass for a text page (a table).
+fn has_sheet_header(lines: &[Line]) -> bool {
+    let tokens: Vec<&str> = lines
+        .iter()
+        .flat_map(|l| l.words.iter().map(|w| w.text.as_str()))
+        .collect();
+    tokens.windows(4).any(|w| {
+        w[0].eq_ignore_ascii_case("sheet")
+            && w[2].eq_ignore_ascii_case("of")
+            && trim(w[1]).parse::<u32>().is_ok()
+            && trim(w[3]).parse::<u32>().is_ok()
+    })
+}
+
+/// Most words per line (median) on a page of drawing labels.
+const LABEL_WORDS: usize = 4;
+
+/// Whether a page that passes for a text page is a drawing sheet: it has a US sheet header
+/// (`Sheet 3 of 9`: a table), or a line holding nothing but a figure label (`FIG. 1`) and
+/// short lines (box labels; in running text, where a wrapped line can be just `FIG. 8B`,
+/// lines have about ten words).
+pub fn is_sheet_page(lines: &[Line]) -> bool {
+    if has_sheet_header(lines) {
+        return true;
+    }
+    let figure_line = has_figure_line(lines);
+    let mut counts: Vec<usize> = lines
+        .iter()
+        .map(|l| l.words.len())
+        .filter(|&n| n > 0)
+        .collect();
+    counts.sort_unstable();
+    figure_line
+        && counts
+            .get(counts.len() / 2)
+            .is_some_and(|&m| m <= LABEL_WORDS)
+}
+
+/// Whether a line holds nothing but a figure label (`FIG. 1`).
+pub fn has_figure_line(lines: &[Line]) -> bool {
+    lines.iter().any(|l| {
+        let tokens: Vec<&str> = l.words.iter().map(|w| w.text.as_str()).collect();
+        figure(&tokens).is_some_and(|(_, len)| len == tokens.len())
+    })
+}
+
+/// Fills sheet labels missing from a run of drawing sheets (`None` entries between or next
+/// to labelled sheets) from their neighbours: `1/7, ?, 3/7` → `2/7`.
+pub fn fill_labels(labels: &mut [Option<(u32, u32)>]) {
+    for i in 0..labels.len() {
+        if labels[i].is_some() {
+            continue;
+        }
+        let before = labels[..i]
+            .iter()
+            .rev()
+            .position(Option::is_some)
+            .map(|k| (k + 1, labels[i - k - 1].unwrap()));
+        let after = labels[i + 1..]
+            .iter()
+            .position(Option::is_some)
+            .map(|k| (k + 1, labels[i + 1 + k].unwrap()));
+        labels[i] = match (before, after) {
+            (Some((d, (n, m))), _) if n + d as u32 <= m => Some((n + d as u32, m)),
+            (_, Some((d, (n, m)))) if n > d as u32 => Some((n - d as u32, m)),
+            _ => None,
+        };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pipeline::ocr::Word;
+
+    fn lines(text: &[&str]) -> Vec<Line> {
+        text.iter()
+            .map(|l| Line {
+                words: l
+                    .split_whitespace()
+                    .map(|t| Word {
+                        text: t.into(),
+                        x0: 0.0,
+                        y0: 0.0,
+                        x1: 1.0,
+                        y1: 1.0,
+                    })
+                    .collect(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn sheets_are_read() {
+        let s = sheet(&lines(&[
+            "U.S. Patent Jun. 15, 1999 Sheet 2 of 9 5,913,228",
+            "FIG. 2",
+            "102 104 106 104",
+            "Prior Art",
+        ]))
+        .unwrap();
+        assert_eq!(s.label, Some((2, 9)));
+        assert_eq!(s.figures, ["FIG. 2"]);
+        assert_eq!(s.numerals, ["102", "104", "106"]);
+        assert!(s.words.contains(&"Prior".to_string()));
+        let s = sheet(&lines(&[
+            "EP 22 917 455.2 DRAWING (06.07.2023) 1/3 - 2/3",
+            "FIG.1 FIG. 2A",
+            "10 11 12a",
+        ]))
+        .unwrap();
+        assert_eq!(s.label, Some((1, 3)));
+        assert_eq!(s.figures, ["FIG. 1", "FIG. 2A"]);
+        assert_eq!(s.numerals, ["10", "11", "12a"]);
+        // A page with a word or two is not a drawing sheet.
+        assert_eq!(sheet(&lines(&["Blank page"])), None);
+    }
+
+    #[test]
+    fn numerals() {
+        for t in ["10", "110a", "702'", "1", "9999"] {
+            assert!(is_numeral(t), "{t}");
+        }
+        for t in ["0", "012", "10000", "10AB", "S310", "5,913"] {
+            assert!(!is_numeral(t), "{t}");
+        }
+    }
+
+    #[test]
+    fn terms_from_the_description() {
+        let texts = vec![
+            "The wireless keyboard (1) comprises a body (10), several keys (11) disposed on the body 10, \
+             a first detection unit 12 and a second detection unit (13). The processor 140 identifies \
+             the change. FIG. 5 shows step 20 of claim 3, using 5 volts and 256 MB."
+                .to_string(),
+            "The first detection unit 12 is coupled to the processor 140.".to_string(),
+        ];
+        let r = reference_signs(&texts);
+        assert_eq!(r.get("10").map(String::as_str), Some("body"));
+        assert_eq!(r.get("11").map(String::as_str), Some("keys"));
+        assert_eq!(
+            r.get("12").map(String::as_str),
+            Some("first detection unit")
+        );
+        assert_eq!(
+            r.get("13").map(String::as_str),
+            Some("second detection unit")
+        );
+        assert_eq!(r.get("140").map(String::as_str), Some("processor"));
+        assert_eq!(r.get("1").map(String::as_str), Some("wireless keyboard"));
+        for n in ["5", "20", "3", "256"] {
+            assert!(!r.contains_key(n), "{n}");
+        }
+    }
+
+    #[test]
+    fn missing_labels_are_filled() {
+        let mut l = vec![Some((1, 4)), None, Some((3, 4)), None];
+        fill_labels(&mut l);
+        assert_eq!(l, [Some((1, 4)), Some((2, 4)), Some((3, 4)), Some((4, 4))]);
+        let mut l = vec![None, Some((2, 3))];
+        fill_labels(&mut l);
+        assert_eq!(l, [Some((1, 3)), Some((2, 3))]);
+        let mut l = vec![None, None];
+        fill_labels(&mut l);
+        assert_eq!(l, [None, None]);
+    }
+}

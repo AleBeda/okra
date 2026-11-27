@@ -44,7 +44,9 @@ pub fn declaration(source: &str) -> String {
         "<!-- {} as text, by okra {VERSION}. [[page N]] marks where printed page N begins \
          ([[cover page N]]: unnumbered front pages; the PDF page number where none is printed), \
          [[col. N]] where printed column N begins; paragraphs and hyphenated words run on \
-         across them. In Markdown the markers are in backticks. -->",
+         across them. [[drawing sheet N/M]] is a drawing sheet: its figures, its reference \
+         signs with the terms the description gives them, and its other words. In Markdown \
+         the markers are in backticks. -->",
         source.replace("-->", "->")
     )
 }
@@ -169,6 +171,16 @@ pub fn paragraphs(pages: &[PageContent]) -> Vec<Paragraph> {
         }
         pending.push(Marker::Page(page.marker(i + 1)));
         match page {
+            PageContent::Layout(layout) if layout.drawing.is_some() => {
+                flush(&mut cur, &mut markers, &mut out);
+                let text = sanitize(&describe(layout.drawing.as_ref().unwrap()));
+                out.push(Paragraph {
+                    text: format!("{} {text}", marks(pending.len()))
+                        .trim_end()
+                        .to_string(),
+                    markers: std::mem::take(&mut pending),
+                });
+            }
             PageContent::Layout(layout) => {
                 for b in &layout.body {
                     let mut lines: Vec<String> =
@@ -248,6 +260,32 @@ fn place(prev: &str, first: &str, m: &str) -> String {
         .to_string()
 }
 
+/// A drawing sheet in one line (ADR-0041): `FIG. 2, FIG. 3. Reference signs: 10 body;
+/// 12 first detection unit. Other numerals: 15. Words: Prior Art`.
+fn describe(s: &crate::pipeline::layout::drawings::Sheet) -> String {
+    let mut parts = Vec::new();
+    if !s.figures.is_empty() {
+        parts.push(s.figures.join(", "));
+    }
+    if !s.legend.is_empty() {
+        let signs: Vec<String> = s.legend.iter().map(|(n, t)| format!("{n} {t}")).collect();
+        parts.push(format!("Reference signs: {}", signs.join("; ")));
+    }
+    let other: Vec<&str> = s
+        .numerals
+        .iter()
+        .filter(|n| !s.legend.iter().any(|(m, _)| m == *n))
+        .map(String::as_str)
+        .collect();
+    if !other.is_empty() {
+        parts.push(format!("Other numerals: {}", other.join(", ")));
+    }
+    if !s.words.is_empty() {
+        parts.push(format!("Words: {}", s.words.join(" ")));
+    }
+    parts.join(". ")
+}
+
 /// Joins a paragraph's lines with line breaks, except between two CJK characters, which
 /// are written without a space (Chinese and Japanese don't separate words).
 fn join_lines(lines: &[String]) -> String {
@@ -311,6 +349,7 @@ pub(crate) mod tests {
             footer: vec![],
             page_label: page_label.map(|n| PageNumber::Printed(n.into())),
             evidence: Evidence::default(),
+            drawing: None,
         }
     }
 
