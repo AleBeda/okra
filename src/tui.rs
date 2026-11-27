@@ -1144,13 +1144,27 @@ fn draw_queue(f: &mut Frame, v: &View, area: Rect, border: Style) {
             _ => (0.0, format!("{} (waiting)", name(&file.path))),
         };
         f.render_widget(
-            Gauge::default()
-                .ratio(ratio.clamp(0.0, 1.0))
-                .label(label)
-                .gauge_style(Style::new().fg(Color::Green)),
+            Paragraph::new(progress_line(&label, ratio, row.width as usize)),
             row,
         );
     }
+}
+
+/// A queue row: `label` left-aligned over a progress bar, the done part a green background
+/// behind the text (ratatui's `Gauge` centres its label).
+fn progress_line(label: &str, ratio: f64, width: usize) -> Line<'static> {
+    let mut text: String = label.chars().take(width).collect();
+    let pad = width.saturating_sub(text.chars().count());
+    text.extend(std::iter::repeat_n(' ', pad));
+    let done = ((ratio.clamp(0.0, 1.0) * width as f64).round() as usize).min(width);
+    let split = text.char_indices().nth(done).map_or(text.len(), |(i, _)| i);
+    Line::from(vec![
+        Span::styled(
+            text[..split].to_string(),
+            Style::new().bg(Color::Green).fg(Color::Black),
+        ),
+        Span::raw(text[split..].to_string()),
+    ])
 }
 
 #[cfg(test)]
@@ -1432,6 +1446,21 @@ mod tests {
             .map(|s| s.content.as_ref())
             .collect();
         assert!(text.contains("…") && text.contains("fit"), "{text}");
+    }
+
+    #[test]
+    fn queue_rows_are_left_aligned_over_the_bar() {
+        let line = progress_line("US123.pdf 4/10", 0.4, 20);
+        let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
+        assert_eq!(text, "US123.pdf 4/10      ");
+        assert_eq!(line.spans[0].content, "US123.pd"); // 40% of 20 cells
+        assert_eq!(line.spans[0].style.bg, Some(Color::Green));
+        let text: String = progress_line("a-very-long-file-name.pdf 1/2", 1.0, 10)
+            .spans
+            .iter()
+            .map(|s| s.content.as_ref())
+            .collect();
+        assert_eq!(text, "a-very-lon");
     }
 
     #[test]

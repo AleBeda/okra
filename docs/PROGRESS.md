@@ -182,3 +182,4 @@
 - Claim tree (ADR-0043 addendum): `[[claim tree]] 1 ← 2, 3; …` before each claim set, back references parsed in 6 languages; checked on 7 documents; gates unchanged.
 - TUI window size (ADR-0044): requested at start (saved size, else at least 110×34), saved at quit in settings.toml; Windows Terminal ignores the request (README/help hint). Owner to check in Terminal.app/iTerm2. Settings confirmed as editable TOML.
 - TUI directory field (ADR-0045): line editor with selection and clipboard (arboard), bracketed paste, unescaping of pasted paths, `e` edit in place, `o` / ^O system folder chooser (osascript / PowerShell). Unit-tested; AppleScript syntax-checked; owner to try the dialog and clipboard interactively (macOS and Windows).
+- TUI queue: file names left-aligned over their progress bars (own row drawing; ratatui's Gauge centres its label).

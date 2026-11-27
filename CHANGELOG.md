@@ -7,6 +7,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - Windows: no more "Number of remaining pixels = 0" flooding the terminal (Tesseract's image library was built in its debug configuration; now always optimised, and its messages are silenced).
 - edrex files: in the output PDF the edits are now selected and copied in the place where they belong, together with the surrounding text.
 
+### Changed
+- Terminal UI: file names in the queue are left-aligned over their progress bars.
+
 ### Added
 - Terminal UI: the directory field can be edited in place (cursor, word moves, selection with Shift, select all, copy/cut/paste with the system clipboard or the terminal's paste); `e` edits the selected directory; `o` (or Ctrl+O in the field) opens the system's folder browser. Pasted or dropped paths with escaped spaces or quotes are made plain.
 - Terminal UI: asks the terminal for a readable window size at start and remembers the size at quit (Terminal.app, iTerm2; Windows Terminal ignores it: set the profile's launch size).
