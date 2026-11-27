@@ -18,6 +18,8 @@ okra watch DIR ...            # watch folders without the UI
 okra forget --all             # retry failed and dismissed files
 ```
 
+Settings are a TOML file you can edit (`~/Library/Application Support/okra/settings.toml`, `%APPDATA%\okra\settings.toml`). The terminal UI asks the terminal for a readable window and remembers its size; Windows Terminal ignores such requests, so set the size there under Settings → your profile → "Launch size" (e.g. 120 × 40).
+
 ## Development
 
 macOS (Windows: same steps in Git Bash with Visual Studio Build Tools):

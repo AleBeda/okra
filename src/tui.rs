@@ -118,6 +118,7 @@ pub fn run(
         completions: Vec::new(),
         dir_counts,
     };
+    request_window_size(&saved);
     let mut terminal = ratatui::init();
     let mut last_resolve = Instant::now();
     let mut last_poll = Instant::now() - Duration::from_secs(1);
@@ -177,8 +178,48 @@ pub fn run(
             }
         }
     })();
+    // Remember the window size for the next start (ADR-0044), in the settings file as it
+    // is now (the loop saved the UI's changes to it).
+    let size = terminal.size().ok();
     ratatui::restore();
+    if let (Some(size), Some(p)) = (size, settings_path)
+        && let Ok(mut on_disk) = Settings::load(p)
+        && (size.width, size.height) != (on_disk.window_cols, on_disk.window_rows)
+    {
+        on_disk.window_cols = size.width;
+        on_disk.window_rows = size.height;
+        let _ = on_disk.save(p);
+    }
     result
+}
+
+/// The smallest window in which the panes, the settings and the two help lines read well.
+const MIN_WINDOW: (u16, u16) = (110, 34);
+
+/// The window size to ask the terminal for at start: the one saved at the last quit, else
+/// the readable minimum if the window is smaller (never shrinking it); `None` to leave it.
+fn wanted_window(saved: &Settings, now: (u16, u16)) -> Option<(u16, u16)> {
+    let want = if saved.window_cols > 0 && saved.window_rows > 0 {
+        (saved.window_cols, saved.window_rows)
+    } else {
+        (now.0.max(MIN_WINDOW.0), now.1.max(MIN_WINDOW.1))
+    };
+    (want != now).then_some(want)
+}
+
+/// Asks the terminal to resize its window (xterm `CSI 8 ; rows ; cols t`: Terminal.app,
+/// iTerm2, xterm; Windows Terminal ignores it), then waits briefly for it to take effect.
+fn request_window_size(saved: &Settings) {
+    use std::io::Write;
+    let Ok(now) = crossterm::terminal::size() else {
+        return;
+    };
+    if let Some((cols, rows)) = wanted_window(saved, now) {
+        let mut out = std::io::stdout();
+        let _ = write!(out, "\x1b[8;{rows};{cols}t");
+        let _ = out.flush();
+        std::thread::sleep(Duration::from_millis(100));
+    }
 }
 
 /// The saved settings with the fields the user just changed (`before` → `after`).
@@ -1180,6 +1221,23 @@ mod tests {
         // Patterns are kept even if nothing matches yet; ~ is kept unexpanded.
         assert_eq!(add_dir("~/inbox*", &[]), Ok(PathBuf::from("~/inbox*")));
         assert_eq!(add_dir("~", &[]), Ok(PathBuf::from("~")));
+    }
+
+    #[test]
+    fn window_size_requests() {
+        let s = Settings::default();
+        // Nothing saved: grow to the readable minimum, never shrink.
+        assert_eq!(wanted_window(&s, (80, 24)), Some((110, 34)));
+        assert_eq!(wanted_window(&s, (200, 24)), Some((200, 34)));
+        assert_eq!(wanted_window(&s, (200, 60)), None);
+        // Saved at the last quit: exactly that.
+        let s = Settings {
+            window_cols: 150,
+            window_rows: 45,
+            ..Settings::default()
+        };
+        assert_eq!(wanted_window(&s, (80, 24)), Some((150, 45)));
+        assert_eq!(wanted_window(&s, (150, 45)), None);
     }
 
     #[test]

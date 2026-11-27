@@ -180,3 +180,4 @@
 ### 2026-11-27 — Claims tagged (Opus)
 - ADR-0043: `[[claim N]]` markers from runs numbered 1, 2, 3 … after a claims heading or with back-references; paragraphs split at claim numbers after a sentence end. Checked on 7 documents (US, EP A1/B1, edrex, JP, CN, KR): no wrong tags, a few misses on OCR'd CN/KR. Back references: not inline; owner approved the `[[claim tree]]` summary line (added, see ADR-0043 addendum). Committed locally (no CI).
 - Claim tree (ADR-0043 addendum): `[[claim tree]] 1 ← 2, 3; …` before each claim set, back references parsed in 6 languages; checked on 7 documents; gates unchanged.
+- TUI window size (ADR-0044): requested at start (saved size, else at least 110×34), saved at quit in settings.toml; Windows Terminal ignores the request (README/help hint). Owner to check in Terminal.app/iTerm2. Settings confirmed as editable TOML.

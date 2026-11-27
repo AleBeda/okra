@@ -25,6 +25,10 @@ pub struct Settings {
     pub log_height: u16,
     /// Flowcharts on drawing sheets as mermaid in the text files (ADR-0042).
     pub mermaid: bool,
+    /// Terminal UI: the window size (columns, rows) at the last quit, asked for at the next
+    /// start; 0 = none saved yet (ADR-0044).
+    pub window_cols: u16,
+    pub window_rows: u16,
 }
 
 impl Default for Settings {
@@ -39,6 +43,8 @@ impl Default for Settings {
             split: 40,
             log_height: 8,
             mermaid: false,
+            window_cols: 0,
+            window_rows: 0,
         }
     }
 }
@@ -123,6 +129,8 @@ mod tests {
             split: 30,
             log_height: 12,
             mermaid: true,
+            window_cols: 120,
+            window_rows: 40,
         };
         s.save(&p).unwrap();
         assert_eq!(Settings::load(&p).unwrap(), s);

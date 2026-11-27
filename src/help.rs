@@ -40,6 +40,9 @@ macro_rules! help_notes {
   their text files are written.
 - An old invisible OCR layer is replaced by okra's.
 - On Windows a file open in a viewer is retried for 30 seconds.
+- The terminal UI asks for a readable window (110×34) and remembers the size it
+  had at quit. Windows Terminal ignores such requests: set 'Launch size' in its
+  profile settings instead.
 - Monitored directories can be patterns: ~ for the home folder (also on Windows),
   / or \\ as separators, foo* (names beginning with foo), foo/* (one level
   under foo), foo/*/* (two levels), foo/** (any depth inside foo). New folders
