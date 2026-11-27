@@ -8,6 +8,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - edrex files: in the output PDF the edits are now selected and copied in the place where they belong, together with the surrounding text.
 
 ### Added
+- Claims are tagged `[[claim N]]` at the start of each claim (also several claim sets in different languages, CJK claim labels).
 - Optional, best effort: flowcharts on drawing sheets as mermaid diagrams in the text files (`--mermaid`, or `g` in the terminal UI). Boxes and their texts are found reliably, most arrows in clean charts; each diagram carries a comment saying it is an uncertain machine reading.
 - Drawing sheets are tagged `[[drawing sheet 3/7]]` in the text files and described in one line: their figures, a legend of the reference signs on them with the terms the description gives them (`12 first detection unit`), and their labels, instead of OCR fragments. Born-digital publications get their drawing sheets OCR'd for this.
 - The log and `okra process` show, per file, the processing time and the time since it was queued (`12 s (since queued 1 min 05 s)`), and note edrex files.

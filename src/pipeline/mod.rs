@@ -1,5 +1,6 @@
 //! The per-file OCR pipeline: language → render → OCR → layout → text layer + .txt/.md.
 
+pub mod claims;
 pub mod dither;
 pub mod engines;
 pub mod fixups;

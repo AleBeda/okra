@@ -26,10 +26,16 @@ fn body(text: &str) -> String {
     let mut out = String::new();
     for line in text.lines().filter(|l| !l.starts_with("<!--")) {
         let mut rest = line;
-        while let Some(i) = ["[[page ", "[[cover page ", "[[col. "]
-            .iter()
-            .filter_map(|m| rest.find(m))
-            .min()
+        while let Some(i) = [
+            "[[page ",
+            "[[cover page ",
+            "[[col. ",
+            "[[claim ",
+            "[[drawing sheet",
+        ]
+        .iter()
+        .filter_map(|m| rest.find(m))
+        .min()
         {
             out += &rest[..i];
             rest = rest[i..]

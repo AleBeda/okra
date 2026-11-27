@@ -65,14 +65,20 @@ fn body(text: &str) -> String {
         .join("\n")
 }
 
-/// Removes inline `[[page N]]`, `[[cover page N]]` and `[[col. N]]` markers.
+/// Removes inline okra markers (`[[page N]]`, `[[col. N]]`, `[[claim N]]` …).
 fn strip_markers(line: &str) -> String {
     let mut out = String::new();
     let mut rest = line;
-    while let Some(i) = ["[[page ", "[[cover page ", "[[col. "]
-        .iter()
-        .filter_map(|m| rest.find(m))
-        .min()
+    while let Some(i) = [
+        "[[page ",
+        "[[cover page ",
+        "[[col. ",
+        "[[claim ",
+        "[[drawing sheet",
+    ]
+    .iter()
+    .filter_map(|m| rest.find(m))
+    .min()
     {
         out += &rest[..i];
         rest = rest[i..]

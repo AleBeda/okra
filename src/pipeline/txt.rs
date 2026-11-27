@@ -14,8 +14,8 @@
 //! can't be mapped give the raw extraction, kept line by line.
 
 use crate::eval::dehyphenate_keeping;
-use crate::pipeline::fixups;
 use crate::pipeline::layout::{PageLayout, digital::cjk, pages::PageNumber};
+use crate::pipeline::{claims, fixups};
 use crate::version::VERSION;
 
 /// A page for the text writers: laid out (OCR'd or born-digital), or raw extracted text.
@@ -45,8 +45,8 @@ pub fn declaration(source: &str) -> String {
          ([[cover page N]]: unnumbered front pages; the PDF page number where none is printed), \
          [[col. N]] where printed column N begins; paragraphs and hyphenated words run on \
          across them. [[drawing sheet N/M]] is a drawing sheet: its figures, its reference \
-         signs with the terms the description gives them, and its other words. In Markdown \
-         the markers are in backticks. -->",
+         signs with the terms the description gives them, and its other words. [[claim N]] \
+         marks where claim N begins. In Markdown the markers are in backticks. -->",
         source.replace("-->", "->")
     )
 }
@@ -57,6 +57,8 @@ pub enum Marker {
     /// `page 5`, `cover page 1`.
     Page(String),
     Column(u32),
+    /// Where claim N begins (ADR-0043).
+    Claim(u32),
 }
 
 impl Marker {
@@ -65,6 +67,7 @@ impl Marker {
         match self {
             Marker::Page(p) => format!("[[{p}]]"),
             Marker::Column(c) => format!("[[col. {c}]]"),
+            Marker::Claim(n) => format!("[[claim {n}]]"),
         }
     }
 }
@@ -235,7 +238,33 @@ pub fn paragraphs(pages: &[PageContent]) -> Vec<Paragraph> {
     }
     flush(&mut cur, &mut markers, &mut out);
     alone(&mut pending, &mut out);
+    tag_claims(&mut out);
     out
+}
+
+/// Puts a `[[claim N]]` marker at the start of each claim (`claims::claim_starts`), after
+/// the page and column markers already there.
+fn tag_claims(paragraphs: &mut [Paragraph]) {
+    let visible: Vec<String> = paragraphs
+        .iter()
+        .map(|p| {
+            if p.raw {
+                String::new()
+            } else {
+                p.text.replace(MARK, "").trim_start().to_string()
+            }
+        })
+        .collect();
+    let texts: Vec<&str> = visible.iter().map(String::as_str).collect();
+    for (p, n) in paragraphs.iter_mut().zip(claims::claim_starts(&texts)) {
+        let Some(n) = n else { continue };
+        // Leading markers (`MARK MARK text`) stay first; the claim's comes after them.
+        let rest = p.text.trim_start_matches([MARK, ' ']);
+        let lead = p.text.len() - rest.len();
+        let lead = p.text[..lead].chars().filter(|&c| c == MARK).count();
+        p.text = format!("{} {rest}", marks(lead + 1));
+        p.markers.insert(lead, Marker::Claim(n));
+    }
 }
 
 /// CJK punctuation that ends a clause or closes a bracket: a break after it is not inside
@@ -516,6 +545,29 @@ pub(crate) mod tests {
                 PageContent::Layout(&p4)
             ]),
             "[[page 3]] 检测对所述触摸传感器上的输入、 [[page 2]] [[page 3]] 前記は\n\n"
+        );
+    }
+
+    #[test]
+    fn claims_are_tagged_after_page_markers() {
+        let p1 = layout(
+            vec![
+                block(vec![line(&["CLAIMS"])], false, None),
+                block(vec![line(&["1.", "A", "keyboard."])], false, None),
+            ],
+            Some("3"),
+        );
+        let p2 = layout(
+            vec![block(
+                vec![line(&["2.", "The", "keyboard", "of", "claim", "1."])],
+                false,
+                None,
+            )],
+            Some("4"),
+        );
+        assert_eq!(
+            body(&[PageContent::Layout(&p1), PageContent::Layout(&p2)]),
+            "[[page 3]] CLAIMS\n\n[[claim 1]] 1. A keyboard.\n\n[[page 4]] [[claim 2]] 2. The keyboard of claim 1.\n\n"
         );
     }
 

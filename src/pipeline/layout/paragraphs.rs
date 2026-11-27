@@ -113,14 +113,22 @@ fn starts_item(line: &Line) -> bool {
 }
 
 /// Splits blocks before every line (other than the first) that starts with a paragraph
-/// number or a JP section heading. Returns the number of splits.
+/// number or a JP section heading, or with a claim number (`10 .根据…`, `3. The method`)
+/// right after a sentence end (ADR-0043). Returns the number of splits.
 pub fn split_at_numbers(blocks: Vec<Block>) -> (Vec<Block>, usize) {
     let mut out = Vec::new();
     let mut splits = 0;
+    let ended = |l: &Line| {
+        l.words
+            .last()
+            .is_some_and(|w| w.text.ends_with(['.', '。', '．', ';', '；', ':', '：']))
+    };
     for b in blocks {
         let mut cur: Block = Vec::new();
         for l in b {
-            if starts_item(&l) && !cur.is_empty() {
+            let claim = cur.last().is_some_and(ended)
+                && crate::pipeline::claims::leading_number(&l.text()).is_some();
+            if (starts_item(&l) || claim) && !cur.is_empty() {
                 out.push(std::mem::take(&mut cur));
                 splits += 1;
             }
