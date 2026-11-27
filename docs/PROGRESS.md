@@ -16,6 +16,7 @@
 - [ ] 9. Hardening
 
 ## Open items
+- **Non-patent literature (owner, 2026-11-27):** scientific papers (EPO `XP…`) first: design draft in `docs/NPL.md` (paper detection, patent steps off, tags `[[abstract]]`, `[[section 3.2]]`, `[[references]]`, `[[code]]…[[end code]]`, figure captions, photos left alone); waiting for the owner's examples and answers to its open questions.
 - **Dithered pages in the log:** the log notes edrex files (ADR-0040); it could also say how many pages were treated as dithered (ADR-0038).
 - **Verify on Windows (ADR-0040):** the Leptonica flood is gone and the bundle is optimised; needs a CI build (owner out of Actions credits since 2026-11-27: don't push until the owner says so).
 - **Thin clean type (ADR-0038 follow-up):** dilation also helped the clean EP raster copy (word F1 +0.011) but hurt the US scan slightly; try a milder or stroke-width-based thickening.
