@@ -175,3 +175,14 @@ After ADR-0033 (same day): the hyphen, `¢)` and `™` errors are fixed (US59132
 | **auto** (dilate 3×3 if dithered) | **0.965 / 0.931 / 1.00** | 94 | unchanged | unchanged |
 
 Absolute 4-gram scores are held down by the reference's formatting (front page, figure labels, `FIG.5` without a space); compare methods. Pinholes per ink pixel (×1000): dithered text pages 23–32, clean scans 1–7.5.
+
+## 2026-11-27 — Flowcharts as mermaid (ADR-0042)
+
+`examples/flowchart_eval.rs` against `tests/data/flowref/` (4 charts, 39 boxes, 47 arrows):
+
+| version | node recall | node precision | arrow recall | arrow precision |
+|---|---|---|---|---|
+| connected components, top contacts | 0.77 | 0.75 | 0.19 | 0.47 |
+| skeleton tracing, crossings, line ends only | 0.77 | 0.75 | 0.32 | 0.48 |
+| + line-like OCR words kept in the connector ink | 0.77 | 0.71 | 0.53 | 0.56 |
+| + off-page connector circles dropped | 0.77 | 0.79 | 0.53 | 0.62 |

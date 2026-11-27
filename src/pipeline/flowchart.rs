@@ -141,7 +141,14 @@ pub fn detect(img: &GrayImage, text: &PageText) -> Option<Flowchart> {
     for (b, _) in &regions {
         clear(&mut rest, w, h, grow(b, OUTLINE, w, h));
     }
-    for wd in &words {
+    // Not "words" that are really line pieces: OCR reads a connector as `|`, `l`, `1`.
+    let glyph_like = |wd: &Word| {
+        let (bw, bh) = (wd.x1 - wd.x0, wd.y1 - wd.y0);
+        wd.text.chars().filter(|c| c.is_alphanumeric()).count() >= 2
+            && bh < 3.0 * bw
+            && bw < 25.0 * bh
+    };
+    for wd in words.iter().filter(|wd| glyph_like(wd)) {
         let b = [
             wd.x0.max(0.0) as u32,
             wd.y0.max(0.0) as u32,
@@ -150,66 +157,28 @@ pub fn detect(img: &GrayImage, text: &PageText) -> Option<Flowchart> {
         ];
         clear(&mut rest, w, h, grow(&b, 2, w, h));
     }
-    let mut edges = Vec::new();
-    for comp in components(&rest, w, h, true) {
-        if comp.len() < 40 {
-            continue;
-        }
-        let touched: Vec<usize> = (0..nodes.len())
-            .filter(|&k| {
-                let t = grow(&nodes[k].bbox, OUTLINE + TOUCH, w, h);
-                comp.iter().any(|&(x, y)| within(&t, x, y))
-            })
-            .collect();
-        if touched.len() < 2 {
-            continue;
-        }
-        // Flowcharts run downwards: arrows enter a box at its top and leave from its
-        // bottom or sides. A box the connector meets at its top is a target.
-        let (heads, tails): (Vec<usize>, Vec<usize>) = touched.iter().partition(|&&k| {
-            let b = nodes[k].bbox;
-            let top = grow(&b, OUTLINE + TOUCH, w, h);
-            comp.iter()
-                .any(|&(x, y)| within(&top, x, y) && y < b[1] && x >= b[0] && x < b[2])
-        });
-        if std::env::var_os("OKRA_DEBUG_FLOWCHART").is_some() {
-            let ids = |v: &[usize]| v.iter().map(|&k| nodes[k].id.clone()).collect::<Vec<_>>();
-            eprintln!(
-                "connector {} px: into {:?} from {:?}",
-                comp.len(),
-                ids(&heads),
-                ids(&tails)
-            );
-        }
-        // Only what is unambiguous: one arrow between two boxes, a fan-out (one source,
-        // several targets) or a join (several sources, one target), each source above its
-        // target. Other trees of merged connectors are left out rather than guessed.
-        let above = |f: usize, t: usize| nodes[f].bbox[3] <= nodes[t].bbox[1];
-        let pairs: Vec<(usize, usize)> = match (tails.len(), heads.len()) {
-            (1, n) if n >= 1 => heads.iter().map(|&t| (tails[0], t)).collect(),
-            (n, 1) if n >= 2 => tails.iter().map(|&f| (f, heads[0])).collect(),
-            _ => Vec::new(),
-        };
-        // Flow goes down: a source lies above its target.
-        let pairs: Vec<(usize, usize)> = pairs.into_iter().filter(|&(f, t)| above(f, t)).collect();
-        for (f, t) in pairs {
-            let label = (nodes[f].shape == Shape::Diamond)
-                .then(|| edge_label(&words, &used, &comp, &nodes[f].bbox))
-                .flatten();
-            edges.push(Edge {
-                from: f,
-                to: t,
-                label,
-            });
-        }
-    }
+    let edges = connect(&rest, w, h, &nodes, &words, &used);
+    let mut edges = edges;
     edges.sort_by_key(|e| (e.from, e.to));
     edges.dedup_by_key(|e| (e.from, e.to));
     // Boxes with neither text nor edges (circled connector letters, stray loops) go.
+    // Off-page connectors (a small circle with one letter: `A`, `B`) are no steps: they go
+    // with their arrows.
+    let connector = |n: &Node| {
+        let (bw, bh) = (
+            (n.bbox[2] - n.bbox[0]) as f32,
+            (n.bbox[3] - n.bbox[1]) as f32,
+        );
+        n.shape == Shape::Rounded
+            && bw < 1.4 * bh
+            && n.text.chars().filter(|c| c.is_alphanumeric()).count() < 2
+    };
+    edges.retain(|e| !connector(&nodes[e.from]) && !connector(&nodes[e.to]));
     let keep: Vec<bool> = (0..nodes.len())
         .map(|k| {
-            nodes[k].text.chars().any(char::is_alphanumeric)
-                || edges.iter().any(|e| e.from == k || e.to == k)
+            !connector(&nodes[k])
+                && (nodes[k].text.chars().any(char::is_alphanumeric)
+                    || edges.iter().any(|e| e.from == k || e.to == k))
         })
         .collect();
     let mut index = vec![0; nodes.len()];
@@ -237,10 +206,427 @@ pub fn detect(img: &GrayImage, text: &PageText) -> Option<Flowchart> {
     .then_some(Flowchart { nodes, edges })
 }
 
+/// Spurs shorter than this (pixels) are pruned: arrowhead strokes and noise.
+const SPUR: usize = 22;
+/// How near a line end must come to a box to connect to it, pixels.
+const ATTACH: u32 = OUTLINE + TOUCH + 8;
+
+/// Which side of a box a line meets.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Side {
+    Top,
+    Bottom,
+    Left,
+    Right,
+}
+
+/// A line end at a box.
+#[derive(Debug, Clone, Copy)]
+struct Contact {
+    node: usize,
+    side: Side,
+    head: bool,
+}
+
+/// Edges from the connector ink `rest` (ADR-0042): thinned to a skeleton, cut into line
+/// segments between ends and junctions; short spurs pruned (a junction that loses two is an
+/// arrowhead tip); 4-way junctions whose branches pair up straight are crossings, not
+/// connections. Line ends near a box are contacts: a target with an arrowhead or meeting
+/// the box at its top, else a source. In each network of connected lines every source
+/// feeds every target.
+fn connect(
+    rest: &[bool],
+    w: u32,
+    h: u32,
+    nodes: &[Node],
+    words: &[&Word],
+    used: &[bool],
+) -> Vec<Edge> {
+    let (wu, hu) = (w as usize, h as usize);
+    let mut sk = rest.to_vec();
+    thin(&mut sk, wu, hu);
+    if let Some(out) = std::env::var_os("OKRA_DEBUG_FLOWCHART_IMG") {
+        // Grey: connector ink; black: its skeleton.
+        let img = GrayImage::from_fn(w, h, |x, y| {
+            let i = y as usize * wu + x as usize;
+            image::Luma([if sk[i] {
+                0
+            } else if rest[i] {
+                160
+            } else {
+                255
+            }])
+        });
+        let _ = img.save(out);
+    }
+    let at = |x: usize, y: usize| x < wu && y < hu && sk[y * wu + x];
+    let neighbours = |i: usize| -> Vec<usize> {
+        let (x, y) = (i % wu, i / wu);
+        let mut v = Vec::with_capacity(8);
+        for dy in -1i64..=1 {
+            for dx in -1i64..=1 {
+                if dx == 0 && dy == 0 {
+                    continue;
+                }
+                let (nx, ny) = (x as i64 + dx, y as i64 + dy);
+                if nx >= 0 && ny >= 0 && at(nx as usize, ny as usize) {
+                    v.push(ny as usize * wu + nx as usize);
+                }
+            }
+        }
+        v
+    };
+    // Graph points: line ends (1 neighbour) and junctions (3+, clustered).
+    let mut point = vec![usize::MAX; sk.len()];
+    let mut points: Vec<Vec<usize>> = Vec::new();
+    for i in 0..sk.len() {
+        if !sk[i] || point[i] != usize::MAX {
+            continue;
+        }
+        let d = neighbours(i).len();
+        if d == 2 {
+            continue;
+        }
+        // A junction cluster: adjacent pixels that are junctions too.
+        let id = points.len();
+        let mut cluster = vec![i];
+        point[i] = id;
+        let mut k = 0;
+        while d >= 3 && k < cluster.len() {
+            for n in neighbours(cluster[k]) {
+                if point[n] == usize::MAX && neighbours(n).len() >= 3 {
+                    point[n] = id;
+                    cluster.push(n);
+                }
+            }
+            k += 1;
+        }
+        points.push(cluster);
+    }
+    // Segments between points: (a, b, pixels from a to b).
+    let mut segs: Vec<(usize, usize, Vec<usize>)> = Vec::new();
+    let mut walked = vec![false; sk.len()];
+    for (id, cluster) in points.iter().enumerate() {
+        for &start in cluster {
+            for first in neighbours(start) {
+                if point[first] == id || walked[first] {
+                    continue;
+                }
+                let mut path = vec![first];
+                let (mut prev, mut cur) = (start, first);
+                let end = loop {
+                    if point[cur] != usize::MAX {
+                        break Some(point[cur]);
+                    }
+                    walked[cur] = true;
+                    let next = neighbours(cur)
+                        .into_iter()
+                        .find(|&n| n != prev && !(walked[n] && point[n] == usize::MAX));
+                    match next {
+                        Some(n) => {
+                            path.push(n);
+                            (prev, cur) = (cur, n);
+                        }
+                        None => break None,
+                    }
+                };
+                if let Some(b) = end
+                    && !(b == id && path.len() <= 2)
+                {
+                    segs.push((id, b, path));
+                }
+            }
+        }
+    }
+    let centre = |id: usize| {
+        let c = &points[id];
+        let (sx, sy) = c.iter().fold((0, 0), |(a, b), &i| (a + i % wu, b + i / wu));
+        ((sx / c.len()) as u32, (sy / c.len()) as u32)
+    };
+    let near_box = |id: usize| {
+        let (x, y) = centre(id);
+        nodes
+            .iter()
+            .position(|n| within(&grow(&n.bbox, ATTACH, w, h), x, y))
+    };
+    // Prune spurs: short segments to a line end that isn't at a box.
+    let mut alive = vec![true; segs.len()];
+    let mut spurs = vec![0usize; points.len()];
+    let degree = |alive: &[bool], id: usize| {
+        segs.iter()
+            .zip(alive)
+            .filter(|((a, b, _), l)| **l && (*a == id || *b == id))
+            .count()
+    };
+    for _ in 0..3 {
+        let mut changed = false;
+        for k in 0..segs.len() {
+            if !alive[k] {
+                continue;
+            }
+            let (a, b, ref path) = segs[k];
+            for (end, other) in [(a, b), (b, a)] {
+                if path.len() < SPUR
+                    && end != other
+                    && degree(&alive, end) == 1
+                    && degree(&alive, other) >= 3
+                    && near_box(end).is_none()
+                {
+                    alive[k] = false;
+                    spurs[other] += 1;
+                    changed = true;
+                    break;
+                }
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    // Union the points into networks; a 4-way junction pairs its branches straight
+    // through (a crossing) instead of joining them.
+    let mut parent: Vec<usize> = (0..points.len() + segs.len()).collect();
+    fn find(p: &mut [usize], i: usize) -> usize {
+        let mut r = i;
+        while p[r] != r {
+            r = p[r];
+        }
+        let mut j = i;
+        while p[j] != r {
+            let n = p[j];
+            p[j] = r;
+            j = n;
+        }
+        r
+    }
+    let union = |p: &mut Vec<usize>, a: usize, b: usize| {
+        let (ra, rb) = (find(p, a), find(p, b));
+        p[ra] = rb;
+    };
+    // Each segment is its own element (index points.len() + k).
+    let seg_el = |k: usize| points.len() + k;
+    for id in 0..points.len() {
+        let at_point: Vec<usize> = (0..segs.len())
+            .filter(|&k| alive[k] && (segs[k].0 == id || segs[k].1 == id))
+            .collect();
+        let dir = |k: usize| {
+            let (a, _, path) = &segs[k];
+            let px = if *a == id {
+                path.get(12.min(path.len() - 1))
+            } else {
+                path.iter().rev().nth(12.min(path.len() - 1))
+            };
+            let (cx, cy) = centre(id);
+            px.map_or((0.0, 0.0), |&i| {
+                ((i % wu) as f32 - cx as f32, (i / wu) as f32 - cy as f32)
+            })
+        };
+        if at_point.len() == 4 {
+            // Pair each branch with the most opposite one.
+            let d: Vec<(f32, f32)> = at_point.iter().map(|&k| dir(k)).collect();
+            let cos = |i: usize, j: usize| {
+                let (a, b) = (d[i], d[j]);
+                (a.0 * b.0 + a.1 * b.1) / ((a.0.hypot(a.1) * b.0.hypot(b.1)).max(1e-3))
+            };
+            let mut best = (1, f32::MAX);
+            for j in 1..4 {
+                if cos(0, j) < best.1 {
+                    best = (j, cos(0, j));
+                }
+            }
+            if best.1 < -0.8 {
+                let others: Vec<usize> = (1..4).filter(|&j| j != best.0).collect();
+                if cos(others[0], others[1]) < -0.8 {
+                    union(&mut parent, seg_el(at_point[0]), seg_el(at_point[best.0]));
+                    union(
+                        &mut parent,
+                        seg_el(at_point[others[0]]),
+                        seg_el(at_point[others[1]]),
+                    );
+                    continue;
+                }
+            }
+        }
+        for &k in &at_point {
+            union(&mut parent, seg_el(k), id);
+        }
+    }
+    // Contacts: line ends at boxes.
+    let mut contacts: Vec<(usize, Contact)> = Vec::new();
+    for id in 0..points.len() {
+        let live: Vec<usize> = (0..segs.len())
+            .filter(|&k| alive[k] && (segs[k].0 == id || segs[k].1 == id))
+            .collect();
+        if live.len() != 1 {
+            continue;
+        }
+        let Some(node) = near_box(id) else { continue };
+        let (x, y) = centre(id);
+        let b = nodes[node].bbox;
+        let side = if y < b[1] {
+            Side::Top
+        } else if y >= b[3] {
+            Side::Bottom
+        } else if x < b[0] {
+            Side::Left
+        } else {
+            Side::Right
+        };
+        let net = find(&mut parent, seg_el(live[0]));
+        // An arrowhead thins to spurs at its tip, or (filled) to a short fork just before
+        // the line end: look one short segment back too.
+        let (a, b, path) = &segs[live[0]];
+        let back = if *a == id { *b } else { *a };
+        let head = spurs[id] >= 2 || (path.len() < 2 * SPUR && spurs[back] >= 2);
+        contacts.push((net, Contact { node, side, head }));
+    }
+    if std::env::var_os("OKRA_DEBUG_FLOWCHART").is_some() {
+        for (net, c) in &contacts {
+            eprintln!(
+                "net {net}: {} {:?}{}",
+                nodes[c.node].id,
+                c.side,
+                if c.head { " head" } else { "" }
+            );
+        }
+    }
+    let mut nets: Vec<usize> = contacts.iter().map(|(n, _)| *n).collect();
+    nets.sort_unstable();
+    nets.dedup();
+    let mut edges = Vec::new();
+    for net in nets {
+        // One contact per box and side (leftover glyph ink makes duplicates).
+        let mut cs: Vec<Contact> = Vec::new();
+        for (_, c) in contacts.iter().filter(|(n, _)| *n == net) {
+            match cs.iter_mut().find(|d| d.node == c.node && d.side == c.side) {
+                Some(d) => d.head |= c.head,
+                None => cs.push(*c),
+            }
+        }
+        // Arrowheads decide where the network has them; else arrows enter at the top (a
+        // decision may leave through its top on a loop, so the top rule comes second).
+        let heads = cs.iter().any(|c| c.head);
+        let target = |c: &Contact| if heads { c.head } else { c.side == Side::Top };
+        let targets: Vec<usize> = cs.iter().filter(|c| target(c)).map(|c| c.node).collect();
+        let sources: Vec<usize> = cs.iter().filter(|c| !target(c)).map(|c| c.node).collect();
+        let pixels: Vec<(u32, u32)> = segs
+            .iter()
+            .enumerate()
+            .filter(|(k, _)| alive[*k] && find(&mut parent, seg_el(*k)) == net)
+            .flat_map(|(_, (_, _, p))| p.iter().map(|&i| ((i % wu) as u32, (i / wu) as u32)))
+            .collect();
+        for &f in &sources {
+            for &t in &targets {
+                if f != t {
+                    let label = (nodes[f].shape == Shape::Diamond)
+                        .then(|| edge_label(words, used, &pixels, &nodes[f].bbox))
+                        .flatten();
+                    edges.push(Edge {
+                        from: f,
+                        to: t,
+                        label,
+                    });
+                }
+            }
+        }
+    }
+    edges
+}
+
+/// Zhang–Suen thinning of `mask` to one-pixel lines.
+fn thin(mask: &mut [bool], w: usize, h: usize) {
+    if w < 3 || h < 3 {
+        return;
+    }
+    let mut remove = Vec::new();
+    loop {
+        let mut changed = false;
+        for step in 0..2 {
+            remove.clear();
+            for y in 1..h - 1 {
+                for x in 1..w - 1 {
+                    let i = y * w + x;
+                    if !mask[i] {
+                        continue;
+                    }
+                    // Neighbours p2..p9, clockwise from north.
+                    let p = [
+                        mask[i - w],
+                        mask[i - w + 1],
+                        mask[i + 1],
+                        mask[i + w + 1],
+                        mask[i + w],
+                        mask[i + w - 1],
+                        mask[i - 1],
+                        mask[i - w - 1],
+                    ];
+                    let b = p.iter().filter(|&&v| v).count();
+                    if !(2..=6).contains(&b) {
+                        continue;
+                    }
+                    let a = (0..8).filter(|&k| !p[k] && p[(k + 1) % 8]).count();
+                    if a != 1 {
+                        continue;
+                    }
+                    let (n, e, s, wst) = (p[0], p[2], p[4], p[6]);
+                    let ok = if step == 0 {
+                        // p2·p4·p6 = 0 and p4·p6·p8 = 0
+                        !e || !s || !n && !wst
+                    } else {
+                        // p2·p4·p8 = 0 and p2·p6·p8 = 0
+                        !n || !wst || !e && !s
+                    };
+                    if ok {
+                        remove.push(i);
+                    }
+                }
+            }
+            for &i in &remove {
+                mask[i] = false;
+            }
+            changed |= !remove.is_empty();
+        }
+        if !changed {
+            break;
+        }
+    }
+}
+
 impl Flowchart {
+    /// A mermaid comment for readers (and LLMs): this is a machine reading of a drawing,
+    /// with what it may have missed.
+    pub fn caveat(&self) -> String {
+        let unconnected = (0..self.nodes.len())
+            .filter(|&k| !self.edges.iter().any(|e| e.from == k || e.to == k))
+            .count();
+        let textless = self
+            .nodes
+            .iter()
+            .filter(|n| !n.text.chars().any(char::is_alphanumeric))
+            .count();
+        let mut doubts = Vec::new();
+        if unconnected > 0 {
+            doubts.push(format!("{unconnected} without an arrow"));
+        }
+        if textless > 0 {
+            doubts.push(format!("{textless} without readable text"));
+        }
+        let doubts = if doubts.is_empty() {
+            String::new()
+        } else {
+            format!(", boxes {}", doubts.join(", "))
+        };
+        format!(
+            "okra: uncertain machine reading of a flowchart drawing ({} boxes, {} arrows{doubts}); box texts are OCR, arrows may be missing or wrong, loops back are usually missing; check the drawing",
+            self.nodes.len(),
+            self.edges.len()
+        )
+    }
+
     /// The mermaid source (`flowchart TD`).
     pub fn to_mermaid(&self) -> String {
         let mut out = String::from("flowchart TD\n");
+        out += &format!("    %% {}\n", self.caveat());
         let quote = |t: &str| t.replace('"', "#quot;");
         for n in &self.nodes {
             let t = if n.text.is_empty() {
@@ -569,7 +955,10 @@ mod tests {
         let edges: Vec<(usize, usize)> = f.edges.iter().map(|e| (e.from, e.to)).collect();
         assert_eq!(edges, [(0, 1), (1, 2)]);
         let m = f.to_mermaid();
-        assert!(m.starts_with("flowchart TD\n"), "{m}");
+        assert!(
+            m.starts_with("flowchart TD\n    %% okra: uncertain machine reading"),
+            "{m}"
+        );
         assert!(
             m.contains("n802[\"Start\"]") && m.contains("n802 --> n804"),
             "{m}"

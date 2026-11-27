@@ -175,3 +175,4 @@
 
 ### 2026-11-27 — Flowcharts as mermaid, step 2 (Opus)
 - ADR-0042: opt-in (`--mermaid`, TUI `g`) flowchart detector in pure Rust (boxes = enclosed white regions, text by majority of white around letters, ids from step numbers, connectors = remaining ink, direction from top contacts, only unambiguous fan-outs/joins). Mermaid block after the sheet line in `.txt`/`.md`. Checked on US5913228 FIG. 8A/8B and EP3614251 A1 FIG. 5/23: boxes and texts good, edges correct but incomplete (merged connector trees skipped). Next steps listed in ADR-0042. Committed locally (no CI).
+- Flowcharts (ADR-0042 addendum): benchmark with hand-made references, skeleton connector tracing, crossings, line-end contacts, line-like OCR words kept, connector circles dropped, `%%` uncertainty comment. Arrow recall 0.19 → 0.53, precision 0.47 → 0.62.
