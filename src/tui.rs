@@ -1070,12 +1070,12 @@ mod tests {
     fn settings_pane_shows_keys_and_values_and_keys_are_highlighted() {
         let mut v = view();
         v.settings.md = true;
-        v.settings.cores = 3;
+        v.settings.cores = 1; // every machine has one (cores are capped)
         let rows = screen(&v, 120, 30);
         let all = rows.join("\n");
         assert!(all.contains(" Settings "), "{all}");
         assert!(
-            all.contains("l language auto · t txt on · m md on · n md name X.md · +/- cores 3"),
+            all.contains("l language auto · t txt on · m md on · n md name X.md · +/- cores 1"),
             "{all}"
         );
         // Keys highlighted in the help line.
