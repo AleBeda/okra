@@ -34,6 +34,12 @@ ref_pages kr_b1 $C/gt/KR101444091B1.pdf '^등록특허 10-1444091$'
 ref_pages cn_b $C/CN_110262743_B.pdf '^CN 110262743 B$|^(说|明|书|权|利|要|求)$|^[0-9]+/[0-9]+ 页$'
 ref_pages jp_a $C/gt/JP2024177045A.pdf '^\([0-9]+\)$|^JP 2024-177045 A 2024\.12\.19$'
 mkdir -p $R/us_b2; cp $O/bench/us/gt_body.txt $R/us_b2/body.txt
+# Dithered EPO scan (ADR-0038): the WO A1 pamphlet of EP24727998 (image only, cache from
+# `ocr_dump "tests/corpus/dither/24727998-…-A1.pdf" …/dith_a1 eng`, which thickens
+# dithered pages as the pipeline does); reference: the description text from Espacenet
+# (Word file, extracted by scripts/docx_text.py).
+mkdir -p $R/dith_a1
+python3 -I scripts/docx_text.py "$C/dither/EP4695665A1_Description_20261127_0101.docx" > $R/dith_a1/body.txt
 
 # US grant (1999) with the USPTO's own OCR layer as reference (owner: published, not
 # confidential): each column cropped separately, because the layer interleaves the columns
@@ -65,6 +71,8 @@ SETS=(
   "epd_b1|$R/ep_b1|3-30|0.999 0.992 0.995 2"
   "ded_u1|$R/de_u1|2-37|0.996 0.983 0.995 2"
   "us_a|$R/us_a|11-17|0.970 0.895 0 2|--fold-case"
+  # leak 6: "FIG. 5", "35 U.S.C." are real; the reference writes "FIG.5" without a space
+  "dith_a1|$R/dith_a1/body.txt|1-37|0.960 0.925 0.995 6"
   # CJK scans with PaddleOCR (ocr_dump --paddle), scored by characters (--cjk)
   "krp_b1|$R/kr_b1|3-31|0.990 0.960 0.995 2|--cjk"
   "cnp_b|$R/cn_b|2-33|0.990 0.975 0.995 2|--cjk"

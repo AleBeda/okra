@@ -10,7 +10,7 @@
 //! Usage: cargo run --release --example ocr_dump -- FILE.pdf OUT_DIR [LANG] [TESSDATA|MODELS] [--digital|--paddle]
 
 use okra::pipeline::ocr::{OcrEngine, PageText, paddle::Paddle, tesseract::Tesseract};
-use okra::pipeline::{DPI, layout::digital, raster};
+use okra::pipeline::{DPI, dither, layout::digital, raster};
 use std::path::PathBuf;
 
 fn main() -> anyhow::Result<()> {
@@ -49,6 +49,12 @@ fn main() -> anyhow::Result<()> {
         }
         if let Some(engine) = engine.as_mut() {
             let img = raster::render_gray(&page, DPI)?;
+            // As the pipeline: dithered pages thickened before OCR (ADR-0038).
+            let img = if dither::is_dithered(&img) {
+                dither::thicken(&img)
+            } else {
+                img
+            };
             let tsv = match engine {
                 Engine::Tesseract(t) => t.tsv(&img, DPI)?,
                 Engine::Paddle(p) => to_tsv(&p.recognize(&img, DPI)?),

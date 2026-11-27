@@ -16,7 +16,9 @@
 - [ ] 9. Hardening
 
 ## Open items
-- **Dithered scans (owner, 2026-11-27):** separate investigation with benchmark, plan in `docs/DITHERING.md` (pinhole filling, closing, median, blur + Sauvola, upscaling; per-page dither detection; dithered set with a born-digital reference: owner to download e.g. the EP A1/WO publication of EP24727998).
+- **Log line for edrex files (owner, 2026-11-27):** report in the log/summary when a file is recognised as an edrex file (overlay pages, ADR-0037), as it reports born-digital pages; maybe also how many pages were treated as dithered (ADR-0038).
+- **Thin clean type (ADR-0038 follow-up):** dilation also helped the clean EP raster copy (word F1 +0.011) but hurt the US scan slightly; try a milder or stroke-width-based thickening.
+- **Overlay pages lose Tesseract's paragraph grouping** (lines regrouped by position): a line ending a sentence inside a paragraph starts a new one (`[0003] …images.` / `Captured images…`). Possible fix: keep the scan's Tesseract blocks and insert the overlay lines into them.
 - **edrex leftovers (ADR-0037):** (a) drawing sheets keep their edrex header; (b) check the long file EP25168970 end to end (page labels at the end were taken from the drawing sheets' `47/48 - 48/48`).
 - **`log,(` for `log₂(` (us_a, ADR-0033):** subscript 2 read as a comma (7× in US5913228); not repaired, a guess could be wrong elsewhere.
 - **Korean line joins (ADR-0032):** Korean lines are joined without a space, which glues two words when the line breaks between words (`순서도` + `도 6은` → `순서도도 6은`); Korean breaks lines both inside and between words. Needs evidence beyond the text (e.g. line fill, a dictionary); low priority.
@@ -153,3 +155,6 @@
 - Verified on the edited pages the owner named (EP24727998 p. 1, 35–37, 39–40; EP24819479 p. 1–3, 8–10, 12, 32–37): edits land in the right place in the sentence (e.g. EP24819479 [0060] with four edits, claims 12–13), no marks in the text, okra's layer has only OCR'd words. Layout fixes along the way (header similarity, page furniture, continuations on double-spaced and edited pages, reference numerals) with all 13 gates unchanged or better. `process -o` now parallel.
 - Debug tools: `examples/page_kinds.rs` (text chars and image share per page), `page_objects.rs` (objects with bounds and colours), `scan_image.rs` (the scan-only render), `page_layout.rs` (one page through the pipeline: blocks and flags).
 - Owner: keep the edit marks visible but not selectable and out of all text. Bars were already paths; the `✗` glyphs are now removed from the page content and redrawn as two lines in the same colour (ADR-0037). Checked on EP24819479's edited pages: no `✗` in the output text, renders identical outside the cross boxes. Dithering: investigation plan in `docs/DITHERING.md`.
+
+### 2026-11-27 — Dithered scans (Opus)
+- Owner supplied `tests/corpus/dither/` (EP24727998: WO A1 pamphlet and edrex clean copy, both dithered; description from Espacenet as Word). Benchmark `examples/dither_eval.rs` of 9 preprocessing methods; winner: 3×3 dilation on pages detected as dithered (ADR-0038): word F1 0.869 → 0.965, 4-gram 0.612 → 0.931, paragraph numbers 5% → 100%, ~60–90 ms/page; clean scans unchanged. In the pipeline and in `ocr_dump`; gated set `dith_a1` (14 gates pass). EP24727998 edrex page 1 now reads `[0001]`, `example`, `electronic`, `stored in memory` correctly (`prionty` remains). Also: full open lines run on into capitalised words directly below.

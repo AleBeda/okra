@@ -1,5 +1,6 @@
 //! The per-file OCR pipeline: language → render → OCR → layout → text layer + .txt/.md.
 
+pub mod dither;
 pub mod engines;
 pub mod fixups;
 pub mod lang;
@@ -105,6 +106,12 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         render.scan_image(path, index)?
     } else {
         render.image(path, index)?
+    };
+    // Dithered scans: close the pinholes in the strokes before OCR (ADR-0038).
+    let image = if dither::is_dithered(&image) {
+        dither::thicken(&image)
+    } else {
+        image
     };
     let lang = if plan.forced {
         plan.language.lang

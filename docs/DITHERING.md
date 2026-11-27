@@ -1,5 +1,7 @@
 # Investigation: dithered scans (owner request, 2026-11-27)
 
+**Result (2026-11-27, ADR-0038):** detect dithered pages (pinholes per ink pixel) and thicken their ink with a 3×3 dilation before OCR: word F1 0.869 → 0.965, paragraph numbers 5% → 100% on the benchmark; clean scans unchanged. Numbers in `docs/BENCHMARK.md`, "Dithered scans". The plan below is kept for the record.
+
 Many EPO scans (e.g. `tests/corpus/edrex/EP24727998-EDREX_CLEAN.pdf`) have thin serif type whose strokes are full of small white pinholes: dithering left by an earlier grey-to-bilevel conversion. Tesseract misreads them (`prionty`, `{6601}` for `[0001]`, `mchude an ambient Hight sensor`); `tessdata_best` doesn't help. Goal: find image preprocessing that restores the strokes before OCR, measure what it gains and costs, and apply it only where needed.
 
 ## Candidate methods

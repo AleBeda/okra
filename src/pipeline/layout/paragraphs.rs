@@ -311,8 +311,11 @@ pub fn continuations(
                     .iter()
                     .all(|w| w.text.chars().last().is_some_and(char::is_alphanumeric))
         });
+        // A full line without final punctuation runs on, also into a capitalised word
+        // ("…Provisional Patent" / "Application No. …") on the next line directly below.
         out[i] = (column_break && (hyphen || lower || open))
             || (adjacent && lower && (hyphen || mid_phrase))
+            || (adjacent && open)
             || (below && lower && open);
     }
     out

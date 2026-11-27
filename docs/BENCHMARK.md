@@ -156,3 +156,22 @@ JP Paddle differences: OCR errors (`。`/`0`, dropped `、`, `工`/`エ`) and fo
 Word differences on the text pages (case-folded, USPTO hyphen splits rejoined): about 6,800 words, ~90 okra-only tokens, of which ~25 are real okra errors (~0.4%); the rest are the reference's errors. okra's errors: `log,(` for `log₂(` (subscript 2, 7×); `¢)` for the claim step `c)` (4×); `admask™` for `admask”` (closing quote, 3×); `ghit` for `qhit` (2×); a real hyphen dropped at a line end (`discontiguouslyarranged`, `priorart`, 4×; the same compounds appear hyphenated 9× elsewhere in the document); singles (`FIG. 5§`, `0]`). No line numbers or running headers leaked; column markers 1–14 in place.
 
 After ADR-0033 (same day): the hyphen, `¢)` and `™` errors are fixed (US5913228: `discontiguously-arranged`/`prior-art` 0 glued, `c)` 4/4, `”` 3/3); us_a word F1 0.9757, 4-gram 0.9042. EP sets: corrected compounds (`pre-set`, `two-dimensional`, `broadcast-handheld`) count against a `pdftotext` reference that glues them; epd_b1 4-gram 0.9928, gate lowered to 0.992.
+
+## 2026-11-27 — Dithered scans (ADR-0038)
+
+`examples/dither_eval.rs` on 14 cores: render → preprocessing → Tesseract eng → layout; scored like the layout eval against a document-level reference. Dithered: the WO A1 pamphlet of EP24727998 (`tests/corpus/dither/`, pages 1–37) against its description from Espacenet (Word, 114 paragraphs). Clean: US5913228 (11–17, USPTO layer as reference, not case-folded here) and the EP3614251 A1 raster copy (2–27).
+
+| method | dithered word / 4-gram / ¶ recall | prep ms/page | clean US word / 4-gram | clean EP raster word / 4-gram / ¶ |
+|---|---|---|---|---|
+| none | 0.869 / 0.612 / 0.05 | 0 | 0.9217 / 0.7349 | 0.9656 / 0.9093 / 1.00 |
+| fill holes ≤ 8 px | 0.876 / 0.629 / 0.18 | 72 | | |
+| close 3×3 | 0.950 / 0.874 / 0.82 | 112 | 0.9211 / 0.7331 | 0.9638 / 0.9038 / 1.00 |
+| close 2×2 | 0.910 / 0.734 / 0.18 | 56 | 0.9213 / 0.7333 | 0.9647 / 0.9074 / 1.00 |
+| median 3×3 | 0.805 / 0.455 / 0.00 | 80 | | |
+| blur σ 1.2 | 0.895 / 0.687 / 0.14 | 22 | | |
+| up ×2 + blur σ 1 | 0.819 / 0.484 / 0.00 | 1063 | | |
+| dilate 2×2 | 0.952 / 0.879 / 0.55 | 31 | | |
+| **dilate 3×3** | **0.965 / 0.931 / 1.00** | **57–79** | 0.9207 / 0.7306 | 0.9771 / 0.9352 / 0.99 |
+| **auto** (dilate 3×3 if dithered) | **0.965 / 0.931 / 1.00** | 94 | unchanged | unchanged |
+
+Absolute 4-gram scores are held down by the reference's formatting (front page, figure labels, `FIG.5` without a space); compare methods. Pinholes per ink pixel (×1000): dithered text pages 23–32, clean scans 1–7.5.
