@@ -24,7 +24,10 @@ use std::time::Instant;
 /// Body text: the declaration line and the page and column markers removed.
 fn body(text: &str) -> String {
     let mut out = String::new();
-    for line in text.lines().filter(|l| !l.starts_with("<!--")) {
+    for line in text
+        .lines()
+        .filter(|l| !l.starts_with("<!--") && !l.starts_with("[[claim tree]]"))
+    {
         let mut rest = line;
         while let Some(i) = [
             "[[page ",

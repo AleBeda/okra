@@ -43,10 +43,10 @@ const LABEL_REACH: usize = 12;
 /// How many paragraphs before a run a claims heading may be.
 const HEADING_REACH: usize = 3;
 
-/// For each paragraph, the number of the claim it starts, if it does.
-pub fn claim_starts(texts: &[&str]) -> Vec<Option<u32>> {
+/// The claim sets: each a list of (paragraph index, claim number) of its claim starts.
+pub fn claim_sets(texts: &[&str]) -> Vec<Vec<(usize, u32)>> {
     let numbers: Vec<Option<u32>> = texts.iter().map(|t| leading_number(t)).collect();
-    let mut out = vec![None; texts.len()];
+    let mut sets = Vec::new();
     let mut i = 0;
     while i < texts.len() {
         if numbers[i] != Some(1) {
@@ -74,15 +74,170 @@ pub fn claim_starts(texts: &[&str]) -> Vec<Option<u32>> {
                 .any(|r| texts[k].to_lowercase().contains(r))
         });
         if headed || (run.len() >= 2 && refers) {
-            for &(k, n) in &run {
-                out[k] = Some(n);
-            }
             i = run.last().unwrap().0 + 1;
+            sets.push(run);
         } else {
             i += 1;
         }
     }
+    sets
+}
+
+/// For each paragraph, the number of the claim it starts, if it does.
+pub fn claim_starts(texts: &[&str]) -> Vec<Option<u32>> {
+    let mut out = vec![None; texts.len()];
+    for set in claim_sets(texts) {
+        for (k, n) in set {
+            out[k] = Some(n);
+        }
+    }
     out
+}
+
+/// Words that introduce claim numbers, lower-cased (`claims 1 to 3`, `Ansprüche 1 bis 3`,
+/// `revendications 1 à 3`, `請求項1～3`, `权利要求1-3`).
+const CLAIM_WORDS: &[&str] = &[
+    "claims",
+    "claim",
+    "ansprüche",
+    "anspruchs",
+    "anspruch",
+    "revendications",
+    "revendication",
+    "請求項",
+    "权利要求",
+];
+
+/// Words that make the numbers on both sides a range.
+const RANGE: &[&str] = &[
+    "to", "-", "–", "—", "bis", "à", "a", "から", "～", "~", "至", "내지", "through",
+];
+
+/// Words that join numbers in a list.
+const LIST: &[&str] = &[
+    ",", "or", "and", "oder", "und", "ou", "et", "或", "和", "、", "또는", "및",
+];
+
+/// Words meaning "the preceding claims" (all earlier ones).
+const PRECEDING: &[&str] = &[
+    "preceding claim",
+    "previous claim",
+    "vorhergehenden ansprüche",
+    "vorangehenden ansprüche",
+    "revendications précédentes",
+    "前記いずれかの請求項",
+];
+
+/// The earlier claims that claim `own` refers back to, from its text.
+pub fn references(text: &str, own: u32) -> Vec<u32> {
+    let lower = text.to_lowercase();
+    let mut out: Vec<u32> = Vec::new();
+    if PRECEDING.iter().any(|p| lower.contains(p)) {
+        out.extend(1..own);
+    }
+    // Korean: 제3항, 제1항 내지 제3항, 제1항 또는 제2항.
+    let mut rest = lower.as_str();
+    while let Some(i) = rest.find('제') {
+        rest = &rest[i + '제'.len_utf8()..];
+        let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+        let after = rest[digits.len()..].trim_start();
+        if !digits.is_empty() && after.starts_with('항') {
+            if let Ok(n) = digits.parse::<u32>() {
+                out.push(n);
+            }
+            // 내지 제N항: a range.
+            let tail = after['항'.len_utf8()..].trim_start();
+            if let Some(r) = tail.strip_prefix("내지") {
+                let r = r.trim_start().trim_start_matches('제');
+                let d: String = r.chars().take_while(char::is_ascii_digit).collect();
+                if let (Ok(a), Ok(b)) = (digits.parse::<u32>(), d.parse::<u32>()) {
+                    out.extend(a..=b);
+                }
+            }
+        }
+    }
+    // The others: a claim word, then numbers joined by list and range words.
+    for word in CLAIM_WORDS {
+        let mut from = 0;
+        while let Some(i) = lower[from..].find(word) {
+            let start = from + i + word.len();
+            from = start;
+            out.extend(number_list(&lower[start..]));
+        }
+    }
+    let mut out: Vec<u32> = out.into_iter().filter(|&n| n >= 1 && n < own).collect();
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
+/// Numbers at the start of `s`, joined by list and range words: ` 1, 2 or 5` → 1, 2, 5;
+/// ` 1 to 3` → 1, 2, 3.
+fn number_list(s: &str) -> Vec<u32> {
+    let mut out = Vec::new();
+    let mut rest = s;
+    let mut range_from: Option<u32> = None;
+    loop {
+        rest = rest.trim_start();
+        let digits: String = rest
+            .chars()
+            .take_while(|c| c.is_ascii_digit() || ('０'..='９').contains(c))
+            .collect();
+        if digits.is_empty() {
+            break;
+        }
+        let ascii: String = digits
+            .chars()
+            .map(|c| {
+                if c.is_ascii_digit() {
+                    c
+                } else {
+                    char::from_u32(c as u32 - '０' as u32 + '0' as u32).unwrap()
+                }
+            })
+            .collect();
+        let Ok(n) = ascii.parse::<u32>() else { break };
+        match range_from.take() {
+            Some(a) if a <= n && n - a < 100 => out.extend(a..=n),
+            _ => out.push(n),
+        }
+        rest = rest[digits.len()..].trim_start();
+        if let Some(r) = RANGE.iter().find_map(|w| strip_word(rest, w)) {
+            range_from = out.pop();
+            rest = r;
+        } else if let Some(r) = LIST.iter().find_map(|w| strip_word(rest, w)) {
+            rest = r;
+        } else {
+            break;
+        }
+    }
+    out
+}
+
+/// `s` without a leading `word` (a symbol, or a word followed by a non-letter).
+fn strip_word<'a>(s: &'a str, word: &str) -> Option<&'a str> {
+    let r = s.strip_prefix(word)?;
+    let alpha_word = word.chars().all(|c| c.is_ascii_alphabetic());
+    (!alpha_word || !r.starts_with(|c: char| c.is_alphabetic())).then_some(r)
+}
+
+/// The claim tree of a set: each claim with the claims that refer back to it, then the
+/// independent claims nobody refers to: `1 ← 2, 3, 4; 4 ← 5; 11 ← 12; 14`.
+pub fn tree(deps: &[(u32, Vec<u32>)]) -> String {
+    let mut parts = Vec::new();
+    for (n, refs) in deps {
+        let children: Vec<String> = deps
+            .iter()
+            .filter(|(_, r)| r.contains(n))
+            .map(|(c, _)| c.to_string())
+            .collect();
+        if !children.is_empty() {
+            parts.push(format!("{n} ← {}", children.join(", ")));
+        } else if refs.is_empty() {
+            parts.push(n.to_string());
+        }
+    }
+    parts.join("; ")
 }
 
 /// A claims heading: the whole paragraph is one (`CLAIMS`, `What is claimed is:`).
@@ -166,6 +321,56 @@ mod tests {
         ] {
             assert_eq!(leading_number(t), None, "{t}");
         }
+    }
+
+    #[test]
+    fn back_references() {
+        assert_eq!(
+            references("The keyboard according to claim 1, wherein", 2),
+            [1]
+        );
+        assert_eq!(
+            references("The method of any one of claims 1 to 3, or claim 5", 6),
+            [1, 2, 3, 5]
+        );
+        assert_eq!(references("as claimed in claims 1, 2 or 4", 7), [1, 2, 4]);
+        assert_eq!(
+            references("Verfahren nach einem der Ansprüche 1 bis 3", 4),
+            [1, 2, 3]
+        );
+        assert_eq!(
+            references("selon l'une quelconque des revendications 1 à 2", 5),
+            [1, 2]
+        );
+        assert_eq!(references("請求項１～３のいずれかに記載の", 4), [1, 2, 3]);
+        assert_eq!(references("根据权利要求1-3所述的移动终端", 5), [1, 2, 3]);
+        assert_eq!(
+            references("제1항 내지 제3항 중 어느 한 항에 있어서", 4),
+            [1, 2, 3]
+        );
+        assert_eq!(references("제8 항에 있어서", 9), [8]);
+        assert_eq!(references("according to any preceding claim", 4), [1, 2, 3]);
+        // Only earlier claims; a claim number in an independent claim's own text isn't one.
+        assert_eq!(
+            references("A mobile terminal, comprising: a display (151)", 1),
+            Vec::<u32>::new()
+        );
+        assert_eq!(references("the method of claim 9", 3), Vec::<u32>::new());
+    }
+
+    #[test]
+    fn trees() {
+        let deps = vec![
+            (1, vec![]),
+            (2, vec![1]),
+            (3, vec![1]),
+            (4, vec![1, 2]),
+            (5, vec![4]),
+            (6, vec![]),
+            (7, vec![]),
+            (8, vec![7]),
+        ];
+        assert_eq!(tree(&deps), "1 ← 2, 3, 4; 2 ← 4; 4 ← 5; 6; 7 ← 8");
     }
 
     #[test]

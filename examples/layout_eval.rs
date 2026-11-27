@@ -59,7 +59,7 @@ fn load(path: &Path) -> PageLayout {
 /// Body text only: the declaration line and the page and column markers removed.
 fn body(text: &str) -> String {
     text.lines()
-        .filter(|l| !l.starts_with("<!--"))
+        .filter(|l| !l.starts_with("<!--") && !l.starts_with("[[claim tree]]"))
         .map(strip_markers)
         .collect::<Vec<_>>()
         .join("\n")

@@ -178,4 +178,5 @@
 - Flowcharts (ADR-0042 addendum): benchmark with hand-made references, skeleton connector tracing, crossings, line-end contacts, line-like OCR words kept, connector circles dropped, `%%` uncertainty comment. Arrow recall 0.19 → 0.53, precision 0.47 → 0.62.
 
 ### 2026-11-27 — Claims tagged (Opus)
-- ADR-0043: `[[claim N]]` markers from runs numbered 1, 2, 3 … after a claims heading or with back-references; paragraphs split at claim numbers after a sentence end. Checked on 7 documents (US, EP A1/B1, edrex, JP, CN, KR): no wrong tags, a few misses on OCR'd CN/KR. Back references: not inline; a `[[claim tree]]` summary line proposed (owner to decide). Committed locally (no CI).
+- ADR-0043: `[[claim N]]` markers from runs numbered 1, 2, 3 … after a claims heading or with back-references; paragraphs split at claim numbers after a sentence end. Checked on 7 documents (US, EP A1/B1, edrex, JP, CN, KR): no wrong tags, a few misses on OCR'd CN/KR. Back references: not inline; owner approved the `[[claim tree]]` summary line (added, see ADR-0043 addendum). Committed locally (no CI).
+- Claim tree (ADR-0043 addendum): `[[claim tree]] 1 ← 2, 3; …` before each claim set, back references parsed in 6 languages; checked on 7 documents; gates unchanged.

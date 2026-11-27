@@ -46,7 +46,9 @@ pub fn declaration(source: &str) -> String {
          [[col. N]] where printed column N begins; paragraphs and hyphenated words run on \
          across them. [[drawing sheet N/M]] is a drawing sheet: its figures, its reference \
          signs with the terms the description gives them, and its other words. [[claim N]] \
-         marks where claim N begins. In Markdown the markers are in backticks. -->",
+         marks where claim N begins; [[claim tree]] before a claim set gives its dependencies \
+         (`1 ← 2, 3` means claims 2 and 3 refer back to claim 1; a claim never right of an \
+         arrow is independent). In Markdown the markers are in backticks. -->",
         source.replace("-->", "->")
     )
 }
@@ -59,6 +61,8 @@ pub enum Marker {
     Column(u32),
     /// Where claim N begins (ADR-0043).
     Claim(u32),
+    /// A claim set's dependencies follow (ADR-0043).
+    ClaimTree,
 }
 
 impl Marker {
@@ -68,6 +72,7 @@ impl Marker {
             Marker::Page(p) => format!("[[{p}]]"),
             Marker::Column(c) => format!("[[col. {c}]]"),
             Marker::Claim(n) => format!("[[claim {n}]]"),
+            Marker::ClaimTree => "[[claim tree]]".into(),
         }
     }
 }
@@ -244,7 +249,7 @@ pub fn paragraphs(pages: &[PageContent]) -> Vec<Paragraph> {
 
 /// Puts a `[[claim N]]` marker at the start of each claim (`claims::claim_starts`), after
 /// the page and column markers already there.
-fn tag_claims(paragraphs: &mut [Paragraph]) {
+fn tag_claims(paragraphs: &mut Vec<Paragraph>) {
     let visible: Vec<String> = paragraphs
         .iter()
         .map(|p| {
@@ -256,14 +261,44 @@ fn tag_claims(paragraphs: &mut [Paragraph]) {
         })
         .collect();
     let texts: Vec<&str> = visible.iter().map(String::as_str).collect();
-    for (p, n) in paragraphs.iter_mut().zip(claims::claim_starts(&texts)) {
-        let Some(n) = n else { continue };
-        // Leading markers (`MARK MARK text`) stay first; the claim's comes after them.
-        let rest = p.text.trim_start_matches([MARK, ' ']);
-        let lead = p.text.len() - rest.len();
-        let lead = p.text[..lead].chars().filter(|&c| c == MARK).count();
-        p.text = format!("{} {rest}", marks(lead + 1));
-        p.markers.insert(lead, Marker::Claim(n));
+    let sets = claims::claim_sets(&texts);
+    // Each set's tree, from what each claim refers back to: its paragraphs up to the next
+    // claim (the last claim: its first paragraph, as what follows may be another section).
+    let mut trees: Vec<(usize, String)> = Vec::new();
+    for set in &sets {
+        let deps: Vec<(u32, Vec<u32>)> = set
+            .iter()
+            .enumerate()
+            .map(|(k, &(at, n))| {
+                let end = set.get(k + 1).map_or(at + 1, |&(next, _)| next);
+                let text = texts[at..end].join(" ");
+                (n, claims::references(&text, n))
+            })
+            .collect();
+        trees.push((set[0].0, claims::tree(&deps)));
+    }
+    for set in &sets {
+        for &(at, n) in set {
+            let p = &mut paragraphs[at];
+            // Leading markers (`MARK MARK text`) stay first; the claim's comes after them.
+            let rest = p.text.trim_start_matches([MARK, ' ']);
+            let lead = p.text.len() - rest.len();
+            let lead = p.text[..lead].chars().filter(|&c| c == MARK).count();
+            p.text = format!("{} {rest}", marks(lead + 1));
+            p.markers.insert(lead, Marker::Claim(n));
+        }
+    }
+    // The tree goes just before the set's first claim (later sets first, so the indices
+    // of earlier ones hold).
+    for (at, tree) in trees.into_iter().rev() {
+        paragraphs.insert(
+            at,
+            Paragraph {
+                text: format!("{MARK} {tree}"),
+                markers: vec![Marker::ClaimTree],
+                raw: false,
+            },
+        );
     }
 }
 
@@ -567,7 +602,7 @@ pub(crate) mod tests {
         );
         assert_eq!(
             body(&[PageContent::Layout(&p1), PageContent::Layout(&p2)]),
-            "[[page 3]] CLAIMS\n\n[[claim 1]] 1. A keyboard.\n\n[[page 4]] [[claim 2]] 2. The keyboard of claim 1.\n\n"
+            "[[page 3]] CLAIMS\n\n[[claim tree]] 1 ← 2\n\n[[claim 1]] 1. A keyboard.\n\n[[page 4]] [[claim 2]] 2. The keyboard of claim 1.\n\n"
         );
     }
 
