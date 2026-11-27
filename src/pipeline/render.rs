@@ -34,6 +34,7 @@ enum Request {
     Image(PathBuf, usize, Reply<GrayImage>),
     ScanImage(PathBuf, usize, Reply<GrayImage>),
     Marks(PathBuf, usize, Reply<Vec<[f32; 4]>>),
+    TextMasks(PathBuf, usize, Reply<Vec<raster::TextMask>>),
     Glyphs(PathBuf, usize, Reply<(Vec<Glyph>, u32, u32)>),
     Text(PathBuf, usize, Reply<String>),
     Close(PathBuf),
@@ -90,6 +91,11 @@ impl Render {
     /// Page `index` without its text and editing marks (an overlay page's scan), as `image`.
     pub fn scan_image(&self, path: &Path, index: usize) -> Result<GrayImage> {
         self.ask(|r| Request::ScanImage(path.into(), index, r))
+    }
+
+    /// Page `index`'s visible text as stencils (`raster::text_masks`).
+    pub fn text_masks(&self, path: &Path, index: usize) -> Result<Vec<raster::TextMask>> {
+        self.ask(|r| Request::TextMasks(path.into(), index, r))
     }
 
     /// Boxes of page `index`'s edit marks drawn as text (`raster::mark_boxes`).
@@ -149,6 +155,10 @@ fn serve(rx: Receiver<Request>, ready: Sender<Result<(), String>>) {
             }
             Request::ScanImage(path, index, reply) => {
                 let r = raster::render_scan_only(&pdfium, &path, index, DPI);
+                let _ = reply.send(r.map_err(err));
+            }
+            Request::TextMasks(path, index, reply) => {
+                let r = raster::text_masks(&pdfium, &path, index);
                 let _ = reply.send(r.map_err(err));
             }
             Request::Marks(path, index, reply) => {

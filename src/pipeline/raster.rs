@@ -169,6 +169,90 @@ pub fn mark_boxes(page: &PdfPage) -> Vec<[f32; 4]> {
         .collect()
 }
 
+/// A page's visible text drawn as a 1-bit stencil (ADR-0040): okra replaces an overlay
+/// page's own text with these, so it stays visible but is no longer text, and the text
+/// layer carries it in reading order.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TextMask {
+    /// Box (left, bottom, right, top) in PDF points.
+    pub bbox: [f32; 4],
+    pub width: u32,
+    pub height: u32,
+    /// Rows top to bottom, each padded to whole bytes, most significant bit first; 0 =
+    /// ink (PDF image mask with the default decode), 1 = paper.
+    pub bits: Vec<u8>,
+}
+
+/// Resolution of the text stencils: twice the scan's, so redrawn text stays crisp.
+pub const MASK_DPI: u32 = 600;
+
+/// Grey value below which a rendered pixel is ink in a stencil.
+const MASK_INK: u8 = 128;
+
+/// Page `index`'s visible text (black type, not edit marks) as stencils, one per text
+/// object, rendered at `MASK_DPI` on a private copy of the document with everything else
+/// removed.
+pub fn text_masks(pdfium: &Pdfium, path: &Path, index: usize) -> Result<Vec<TextMask>> {
+    let doc = open(pdfium, path)?;
+    let mut page = doc.pages().get(index as i32)?;
+    page.set_content_regeneration_strategy(PdfPageContentRegenerationStrategy::Manual);
+    let mut boxes = Vec::new();
+    let objects = page.objects_mut();
+    for i in (0..objects.len()).rev() {
+        let Ok(o) = objects.get(i) else { continue };
+        let text = o.as_text_object().is_some_and(|t| {
+            t.render_mode() != PdfPageTextRenderMode::Invisible && !t.text().trim().is_empty()
+        });
+        let mark = o.fill_color().is_ok_and(|c| is_mark(&c));
+        match o.bounds() {
+            Ok(b) if text && !mark && b.width().value > 0.5 && b.height().value > 0.5 => boxes
+                .push([
+                    b.left().value,
+                    b.bottom().value,
+                    b.right().value,
+                    b.top().value,
+                ]),
+            _ => {
+                objects.remove_object_at_index(i)?;
+            }
+        }
+    }
+    let img = render_gray(&page, MASK_DPI)?;
+    let config = render_config(&page, MASK_DPI);
+    let mut out = Vec::new();
+    for [l, b, r, t] in boxes {
+        // A little margin: glyph boxes can be tight.
+        let (l, b, r, t) = (l - 0.5, b - 0.5, r + 0.5, t + 0.5);
+        let (x0, y0) = page.points_to_pixels(PdfPoints::new(l), PdfPoints::new(t), &config)?;
+        let (x1, y1) = page.points_to_pixels(PdfPoints::new(r), PdfPoints::new(b), &config)?;
+        let (x0, y0) = (x0.max(0) as u32, y0.max(0) as u32);
+        let (x1, y1) = (
+            (x1.max(0) as u32).min(img.width()),
+            (y1.max(0) as u32).min(img.height()),
+        );
+        if x1 <= x0 || y1 <= y0 {
+            continue;
+        }
+        let (w, h) = (x1 - x0, y1 - y0);
+        let stride = w.div_ceil(8) as usize;
+        let mut bits = vec![0xFFu8; stride * h as usize];
+        for y in 0..h {
+            for x in 0..w {
+                if img.get_pixel(x0 + x, y0 + y).0[0] < MASK_INK {
+                    bits[y as usize * stride + (x / 8) as usize] &= !(0x80 >> (x % 8));
+                }
+            }
+        }
+        out.push(TextMask {
+            bbox: [l, b, r, t],
+            width: w,
+            height: h,
+            bits,
+        });
+    }
+    Ok(out)
+}
+
 /// Page `index` of the PDF at `path` rendered without its text objects and editing marks
 /// (an overlay page's scan alone), as `render_gray` would. Loads its own copy of the
 /// document, as removing objects changes it.

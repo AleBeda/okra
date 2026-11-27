@@ -16,7 +16,8 @@
 - [ ] 9. Hardening
 
 ## Open items
-- **Log line for edrex files (owner, 2026-11-27):** report in the log/summary when a file is recognised as an edrex file (overlay pages, ADR-0037), as it reports born-digital pages; maybe also how many pages were treated as dithered (ADR-0038).
+- **Dithered pages in the log:** the log notes edrex files (ADR-0040); it could also say how many pages were treated as dithered (ADR-0038).
+- **Verify on Windows (ADR-0040):** the Leptonica flood is gone and the bundle is optimised; needs a CI build (owner out of Actions credits since 2026-11-27: don't push until the owner says so).
 - **Thin clean type (ADR-0038 follow-up):** dilation also helped the clean EP raster copy (word F1 +0.011) but hurt the US scan slightly; try a milder or stroke-width-based thickening.
 - **Overlay pages lose Tesseract's paragraph grouping** (lines regrouped by position): a line ending a sentence inside a paragraph starts a new one (`[0003] …images.` / `Captured images…`). Possible fix: keep the scan's Tesseract blocks and insert the overlay lines into them.
 - **edrex leftovers (ADR-0037):** (a) drawing sheets keep their edrex header; (b) check the long file EP25168970 end to end (page labels at the end were taken from the drawing sheets' `47/48 - 48/48`).
@@ -162,3 +163,9 @@
 
 ### 2026-11-27 — Directory patterns, completion, core cap; release 0.4.0 (Opus)
 - Owner request (ADR-0039): cores capped at the machine's; add-directory prompt with Tab completion and match list; `~` for home also on Windows; `/` on Windows; wildcard entries (`foo*`, `foo/*`, `foo/*/*`, `foo/**`) resolved by `dirspec`, ranks shared per entry, re-resolved every 30 s. Unit tests (patterns, completion, home, add-directory checks, core cap); `okra watch` with patterns and `~` checked live. Released as 0.4.0.
+
+### 2026-11-27 — Owner feedback on 0.4.0 (Opus)
+- Windows flood "Number of remaining pixels = 0": Leptonica built in Debug configuration via the CI cache (ADR-0040); fixed by a Release profile override for tesseract-rs, a new CI cache key and a silent Leptonica handler. Not verifiable here (macOS builds were already Release); needs CI.
+- edrex edits now selected in place in the PDF: overlay pages' own text redrawn as image masks, okra's layer carries the merged text (ADR-0040). Checked with pdftotext and pixel comparison.
+- Per-file processing time and time since queued in the log and CLI output; edrex note in the same line.
+- Owner is out of GitHub Actions credits: committed locally, not pushed (no CI, no release).

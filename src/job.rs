@@ -110,7 +110,50 @@ pub fn check(path: &Path, state: &State) -> Result<Check> {
 /// Records an attempt's result in the state DB and the log. A failure returns
 /// `Outcome::Failed` with the attempts so far; the caller tries again while
 /// `attempts < MAX_ATTEMPTS`.
-pub fn record(path: &Path, hash: &str, result: Result<Outcome>, state: &State) -> Result<Outcome> {
+/// How long a file took (ADR-0040): from its first step to the end (`work`), and from
+/// being queued to the end (`total`, including the wait).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Times {
+    pub work: std::time::Duration,
+    pub total: std::time::Duration,
+}
+
+impl Times {
+    /// `12 s (since queued 1 min 05 s)`.
+    pub fn describe(&self) -> String {
+        format!(
+            "{} (since queued {})",
+            seconds(self.work),
+            seconds(self.total)
+        )
+    }
+}
+
+/// Whole seconds, with minutes from one minute on: `12 s`, `2 min 05 s`.
+pub fn seconds(d: std::time::Duration) -> String {
+    let s = d.as_secs_f64().round() as u64;
+    if s < 60 {
+        format!("{s} s")
+    } else {
+        format!("{} min {:02} s", s / 60, s % 60)
+    }
+}
+
+/// `edrex: N pages with a text overlay` when the file has such pages (ADR-0037).
+fn edrex(summary: &crate::pipeline::Summary) -> String {
+    match summary.overlay_pages {
+        0 => String::new(),
+        n => format!("; edrex: {n} pages with a text overlay"),
+    }
+}
+
+pub fn record(
+    path: &Path,
+    hash: &str,
+    result: Result<Outcome>,
+    state: &State,
+    times: Option<Times>,
+) -> Result<Outcome> {
     let shown = path.display().to_string();
     match result {
         Ok(outcome) => {
@@ -119,12 +162,13 @@ pub fn record(path: &Path, hash: &str, result: Result<Outcome>, state: &State) -
                 _ => None,
             };
             state.record_done(&shown, hash, out_hash.as_deref())?;
-            let detail = match &outcome {
+            let mut detail = match &outcome {
                 Outcome::Replaced { summary, backup } => format!(
-                    "{} pages, {} OCR'd, language {}; backup {}",
+                    "{} pages, {} OCR'd, language {}{}; backup {}",
                     summary.pages,
                     summary.ocr_pages,
                     summary.language.lang,
+                    edrex(summary),
                     backup.display()
                 ),
                 Outcome::TextOnly { summary } => {
@@ -132,6 +176,9 @@ pub fn record(path: &Path, hash: &str, result: Result<Outcome>, state: &State) -
                 }
                 _ => String::new(),
             };
+            if let Some(t) = times {
+                detail += &format!("; {}", t.describe());
+            }
             state.log(Some(&shown), "done", &detail)?;
             Ok(outcome)
         }
@@ -175,7 +222,7 @@ pub fn run(
             finish(&plan, pages, &hash, opts)
         })();
         render.close(path);
-        match record(path, &hash, result, state)? {
+        match record(path, &hash, result, state, None)? {
             Outcome::Failed { attempts, .. } if attempts < MAX_ATTEMPTS => continue,
             outcome => return Ok(outcome),
         }
@@ -261,4 +308,22 @@ fn existing_backup(path: &Path, hash: &str) -> Result<Option<PathBuf>> {
         }
     }
     unreachable!()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn durations_in_whole_seconds() {
+        use std::time::Duration;
+        assert_eq!(seconds(Duration::from_millis(400)), "0 s");
+        assert_eq!(seconds(Duration::from_millis(12_600)), "13 s");
+        assert_eq!(seconds(Duration::from_secs(125)), "2 min 05 s");
+        let t = Times {
+            work: Duration::from_secs(12),
+            total: Duration::from_secs(65),
+        };
+        assert_eq!(t.describe(), "12 s (since queued 1 min 05 s)");
+    }
 }

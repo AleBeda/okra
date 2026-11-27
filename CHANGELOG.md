@@ -3,6 +3,12 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Fixed
+- Windows: no more "Number of remaining pixels = 0" flooding the terminal (Tesseract's image library was built in its debug configuration; now always optimised, and its messages are silenced).
+- edrex files: in the output PDF the edits are now selected and copied in the place where they belong, together with the surrounding text.
+
+### Added
+- The log and `okra process` show, per file, the processing time and the time since it was queued (`12 s (since queued 1 min 05 s)`), and note edrex files.
 
 ## [0.4.0] — 2026-11-27
 ### Added

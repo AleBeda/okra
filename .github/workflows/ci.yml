@@ -18,14 +18,15 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       # tesseract-rs builds Tesseract + Leptonica from source (~15 min on Windows) and keeps
-      # the result in a per-user directory; cache it (ADR-0023).
+      # the result in a per-user directory; cache it (ADR-0023). "release" in the key: earlier
+      # caches held a Debug-configuration build on Windows (ADR-0040).
       - uses: actions/cache@v6
         with:
           path: |
             ~/Library/Application Support/tesseract-rs
             ~/AppData/Roaming/tesseract-rs
-          key: tesseract-rs-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: tesseract-rs-${{ runner.os }}-
+          key: tesseract-rs-release-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: tesseract-rs-release-${{ runner.os }}-
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: scripts/fetch-runtime.sh

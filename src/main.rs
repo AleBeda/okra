@@ -393,16 +393,24 @@ fn print_event(e: &Event, names: &mut HashMap<FileId, String>, sched: &Scheduler
             names.remove(id);
             eprintln!("removed  {}", path.display());
         }
-        Event::Finished { id, path, outcome } => {
+        Event::Finished {
+            id,
+            path,
+            outcome,
+            times,
+        } => {
             names.remove(id);
+            let took = times
+                .map(|t| format!("  {}", t.describe()))
+                .unwrap_or_default();
             match outcome {
                 Outcome::Replaced { summary, backup } => {
-                    eprintln!("\ndone     {}", path.display());
+                    eprintln!("\ndone     {}{took}", path.display());
                     report(summary, None);
                     eprintln!("  text layer added; original kept as {}", backup.display());
                 }
                 Outcome::TextOnly { summary } => {
-                    eprintln!("\ndone     {}", path.display());
+                    eprintln!("\ndone     {}{took}", path.display());
                     report(summary, None);
                     eprintln!("  born-digital: PDF unchanged, text files written");
                 }
@@ -495,6 +503,12 @@ fn report(summary: &Summary, seconds: Option<f32>) {
         summary.language.lang,
         summary.language.evidence.join("; ")
     );
+    if summary.overlay_pages > 0 {
+        eprintln!(
+            "  edrex: {} pages are scans with a text overlay (edits merged, ADR-0037)",
+            summary.overlay_pages
+        );
+    }
     if !summary.other_languages.is_empty() {
         let pages: Vec<String> = summary
             .other_languages

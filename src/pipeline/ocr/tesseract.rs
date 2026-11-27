@@ -3,8 +3,26 @@
 use super::{Line, OcrEngine, PageText, Paragraph, Word};
 use anyhow::{Context, Result};
 use image::GrayImage;
+use std::ffi::c_char;
 use std::path::Path;
+use std::sync::Once;
 use tesseract_rs::{TessPageSegMode, TesseractAPI};
+
+unsafe extern "C" {
+    /// Leptonica (linked statically through tesseract-rs): where its messages go.
+    fn leptSetStderrHandler(handler: Option<extern "C" fn(*const c_char)>);
+}
+
+extern "C" fn discard(_message: *const c_char) {}
+
+/// Drops Leptonica's messages. A Leptonica built in its debug configuration (as the
+/// Windows CI build was, ADR-0040) prints "Number of remaining pixels = 0" for every
+/// connected-component pass, flooding the terminal.
+fn silence_leptonica() {
+    static ONCE: Once = Once::new();
+    // SAFETY: sets a function pointer in Leptonica; `discard` ignores its argument.
+    ONCE.call_once(|| unsafe { leptSetStderrHandler(Some(discard)) });
+}
 
 pub struct Tesseract {
     api: TesseractAPI,
@@ -13,6 +31,7 @@ pub struct Tesseract {
 impl Tesseract {
     /// `tessdata` holds `<lang>.traineddata`; `lang` is e.g. "eng" or "deu".
     pub fn new(tessdata: &Path, lang: &str) -> Result<Self> {
+        silence_leptonica();
         let api = TesseractAPI::new();
         api.init(tessdata, lang)
             .with_context(|| format!("Tesseract init ({lang}) with {}", tessdata.display()))?;

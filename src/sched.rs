@@ -47,6 +47,8 @@ pub enum Event {
         id: FileId,
         path: PathBuf,
         outcome: Outcome,
+        /// Processing time and time since queued (`None` if never started).
+        times: Option<job::Times>,
     },
     /// Dropped from the queue (directory removed, queue cleared).
     Removed { id: FileId, path: PathBuf },
@@ -163,6 +165,9 @@ struct Entry {
     classes: Vec<Class>,
     /// `Finish` is running: the file can't be dropped any more.
     finishing: bool,
+    /// When it was queued, and when its first step began (ADR-0040).
+    queued: Instant,
+    started: Option<Instant>,
 }
 
 struct Inner {
@@ -298,6 +303,8 @@ impl Scheduler {
                 done: 0,
                 classes: Vec::new(),
                 finishing: false,
+                queued: Instant::now(),
+                started: None,
             },
         );
         inner.queue.push(Reverse(Item {
@@ -560,6 +567,7 @@ fn prepare(shared: &Shared, item: Item, engines: &mut Engines) {
     }
     e.hash = Some(hash);
     e.plan = Some(plan);
+    e.started.get_or_insert(started);
     e.pages = (0..total).map(|_| None).collect();
     e.done = 0;
     e.classes = classes;
@@ -659,7 +667,13 @@ fn finish(shared: &Shared, item: Item) {
     };
     let result = job::finish(&plan, pages, &hash, &shared.opts());
     shared.render.close(&path);
-    let recorded = job::record(&path, &hash, result, &shared.state());
+    let recorded = job::record(
+        &path,
+        &hash,
+        result,
+        &shared.state(),
+        times(shared, item.file),
+    );
     match recorded {
         Ok(Outcome::Failed { attempts, error }) if attempts < MAX_ATTEMPTS => {
             retry(shared, item.file, error)
@@ -688,7 +702,13 @@ fn failed(shared: &Shared, item: Item, path: &Path, hash: &str, error: anyhow::E
         }
     }
     shared.render.close(path);
-    let recorded = job::record(path, hash, Err(error), &shared.state());
+    let recorded = job::record(
+        path,
+        hash,
+        Err(error),
+        &shared.state(),
+        times(shared, item.file),
+    );
     match recorded {
         Ok(Outcome::Failed { attempts, error }) if attempts < MAX_ATTEMPTS => {
             retry(shared, item.file, error)
@@ -731,12 +751,24 @@ fn retry(shared: &Shared, file: FileId, error: String) {
 }
 
 fn finished(shared: &Shared, file: FileId, path: &Path, outcome: Outcome) {
+    let times = times(shared, file);
     shared.lock().files.remove(&file);
     shared.send(Event::Finished {
         id: file,
         path: path.to_path_buf(),
         outcome,
+        times,
     });
+}
+
+/// How long file `file` has taken so far (`None` if it never started).
+fn times(shared: &Shared, file: FileId) -> Option<job::Times> {
+    let inner = shared.lock();
+    let e = inner.files.get(&file)?;
+    Some(job::Times {
+        work: e.started?.elapsed(),
+        total: e.queued.elapsed(),
+    })
 }
 
 #[cfg(test)]

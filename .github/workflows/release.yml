@@ -34,8 +34,8 @@ jobs:
           path: |
             ~/Library/Application Support/tesseract-rs
             ~/AppData/Roaming/tesseract-rs
-          key: tesseract-rs-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: tesseract-rs-${{ runner.os }}-
+          key: tesseract-rs-release-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: tesseract-rs-release-${{ runner.os }}-
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-about

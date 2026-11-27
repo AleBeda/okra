@@ -27,3 +27,12 @@ whatlang = "0.18.0"
 
 [build-dependencies]
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+# tesseract-rs builds Tesseract and Leptonica with cmake. In an unoptimised build its build
+# script asks cmake for the Debug configuration, which on Windows (Visual Studio generator)
+# overrides its own CMAKE_BUILD_TYPE=Release: Leptonica then prints debug messages
+# ("Number of remaining pixels = 0") and is built without optimisation, and that build is
+# cached and reused by release builds (ADR-0040). Build it as Release in every profile.
+[profile.dev.package.tesseract-rs]
+opt-level = 3
+debug = false

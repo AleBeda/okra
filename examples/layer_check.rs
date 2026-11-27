@@ -36,6 +36,7 @@ fn main() -> anyhow::Result<()> {
             page: page_no,
             text: &text,
             marks: &[],
+            masks: &[],
         }],
         &out,
     )?;
