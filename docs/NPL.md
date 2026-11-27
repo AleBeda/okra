@@ -47,14 +47,28 @@ A document kind next to the page kinds: `Patent` (today's behaviour) or `Paper`.
 - Formulas: OCR of display equations is mostly noise; perhaps `[[formula]]` placeholders
   later.
 
-## 4. Open questions for the owner
-1. Are XP documents mostly scans (as the A1 pamphlets) or born-digital PDFs from publishers?
-2. Does the EPO add a cover page or stamp with the XP number?
-3. Tag each bibliography entry and link citations, or just mark where the bibliography starts?
-4. Code: how common, and in which form (listings in monospace, pseudo-code)?
-5. After papers: which NPL type next (standards, theses, website captures)?
+## 4. Owner's answers (2026-11-27) and what they change
+1. **Old XP documents are scans (some bad), newer ones born-digital, the newest PDF/A: focus
+   on recent ones.** So the main path is born-digital, where the PDF says more than OCR
+   can: font size and weight (headings, captions, footnotes), font name (monospace code),
+   exact reading order within columns. `Glyph` gets the font size, weight and a monospace
+   flag from pdfium. PDF/A-*a* (accessible) files may carry a structure tree (headings,
+   paragraphs, figures, tables, code): use it where present, layout heuristics where not
+   (PDF/A-*b* has no tags). Scans keep today's OCR path plus the paper tags where the
+   heuristics find them.
+2. **Old ones may have the XP stamp in the pixels or as an overlay; new ones none.** Stamp
+   lines are dropped like running headers (an overlay is an overlay page, ADR-0037); the
+   document kind can't rely on the stamp, so the file name and the content signals decide.
+3. **No bibliography parsing: mark the section** with `[[references]]` so LLMs can weigh it
+   down, without deleting or blanking anything.
+4. **Code in about 1 paper in 20, depending on the field:** worth the `[[code]]` block, with
+   monospace detection on born-digital files first.
+5. **Next NPL type: standards** — hundreds of pages, few drawings, many tables. Implication
+   for later: table recognition (born-digital: cell positions → Markdown tables in `.md`,
+   aligned rows in `.txt`) and deep clause numbering (`5.3.2.1`), which the `[[section]]`
+   tags of papers already prepare.
 
 ## 5. Benchmark
-As for patents: a few XP papers with a known text (the publisher's born-digital PDF or HTML
+As for patents: a few recent (born-digital) XP papers with a known text (the publisher's born-digital PDF or HTML
 as reference), gated in `scripts/layout_eval.sh`; plus a check that tags land where they
 should (abstract, sections, references) on hand-made expectations.
