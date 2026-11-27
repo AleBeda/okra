@@ -2,7 +2,8 @@
 //! with a progress bar per file, a global progress bar with the ETA, the log, and the
 //! settings. Every change made here is saved; command-line overrides are not (ADR-0009).
 
-use crate::config::Settings;
+use crate::config::{self, Settings};
+use crate::dirspec;
 use crate::fsops;
 use crate::help;
 use crate::job;
@@ -60,6 +61,10 @@ pub struct View {
     /// First queue file and first log entry shown (scrolling).
     pub queue_top: usize,
     pub log_top: usize,
+    /// Add-directory prompt: subdirectories matching what was typed (after Tab).
+    pub completions: Vec<String>,
+    /// Directories each entry stands for (ADR-0039), by entry.
+    pub dir_counts: Vec<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -90,10 +95,12 @@ pub fn run(
     mut saved: Settings,
     settings_path: Option<&Path>,
 ) -> Result<()> {
-    for d in &session.dirs {
+    let mut resolved = dirspec::resolve_all(&session.dirs);
+    for (d, _) in &resolved {
         fsops::clean_temps(d, STALE_TEMP);
     }
-    let mut watcher = Watcher::new(session.dirs.clone(), watch::SETTLE);
+    let mut watcher = Watcher::new(resolved.clone(), watch::SETTLE);
+    let dir_counts = counts(&resolved, session.dirs.len());
     let mut view = View {
         settings: session,
         status: sched.status(),
@@ -108,11 +115,24 @@ pub fn run(
         rows: 0,
         queue_top: 0,
         log_top: 0,
+        completions: Vec::new(),
+        dir_counts,
     };
     let mut terminal = ratatui::init();
+    let mut last_resolve = Instant::now();
     let mut last_poll = Instant::now() - Duration::from_secs(1);
     let result = (|| -> Result<()> {
         loop {
+            // Patterns pick up directories created since (ADR-0039).
+            if last_resolve.elapsed() >= watch::RESCAN {
+                last_resolve = Instant::now();
+                let now = dirspec::resolve_all(&view.settings.dirs);
+                if now != resolved {
+                    view.dir_counts = counts(&now, view.settings.dirs.len());
+                    watcher.set_dirs(now.clone());
+                    resolved = now;
+                }
+            }
             if last_poll.elapsed() >= Duration::from_millis(500) {
                 for (rank, path) in watcher.poll(Instant::now()) {
                     sched.enqueue(rank, &path);
@@ -142,7 +162,10 @@ pub fn run(
                     watcher.rehand();
                 }
                 if view.settings != before {
-                    apply(&before, &view.settings, sched, &mut watcher);
+                    if let Some(now) = apply(&before, &view.settings, sched, &mut watcher) {
+                        view.dir_counts = counts(&now, view.settings.dirs.len());
+                        resolved = now;
+                    }
                     // UI changes are saved: carry them over to the saved settings.
                     saved = carry(&before, &view.settings, saved);
                     if let Some(p) = settings_path
@@ -197,31 +220,64 @@ pub fn options(s: &Settings) -> job::Options {
     }
 }
 
-/// Passes a settings change on to the scheduler and the watcher.
-fn apply(before: &Settings, after: &Settings, sched: &Scheduler, watcher: &mut Watcher) {
+/// How many directories each of `entries` entries stands for.
+fn counts(resolved: &[(PathBuf, usize)], entries: usize) -> Vec<usize> {
+    let mut c = vec![0; entries];
+    for (_, rank) in resolved {
+        c[*rank] += 1;
+    }
+    c
+}
+
+/// Passes a settings change on to the scheduler and the watcher; returns the directories
+/// the entries now stand for if they changed.
+fn apply(
+    before: &Settings,
+    after: &Settings,
+    sched: &Scheduler,
+    watcher: &mut Watcher,
+) -> Option<Vec<(PathBuf, usize)>> {
+    let mut resolved = None;
     if before.dirs != after.dirs {
-        let removed: Vec<PathBuf> = before
-            .dirs
+        let old = dirspec::resolve_all(&before.dirs);
+        let new = dirspec::resolve_all(&after.dirs);
+        let removed: Vec<PathBuf> = old
             .iter()
-            .filter(|d| !after.dirs.contains(d))
-            .cloned()
+            .map(|(d, _)| d.clone())
+            .filter(|d| !new.iter().any(|(n, _)| n == d))
             .collect();
         sched.drop_where(|p, _| p.parent().is_some_and(|d| removed.iter().any(|r| r == d)));
         sched.rerank(|p| {
-            after
-                .dirs
-                .iter()
-                .position(|d| Some(d.as_path()) == p.parent())
+            new.iter()
+                .find(|(d, _)| Some(d.as_path()) == p.parent())
+                .map(|(_, rank)| *rank)
         });
-        for d in &after.dirs {
+        for (d, _) in &new {
             fsops::clean_temps(d, STALE_TEMP);
         }
-        watcher.set_dirs(after.dirs.clone());
+        watcher.set_dirs(new.clone());
+        resolved = Some(new);
     }
     if before.cores != after.cores {
         sched.set_cap(after.effective_cores());
     }
     sched.set_options(options(after));
+    resolved
+}
+
+/// The entry for a directory or pattern typed in the add-directory prompt (ADR-0039),
+/// kept as typed (`~`, wildcards); an error message if it isn't a new entry, or names no
+/// existing directory and has no wildcard.
+fn add_dir(text: &str, entries: &[PathBuf]) -> Result<PathBuf, String> {
+    let spec = text.trim().trim_end_matches(['/', '\\']);
+    let entry = PathBuf::from(spec);
+    if spec.is_empty() || entries.contains(&entry) {
+        return Err(format!("not a new directory: {spec}"));
+    }
+    if !dirspec::has_wildcard(spec) && !dirspec::resolve(spec).iter().all(|d| d.is_dir()) {
+        return Err(format!("no such directory: {spec}"));
+    }
+    Ok(entry)
 }
 
 /// A key in resize mode: ←/→ move the vertical divider, ↑/↓ the horizontal one (the top of
@@ -246,20 +302,27 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
         Some(Prompt::AddDir(mut text)) => {
             match key.code {
                 KeyCode::Enter => {
-                    let dir = PathBuf::from(text.trim());
-                    if dir.is_dir() && !v.settings.dirs.contains(&dir) {
-                        v.settings.dirs.push(dir);
-                    } else {
-                        v.message = format!("not a new directory: {}", text.trim());
+                    v.completions.clear();
+                    match add_dir(&text, &v.settings.dirs) {
+                        Ok(entry) => v.settings.dirs.push(entry),
+                        Err(e) => v.message = e,
                     }
                 }
-                KeyCode::Esc => {}
+                KeyCode::Esc => v.completions.clear(),
+                KeyCode::Tab => {
+                    let c = dirspec::complete(&text);
+                    text = c.text;
+                    v.completions = c.matches;
+                    v.prompt = Some(Prompt::AddDir(text));
+                }
                 KeyCode::Backspace => {
                     text.pop();
+                    v.completions.clear();
                     v.prompt = Some(Prompt::AddDir(text));
                 }
                 KeyCode::Char(c) => {
                     text.push(c);
+                    v.completions.clear();
                     v.prompt = Some(Prompt::AddDir(text));
                 }
                 _ => v.prompt = Some(Prompt::AddDir(text)),
@@ -324,7 +387,9 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
                 v.settings.effective_cores()
             });
         }
-        KeyCode::Char('+') => v.settings.cores = v.settings.effective_cores() + 1,
+        KeyCode::Char('+') => {
+            v.settings.cores = (v.settings.effective_cores() + 1).min(config::available_cores())
+        }
         KeyCode::Char('-') => {
             v.settings.cores = v.settings.effective_cores().saturating_sub(1).max(1)
         }
@@ -626,7 +691,15 @@ pub fn draw(f: &mut Frame, v: &View) {
         .dirs
         .iter()
         .enumerate()
-        .map(|(i, d)| ListItem::new(format!("{} {}", i + 1, d.display())))
+        .map(|(i, d)| {
+            let n = v.dir_counts.get(i).copied().unwrap_or(0);
+            let matches = if dirspec::has_wildcard(&d.to_string_lossy()) {
+                format!("  → {n} dir{}", if n == 1 { "" } else { "s" })
+            } else {
+                String::new()
+            };
+            ListItem::new(format!("{} {}{matches}", i + 1, d.display()))
+        })
         .collect();
     let mut list_state =
         ListState::default().with_selected((!dirs.is_empty()).then_some(v.selected));
@@ -695,7 +768,13 @@ pub fn draw(f: &mut Frame, v: &View) {
         settings_area,
     );
     let (help, keyed) = match &v.prompt {
-        Some(Prompt::AddDir(t)) => (format!("add directory: {t}▏ · Enter ok · Esc cancel"), false),
+        Some(Prompt::AddDir(t)) => {
+            let mut line = format!("add directory: {t}▏ · Tab complete · Enter ok · Esc cancel");
+            if !v.completions.is_empty() {
+                line += &format!(" · {}", v.completions.join("  "));
+            }
+            (line, false)
+        }
         Some(Prompt::Resize) => ("resize: ←/→ vertical divider · ↑/↓ horizontal divider · Esc done".into(), false),
         Some(Prompt::Confirm(Action::ForgetFiles)) => ("forget all done, failed and dismissed files? They are checked again; converted files stay skipped · y/n".into(), false),
         Some(Prompt::Confirm(a)) => (format!("{a:?}? y/n"), false),
@@ -918,6 +997,8 @@ mod tests {
             rows: 30,
             queue_top: 0,
             log_top: 0,
+            completions: Vec::new(),
+            dir_counts: vec![1, 1],
         }
     }
 
@@ -1079,6 +1160,18 @@ mod tests {
         for (text, w) in [(help, 7), (prompt, 3)] {
             assert!(fit(text, w, 2).iter().all(|l| l.chars().count() <= w));
         }
+    }
+
+    #[test]
+    fn added_directories_are_checked_but_kept_as_typed() {
+        let dir = std::env::temp_dir();
+        let typed = format!("{}/", dir.display());
+        assert_eq!(add_dir(&typed, &[]), Ok(dir.clone()));
+        assert!(add_dir(&dir.display().to_string(), std::slice::from_ref(&dir)).is_err()); // already there
+        assert!(add_dir("/no/such/okra/dir", &[]).is_err());
+        // Patterns are kept even if nothing matches yet; ~ is kept unexpanded.
+        assert_eq!(add_dir("~/inbox*", &[]), Ok(PathBuf::from("~/inbox*")));
+        assert_eq!(add_dir("~", &[]), Ok(PathBuf::from("~")));
     }
 
     #[test]

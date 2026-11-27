@@ -40,6 +40,10 @@ macro_rules! help_notes {
   their text files are written.
 - An old invisible OCR layer is replaced by okra's.
 - On Windows a file open in a viewer is retried for 30 seconds.
+- Monitored directories can be patterns: ~ for the home folder (also on Windows),
+  / or \\ as separators, foo* (names beginning with foo), foo/* (one level
+  under foo), foo/*/* (two levels), foo/** (any depth inside foo). New folders
+  that match are picked up within 30 seconds.
 - Settings: okra/settings.toml in the config folder (macOS ~/Library/Application
   Support, Windows %APPDATA%). State: okra/state.sqlite in the local data folder
   (macOS ~/Library/Application Support, Windows %LOCALAPPDATA%)."
@@ -73,7 +77,10 @@ pub const KEYS: &[(Option<&str>, &str)] = &[
     (Some("t"), "write X.txt on / off"),
     (Some("m"), "write the Markdown file on / off"),
     (Some("n"), "Markdown file name: X.md, X.md.txt, X_md.txt"),
-    (Some("a"), "add a directory"),
+    (
+        Some("a"),
+        "add a directory or pattern (Tab completes; ~ = home, foo* · foo/* · foo/**)",
+    ),
     (Some("c"), "clear the queue (queued files are dismissed)"),
     (Some("L"), "clear the log"),
     (Some("F"), "forget processed, failed and dismissed files"),

@@ -61,12 +61,18 @@ impl Settings {
     }
 
     /// The core cap to use (0 → all cores).
+    /// The cores to use: all for 0, never more than the machine has.
     pub fn effective_cores(&self) -> usize {
         match self.cores {
-            0 => std::thread::available_parallelism().map_or(1, |n| n.get()),
-            n => n,
+            0 => available_cores(),
+            n => n.min(available_cores()),
         }
     }
+}
+
+/// The machine's cores (logical processors).
+pub fn available_cores() -> usize {
+    std::thread::available_parallelism().map_or(1, |n| n.get())
 }
 
 /// `okra/<file>` in the user's config directory (macOS `~/Library/Application Support`,
@@ -86,6 +92,18 @@ pub fn config_file(file: &str) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cores_never_exceed_the_machine() {
+        let all = available_cores();
+        let s = |cores| Settings {
+            cores,
+            ..Settings::default()
+        };
+        assert_eq!(s(0).effective_cores(), all);
+        assert_eq!(s(1).effective_cores(), 1);
+        assert_eq!(s(all + 50).effective_cores(), all);
+    }
 
     #[test]
     fn round_trip_and_defaults() {

@@ -47,6 +47,8 @@ type EventResult = notify::Result<notify::Event>;
 /// Watches directories and reports candidate files once they are stable.
 pub struct Watcher {
     dirs: Vec<PathBuf>,
+    /// Priority of each directory (0 highest): a pattern's directories share one.
+    ranks: Vec<usize>,
     settle: Duration,
     tx: Sender<EventResult>,
     rx: Receiver<EventResult>,
@@ -58,13 +60,15 @@ pub struct Watcher {
 }
 
 impl Watcher {
-    /// Watches `dirs` (rank = position, 0 highest), top level only. A directory that can't be
-    /// watched is kept and scanned once it becomes readable.
-    pub fn new(dirs: Vec<PathBuf>, settle: Duration) -> Self {
+    /// Watches `dirs` with their ranks (0 highest), top level only. A directory that can't
+    /// be watched is kept and scanned once it becomes readable.
+    pub fn new(dirs: Vec<(PathBuf, usize)>, settle: Duration) -> Self {
         let (tx, rx) = channel();
         let notifier = notify::recommended_watcher(tx.clone()).ok();
+        let (dirs, ranks) = dirs.into_iter().unzip();
         let mut w = Watcher {
             dirs,
+            ranks,
             settle,
             tx,
             rx,
@@ -78,9 +82,10 @@ impl Watcher {
         w
     }
 
-    /// Replaces the directory list (new ranks = new positions). Files of removed directories
-    /// are forgotten; new directories are scanned at the next poll.
-    pub fn set_dirs(&mut self, dirs: Vec<PathBuf>) {
+    /// Replaces the directories and their ranks. Files of removed directories are
+    /// forgotten; new directories are scanned at the next poll.
+    pub fn set_dirs(&mut self, ranked: Vec<(PathBuf, usize)>) {
+        let (dirs, ranks): (Vec<PathBuf>, Vec<usize>) = ranked.into_iter().unzip();
         let keep: HashSet<&PathBuf> = dirs.iter().collect();
         if let Some(n) = self.notifier.as_mut() {
             for d in self.watched.iter().filter(|d| !keep.contains(d)) {
@@ -94,6 +99,7 @@ impl Watcher {
             self.dirty.insert(d.clone());
         }
         self.dirs = dirs;
+        self.ranks = ranks;
         self.watch_missing();
     }
 
@@ -170,7 +176,11 @@ impl Watcher {
         for (path, t) in self.tracks.iter_mut() {
             if !t.handed
                 && now.saturating_duration_since(t.since) >= self.settle
-                && let Some(rank) = self.dirs.iter().position(|d| *d == t.dir)
+                && let Some(rank) = self
+                    .dirs
+                    .iter()
+                    .position(|d| *d == t.dir)
+                    .map(|i| self.ranks[i])
             {
                 t.handed = true;
                 out.push((rank, path.clone()));
@@ -243,6 +253,11 @@ impl Watcher {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Directories ranked by position.
+    fn ranked(dirs: Vec<PathBuf>) -> Vec<(PathBuf, usize)> {
+        dirs.into_iter().enumerate().map(|(i, d)| (d, i)).collect()
+    }
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     struct TempDir(PathBuf);
@@ -274,7 +289,7 @@ mod tests {
         let tmp = TempDir::new();
         let f = tmp.0.join("a.pdf");
         fs::write(&f, b"one").unwrap();
-        let mut w = Watcher::new(vec![tmp.0.clone()], SETTLE);
+        let mut w = Watcher::new(ranked(vec![tmp.0.clone()]), SETTLE);
         let t0 = Instant::now();
         assert!(w.poll(t0).is_empty());
         assert!(w.poll(t0 + Duration::from_secs(1)).is_empty());
@@ -288,7 +303,7 @@ mod tests {
         let tmp = TempDir::new();
         let f = tmp.0.join("a.pdf");
         fs::write(&f, b"one").unwrap();
-        let mut w = Watcher::new(vec![tmp.0.clone()], SETTLE);
+        let mut w = Watcher::new(ranked(vec![tmp.0.clone()]), SETTLE);
         let t0 = Instant::now();
         w.poll(t0);
         assert_eq!(w.poll(after(t0, SETTLE)).len(), 1);
@@ -301,7 +316,7 @@ mod tests {
         let tmp = TempDir::new();
         let f = tmp.0.join("a.pdf");
         fs::write(&f, b"one").unwrap();
-        let mut w = Watcher::new(vec![tmp.0.clone()], SETTLE);
+        let mut w = Watcher::new(ranked(vec![tmp.0.clone()]), SETTLE);
         let t0 = Instant::now();
         w.poll(t0);
         assert_eq!(w.poll(after(t0, SETTLE)).len(), 1);
@@ -334,7 +349,7 @@ mod tests {
             fs::write(tmp.0.join(n), b"x").unwrap();
         }
         fs::create_dir(tmp.0.join("sub.pdf")).unwrap();
-        let mut w = Watcher::new(vec![tmp.0.clone()], SETTLE);
+        let mut w = Watcher::new(ranked(vec![tmp.0.clone()]), SETTLE);
         let t0 = Instant::now();
         w.poll(t0);
         assert_eq!(
@@ -351,7 +366,7 @@ mod tests {
         let fb = b.0.join("b.pdf");
         fs::write(&fa, b"x").unwrap();
         fs::write(&fb, b"x").unwrap();
-        let mut w = Watcher::new(vec![a.0.clone(), b.0.clone()], SETTLE);
+        let mut w = Watcher::new(ranked(vec![a.0.clone(), b.0.clone()]), SETTLE);
         let t0 = Instant::now();
         w.poll(t0);
         assert_eq!(
@@ -359,7 +374,7 @@ mod tests {
             vec![(0, fa.clone()), (1, fb.clone())]
         );
 
-        w.set_dirs(vec![b.0.clone(), a.0.clone()]);
+        w.set_dirs(ranked(vec![b.0.clone(), a.0.clone()]));
         assert_eq!(w.dirs(), &[b.0.clone(), a.0.clone()]);
         fs::write(&fa, b"changed").unwrap();
         fs::write(&fb, b"changed").unwrap();
@@ -375,10 +390,10 @@ mod tests {
         fs::write(a.0.join("a.pdf"), b"x").unwrap();
         let fb = b.0.join("b.pdf");
         fs::write(&fb, b"x").unwrap();
-        let mut w = Watcher::new(vec![a.0.clone(), b.0.clone()], SETTLE);
+        let mut w = Watcher::new(ranked(vec![a.0.clone(), b.0.clone()]), SETTLE);
         let t0 = Instant::now();
         w.poll(t0);
-        w.set_dirs(vec![b.0.clone()]);
+        w.set_dirs(ranked(vec![b.0.clone()]));
         assert_eq!(w.poll(after(t0, SETTLE)), vec![(0, fb)]);
         assert!(w.poll(after(t0, RESCAN * 2)).is_empty());
     }
@@ -387,7 +402,7 @@ mod tests {
     fn missing_dir_found_once_created() {
         let tmp = TempDir::new();
         let d = tmp.0.join("later");
-        let mut w = Watcher::new(vec![d.clone()], SETTLE);
+        let mut w = Watcher::new(ranked(vec![d.clone()]), SETTLE);
         let t0 = Instant::now();
         assert!(w.poll(t0).is_empty());
         fs::create_dir(&d).unwrap();

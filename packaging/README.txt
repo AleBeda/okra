@@ -9,6 +9,7 @@ Start
   Terminal UI (watches folders, shows progress):   okra
   OCR files in place:                               okra process FILE.pdf ...
   Watch folders without the UI:                     okra watch DIR ...
+                    (DIR may be a pattern, quoted: "~/inbox/*", "D:/patents/**")
   Forget processed files (retry failures):          okra forget --all
   Help:                                             okra --help, or ? in the UI
 

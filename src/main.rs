@@ -30,12 +30,13 @@ use std::time::{Duration, Instant};
 struct Cli {
     #[command(subcommand)]
     command: Option<Command>,
-    /// Terminal UI: monitored directory, repeat for more (highest priority first).
+    /// Terminal UI: monitored directory or pattern (~, foo*, foo/*, foo/**; quote it),
+    /// repeat for more (highest priority first).
     /// --dir, --cores, --lang, --text and --md-name override the saved settings for this
     /// session only.
     #[arg(long = "dir")]
     dirs: Vec<PathBuf>,
-    /// Terminal UI: worker threads (cores).
+    /// Terminal UI: worker threads (cores), at most the machine's.
     #[arg(long)]
     cores: Option<usize>,
     /// Terminal UI: `auto` or one of eng, deu, fra, jpn, kor, chi_sim, chi_tra.
@@ -99,15 +100,18 @@ enum Command {
         /// local data directory].
         #[arg(long)]
         state: Option<PathBuf>,
-        /// Worker threads (cores) [default: all].
+        /// Worker threads (cores) [default: all; at most the machine's].
         #[arg(long)]
         cores: Option<usize>,
     },
     /// Watch directories and OCR new PDF files in place, without the terminal UI.
     ///
     /// Top level only, as `process` does. The first directory has priority: the next one
-    /// gets workers only when the ones before it have no work. Runs until interrupted
-    /// (Ctrl-C).
+    /// gets workers only when the ones before it have no work. A DIR can be a pattern
+    /// (quote it so the shell leaves it alone): ~ for the home folder, foo* (names
+    /// beginning with foo), foo/* (one level under foo), foo/*/* (two levels), foo/** (any
+    /// depth inside foo); new matching folders are picked up within 30 seconds. Runs until
+    /// interrupted (Ctrl-C).
     Watch {
         #[arg(required = true)]
         dirs: Vec<PathBuf>,
@@ -123,7 +127,7 @@ enum Command {
         md_name: MdName,
         #[arg(long)]
         state: Option<PathBuf>,
-        /// Worker threads (cores) [default: all].
+        /// Worker threads (cores) [default: all; at most the machine's].
         #[arg(long)]
         cores: Option<usize>,
     },
@@ -160,9 +164,10 @@ fn parse_lang(lang: &str) -> Result<Option<Lang>> {
     })
 }
 
+/// `--cores`, at most the machine's cores; all of them by default.
 fn cores(arg: Option<usize>) -> usize {
-    arg.unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()))
-        .max(1)
+    let all = config::available_cores();
+    arg.map_or(all, |n| n.min(all)).max(1)
 }
 
 fn main() -> Result<()> {
@@ -300,12 +305,26 @@ fn main() -> Result<()> {
             };
             let (sched, events) =
                 scheduler(tessdata, models, state, opts, cores(n), Render::start()?)?;
-            let mut watcher = Watcher::new(dirs.clone(), watch::SETTLE);
-            for (rank, d) in dirs.iter().enumerate() {
+            let mut resolved = okra::dirspec::resolve_all(&dirs);
+            let mut watcher = Watcher::new(resolved.clone(), watch::SETTLE);
+            for (d, rank) in &resolved {
                 eprintln!("watching {} (priority {})", d.display(), rank + 1);
             }
             let mut names = HashMap::new();
+            let mut last_resolve = Instant::now();
             loop {
+                // Patterns pick up directories created since (ADR-0039).
+                if last_resolve.elapsed() >= watch::RESCAN {
+                    last_resolve = Instant::now();
+                    let now = okra::dirspec::resolve_all(&dirs);
+                    if now != resolved {
+                        for (d, rank) in now.iter().filter(|e| !resolved.contains(e)) {
+                            eprintln!("watching {} (priority {})", d.display(), rank + 1);
+                        }
+                        watcher.set_dirs(now.clone());
+                        resolved = now;
+                    }
+                }
                 for (rank, path) in watcher.poll(Instant::now()) {
                     sched.enqueue(rank, &path);
                 }

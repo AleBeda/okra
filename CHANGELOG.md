@@ -4,6 +4,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-11-27
+### Added
+- Monitored directories can be patterns: `~` for the home folder (also on Windows), `foo*` (folders beginning with foo), `foo/*` (one level under foo), `foo/*/*` (two levels), `foo/**` (any depth inside foo). New matching folders are picked up within 30 seconds. Works in the terminal UI, `--dir` and `okra watch` (quote patterns on the command line).
+- Terminal UI: Tab completes the path in the add-directory prompt and lists the matching folders; patterns show how many folders they match.
+- Forward slashes work as path separators on Windows.
+
+### Fixed
+- The number of cores is capped at what the machine has (setting, `+` key, `--cores`).
+
 ## [0.3.0] — 2026-11-27
 ### Fixed
 - EP "edrex" files (scans with a text header and the applicant's edits as text) are OCR'd again instead of being taken for born-digital files. Each edit is merged into the scanned line where it belongs; the purple-blue edit marks (bars, crosses) stay visible but are left out of the text files and okra's text layer, and can't be selected or copied. Running headers that vary (`*AMENDED*`, `CLAIMS`), page numbers in odd places and double-spaced paragraphs are handled better on all scans.
