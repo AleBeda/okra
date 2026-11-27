@@ -158,3 +158,4 @@
 
 ### 2026-11-27 — Dithered scans (Opus)
 - Owner supplied `tests/corpus/dither/` (EP24727998: WO A1 pamphlet and edrex clean copy, both dithered; description from Espacenet as Word). Benchmark `examples/dither_eval.rs` of 9 preprocessing methods; winner: 3×3 dilation on pages detected as dithered (ADR-0038): word F1 0.869 → 0.965, 4-gram 0.612 → 0.931, paragraph numbers 5% → 100%, ~60–90 ms/page; clean scans unchanged. In the pipeline and in `ocr_dump`; gated set `dith_a1` (14 gates pass). EP24727998 edrex page 1 now reads `[0001]`, `example`, `electronic`, `stored in memory` correctly (`prionty` remains). Also: full open lines run on into capitalised words directly below.
+- Owner: release 0.3.0 (TUI help/settings, edrex overlay pages and marks, dithered scans, parallel `process -o`). Version bumped, tag `v0.3.0` pushed.

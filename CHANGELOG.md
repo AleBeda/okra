@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.3.0] — 2026-11-27
 ### Fixed
 - EP "edrex" files (scans with a text header and the applicant's edits as text) are OCR'd again instead of being taken for born-digital files. Each edit is merged into the scanned line where it belongs; the purple-blue edit marks (bars, crosses) stay visible but are left out of the text files and okra's text layer, and can't be selected or copied. Running headers that vary (`*AMENDED*`, `CLAIMS`), page numbers in odd places and double-spaced paragraphs are handled better on all scans.
 - `okra process FILE -o OUT` uses all cores (pages in parallel), like in-place processing.
