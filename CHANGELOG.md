@@ -8,6 +8,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - edrex files: in the output PDF the edits are now selected and copied in the place where they belong, together with the surrounding text.
 
 ### Added
+- Terminal UI: the directory field can be edited in place (cursor, word moves, selection with Shift, select all, copy/cut/paste with the system clipboard or the terminal's paste); `e` edits the selected directory; `o` (or Ctrl+O in the field) opens the system's folder browser. Pasted or dropped paths with escaped spaces or quotes are made plain.
 - Terminal UI: asks the terminal for a readable window size at start and remembers the size at quit (Terminal.app, iTerm2; Windows Terminal ignores it: set the profile's launch size).
 - Claims are tagged `[[claim N]]` at the start of each claim (also several claim sets in different languages, CJK claim labels), and each claim set is preceded by its dependency tree: `[[claim tree]] 1 ← 2, 3; 4 ← 5` (claims 2 and 3 refer back to 1, …; easy to turn into a chart).
 - Optional, best effort: flowcharts on drawing sheets as mermaid diagrams in the text files (`--mermaid`, or `g` in the terminal UI). Boxes and their texts are found reliably, most arrows in clean charts; each diagram carries a comment saying it is an uncertain machine reading.

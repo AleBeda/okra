@@ -2,12 +2,14 @@
 //!
 //! See `docs/ARCHITECTURE.md` for the planned module layout.
 
+pub mod browse;
 pub mod config;
 pub mod dirspec;
 pub mod eval;
 pub mod fsops;
 pub mod help;
 pub mod job;
+pub mod lineedit;
 pub mod pipeline;
 pub mod sched;
 pub mod state;

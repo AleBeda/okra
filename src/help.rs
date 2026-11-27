@@ -88,15 +88,33 @@ pub const KEYS: &[(Option<&str>, &str)] = &[
         Some("a"),
         "add a directory or pattern (Tab completes; ~ = home, foo* · foo/* · foo/**)",
     ),
+    (
+        Some("o"),
+        "add a directory chosen in the system's folder browser",
+    ),
     (Some("c"), "clear the queue (queued files are dismissed)"),
     (Some("L"), "clear the log"),
     (Some("F"), "forget processed, failed and dismissed files"),
     (Some("r"), "resize mode: arrows move the dividers, Esc done"),
     (Some("q"), "quit"),
     (None, "Directories pane"),
+    (Some("e"), "edit the selected directory"),
     (Some("x"), "remove the selected directory"),
     (Some("K J"), "move it up / down (priority)"),
     (Some("D"), "clear all directories"),
+    (None, "Directory field (a, o, e)"),
+    (
+        Some("← → Home End"),
+        "move (with ⌥ or Ctrl: by word; with ⇧: select)",
+    ),
+    (
+        Some("^A ^C ^X ^V"),
+        "select all, copy, cut, paste (copy/cut: selection or all)",
+    ),
+    (
+        Some("^O"),
+        "browse folders; Tab completes; pasted paths are unescaped",
+    ),
 ];
 
 #[cfg(test)]

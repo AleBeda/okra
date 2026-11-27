@@ -7,6 +7,7 @@ use crate::dirspec;
 use crate::fsops;
 use crate::help;
 use crate::job;
+use crate::lineedit::{LineEdit, Move, unescape_path};
 use crate::pipeline::lang::Lang;
 use crate::pipeline::md::MdName;
 use crate::sched::{Event, Scheduler, Status};
@@ -14,7 +15,7 @@ use crate::state::LogEntry;
 use crate::version::LONG_VERSION;
 use crate::watch::{self, Watcher};
 use anyhow::Result;
-use crossterm::event::{self, Event as Term, KeyCode, KeyEvent, KeyEventKind};
+use crossterm::event::{self, Event as Term, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Margin, Rect};
 use ratatui::style::{Color, Modifier, Style};
@@ -69,7 +70,11 @@ pub struct View {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Prompt {
-    AddDir(String),
+    /// Typing a directory or pattern (ADR-0045): a new entry, or replacing entry `replace`.
+    Dir {
+        edit: LineEdit,
+        replace: Option<usize>,
+    },
     Confirm(Action),
     /// Resize mode: the arrow keys move the pane dividers (ADR-0031 addendum).
     Resize,
@@ -120,6 +125,7 @@ pub fn run(
     };
     request_window_size(&saved);
     let mut terminal = ratatui::init();
+    let _ = crossterm::execute!(std::io::stdout(), event::EnableBracketedPaste);
     let mut last_resolve = Instant::now();
     let mut last_poll = Instant::now() - Duration::from_secs(1);
     let result = (|| -> Result<()> {
@@ -151,9 +157,20 @@ pub fn run(
             view.status = sched.status();
             view.rows = terminal.size()?.height;
             terminal.draw(|f| draw(f, &view))?;
-            if event::poll(Duration::from_millis(200))?
-                && let Term::Key(key) = event::read()?
-                && key.kind == KeyEventKind::Press
+            if !event::poll(Duration::from_millis(200))? {
+                continue;
+            }
+            let key = match event::read()? {
+                Term::Key(key) if key.kind == KeyEventKind::Press => key,
+                // Bracketed paste (⌘V, right-click, a folder dropped on the window).
+                Term::Paste(text) => {
+                    if let Some(Prompt::Dir { edit, .. }) = view.prompt.as_mut() {
+                        edit.insert(&unescape_path(&text));
+                    }
+                    continue;
+                }
+                _ => continue,
+            };
             {
                 let before = view.settings.clone();
                 if !handle(key, &mut view, sched) {
@@ -181,6 +198,7 @@ pub fn run(
     // Remember the window size for the next start (ADR-0044), in the settings file as it
     // is now (the loop saved the UI's changes to it).
     let size = terminal.size().ok();
+    let _ = crossterm::execute!(std::io::stdout(), event::DisableBracketedPaste);
     ratatui::restore();
     if let (Some(size), Some(p)) = (size, settings_path)
         && let Ok(mut on_disk) = Settings::load(p)
@@ -310,6 +328,85 @@ fn apply(
     resolved
 }
 
+/// A key in the directory prompt (ADR-0045); false when it ends the prompt.
+fn dir_key(key: KeyEvent, edit: &mut LineEdit, replace: Option<usize>, v: &mut View) -> bool {
+    let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+    let shift = key.modifiers.contains(KeyModifiers::SHIFT);
+    let word = ctrl || key.modifiers.contains(KeyModifiers::ALT);
+    if !matches!(key.code, KeyCode::Tab) {
+        v.completions.clear();
+    }
+    match key.code {
+        KeyCode::Enter => {
+            let others: Vec<PathBuf> = v
+                .settings
+                .dirs
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| Some(*i) != replace)
+                .map(|(_, d)| d.clone())
+                .collect();
+            match add_dir(&unescape_path(&edit.text()), &others) {
+                Ok(entry) => match replace {
+                    Some(i) => v.settings.dirs[i] = entry,
+                    None => v.settings.dirs.push(entry),
+                },
+                Err(e) => v.message = e,
+            }
+            return false;
+        }
+        KeyCode::Esc => return false,
+        KeyCode::Tab => {
+            let c = dirspec::complete(&edit.text());
+            edit.set(&c.text);
+            v.completions = c.matches;
+        }
+        KeyCode::Char('o') if ctrl => {
+            let start = dirspec::resolve(&edit.text()).into_iter().next();
+            match crate::browse::pick_folder(start.as_deref()) {
+                Ok(Some(p)) => edit.set(&p.display().to_string()),
+                Ok(None) => {}
+                Err(e) => v.message = format!("{e:#}"),
+            }
+        }
+        KeyCode::Char('a') if ctrl => edit.select_all(),
+        // Copy and cut the selection, or the whole text without one.
+        KeyCode::Char('c') if ctrl => {
+            let t = edit.selected_text().unwrap_or_else(|| edit.text());
+            clipboard_set(&t, v);
+        }
+        KeyCode::Char('x') if ctrl => {
+            if edit.selection().is_none() {
+                edit.select_all();
+            }
+            if let Some(t) = edit.cut() {
+                clipboard_set(&t, v);
+            }
+        }
+        KeyCode::Char('v') if ctrl => {
+            match arboard::Clipboard::new().and_then(|mut c| c.get_text()) {
+                Ok(t) => edit.insert(&unescape_path(&t)),
+                Err(e) => v.message = format!("clipboard: {e}"),
+            }
+        }
+        KeyCode::Left => edit.go(if word { Move::WordLeft } else { Move::Left }, shift),
+        KeyCode::Right => edit.go(if word { Move::WordRight } else { Move::Right }, shift),
+        KeyCode::Home => edit.go(Move::Home, shift),
+        KeyCode::End => edit.go(Move::End, shift),
+        KeyCode::Backspace => edit.backspace(),
+        KeyCode::Delete => edit.delete(),
+        KeyCode::Char(c) if !ctrl => edit.insert(&c.to_string()),
+        _ => {}
+    }
+    true
+}
+
+fn clipboard_set(text: &str, v: &mut View) {
+    if let Err(e) = arboard::Clipboard::new().and_then(|mut c| c.set_text(text.to_string())) {
+        v.message = format!("clipboard: {e}");
+    }
+}
+
 /// The entry for a directory or pattern typed in the add-directory prompt (ADR-0039),
 /// kept as typed (`~`, wildcards); an error message if it isn't a new entry, or names no
 /// existing directory and has no wildcard.
@@ -344,33 +441,9 @@ fn resize(key: KeyCode, s: &mut Settings, rows: u16) -> bool {
 pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
     v.message.clear();
     match v.prompt.take() {
-        Some(Prompt::AddDir(mut text)) => {
-            match key.code {
-                KeyCode::Enter => {
-                    v.completions.clear();
-                    match add_dir(&text, &v.settings.dirs) {
-                        Ok(entry) => v.settings.dirs.push(entry),
-                        Err(e) => v.message = e,
-                    }
-                }
-                KeyCode::Esc => v.completions.clear(),
-                KeyCode::Tab => {
-                    let c = dirspec::complete(&text);
-                    text = c.text;
-                    v.completions = c.matches;
-                    v.prompt = Some(Prompt::AddDir(text));
-                }
-                KeyCode::Backspace => {
-                    text.pop();
-                    v.completions.clear();
-                    v.prompt = Some(Prompt::AddDir(text));
-                }
-                KeyCode::Char(c) => {
-                    text.push(c);
-                    v.completions.clear();
-                    v.prompt = Some(Prompt::AddDir(text));
-                }
-                _ => v.prompt = Some(Prompt::AddDir(text)),
+        Some(Prompt::Dir { mut edit, replace }) => {
+            if dir_key(key, &mut edit, replace, v) {
+                v.prompt = Some(Prompt::Dir { edit, replace });
             }
             return true;
         }
@@ -443,7 +516,34 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
         KeyCode::Char('D') => v.prompt = Some(Prompt::Confirm(Action::ClearDirs)),
         KeyCode::Char('F') => v.prompt = Some(Prompt::Confirm(Action::ForgetFiles)),
         KeyCode::Char('r') => v.prompt = Some(Prompt::Resize),
-        KeyCode::Char('a') => v.prompt = Some(Prompt::AddDir(String::new())),
+        KeyCode::Char('a') => {
+            v.prompt = Some(Prompt::Dir {
+                edit: LineEdit::default(),
+                replace: None,
+            })
+        }
+        // The system's folder chooser; its choice lands in the prompt to confirm.
+        KeyCode::Char('o') => {
+            let picked = crate::browse::pick_folder(dirspec::home().as_deref());
+            let text = match picked {
+                Ok(p) => p.map(|p| p.display().to_string()).unwrap_or_default(),
+                Err(e) => {
+                    v.message = format!("{e:#}");
+                    return true;
+                }
+            };
+            v.prompt = Some(Prompt::Dir {
+                edit: LineEdit::new(&text),
+                replace: None,
+            });
+        }
+        KeyCode::Char('e') if v.focus == Focus::Dirs && v.selected < n => {
+            let text = v.settings.dirs[v.selected].display().to_string();
+            v.prompt = Some(Prompt::Dir {
+                edit: LineEdit::new(&text),
+                replace: Some(v.selected),
+            });
+        }
         KeyCode::Char('?') | KeyCode::F(1) => v.prompt = Some(Prompt::Help(0)),
         code if scroll(code, 0, 1, 0).is_some() => {
             let (middle, log) = pane_rows(v.rows, &v.settings);
@@ -814,12 +914,12 @@ pub fn draw(f: &mut Frame, v: &View) {
         settings_area,
     );
     let (help, keyed) = match &v.prompt {
-        Some(Prompt::AddDir(t)) => {
-            let mut line = format!("add directory: {t}▏ · Tab complete · Enter ok · Esc cancel");
+        Some(Prompt::Dir { .. }) => {
+            let mut hints = "Enter ok · Esc cancel · Tab complete · ^O browse · ⇧←→ select · ^A all · ^C copy · ^X cut · ^V paste".to_string();
             if !v.completions.is_empty() {
-                line += &format!(" · {}", v.completions.join("  "));
+                hints = format!("Tab {}", v.completions.join("  "));
             }
-            (line, false)
+            (hints, true)
         }
         Some(Prompt::Resize) => ("resize: ←/→ vertical divider · ↑/↓ horizontal divider · Esc done".into(), false),
         Some(Prompt::Confirm(Action::ForgetFiles)) => ("forget all done, failed and dismissed files? They are checked again; converted files stay skipped · y/n".into(), false),
@@ -827,24 +927,73 @@ pub fn draw(f: &mut Frame, v: &View) {
         Some(Prompt::Help(_)) => ("Esc close · ↑↓/PgUp/PgDn/Home/End scroll".into(), true),
         None if !v.message.is_empty() => (v.message.clone(), false),
         None => (match v.focus {
-            Focus::Dirs => "? help · a add · x remove · K/J move · D clear dirs · c clear queue · L clear log · F forget · p pause · r resize · Tab pane · q quit",
+            Focus::Dirs => "? help · a add · o browse · e edit · x remove · K/J move · D clear dirs · c clear queue · L clear log · F forget · p pause · r resize · Tab pane · q quit",
             Focus::Queue | Focus::Log => "? help · ↑↓/PgUp/PgDn/Home/End scroll · c clear queue · L clear log · F forget · a add dir · p pause · r resize · Tab pane · q quit",
         }.into(), true),
     };
-    let lines: Vec<Line> = fit(&help, help_area.width as usize, HELP_LINES)
-        .iter()
-        .map(|l| {
-            if keyed {
-                keyed_line(l)
+    // The directory prompt takes the first line; its hints the second.
+    let (field, help_lines) = match &v.prompt {
+        Some(Prompt::Dir { edit, replace }) => {
+            let label = if replace.is_some() {
+                "edit directory: "
             } else {
-                Line::from(l.clone())
-            }
-        })
+                "add directory: "
+            };
+            (
+                Some(field_line(label, edit, help_area.width as usize)),
+                HELP_LINES - 1,
+            )
+        }
+        _ => (None, HELP_LINES),
+    };
+    let lines: Vec<Line> = field
+        .into_iter()
+        .chain(
+            fit(&help, help_area.width as usize, help_lines)
+                .iter()
+                .map(|l| {
+                    if keyed {
+                        keyed_line(l)
+                    } else {
+                        Line::from(l.clone())
+                    }
+                }),
+        )
         .collect();
     f.render_widget(Paragraph::new(lines), help_area);
     if let Some(Prompt::Help(top)) = v.prompt {
         draw_help(f, top);
     }
+}
+
+/// The directory prompt's field: label, text with the selection reversed and the cursor
+/// as a reversed cell; a long text scrolls to keep the cursor in view (`…` marks a cut).
+fn field_line(label: &str, edit: &LineEdit, width: usize) -> Line<'static> {
+    let text: Vec<char> = edit.text().chars().collect();
+    let avail = width.saturating_sub(label.chars().count() + 2).max(8);
+    let start = (edit.cursor() + 1).saturating_sub(avail);
+    let end = (start + avail).min(text.len());
+    let sel = edit.selection().unwrap_or((0, 0));
+    let mut spans = vec![Span::styled(label.to_string(), key_style())];
+    if start > 0 {
+        spans.push(Span::raw("…"));
+    }
+    let reversed = Style::new().add_modifier(Modifier::REVERSED);
+    for (i, &c) in text.iter().enumerate().take(end).skip(start) {
+        let style = if i == edit.cursor() || (i >= sel.0 && i < sel.1) {
+            reversed
+        } else {
+            Style::new()
+        };
+        spans.push(Span::styled(c.to_string(), style));
+    }
+    if edit.cursor() >= text.len() {
+        spans.push(Span::styled(" ", reversed));
+    }
+    if end < text.len() {
+        spans.push(Span::raw("…"));
+    }
+    Line::from(spans)
 }
 
 /// Style of a key in the help line, the settings pane and the help overlay.
@@ -1238,6 +1387,51 @@ mod tests {
         };
         assert_eq!(wanted_window(&s, (80, 24)), Some((150, 45)));
         assert_eq!(wanted_window(&s, (150, 45)), None);
+    }
+
+    #[test]
+    fn directory_field_edits_and_replaces_in_place() {
+        let key = |c: KeyCode, m: KeyModifiers| KeyEvent::new(c, m);
+        let mut v = view();
+        let dir = std::env::temp_dir();
+        // Edit entry 0: select all, type the temp dir, Enter: replaced in place.
+        let mut edit = LineEdit::new("/data/inbox");
+        assert!(dir_key(
+            key(KeyCode::Char('a'), KeyModifiers::CONTROL),
+            &mut edit,
+            Some(0),
+            &mut v
+        ));
+        edit.insert(&dir.display().to_string());
+        assert!(!dir_key(
+            key(KeyCode::Enter, KeyModifiers::NONE),
+            &mut edit,
+            Some(0),
+            &mut v
+        ));
+        assert_eq!(v.settings.dirs[0], dir);
+        assert_eq!(v.settings.dirs.len(), 2);
+        // A pasted, shell-escaped path is made plain.
+        let mut edit = LineEdit::default();
+        edit.insert(&unescape_path("'/no such/okra dir'"));
+        assert_eq!(edit.text(), "/no such/okra dir");
+    }
+
+    #[test]
+    fn directory_field_shows_cursor_and_scrolls() {
+        let mut edit = LineEdit::new("/a/very/long/path/that/does/not/fit");
+        edit.go(Move::Home, false);
+        let line = field_line("add directory: ", &edit, 30);
+        let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
+        assert!(text.starts_with("add directory: /a/very"), "{text}");
+        assert!(text.ends_with('…'), "{text}");
+        edit.go(Move::End, false);
+        let text: String = field_line("add directory: ", &edit, 30)
+            .spans
+            .iter()
+            .map(|s| s.content.as_ref())
+            .collect();
+        assert!(text.contains("…") && text.contains("fit"), "{text}");
     }
 
     #[test]
