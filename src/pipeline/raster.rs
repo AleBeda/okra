@@ -48,11 +48,20 @@ pub fn glyphs(page: &PdfPage, dpi: u32) -> Result<(Vec<Glyph>, u32, u32)> {
     let (o_x, o_y) = page.points_to_pixels(PdfPoints::ZERO, PdfPoints::ZERO, &config)?;
     let size = ((w - o_x).unsigned_abs(), (h - o_y).unsigned_abs());
     let text = page.text()?;
+    // Clipped text inside forms (figures exported as whole pages): checked per character
+    // only on pages that have such forms.
+    let forms = page.objects().iter().any(|o| {
+        o.as_x_object_form_object()
+            .is_some_and(|f| f.iter().any(|x| x.as_text_object().is_some()))
+    });
     let mut out = Vec::new();
     for ch in text.chars().iter() {
         let Some(mut c) = ch.unicode_char() else {
             continue;
         };
+        if forms && clipped_away(&ch) {
+            continue;
+        }
         // pdfium reports a hyphen at a line end as U+0002 with the hyphen flag.
         if ch.is_hyphen().unwrap_or(false) {
             c = '-';
@@ -116,6 +125,31 @@ pub fn glyphs(page: &PdfPage, dpi: u32) -> Result<(Vec<Glyph>, u32, u32)> {
         });
     }
     Ok((out, size.0, size.1))
+}
+
+/// Whether a character lies outside the clip of its text object: drawn but not visible.
+/// An MDPI paper embeds figures exported as whole Word pages, cropped to the figure by a
+/// clip; the rest of the exported page's text is in the PDF but hidden.
+fn clipped_away(ch: &PdfPageTextChar) -> bool {
+    let (Ok(obj), Ok(r)) = (ch.text_object(), ch.loose_bounds()) else {
+        return false;
+    };
+    let obj = PdfPageObject::Text(obj);
+    let Some(clip) = obj.get_clip_path() else {
+        return false;
+    };
+    let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+    for path in clip.iter() {
+        for seg in path.iter() {
+            let (x, y) = (seg.x().value, seg.y().value);
+            (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+        }
+    }
+    let (cx, cy) = (
+        (r.left().value + r.right().value) / 2.0,
+        (r.top().value + r.bottom().value) / 2.0,
+    );
+    x0 <= x1 && !(x0..=x1).contains(&cx) || y0 <= y1 && !(y0..=y1).contains(&cy)
 }
 
 /// How a page is processed (ADR-0015, ADR-0037).

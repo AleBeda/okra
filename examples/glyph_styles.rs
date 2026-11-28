@@ -21,7 +21,7 @@ fn main() -> anyhow::Result<()> {
             l.words.len(),
             s.mono as u8,
             l.words[0].y0,
-            &t[..t.len().min(80)]
+            &t.chars().take(80).collect::<String>()
         );
     }
     Ok(())

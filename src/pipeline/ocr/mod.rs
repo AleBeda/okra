@@ -39,7 +39,10 @@ impl Style {
             ]
             .iter()
             .any(|k| n.contains(k))
-            || n.starts_with("cmb");
+            || n.starts_with("cmb")
+            // Springer's AdvTT fonts: `AdvTTb8864ccf.B`, `.BI` (weight reported as 0).
+            || n.ends_with(".b")
+            || n.ends_with(".bi");
         let mono = fixed_flag
             || [
                 "courier",
@@ -84,4 +87,30 @@ pub struct PageText {
 
 pub trait OcrEngine {
     fn recognize(&mut self, image: &GrayImage, dpi: u32) -> anyhow::Result<PageText>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Style;
+
+    #[test]
+    fn bold_from_names() {
+        for n in [
+            "ABCDEF+NimbusRomNo9L-Medi",
+            "CMBX10",
+            "Times-Bold",
+            "MypfrdAdvTTb8864ccf.B",
+        ] {
+            assert!(Style::from_font(10.0, n, false, false).bold, "{n}");
+        }
+        for n in [
+            "NimbusRomNo9L-Regu",
+            "CMR10",
+            "AdvTTb8864ccf.I",
+            "URWPalladioL-Roma",
+        ] {
+            assert!(!Style::from_font(10.0, n, false, false).bold, "{n}");
+        }
+        assert!(Style::from_font(9.0, "CMTT9", false, false).mono);
+    }
 }

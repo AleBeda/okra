@@ -35,7 +35,9 @@ fn marginal(l: &Line, page_width: f32) -> bool {
     let x1 = l.words.iter().map(|w| w.x1).fold(f32::MIN, f32::max);
     let covered: f32 = l.words.iter().map(|w| w.x1 - w.x0).sum();
     let width = (x1 - x0).max(1.0);
-    digit && (width < SHORT * page_width || covered / width < SPARSE)
+    // A bold line is a heading (`1 Introduction` at the top of an NPL page), not furniture.
+    let bold = l.words.iter().all(|w| w.style.bold);
+    digit && !bold && (width < SHORT * page_width || covered / width < SPARSE)
 }
 
 /// Number of lines, counted from the top (`extents` sorted by y), that form a header: the

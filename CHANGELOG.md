@@ -4,6 +4,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 ### Fixed
+- Born-digital PDFs with hidden text (figures embedded as whole cropped pages) no longer get that text duplicated in the output.
 - Windows: no more "Number of remaining pixels = 0" flooding the terminal (Tesseract's image library was built in its debug configuration; now always optimised, and its messages are silenced).
 - edrex files: in the output PDF the edits are now selected and copied in the place where they belong, together with the surrounding text.
 
@@ -12,6 +13,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - Terminal UI: file names in the queue are left-aligned over their progress bars.
 
 ### Added
+- Scientific papers and other non-patent literature: section headings are tagged `[[section 2.1]]` (as numbered in the document), and the abstract, keywords and bibliography `[[abstract]]`, `[[keywords]]`, `[[references]]`; the file header tells readers that the references are cited works, not the document's content.
 - Text files: display formulas are tagged `[[formula (3)]]` (with their printed number), with a warning in the header that their transcription may be incomplete.
 - Misread identifiers in a series are repaired (`al` among `a2`, `a3` becomes `a1`).
 - Hyphenated compounds split at a line end keep their hyphen when both halves are words (English and French, e.g. `time-varying`).

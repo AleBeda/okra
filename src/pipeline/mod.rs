@@ -13,6 +13,7 @@ pub mod ocr;
 pub mod pdfwrite;
 pub mod raster;
 pub mod render;
+pub mod sections;
 pub mod series;
 pub mod txt;
 

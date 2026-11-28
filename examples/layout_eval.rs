@@ -76,6 +76,10 @@ fn strip_markers(line: &str) -> String {
         "[[claim ",
         "[[drawing sheet",
         "[[formula",
+        "[[section",
+        "[[abstract]]",
+        "[[keywords]]",
+        "[[references]]",
     ]
     .iter()
     .filter_map(|m| rest.find(m))

@@ -36,6 +36,10 @@ fn body(text: &str) -> String {
             "[[claim ",
             "[[drawing sheet",
             "[[formula",
+            "[[section",
+            "[[abstract]]",
+            "[[keywords]]",
+            "[[references]]",
         ]
         .iter()
         .filter_map(|m| rest.find(m))

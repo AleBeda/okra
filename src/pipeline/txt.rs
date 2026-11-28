@@ -15,7 +15,7 @@
 
 use crate::eval::dehyphenate_keeping;
 use crate::pipeline::layout::{PageLayout, digital::cjk, pages::PageNumber};
-use crate::pipeline::{claims, fixups, formulas};
+use crate::pipeline::{claims, fixups, formulas, sections};
 use crate::version::VERSION;
 
 /// A page for the text writers: laid out (OCR'd or born-digital), or raw extracted text.
@@ -50,8 +50,12 @@ pub fn declaration(source: &str) -> String {
          (`1 ← 2, 3` means claims 2 and 3 refer back to claim 1; a claim never right of an \
          arrow is independent). [[formula (N)]] marks a display formula (numbered N if \
          printed): its line(s) are as OCR read them, so symbols, sub- and superscripts, \
-         fractions and roots may be missing or wrong; check the PDF. In Markdown the markers \
-         are in backticks. -->",
+         fractions and roots may be missing or wrong; check the PDF. In papers and other \
+         non-patent literature, [[section N]] marks the heading of section N (as numbered in \
+         the document), [[abstract]] and [[keywords]] the abstract and keywords, and \
+         [[references]] the start of the bibliography: what follows are cited works, whose \
+         words are not this document's own content. In Markdown the markers are in \
+         backticks. -->",
         source.replace("-->", "->")
     )
 }
@@ -68,6 +72,22 @@ pub enum Marker {
     ClaimTree,
     /// A display formula, with its printed number (`pipeline::formulas`).
     Formula(Option<String>),
+    /// NPL headings (`pipeline::sections`).
+    Section(Option<String>),
+    Abstract,
+    Keywords,
+    References,
+}
+
+impl From<sections::Kind> for Marker {
+    fn from(k: sections::Kind) -> Marker {
+        match k {
+            sections::Kind::Section(n) => Marker::Section(n),
+            sections::Kind::Abstract => Marker::Abstract,
+            sections::Kind::Keywords => Marker::Keywords,
+            sections::Kind::References => Marker::References,
+        }
+    }
 }
 
 impl Marker {
@@ -80,6 +100,11 @@ impl Marker {
             Marker::ClaimTree => "[[claim tree]]".into(),
             Marker::Formula(Some(n)) => format!("[[formula ({n})]]"),
             Marker::Formula(None) => "[[formula]]".into(),
+            Marker::Section(Some(n)) => format!("[[section {n}]]"),
+            Marker::Section(None) => "[[section]]".into(),
+            Marker::Abstract => "[[abstract]]".into(),
+            Marker::Keywords => "[[keywords]]".into(),
+            Marker::References => "[[references]]".into(),
         }
     }
 }
@@ -225,18 +250,39 @@ pub fn paragraphs(pages: &[PageContent], mermaid: bool) -> Vec<Paragraph> {
             PageContent::Layout(layout) => {
                 let blocks: Vec<&[crate::pipeline::ocr::Line]> =
                     layout.body.iter().map(|b| &b.lines[..]).collect();
+                // The page's body text size (born-digital; 0 for OCR'd pages): the median.
+                let mut sizes: Vec<f32> = blocks
+                    .iter()
+                    .flat_map(|b| b.iter().flat_map(|l| &l.words))
+                    .map(|w| w.style.size)
+                    .filter(|&s| s > 0.0)
+                    .collect();
+                sizes.sort_by(f32::total_cmp);
+                let body = sizes.get(sizes.len() / 2).copied().unwrap_or(0.0);
                 for (bi, b) in layout.body.iter().enumerate() {
                     if b.lines.is_empty() {
                         continue;
                     }
                     pending.extend(b.column_label.map(Marker::Column));
-                    // Display formulas split the block: text, formula, text …
-                    let found = formulas::column(&blocks, bi)
+                    // Headings and display formulas split the block: text, heading, text,
+                    // formula, text … (a formula overlapping a heading is not one).
+                    let heads = sections::headings(&b.lines, body);
+                    let mut found: Vec<(usize, usize, Marker)> = heads
+                        .iter()
+                        .map(|(f, l, k)| (*f, *l, Marker::from(k.clone())))
+                        .collect();
+                    for f in formulas::column(&blocks, bi)
                         .map(|c| formulas::detect(&b.lines, c))
-                        .unwrap_or_default();
+                        .unwrap_or_default()
+                    {
+                        if !heads.iter().any(|(a, z, _)| f.first <= *z && *a <= f.last) {
+                            found.push((f.first, f.last, Marker::Formula(f.number)));
+                        }
+                    }
+                    found.sort_by_key(|(f, ..)| *f);
                     let mut start = 0;
-                    for f in found.iter().map(Some).chain([None]) {
-                        let end = f.map_or(b.lines.len(), |f| f.first);
+                    for f in found.into_iter().map(Some).chain([None]) {
+                        let end = f.as_ref().map_or(b.lines.len(), |f| f.0);
                         if end > start {
                             let mut lines: Vec<String> = b.lines[start..end]
                                 .iter()
@@ -256,19 +302,25 @@ pub fn paragraphs(pages: &[PageContent], mermaid: bool) -> Vec<Paragraph> {
                             markers.append(&mut pending);
                             cur.extend(lines);
                         }
-                        if let Some(f) = f {
+                        if let Some((first, last, marker)) = f {
                             flush(&mut cur, &mut markers, &mut out);
-                            let text: Vec<String> = b.lines[f.first..=f.last]
+                            let text: Vec<String> = b.lines[first..=last]
                                 .iter()
                                 .map(|l| sanitize(&l.text()))
                                 .collect();
-                            pending.push(Marker::Formula(f.number.clone()));
+                            // A formula keeps its lines; a heading is one line.
+                            let sep = if matches!(marker, Marker::Formula(_)) {
+                                "\n"
+                            } else {
+                                " "
+                            };
+                            pending.push(marker);
                             out.push(Paragraph {
-                                text: format!("{} {}", marks(pending.len()), text.join("\n")),
+                                text: format!("{} {}", marks(pending.len()), text.join(sep)),
                                 markers: std::mem::take(&mut pending),
                                 raw: false,
                             });
-                            start = f.last + 1;
+                            start = last + 1;
                         }
                     }
                 }
@@ -290,8 +342,30 @@ pub fn paragraphs(pages: &[PageContent], mermaid: bool) -> Vec<Paragraph> {
     }
     flush(&mut cur, &mut markers, &mut out);
     alone(&mut pending, &mut out);
+    tag_run_in(&mut out);
     tag_claims(&mut out, mermaid);
     out
+}
+
+/// Marks paragraphs that start with a run-in label (`Abstract—…`, `Keywords: …`,
+/// `References 1. …`; `sections::run_in`), after the markers already there.
+fn tag_run_in(paragraphs: &mut [Paragraph]) {
+    for p in paragraphs.iter_mut().filter(|p| !p.raw) {
+        let tagged = p
+            .markers
+            .iter()
+            .any(|m| matches!(m, Marker::Abstract | Marker::Keywords | Marker::References));
+        let rest = p.text.trim_start_matches([MARK, ' ']);
+        let Some(kind) = sections::run_in(rest).filter(|_| !tagged) else {
+            continue;
+        };
+        let lead = p.text[..p.text.len() - rest.len()]
+            .chars()
+            .filter(|&c| c == MARK)
+            .count();
+        p.text = format!("{} {rest}", marks(lead + 1));
+        p.markers.insert(lead, Marker::from(kind));
+    }
 }
 
 /// Puts a `[[claim N]]` marker at the start of each claim (`claims::claim_starts`), after
