@@ -8,8 +8,9 @@ use std::path::{Path, PathBuf};
 
 /// The Markdown file for the PDF named `source`.
 pub fn render(pages: &[PageContent], source: &str, mermaid: bool) -> String {
-    let mut out = declaration(source) + "\n\n";
-    for p in paragraphs(pages, mermaid) {
+    let paragraphs = paragraphs(pages, mermaid);
+    let mut out = declaration(source, &paragraphs, true) + "\n\n";
+    for p in paragraphs {
         out += &p.render(escape, |m: &Marker| format!("`{}`", m.text()));
         out += "\n\n";
     }

@@ -36,28 +36,69 @@ impl PageContent<'_> {
     }
 }
 
-/// The first line of the `.txt` and Markdown files: what the file is and how to read its
-/// markers, as an HTML comment (hidden when Markdown is rendered). `source` is the PDF's
+/// The first line of the `.txt` and Markdown files: what the file is and how to read the
+/// markers it uses, and only those (a paper gets no claim notes, a patent no reference
+/// notes), as an HTML comment (hidden when Markdown is rendered). `source` is the PDF's
 /// file name.
-pub fn declaration(source: &str) -> String {
-    format!(
-        "<!-- {} as text, by okra {VERSION}. [[page N]] marks where printed page N begins \
-         ([[cover page N]]: unnumbered front pages; the PDF page number where none is printed), \
-         [[col. N]] where printed column N begins; paragraphs and hyphenated words run on \
-         across them. [[drawing sheet N/M]] is a drawing sheet: its figures, its reference \
-         signs with the terms the description gives them, and its other words. [[claim N]] \
-         marks where claim N begins; [[claim tree]] before a claim set gives its dependencies \
-         (`1 ← 2, 3` means claims 2 and 3 refer back to claim 1; a claim never right of an \
-         arrow is independent). [[formula (N)]] marks a display formula (numbered N if \
-         printed): its line(s) are as OCR read them, so symbols, sub- and superscripts, \
-         fractions and roots may be missing or wrong; check the PDF. In papers and other \
-         non-patent literature, [[section N]] marks the heading of section N (as numbered in \
-         the document), [[abstract]] and [[keywords]] the abstract and keywords, and \
-         [[references]] the start of the bibliography: what follows are cited works, whose \
-         words are not this document's own content. In Markdown the markers are in \
-         backticks. -->",
+pub fn declaration(source: &str, paragraphs: &[Paragraph], markdown: bool) -> String {
+    let used = |f: fn(&Marker) -> bool| paragraphs.iter().any(|p| p.markers.iter().any(f));
+    let mut out = format!(
+        "<!-- {} as text, by okra {VERSION}.",
         source.replace("-->", "->")
-    )
+    );
+    let mut say = |s: &str| {
+        out.push(' ');
+        out.push_str(s);
+    };
+    say("[[page N]] marks where printed page N begins");
+    if used(|m| matches!(m, Marker::Page(p) if p.starts_with("cover"))) {
+        say(
+            "([[cover page N]]: unnumbered front pages; the PDF page number where none is printed)",
+        );
+    }
+    if used(|m| matches!(m, Marker::Column(_))) {
+        say("and [[col. N]] where printed column N begins");
+    }
+    say("; paragraphs and hyphenated words run on across them.");
+    if used(|m| matches!(m, Marker::Page(p) if p.starts_with("drawing"))) {
+        say(
+            "[[drawing sheet N/M]] is a drawing sheet: its figures, its reference signs with \
+             the terms the description gives them, and its other words.",
+        );
+    }
+    if used(|m| matches!(m, Marker::Claim(_))) {
+        say("[[claim N]] marks where claim N begins.");
+    }
+    if used(|m| matches!(m, Marker::ClaimTree)) {
+        say(
+            "[[claim tree]] before a claim set gives its dependencies (`1 ← 2, 3` means \
+             claims 2 and 3 refer back to claim 1; a claim never right of an arrow is \
+             independent).",
+        );
+    }
+    if used(|m| matches!(m, Marker::Section(_))) {
+        say("[[section N]] marks the heading of section N, as numbered in the document.");
+    }
+    if used(|m| matches!(m, Marker::Abstract | Marker::Keywords)) {
+        say("[[abstract]] and [[keywords]] mark the abstract and the keywords.");
+    }
+    if used(|m| matches!(m, Marker::References)) {
+        say(
+            "[[references]] marks the start of the bibliography: what follows are cited \
+             works, whose words are not this document's own content.",
+        );
+    }
+    if used(|m| matches!(m, Marker::Formula(_))) {
+        say(
+            "[[formula (N)]] marks a display formula (numbered N if printed): its line(s) are \
+             as read, so symbols, sub- and superscripts, fractions and roots may be missing or \
+             wrong; check the PDF.",
+        );
+    }
+    if markdown {
+        say("The markers are in backticks.");
+    }
+    out.replace(" ;", ";") + " -->"
 }
 
 /// A page or column marker.
@@ -521,8 +562,9 @@ fn hyphenates_compounds(text: &str) -> bool {
 
 /// The `.txt` file for the PDF named `source`; `mermaid`: charts for claim trees too.
 pub fn render(pages: &[PageContent], source: &str, mermaid: bool) -> String {
-    let mut out = declaration(source) + "\n\n";
-    for p in paragraphs(pages, mermaid) {
+    let paragraphs = paragraphs(pages, mermaid);
+    let mut out = declaration(source, &paragraphs, false) + "\n\n";
+    for p in paragraphs {
         out += &p.render(|t, _| t.to_string(), Marker::text);
         out += "\n\n";
     }
