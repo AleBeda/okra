@@ -80,3 +80,47 @@ Into `tests/corpus/npl/` (gitignored like the rest of the corpus):
 As for patents: a few recent (born-digital) XP papers with a known text (the publisher's born-digital PDF or HTML
 as reference), gated in `scripts/layout_eval.sh`; plus a check that tags land where they
 should (abstract, sections, references) on hand-made expectations.
+
+## 7. Corpus survey (2026-11-29) and work plan
+Owner's samples in `tests/corpus/npl/` (gitignored): 13 scientific papers, 3 standards
+(ISO/IEC, 3GPP; tagged Word PDFs), 1 thesis (235 p.), 1 article, 1 book (215 p.),
+2 datasheets (278 and 384 p.). Papers: 10 born-digital (IEEE two-column with Roman sections,
+Springer and MDPI single-column with decimal sections, LaTeX), 3 scans (iText-wrapped, the
+EPO stamp `XP-002464573` on page 1). Only XP_34155405 is tagged (Word).
+
+**Working set** (most useful, varied): born-digital XP_32617066 (ICASSP two-column, many
+numbered equations), XP_11856392 (IEEE Access, Roman sections, running header/footer,
+5-digit page numbers), XP_36894465 (Springer, decimal sections to 3 levels, footnotes,
+long references), XP_93277307 (MDPI, `References 1.` inline, algorithms); scan XP_2464573;
+standards XP_30277541 (XML schema listings = code), XP_51475140 (3GPP, clauses, tables).
+Thesis, book and datasheets: later, by sampled pages.
+
+**What today's output gets right:** reading order of two-column pages; printed page numbers
+on simple footers (ICASSP 2129–2133); formulas with a number on the same line; no false
+claim, drawing-sheet or cover tags on papers (patent features don't fire).
+
+**What's wrong, by priority:**
+1. *Headings run into the paragraph* (`I. INTRODUCTION When using…`, `2.1 What is …`):
+   born-digital headings need the font (size, bold) — `Glyph` has only char and box.
+   → read font size, weight and monospace flag from pdfium per character.
+2. *Tags:* `[[section N]]` (`I`, `II.B`, `2.3.1`), `[[abstract]]` (`Abstract`, `ABSTRACT`,
+   `Abstract:`/`Abstract—`), `[[keywords]]` (`Keywords`, `Index Terms—`, `Author Keywords`),
+   `[[references]]` (`REFERENCES`, `References`, `6. REFERENCES`, also `References 1.` run in).
+3. *Running headers/footers and page numbers of journals:* `VOLUME 9, 2021 75189`,
+   `K. B. Min, J. Seo: Efficient Typing…`, `Multimed Tools Appl (2015) 74:6709–6728`,
+   `Sensors 2023, 23, 1234 2 of 18`: kept in the text today, and page labels fall back to
+   1, 2, 3 (5-digit and `n of m` numbers not recognised).
+4. *Footnotes interrupt paragraphs* mid-sentence (funding notes, author notes): small type
+   at a column bottom → out of the paragraph, after it, marked `[[footnote]]`.
+5. *Multi-line formulas fall apart* (fractions, sums, matrices; the number `(3)` on its own
+   line): group a whole non-prose region between prose lines into one formula.
+6. *Separate accents* from TeX (`Tel´ ecom`, `Universite ´`): merge a spacing accent glyph
+   with the letter under it (`é`).
+7. *Code:* monospace runs (XML schema in ISO standards, algorithms) → `[[code]]` blocks with
+   line breaks and indentation kept.
+8. *Document kind* (`XP` file name or stamp; paper signals) — mostly for the declaration
+   line and to keep patent heuristics off; not urgent since they don't fire.
+9. *Standards:* tables, clause numbering to 4–5 levels, `downloaded by EPO` stamp line.
+
+Steps 1–2 first (most value for LLM readers), then 3–4, then 5–7; each gated by a small
+tag benchmark (hand-made expected tags per working-set paper) plus the patent eval gates.
