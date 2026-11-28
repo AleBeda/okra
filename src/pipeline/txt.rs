@@ -313,6 +313,9 @@ pub fn paragraphs(pages: &[PageContent], mermaid: bool) -> Vec<Paragraph> {
                     .collect();
                 sizes.sort_by(f32::total_cmp);
                 let body = sizes.get(sizes.len() / 2).copied().unwrap_or(0.0);
+                let regions = formulas::regions(&blocks);
+                // The formula region last written, and its paragraph (index into `out`).
+                let mut open_formula: Option<(usize, usize)> = None;
                 for (bi, b) in layout.body.iter().enumerate() {
                     if b.lines.is_empty() {
                         continue;
@@ -329,17 +332,26 @@ pub fn paragraphs(pages: &[PageContent], mermaid: bool) -> Vec<Paragraph> {
                     // Headings and display formulas split the block: text, heading, text,
                     // formula, text … (a formula overlapping a heading is not one).
                     let heads = sections::headings(all, body);
-                    let mut found: Vec<(usize, usize, Marker)> = heads
+                    let mut found: Vec<(usize, usize, Marker, Option<usize>)> = heads
                         .iter()
-                        .map(|(f, l, k)| (*f, *l, Marker::from(k.clone())))
+                        .map(|(f, l, k)| (*f, *l, Marker::from(k.clone()), None))
                         .collect();
-                    for f in formulas::column(&blocks, bi)
-                        .map(|c| formulas::detect(all, c))
-                        .unwrap_or_default()
-                    {
-                        if !heads.iter().any(|(a, z, _)| f.first <= *z && *a <= f.last) {
-                            found.push((f.first, f.last, Marker::Formula(f.number)));
+                    // Formula lines: runs of the page's formula regions in this block.
+                    let mut l = 0;
+                    while l < all.len() {
+                        let Some(r) = regions.region[bi][l] else {
+                            l += 1;
+                            continue;
+                        };
+                        let first = l;
+                        while l + 1 < all.len() && regions.region[bi][l + 1] == Some(r) {
+                            l += 1;
                         }
+                        if !heads.iter().any(|(a, z, _)| first <= *z && *a <= l) {
+                            let number = regions.numbers[r].clone();
+                            found.push((first, l, Marker::Formula(number), Some(r)));
+                        }
+                        l += 1;
                     }
                     found.sort_by_key(|(f, ..)| *f);
                     let mut start = 0;
@@ -364,13 +376,25 @@ pub fn paragraphs(pages: &[PageContent], mermaid: bool) -> Vec<Paragraph> {
                             markers.append(&mut pending);
                             cur.extend(lines);
                         }
-                        if let Some((first, last, marker)) = f {
+                        if let Some((first, last, marker, region)) = f {
                             in_refs |= marker == Marker::References;
                             flush(&mut cur, &mut markers, &mut out);
                             let text: Vec<String> = all[first..=last]
                                 .iter()
                                 .map(|l| sanitize(&l.text()))
                                 .collect();
+                            // The same formula continued from the previous block: its lines
+                            // join the formula paragraph just written.
+                            if let (Some(r), Some((open, at))) = (region, open_formula)
+                                && r == open
+                                && at + 1 == out.len()
+                                && pending.is_empty()
+                            {
+                                out[at].text = format!("{}\n{}", out[at].text, text.join("\n"));
+                                start = last + 1;
+                                continue;
+                            }
+                            open_formula = region.map(|r| (r, out.len()));
                             // A formula keeps its lines; a heading is one line.
                             let sep = if matches!(marker, Marker::Formula(_)) {
                                 "\n"

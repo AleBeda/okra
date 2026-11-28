@@ -16,6 +16,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - Terminal UI: file names in the queue are left-aligned over their progress bars.
 
 ### Added
+- Formulas over several lines (fractions, sums, matrices) are tagged once, as a whole, with their number, instead of in fragments.
 - Scientific papers: footnotes no longer interrupt the paragraph they fall into; they follow it, tagged `[[footnote]]`.
 - Scientific papers and other non-patent literature: section headings are tagged `[[section 2.1]]` (as numbered in the document), and the abstract, keywords and bibliography `[[abstract]]`, `[[keywords]]`, `[[references]]`; the file header tells readers that the references are cited works, not the document's content.
 - Text files: display formulas are tagged `[[formula (3)]]` (with their printed number), with a warning in the header that their transcription may be incomplete.
