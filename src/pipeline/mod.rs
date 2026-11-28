@@ -194,10 +194,10 @@ pub fn assemble(
         .collect();
     let source = plan.path.file_name().unwrap_or_default().to_string_lossy();
     if let Some(path) = output_txt {
-        std::fs::write(path, txt::render(&contents, &source))?;
+        std::fs::write(path, txt::render(&contents, &source, plan.mermaid))?;
     }
     if let Some(path) = output_md {
-        std::fs::write(path, md::render(&contents, &source))?;
+        std::fs::write(path, md::render(&contents, &source, plan.mermaid))?;
     }
     let other_languages = pages
         .iter()

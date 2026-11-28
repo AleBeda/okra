@@ -7,9 +7,9 @@ use crate::pipeline::txt::{Marker, PageContent, declaration, paragraphs};
 use std::path::{Path, PathBuf};
 
 /// The Markdown file for the PDF named `source`.
-pub fn render(pages: &[PageContent], source: &str) -> String {
+pub fn render(pages: &[PageContent], source: &str, mermaid: bool) -> String {
     let mut out = declaration(source) + "\n\n";
-    for p in paragraphs(pages) {
+    for p in paragraphs(pages, mermaid) {
         out += &p.render(escape, |m: &Marker| format!("`{}`", m.text()));
         out += "\n\n";
     }
@@ -104,6 +104,7 @@ mod tests {
                 PageContent::Extracted("# 5\n1. claim\n"),
             ],
             "X.pdf",
+            false,
         );
         let (first, rest) = out.split_once("\n\n").unwrap();
         assert!(first.starts_with("<!-- X.pdf as text") && first.ends_with(" -->"));

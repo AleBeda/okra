@@ -156,7 +156,7 @@ fn main() {
         }
     }
     let contents: Vec<PageContent> = layouts.iter().map(PageContent::Layout).collect();
-    let out = txt::render(&contents, "eval.pdf");
+    let out = txt::render(&contents, "eval.pdf", false);
     if dump {
         let name = cache.file_name().unwrap().to_string_lossy();
         std::fs::write(cache.with_file_name(format!("{name}.layout.txt")), &out).unwrap();

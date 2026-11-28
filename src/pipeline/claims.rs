@@ -221,6 +221,26 @@ fn strip_word<'a>(s: &'a str, word: &str) -> Option<&'a str> {
     (!alpha_word || !r.starts_with(|c: char| c.is_alphabetic())).then_some(r)
 }
 
+/// The claim tree as a mermaid chart (ADR-0043): each dependent claim points to the claims it
+/// refers back to, so independent claims (rounded) end up on top.
+pub fn tree_mermaid(deps: &[(u32, Vec<u32>)]) -> String {
+    let mut out = String::from("flowchart BT\n");
+    out += "    %% okra: claim dependencies read from the claim texts (\"according to claim N\" and the like); check the claims\n";
+    for (n, refs) in deps {
+        if refs.is_empty() {
+            out += &format!("    c{n}([\"claim {n}\"])\n");
+        } else {
+            out += &format!("    c{n}[\"claim {n}\"]\n");
+        }
+    }
+    for (n, refs) in deps {
+        for r in refs {
+            out += &format!("    c{n} --> c{r}\n");
+        }
+    }
+    out
+}
+
 /// The claim tree of a set: each claim with the claims that refer back to it, then the
 /// independent claims nobody refers to: `1 ← 2, 3, 4; 4 ← 5; 11 ← 12; 14`.
 pub fn tree(deps: &[(u32, Vec<u32>)]) -> String {
@@ -356,6 +376,24 @@ mod tests {
             Vec::<u32>::new()
         );
         assert_eq!(references("the method of claim 9", 3), Vec::<u32>::new());
+    }
+
+    #[test]
+    fn tree_as_mermaid() {
+        let m = tree_mermaid(&[(1, vec![]), (2, vec![1]), (3, vec![1, 2])]);
+        assert!(
+            m.starts_with("flowchart BT\n    %% okra: claim dependencies"),
+            "{m}"
+        );
+        for l in [
+            "c1([\"claim 1\"])",
+            "c2[\"claim 2\"]",
+            "c2 --> c1",
+            "c3 --> c1",
+            "c3 --> c2",
+        ] {
+            assert!(m.contains(l), "{l} in {m}");
+        }
     }
 
     #[test]

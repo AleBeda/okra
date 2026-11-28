@@ -140,7 +140,7 @@ fn marks(n: usize) -> String {
 /// page break) joined to the paragraph they continue and hyphens at line ends rejoined.
 /// Each page and column marker goes where its page or column starts: at the start of a
 /// paragraph, inside a joined one, or after a word that the break splits (`place`). A page without text gets a paragraph of just its marker.
-pub fn paragraphs(pages: &[PageContent]) -> Vec<Paragraph> {
+pub fn paragraphs(pages: &[PageContent], mermaid: bool) -> Vec<Paragraph> {
     let mut out = Vec::new();
     let mut cur: Vec<String> = Vec::new();
     let mut markers: Vec<Marker> = Vec::new();
@@ -243,13 +243,13 @@ pub fn paragraphs(pages: &[PageContent]) -> Vec<Paragraph> {
     }
     flush(&mut cur, &mut markers, &mut out);
     alone(&mut pending, &mut out);
-    tag_claims(&mut out);
+    tag_claims(&mut out, mermaid);
     out
 }
 
 /// Puts a `[[claim N]]` marker at the start of each claim (`claims::claim_starts`), after
 /// the page and column markers already there.
-fn tag_claims(paragraphs: &mut Vec<Paragraph>) {
+fn tag_claims(paragraphs: &mut Vec<Paragraph>, mermaid: bool) {
     let visible: Vec<String> = paragraphs
         .iter()
         .map(|p| {
@@ -264,7 +264,7 @@ fn tag_claims(paragraphs: &mut Vec<Paragraph>) {
     let sets = claims::claim_sets(&texts);
     // Each set's tree, from what each claim refers back to: its paragraphs up to the next
     // claim (the last claim: its first paragraph, as what follows may be another section).
-    let mut trees: Vec<(usize, String)> = Vec::new();
+    let mut trees: Vec<(usize, String, String)> = Vec::new();
     for set in &sets {
         let deps: Vec<(u32, Vec<u32>)> = set
             .iter()
@@ -275,7 +275,7 @@ fn tag_claims(paragraphs: &mut Vec<Paragraph>) {
                 (n, claims::references(&text, n))
             })
             .collect();
-        trees.push((set[0].0, claims::tree(&deps)));
+        trees.push((set[0].0, claims::tree(&deps), claims::tree_mermaid(&deps)));
     }
     for set in &sets {
         for &(at, n) in set {
@@ -290,7 +290,18 @@ fn tag_claims(paragraphs: &mut Vec<Paragraph>) {
     }
     // The tree goes just before the set's first claim (later sets first, so the indices
     // of earlier ones hold).
-    for (at, tree) in trees.into_iter().rev() {
+    for (at, tree, chart) in trees.into_iter().rev() {
+        // With the mermaid switch, the tree also as a chart (after the line).
+        if mermaid {
+            paragraphs.insert(
+                at,
+                Paragraph {
+                    text: format!("```mermaid\n{chart}```"),
+                    markers: Vec::new(),
+                    raw: true,
+                },
+            );
+        }
         paragraphs.insert(
             at,
             Paragraph {
@@ -380,10 +391,10 @@ fn join_lines(lines: &[String]) -> String {
     out
 }
 
-/// The `.txt` file for the PDF named `source`.
-pub fn render(pages: &[PageContent], source: &str) -> String {
+/// The `.txt` file for the PDF named `source`; `mermaid`: charts for claim trees too.
+pub fn render(pages: &[PageContent], source: &str, mermaid: bool) -> String {
     let mut out = declaration(source) + "\n\n";
-    for p in paragraphs(pages) {
+    for p in paragraphs(pages, mermaid) {
         out += &p.render(|t, _| t.to_string(), Marker::text);
         out += "\n\n";
     }
@@ -436,7 +447,7 @@ pub(crate) mod tests {
 
     /// The text after the declaration line.
     fn body(pages: &[PageContent]) -> String {
-        let out = render(pages, "X.pdf");
+        let out = render(pages, "X.pdf", false);
         let (first, rest) = out.split_once("\n\n").unwrap();
         assert!(first.starts_with("<!-- X.pdf as text, by okra ") && first.ends_with(" -->"));
         rest.to_string()
