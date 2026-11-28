@@ -118,7 +118,19 @@ fn main() {
         .collect();
     let mut refs: Vec<Option<&mut PageLayout>> = all.iter_mut().map(Option::as_mut).collect();
     let reconciled = layout::reconcile(&mut refs);
-    let layouts: Vec<PageLayout> = pages.iter().map(|&n| all[n - 1].take().unwrap()).collect();
+    let mut layouts: Vec<PageLayout> = pages.iter().map(|&n| all[n - 1].take().unwrap()).collect();
+    // As `pipeline::assemble`: misread series members (`al` among `a2`, `a3`).
+    let mut words: Vec<&mut String> = layouts
+        .iter_mut()
+        .flat_map(|l| l.body.iter_mut().flat_map(|b| b.lines.iter_mut()))
+        .flat_map(|l| l.words.iter_mut().map(|w| &mut w.text))
+        .collect();
+    let fixes = okra::pipeline::series::repair(&mut words);
+    if std::env::var_os("SERIES").is_some() {
+        for (was, now) in &fixes {
+            eprintln!("series: {was} -> {now}");
+        }
+    }
     if dump {
         println!("reconciled: {reconciled:?}");
     }

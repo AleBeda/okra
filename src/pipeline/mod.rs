@@ -12,6 +12,7 @@ pub mod ocr;
 pub mod pdfwrite;
 pub mod raster;
 pub mod render;
+pub mod series;
 pub mod txt;
 
 use anyhow::Result;
@@ -165,6 +166,18 @@ pub fn assemble(
         })
         .collect();
     layout::reconcile(&mut laid_out);
+    // Misread members of identifier series (`al` among `a2`, `a3`), on OCR'd pages: their
+    // words feed both the text layer and the text files.
+    let mut words: Vec<&mut String> = pages
+        .iter_mut()
+        .filter_map(|p| match p {
+            Page::Ocr(l, ..) => Some(l),
+            _ => None,
+        })
+        .flat_map(|l| l.body.iter_mut().flat_map(|b| b.lines.iter_mut()))
+        .flat_map(|l| l.words.iter_mut().map(|w| &mut w.text))
+        .collect();
+    series::repair(&mut words);
 
     let texts: Vec<(u32, PageText, Option<&Overlay>)> = pages
         .iter()
