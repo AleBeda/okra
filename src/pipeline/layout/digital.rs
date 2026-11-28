@@ -160,18 +160,157 @@ pub(crate) fn blocks(lines: Vec<Line>) -> Vec<Paragraph> {
     out
 }
 
+/// The combining mark for a spacing accent as TeX sets it (a glyph of its own over the
+/// letter): `´` → U+0301 and so on.
+fn combining(c: char) -> Option<char> {
+    Some(match c {
+        '\u{B4}' => '\u{301}',        // ´ acute
+        '`' | '\u{2CB}' => '\u{300}', // grave
+        '\u{A8}' => '\u{308}',        // ¨ diaeresis
+        '\u{2C6}' | '^' => '\u{302}', // ˆ circumflex
+        '\u{2DC}' => '\u{303}',       // ˜ tilde
+        '\u{B8}' => '\u{327}',        // ¸ cedilla
+        '\u{2C7}' => '\u{30C}',       // ˇ caron
+        '\u{2D8}' => '\u{306}',       // ˘ breve
+        '\u{2DA}' => '\u{30A}',       // ˚ ring
+        '\u{AF}' => '\u{304}',        // ¯ macron
+        '\u{2D9}' => '\u{307}',       // ˙ dot
+        '\u{2DD}' => '\u{30B}',       // ˝ double acute
+        _ => return None,
+    })
+}
+
+/// Joins TeX's separate accents to their letters (`Tel´ ecom` → `Télecom`, `Universite ´`
+/// → `Université`): a spacing accent whose box lies mostly within a letter's on the same
+/// line becomes part of it (composed: `e` + `´` → `é`), and a space that the accent's place
+/// in the content caused between touching letters goes.
+fn attach_accents(glyphs: &[Glyph]) -> Vec<Glyph> {
+    use unicode_normalization::UnicodeNormalization;
+    let mut out: Vec<Glyph> = glyphs.to_vec();
+    let mut gone = vec![false; out.len()];
+    for i in 0..out.len() {
+        let Some(mark) = combining(out[i].c) else {
+            continue;
+        };
+        let a = out[i].clone();
+        let width = (a.x1 - a.x0).max(1.0);
+        let base = (0..out.len())
+            .filter(|&j| j != i && !gone[j] && out[j].c.is_alphabetic())
+            .filter(|&j| out[j].y0 < a.y1 && out[j].y1 > a.y0)
+            .map(|j| (j, a.x1.min(out[j].x1) - a.x0.max(out[j].x0)))
+            .filter(|&(_, overlap)| overlap >= 0.6 * width)
+            .max_by(|x, y| x.1.total_cmp(&y.1));
+        let Some((j, _)) = base else { continue };
+        // TeX accents the dotless i and j (`ı` + `´` = `í`).
+        let letter = match out[j].c {
+            'ı' => 'i',
+            'ȷ' => 'j',
+            c => c,
+        };
+        let composed: String = format!("{letter}{mark}").nfc().collect();
+        if let (Some(c), None) = {
+            let mut cs = composed.chars();
+            (cs.next(), cs.next())
+        } {
+            out[j].c = c;
+            gone[i] = true;
+        }
+    }
+    // A space between letters that touch, with an attached accent between them, was caused
+    // by the accent's place in the content (`l ´ ␠ e`, `t ␠ ´ ␠ ´ ı`): it goes.
+    let attached: Vec<bool> = (0..out.len())
+        .map(|i| gone[i] && combining(out[i].c).is_some())
+        .collect();
+    let solid = |i: usize, gone: &[bool]| !gone[i] && !out[i].c.is_whitespace();
+    for sp in 0..out.len() {
+        if gone[sp] || out[sp].c != ' ' {
+            continue;
+        }
+        let prev = (0..sp).rev().find(|&i| solid(i, &gone));
+        let next = (sp + 1..out.len()).find(|&i| solid(i, &gone));
+        if let (Some(p), Some(n)) = (prev, next)
+            && attached[p..n].iter().any(|&a| a)
+            && (out[n].x0 - out[p].x1).abs() < 0.2 * height(&out[p])
+        {
+            gone[sp] = true;
+        }
+    }
+    out.into_iter()
+        .zip(gone)
+        .filter(|(_, g)| !g)
+        .map(|(g, _)| g)
+        .collect()
+}
+
 /// The page's text as `PageText` (width and height of the rendered image).
 pub fn page_text(glyphs: &[Glyph], width: u32, height: u32) -> PageText {
     PageText {
         width,
         height,
-        paragraphs: blocks(lines(glyphs)),
+        paragraphs: blocks(lines(&attach_accents(glyphs))),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn g(c: char, x0: f32, x1: f32) -> Glyph {
+        Glyph {
+            c,
+            x0,
+            y0: 739.0,
+            x1,
+            y1: 784.0,
+            style: Default::default(),
+        }
+    }
+
+    #[test]
+    fn tex_accents_join_their_letters() {
+        let sp = Glyph {
+            c: ' ',
+            x0: 0.0,
+            y0: 0.0,
+            x1: 0.0,
+            y1: 0.0,
+            style: Default::default(),
+        };
+        // T e l ´ ␠ e c: the accent sits over the first e.
+        let glyphs = vec![
+            g('T', 1563.0, 1594.0),
+            g('e', 1594.0, 1616.0),
+            g('l', 1616.0, 1630.0),
+            g('\u{B4}', 1597.0, 1613.0),
+            sp.clone(),
+            g('e', 1630.0, 1652.0),
+            g('c', 1652.0, 1674.0),
+        ];
+        let text: String = attach_accents(&glyphs).iter().map(|g| g.c).collect();
+        assert_eq!(text, "Télec");
+        // t ␠ ´(of an earlier letter) ␠ ´ ı n: spaces around accents, on a dotless i.
+        let glyphs = vec![
+            g('e', -100.0, -80.0),
+            g('t', 0.0, 14.0),
+            sp.clone(),
+            g('\u{B4}', -98.0, -82.0),
+            sp.clone(),
+            g('\u{B4}', 15.0, 27.0),
+            g('ı', 14.0, 27.0),
+            g('n', 27.0, 50.0),
+        ];
+        let text: String = attach_accents(&glyphs).iter().map(|g| g.c).collect();
+        assert_eq!(text, "étín");
+        // A real space between words stays; an accent over nothing stays.
+        let glyphs = vec![
+            g('e', 0.0, 22.0),
+            sp,
+            g('\u{B4}', 100.0, 116.0),
+            g('x', 200.0, 220.0),
+        ];
+        let text: String = attach_accents(&glyphs).iter().map(|g| g.c).collect();
+        assert_eq!(text, "e ´x");
+    }
 
     /// Glyphs for `text` starting at (x, y), 20 px per char, 40 px high.
     fn run(text: &str, x: f32, y: f32) -> Vec<Glyph> {

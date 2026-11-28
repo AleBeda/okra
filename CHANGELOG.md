@@ -4,6 +4,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 ### Fixed
+- Born-digital PDFs made with TeX: accented letters are whole again (`Télécom`, `Université`, `San Martín` instead of `Tel´ ecom`, `Universite ´`, `Mart ´ın`).
 - Scientific papers: running headers and footers (`VOLUME 9, 2021 75189`, author/title lines) are no longer in the text, and printed page numbers at the page corners (also 5-digit, `6 of 18`) are used for the page markers. Chinese patent raster copies: the running header is removed too.
 - Born-digital PDFs with hidden text (figures embedded as whole cropped pages) no longer get that text duplicated in the output.
 - Windows: no more "Number of remaining pixels = 0" flooding the terminal (Tesseract's image library was built in its debug configuration; now always optimised, and its messages are silenced).
