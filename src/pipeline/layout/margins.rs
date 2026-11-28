@@ -273,6 +273,7 @@ mod tests {
                     y0,
                     x1: x0 + 20.0 * t.chars().count() as f32,
                     y1: y0 + 34.0,
+                    style: Default::default(),
                 })
                 .collect(),
         }

@@ -13,6 +13,48 @@ pub struct Word {
     pub y0: f32,
     pub x1: f32,
     pub y1: f32,
+    /// Font of a born-digital word (unknown, all default, for OCR'd words).
+    pub style: Style,
+}
+
+/// The font of born-digital text, from the PDF (NPL headings, footnotes, code).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Style {
+    /// Font size in points; 0 if unknown.
+    pub size: f32,
+    pub bold: bool,
+    /// Fixed pitch (`Courier`, `CMTT`, `Consolas` …).
+    pub mono: bool,
+}
+
+impl Style {
+    /// From a PDF font name and flags: bold and monospace are read from the name too,
+    /// because the flags are often missing (`NimbusRomNo9L-Medi`, `CMBX10`, `CMTT9`).
+    pub fn from_font(size: f32, name: &str, bold_flag: bool, fixed_flag: bool) -> Style {
+        // Subset prefix `ABCDEF+` and case don't matter.
+        let n = name.rsplit('+').next().unwrap_or(name).to_ascii_lowercase();
+        let bold = bold_flag
+            || [
+                "bold", "black", "heavy", "semibold", "demi", "-medi", "medium", "-bd", ",bd",
+            ]
+            .iter()
+            .any(|k| n.contains(k))
+            || n.starts_with("cmb");
+        let mono = fixed_flag
+            || [
+                "courier",
+                "mono",
+                "consolas",
+                "menlo",
+                "inconsolata",
+                "typewriter",
+                "lucidaconsole",
+            ]
+            .iter()
+            .any(|k| n.contains(k))
+            || n.starts_with("cmtt");
+        Style { size, bold, mono }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]

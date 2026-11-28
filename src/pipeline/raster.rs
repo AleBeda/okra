@@ -1,6 +1,7 @@
 //! Page rendering and page inspection with pdfium (pdfium-render; ADR-0012).
 
 use crate::pipeline::layout::digital::Glyph;
+use crate::pipeline::ocr::Style;
 use anyhow::{Context, Result};
 use image::GrayImage;
 use pdfium_render::prelude::*;
@@ -71,6 +72,7 @@ pub fn glyphs(page: &PdfPage, dpi: u32) -> Result<(Vec<Glyph>, u32, u32)> {
                 y0: 0.0,
                 x1: 0.0,
                 y1: 0.0,
+                style: Style::default(),
             });
             continue;
         }
@@ -94,12 +96,23 @@ pub fn glyphs(page: &PdfPage, dpi: u32) -> Result<(Vec<Glyph>, u32, u32)> {
         };
         let (ax, ay) = page.points_to_pixels(r.left(), r.top(), &config)?;
         let (bx, by) = page.points_to_pixels(r.right(), r.bottom(), &config)?;
+        let heavy = matches!(
+            ch.font_weight(),
+            Some(PdfFontWeight::Weight600 | PdfFontWeight::Weight700Bold)
+                | Some(PdfFontWeight::Weight800 | PdfFontWeight::Weight900)
+        ) || ch.font_is_bold_reenforced();
         out.push(Glyph {
             c,
             x0: ax.min(bx) as f32,
             y0: ay.min(by) as f32,
             x1: ax.max(bx) as f32,
             y1: ay.max(by) as f32,
+            style: Style::from_font(
+                ch.scaled_font_size().value,
+                &ch.font_name(),
+                heavy,
+                ch.font_is_fixed_pitch(),
+            ),
         });
     }
     Ok((out, size.0, size.1))

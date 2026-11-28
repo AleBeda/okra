@@ -109,6 +109,7 @@ pub fn parse_tsv(tsv: &str, width: u32, height: u32) -> PageText {
             y0: y,
             x1: x + n(8),
             y1: y + n(9),
+            style: Default::default(),
         });
     }
     page

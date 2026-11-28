@@ -167,6 +167,7 @@ mod tests {
             y0,
             x1: x0 + 28.0,
             y1: y0 + 21.0,
+            style: Default::default(),
         }
     }
 

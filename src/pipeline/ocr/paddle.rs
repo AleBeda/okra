@@ -109,6 +109,7 @@ fn glyphs(
                 y0: gy0,
                 x1: gx1,
                 y1: gy1,
+                style: Default::default(),
             }
         })
         .collect()

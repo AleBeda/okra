@@ -4,7 +4,7 @@
 //! Content order is the order the PDF draws text, which for patent publications is reading
 //! order (line numbers and headers come first or last; the layout removes them anyway).
 
-use crate::pipeline::ocr::{Line, PageText, Paragraph, Word};
+use crate::pipeline::ocr::{Line, PageText, Paragraph, Style, Word};
 
 /// A character with its box in rendered-image pixels (top-left origin).
 #[derive(Debug, Clone, PartialEq)]
@@ -14,6 +14,7 @@ pub struct Glyph {
     pub y0: f32,
     pub x1: f32,
     pub y1: f32,
+    pub style: Style,
 }
 
 /// A horizontal gap wider than this fraction of the character height ends a word (for
@@ -41,8 +42,29 @@ fn height(g: &Glyph) -> f32 {
     (g.y1 - g.y0).max(1.0)
 }
 
+/// A word's style: its letters' largest size, bold or monospace if most letters are.
+fn word_style(chars: &[Glyph]) -> Style {
+    let letters: Vec<&Style> = chars
+        .iter()
+        .filter(|g| g.c.is_alphanumeric())
+        .map(|g| &g.style)
+        .collect();
+    let all: Vec<&Style> = if letters.is_empty() {
+        chars.iter().map(|g| &g.style).collect()
+    } else {
+        letters
+    };
+    let most = |f: fn(&Style) -> bool| 2 * all.iter().filter(|s| f(s)).count() > all.len();
+    Style {
+        size: all.iter().map(|s| s.size).fold(0.0, f32::max),
+        bold: most(|s| s.bold),
+        mono: most(|s| s.mono),
+    }
+}
+
 fn word(chars: &[Glyph]) -> Word {
     Word {
+        style: word_style(chars),
         text: chars.iter().map(|g| g.c).collect(),
         x0: chars.iter().map(|g| g.x0).fold(f32::MAX, f32::min),
         y0: chars.iter().map(|g| g.y0).fold(f32::MAX, f32::min),
@@ -161,6 +183,7 @@ mod tests {
                 y0: y,
                 x1: x + 20.0 * i as f32 + 18.0,
                 y1: y + 40.0,
+                style: Default::default(),
             })
             .collect()
     }
@@ -181,6 +204,7 @@ mod tests {
             y0: 0.0,
             x1: 0.0,
             y1: 0.0,
+            style: Default::default(),
         });
         g.extend(run("the embodiment.", 300.0, 150.0));
         // Paragraph gap, then a word positioned without a space character.

@@ -484,6 +484,7 @@ mod tests {
             y0: 0.0,
             x1: x0 + 10.0,
             y1: 10.0,
+            style: Default::default(),
         };
         let text = PageText {
             width: 100,

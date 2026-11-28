@@ -128,6 +128,7 @@ mod tests {
                         y0,
                         x1: x + 15.0 * t.chars().count() as f32,
                         y1: y0 + 30.0,
+                        style: Default::default(),
                     };
                     x = w.x1 + 12.0;
                     w

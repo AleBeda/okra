@@ -456,6 +456,7 @@ mod tests {
                         y0: 0.0,
                         x1: 1.0,
                         y1: 1.0,
+                        style: Default::default(),
                     })
                     .collect(),
             })
