@@ -15,7 +15,7 @@
 
 use crate::eval::dehyphenate_keeping;
 use crate::pipeline::layout::{PageLayout, digital::cjk, pages::PageNumber};
-use crate::pipeline::{claims, fixups, formulas, sections};
+use crate::pipeline::{claims, fixups, footnotes, formulas, sections};
 use crate::version::VERSION;
 
 /// A page for the text writers: laid out (OCR'd or born-digital), or raw extracted text.
@@ -88,6 +88,12 @@ pub fn declaration(source: &str, paragraphs: &[Paragraph], markdown: bool) -> St
              works, whose words are not this document's own content.",
         );
     }
+    if used(|m| matches!(m, Marker::Footnote)) {
+        say(
+            "[[footnote]] marks a footnote, moved out of the text it interrupted to after \
+             that paragraph.",
+        );
+    }
     if used(|m| matches!(m, Marker::Formula(_))) {
         say(
             "[[formula (N)]] marks a display formula (numbered N if printed): its line(s) are \
@@ -113,6 +119,8 @@ pub enum Marker {
     ClaimTree,
     /// A display formula, with its printed number (`pipeline::formulas`).
     Formula(Option<String>),
+    /// A footnote moved after the paragraph it interrupted (`pipeline::footnotes`).
+    Footnote,
     /// NPL headings (`pipeline::sections`).
     Section(Option<String>),
     Abstract,
@@ -146,6 +154,7 @@ impl Marker {
             Marker::Abstract => "[[abstract]]".into(),
             Marker::Keywords => "[[keywords]]".into(),
             Marker::References => "[[references]]".into(),
+            Marker::Footnote => "[[footnote]]".into(),
         }
     }
 }
@@ -218,6 +227,10 @@ pub fn paragraphs(pages: &[PageContent], mermaid: bool) -> Vec<Paragraph> {
     let mut cur: Vec<String> = Vec::new();
     let mut markers: Vec<Marker> = Vec::new();
     let mut pending: Vec<Marker> = Vec::new();
+    // Footnotes moved out of the flow, and where they go (index into `out`); none in the
+    // bibliography.
+    let mut notes: Vec<(usize, Paragraph)> = Vec::new();
+    let mut in_refs = false;
     // Words written inside a line: a line-end hyphen is kept if the document writes the
     // hyphenated form more often than the joined one (ADR-0033).
     let lines: Vec<String> = pages
@@ -305,15 +318,23 @@ pub fn paragraphs(pages: &[PageContent], mermaid: bool) -> Vec<Paragraph> {
                         continue;
                     }
                     pending.extend(b.column_label.map(Marker::Column));
+                    // A footnote at the end of the block leaves the flow (`footnotes`); not
+                    // in the bibliography, often set as small (`[1] S. Oney, …`).
+                    let k = if in_refs {
+                        0
+                    } else {
+                        footnotes::trailing(&b.lines, &blocks, body, layout.height as f32)
+                    };
+                    let all = &b.lines[..b.lines.len() - k];
                     // Headings and display formulas split the block: text, heading, text,
                     // formula, text … (a formula overlapping a heading is not one).
-                    let heads = sections::headings(&b.lines, body);
+                    let heads = sections::headings(all, body);
                     let mut found: Vec<(usize, usize, Marker)> = heads
                         .iter()
                         .map(|(f, l, k)| (*f, *l, Marker::from(k.clone())))
                         .collect();
                     for f in formulas::column(&blocks, bi)
-                        .map(|c| formulas::detect(&b.lines, c))
+                        .map(|c| formulas::detect(all, c))
                         .unwrap_or_default()
                     {
                         if !heads.iter().any(|(a, z, _)| f.first <= *z && *a <= f.last) {
@@ -323,9 +344,9 @@ pub fn paragraphs(pages: &[PageContent], mermaid: bool) -> Vec<Paragraph> {
                     found.sort_by_key(|(f, ..)| *f);
                     let mut start = 0;
                     for f in found.into_iter().map(Some).chain([None]) {
-                        let end = f.as_ref().map_or(b.lines.len(), |f| f.0);
+                        let end = f.as_ref().map_or(all.len(), |f| f.0);
                         if end > start {
-                            let mut lines: Vec<String> = b.lines[start..end]
+                            let mut lines: Vec<String> = all[start..end]
                                 .iter()
                                 .map(|l| sanitize(&l.text()))
                                 .collect();
@@ -344,8 +365,9 @@ pub fn paragraphs(pages: &[PageContent], mermaid: bool) -> Vec<Paragraph> {
                             cur.extend(lines);
                         }
                         if let Some((first, last, marker)) = f {
+                            in_refs |= marker == Marker::References;
                             flush(&mut cur, &mut markers, &mut out);
-                            let text: Vec<String> = b.lines[first..=last]
+                            let text: Vec<String> = all[first..=last]
                                 .iter()
                                 .map(|l| sanitize(&l.text()))
                                 .collect();
@@ -362,6 +384,35 @@ pub fn paragraphs(pages: &[PageContent], mermaid: bool) -> Vec<Paragraph> {
                                 raw: false,
                             });
                             start = last + 1;
+                        }
+                    }
+                    if k > 0 {
+                        let lines: Vec<String> = b.lines[b.lines.len() - k..]
+                            .iter()
+                            .map(|l| sanitize(&l.text()))
+                            .collect();
+                        let text = dehyphenate_keeping(&join_lines(&lines), |stem, next| {
+                            fixups::keep_hyphen(&counts, stem, next, by_halves)
+                        });
+                        let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+                        // After the paragraph still open (it may run on past the note). A
+                        // note without its own mark (`1`, `*`, `†`) continues the last one.
+                        let at = out.len() + usize::from(!cur.is_empty());
+                        let marked = text.starts_with(|c: char| {
+                            c.is_ascii_digit() || "*†‡§¶[¹²³⁴⁵⁶⁷⁸⁹".contains(c)
+                        });
+                        match notes.last_mut() {
+                            Some((a, note)) if *a == at && !marked => {
+                                note.text = format!("{} {text}", note.text);
+                            }
+                            _ => notes.push((
+                                at,
+                                Paragraph {
+                                    text: format!("{} {text}", marks(1)),
+                                    markers: vec![Marker::Footnote],
+                                    raw: false,
+                                },
+                            )),
                         }
                     }
                 }
@@ -383,6 +434,9 @@ pub fn paragraphs(pages: &[PageContent], mermaid: bool) -> Vec<Paragraph> {
     }
     flush(&mut cur, &mut markers, &mut out);
     alone(&mut pending, &mut out);
+    for (at, note) in notes.into_iter().rev() {
+        out.insert(at.min(out.len()), note);
+    }
     tag_run_in(&mut out);
     tag_claims(&mut out, mermaid);
     out

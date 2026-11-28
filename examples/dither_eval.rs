@@ -40,6 +40,7 @@ fn body(text: &str) -> String {
             "[[abstract]]",
             "[[keywords]]",
             "[[references]]",
+            "[[footnote]]",
         ]
         .iter()
         .filter_map(|m| rest.find(m))
