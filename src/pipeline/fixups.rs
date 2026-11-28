@@ -46,13 +46,16 @@ pub fn ocr(page: &mut PageText) -> usize {
 
 /// How often each word is written inside a line in the document, lower-cased, without
 /// surrounding punctuation; a line's last word is left out if it ends with a hyphen (a
-/// line-end split such as `embodi-`). The evidence for `keep_hyphen`.
+/// line-end split such as `embodi-`), and so is the first word of the line after it (the
+/// split's other half, `ment`). The evidence for `keep_hyphen`.
 pub fn word_counts<'a>(lines: impl IntoIterator<Item = &'a str>) -> HashMap<String, usize> {
     let mut out = HashMap::new();
+    let mut continued = false;
     for line in lines {
         let words: Vec<&str> = line.split_whitespace().collect();
+        let split_after = words.last().is_some_and(|w| w.ends_with(['-', '–']));
         for (i, w) in words.iter().enumerate() {
-            if i + 1 == words.len() && w.ends_with(['-', '–']) {
+            if (i + 1 == words.len() && split_after) || (i == 0 && continued) {
                 continue;
             }
             let w = trim(w);
@@ -60,6 +63,7 @@ pub fn word_counts<'a>(lines: impl IntoIterator<Item = &'a str>) -> HashMap<Stri
                 *out.entry(w.to_lowercase()).or_default() += 1;
             }
         }
+        continued = split_after;
     }
     out
 }
@@ -67,11 +71,46 @@ pub fn word_counts<'a>(lines: impl IntoIterator<Item = &'a str>) -> HashMap<Stri
 /// Whether the hyphen between `stem` (the line ends `stem-`) and `next` (the next line
 /// starts with it) is real: the document writes `stem-next` inside a line more often than
 /// `stemnext` (`discontiguously-arranged` 9 : 0 keeps it; EP's `knock-knock` 2 :
-/// `knockknock` 20 doesn't).
-pub fn keep_hyphen(counts: &HashMap<String, usize>, stem: &str, next: &str) -> bool {
+/// `knockknock` 20 doesn't). When the document writes neither form and `by_halves` (a
+/// language that hyphenates compounds, English and French; German writes them joined, so
+/// `Licht-` `quelle` is a split), a long compound of two words the document writes on their
+/// own keeps its hyphen (`time-varying`); anything else is a split word (`charac-teristics`).
+pub fn keep_hyphen(
+    counts: &HashMap<String, usize>,
+    stem: &str,
+    next: &str,
+    by_halves: bool,
+) -> bool {
     let (a, b) = (trim(stem).to_lowercase(), trim(next).to_lowercase());
-    let n = |w: String| counts.get(&w).copied().unwrap_or(0);
-    n(format!("{a}-{b}")) > n(format!("{a}{b}"))
+    let n = |w: &str| counts.get(w).copied().unwrap_or(0);
+    let (hyphenated, joined) = (n(&format!("{a}-{b}")), n(&format!("{a}{b}")));
+    if hyphenated + joined > 0 {
+        return hyphenated > joined;
+    }
+    by_halves && compound_of_words(&a, &b, |w| n(w) > 0)
+}
+
+/// A compound's least length in letters, and a half's: shorter strings are more often a
+/// word split at the line end (`pro-cess`, `in-formation`) than two words.
+const COMPOUND_LETTERS: usize = 10;
+const HALF_LETTERS: usize = 3;
+
+/// English first halves of compounds written solid (`understanding`, `outside`,
+/// `somewhere`): with these, two words don't make a hyphenated compound.
+const SOLID_PREFIXES: &[&str] = &[
+    "under", "over", "out", "with", "some", "any", "every", "where", "there", "here", "through",
+    "back", "after", "fore", "down", "up", "in", "on", "be", "for", "what", "when", "how",
+];
+
+/// Whether `a-b` reads as two words: long enough, and both halves are words (`known`).
+fn compound_of_words(a: &str, b: &str, known: impl Fn(&str) -> bool) -> bool {
+    let letters = |w: &str| w.chars().filter(|c| c.is_alphabetic()).count();
+    letters(a) + letters(b) >= COMPOUND_LETTERS
+        && letters(a) >= HALF_LETTERS
+        && letters(b) >= HALF_LETTERS
+        && !SOLID_PREFIXES.contains(&a)
+        && known(a)
+        && known(b)
 }
 
 /// A word without leading and trailing punctuation (quotes, brackets, commas).
@@ -141,10 +180,32 @@ mod tests {
             "this “prior-art” method of embodi-",
             "a knockknock, knockknock or “knock-knock”",
         ]);
-        assert!(keep_hyphen(&c, "discontiguously", "arranged,"));
-        assert!(keep_hyphen(&c, "“prior", "Art"));
-        assert!(!keep_hyphen(&c, "embodi", "ment"));
-        assert!(!keep_hyphen(&c, "“knock", "knock”"));
+        assert!(keep_hyphen(&c, "discontiguously", "arranged,", true));
+        assert!(keep_hyphen(&c, "“prior", "Art", true));
+        assert!(!keep_hyphen(&c, "embodi", "ment", true));
+        assert!(!keep_hyphen(&c, "“knock", "knock”", true));
+    }
+
+    #[test]
+    fn compounds_seen_once_by_their_halves() {
+        let c = word_counts([
+            "a time signal varying slowly, the characteristics of the motion",
+            "in the information field, a process of formation",
+        ]);
+        // Neither form elsewhere: two known words, long enough.
+        assert!(keep_hyphen(&c, "time", "varying", true));
+        // A half is not a word, or the whole is short: a split word.
+        assert!(!keep_hyphen(&c, "charac", "teristics", true));
+        assert!(!keep_hyphen(&c, "in", "formation", true));
+        assert!(!keep_hyphen(&c, "pro", "cess", true));
+        // A solid-compound prefix.
+        let u = word_counts(["under a standing wave"]);
+        assert!(!keep_hyphen(&u, "under", "standing", true));
+        // The line-start half of a split is not a word of the document.
+        let f = word_counts(["the function-", "ality of the function"]);
+        assert!(!f.contains_key("ality"));
+        // Not in a language that writes compounds joined.
+        assert!(!keep_hyphen(&c, "time", "varying", false));
         assert!(!c.contains_key("embodi"));
     }
 }

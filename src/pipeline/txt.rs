@@ -157,10 +157,21 @@ pub fn paragraphs(pages: &[PageContent], mermaid: bool) -> Vec<Paragraph> {
         .map(|l| l.text())
         .collect();
     let counts = fixups::word_counts(lines.iter().map(String::as_str));
+    // Compounds by their halves only where compounds are hyphenated (English, French).
+    let sample: String = lines
+        .iter()
+        .take(400)
+        .map(|l| l.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let by_halves = hyphenates_compounds(&sample);
     let flush = |cur: &mut Vec<String>, markers: &mut Vec<Marker>, out: &mut Vec<Paragraph>| {
         if !cur.is_empty() {
-            let joined = dehyphenate_keeping(&join_lines(cur), |stem, next| {
-                fixups::keep_hyphen(&counts, stem, next)
+            // Per paragraph too: an English B1 has German and French claims.
+            let text = join_lines(cur);
+            let by_halves = by_halves && hyphenates_compounds(&text);
+            let joined = dehyphenate_keeping(&text, |stem, next| {
+                fixups::keep_hyphen(&counts, stem, next, by_halves)
             });
             out.push(Paragraph {
                 text: joined.split_whitespace().collect::<Vec<_>>().join(" "),
@@ -389,6 +400,13 @@ fn join_lines(lines: &[String]) -> String {
         out += l;
     }
     out
+}
+
+/// Whether `text` is in a language that hyphenates compounds (English, French), not one
+/// that writes them joined (German): the condition for `fixups::keep_hyphen`'s halves rule.
+fn hyphenates_compounds(text: &str) -> bool {
+    use crate::pipeline::lang::{Lang, latin_language};
+    matches!(latin_language(text), Some(Lang::Eng | Lang::Fra))
 }
 
 /// The `.txt` file for the PDF named `source`; `mermaid`: charts for claim trees too.

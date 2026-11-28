@@ -179,8 +179,9 @@ fn main() {
     // line end into one word.
     let counts = okra::pipeline::fixups::word_counts(ref_text.lines());
     let prep = |t: &str| {
-        let t =
-            eval::dehyphenate_keeping(t, |a, b| okra::pipeline::fixups::keep_hyphen(&counts, a, b));
+        let t = eval::dehyphenate_keeping(t, |a, b| {
+            okra::pipeline::fixups::keep_hyphen(&counts, a, b, false)
+        });
         eval::fold_width(&eval::fold_quotes(&t))
     };
     let (mut r, mut h) = (prep(&ref_text), prep(&body(&out)));
