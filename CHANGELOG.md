@@ -11,6 +11,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - Terminal UI: file names in the queue are left-aligned over their progress bars.
 
 ### Added
+- Text files: display formulas are tagged `[[formula (3)]]` (with their printed number), with a warning in the header that their transcription may be incomplete.
+- Misread identifiers in a series are repaired (`al` among `a2`, `a3` becomes `a1`).
+- Hyphenated compounds split at a line end keep their hyphen when both halves are words (English and French, e.g. `time-varying`).
 - Terminal UI: the directory field can be edited in place (cursor, word moves, selection with Shift, select all, copy/cut/paste with the system clipboard or the terminal's paste); `e` edits the selected directory; `o` (or Ctrl+O in the field) opens the system's folder browser. Pasted or dropped paths with escaped spaces or quotes are made plain.
 - Terminal UI: asks the terminal for a readable window size at start and remembers the size at quit (Terminal.app, iTerm2; Windows Terminal ignores it: set the profile's launch size).
 - Claims are tagged `[[claim N]]` at the start of each claim (also several claim sets in different languages, CJK claim labels), and each claim set is preceded by its dependency tree: `[[claim tree]] 1 ← 2, 3; 4 ← 5` (claims 2 and 3 refer back to 1, …); with `--mermaid` also as a mermaid chart.

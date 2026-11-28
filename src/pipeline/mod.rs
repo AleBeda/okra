@@ -5,6 +5,7 @@ pub mod dither;
 pub mod engines;
 pub mod fixups;
 pub mod flowchart;
+pub mod formulas;
 pub mod lang;
 pub mod layout;
 pub mod md;

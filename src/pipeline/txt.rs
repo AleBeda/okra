@@ -15,7 +15,7 @@
 
 use crate::eval::dehyphenate_keeping;
 use crate::pipeline::layout::{PageLayout, digital::cjk, pages::PageNumber};
-use crate::pipeline::{claims, fixups};
+use crate::pipeline::{claims, fixups, formulas};
 use crate::version::VERSION;
 
 /// A page for the text writers: laid out (OCR'd or born-digital), or raw extracted text.
@@ -48,7 +48,10 @@ pub fn declaration(source: &str) -> String {
          signs with the terms the description gives them, and its other words. [[claim N]] \
          marks where claim N begins; [[claim tree]] before a claim set gives its dependencies \
          (`1 ← 2, 3` means claims 2 and 3 refer back to claim 1; a claim never right of an \
-         arrow is independent). In Markdown the markers are in backticks. -->",
+         arrow is independent). [[formula (N)]] marks a display formula (numbered N if \
+         printed): its line(s) are as OCR read them, so symbols, sub- and superscripts, \
+         fractions and roots may be missing or wrong; check the PDF. In Markdown the markers \
+         are in backticks. -->",
         source.replace("-->", "->")
     )
 }
@@ -63,6 +66,8 @@ pub enum Marker {
     Claim(u32),
     /// A claim set's dependencies follow (ADR-0043).
     ClaimTree,
+    /// A display formula, with its printed number (`pipeline::formulas`).
+    Formula(Option<String>),
 }
 
 impl Marker {
@@ -73,6 +78,8 @@ impl Marker {
             Marker::Column(c) => format!("[[col. {c}]]"),
             Marker::Claim(n) => format!("[[claim {n}]]"),
             Marker::ClaimTree => "[[claim tree]]".into(),
+            Marker::Formula(Some(n)) => format!("[[formula ({n})]]"),
+            Marker::Formula(None) => "[[formula]]".into(),
         }
     }
 }
@@ -216,25 +223,54 @@ pub fn paragraphs(pages: &[PageContent], mermaid: bool) -> Vec<Paragraph> {
                 }
             }
             PageContent::Layout(layout) => {
-                for b in &layout.body {
-                    let mut lines: Vec<String> =
-                        b.lines.iter().map(|l| sanitize(&l.text())).collect();
-                    if lines.is_empty() {
+                let blocks: Vec<&[crate::pipeline::ocr::Line]> =
+                    layout.body.iter().map(|b| &b.lines[..]).collect();
+                for (bi, b) in layout.body.iter().enumerate() {
+                    if b.lines.is_empty() {
                         continue;
                     }
                     pending.extend(b.column_label.map(Marker::Column));
-                    let m = marks(pending.len());
-                    if b.continues && !cur.is_empty() {
-                        if !pending.is_empty() {
-                            let prev = cur.last().map_or("", |l| l.trim_end_matches([MARK, ' ']));
-                            lines[0] = place(prev, &lines[0], &m);
+                    // Display formulas split the block: text, formula, text …
+                    let found = formulas::column(&blocks, bi)
+                        .map(|c| formulas::detect(&b.lines, c))
+                        .unwrap_or_default();
+                    let mut start = 0;
+                    for f in found.iter().map(Some).chain([None]) {
+                        let end = f.map_or(b.lines.len(), |f| f.first);
+                        if end > start {
+                            let mut lines: Vec<String> = b.lines[start..end]
+                                .iter()
+                                .map(|l| sanitize(&l.text()))
+                                .collect();
+                            let m = marks(pending.len());
+                            if start == 0 && b.continues && !cur.is_empty() {
+                                if !pending.is_empty() {
+                                    let prev =
+                                        cur.last().map_or("", |l| l.trim_end_matches([MARK, ' ']));
+                                    lines[0] = place(prev, &lines[0], &m);
+                                }
+                            } else {
+                                flush(&mut cur, &mut markers, &mut out);
+                                lines[0] = format!("{m} {}", lines[0]).trim_start().to_string();
+                            }
+                            markers.append(&mut pending);
+                            cur.extend(lines);
                         }
-                    } else {
-                        flush(&mut cur, &mut markers, &mut out);
-                        lines[0] = format!("{m} {}", lines[0]);
+                        if let Some(f) = f {
+                            flush(&mut cur, &mut markers, &mut out);
+                            let text: Vec<String> = b.lines[f.first..=f.last]
+                                .iter()
+                                .map(|l| sanitize(&l.text()))
+                                .collect();
+                            pending.push(Marker::Formula(f.number.clone()));
+                            out.push(Paragraph {
+                                text: format!("{} {}", marks(pending.len()), text.join("\n")),
+                                markers: std::mem::take(&mut pending),
+                                raw: false,
+                            });
+                            start = f.last + 1;
+                        }
                     }
-                    markers.append(&mut pending);
-                    cur.extend(lines);
                 }
             }
             PageContent::Extracted(text) => {
