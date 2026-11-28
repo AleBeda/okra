@@ -59,6 +59,8 @@ pub struct View {
     pub recheck: bool,
     /// Terminal height in rows, for the limits of the log pane and the page size.
     pub rows: u16,
+    /// Terminal width in columns: resize mode moves the vertical divider by one column.
+    pub cols: u16,
     /// First queue file and first log entry shown (scrolling).
     pub queue_top: usize,
     pub log_top: usize,
@@ -118,6 +120,7 @@ pub fn run(
         message: String::new(),
         recheck: false,
         rows: 0,
+        cols: 0,
         queue_top: 0,
         log_top: 0,
         completions: Vec::new(),
@@ -155,7 +158,8 @@ pub fn run(
                 }
             }
             view.status = sched.status();
-            view.rows = terminal.size()?.height;
+            let size = terminal.size()?;
+            (view.rows, view.cols) = (size.height, size.width);
             terminal.draw(|f| draw(f, &view))?;
             if !event::poll(Duration::from_millis(200))? {
                 continue;
@@ -422,14 +426,21 @@ fn add_dir(text: &str, entries: &[PathBuf]) -> Result<PathBuf, String> {
     Ok(entry)
 }
 
-/// A key in resize mode: ←/→ move the vertical divider, ↑/↓ the horizontal one (the top of
-/// the log pane), within limits (`rows`: terminal height). True when the key ends the mode
-/// (Esc, Enter, `r`).
-fn resize(key: KeyCode, s: &mut Settings, rows: u16) -> bool {
+/// A key in resize mode: ←/→ move the vertical divider by one column, ↑/↓ the horizontal
+/// one (the top of the log pane) by one row, within limits (`rows`, `cols`: terminal size).
+/// True when the key ends the mode (Esc, Enter, `r`).
+fn resize(key: KeyCode, s: &mut Settings, rows: u16, cols: u16) -> bool {
+    let step = |by: i32| {
+        let now = dirs_width(s.split, cols) as i32;
+        let w = f32::from(cols.max(1));
+        // One decimal keeps settings.toml readable (`41.7`) and still lands on the column.
+        let percent = ((now + by) as f32 * 100.0 / w * 10.0).round() / 10.0;
+        percent.clamp(SPLIT_MIN, SPLIT_MAX)
+    };
     match key {
         KeyCode::Esc | KeyCode::Enter | KeyCode::Char('r') => return true,
-        KeyCode::Left => s.split = s.split.saturating_sub(SPLIT_STEP).max(SPLIT_MIN),
-        KeyCode::Right => s.split = (s.split + SPLIT_STEP).min(SPLIT_MAX),
+        KeyCode::Left => s.split = step(-1),
+        KeyCode::Right => s.split = step(1),
         KeyCode::Up => s.log_height = (s.log_height + 1).min(max_log(rows)),
         KeyCode::Down => s.log_height = s.log_height.saturating_sub(1).max(LOG_MIN),
         _ => {}
@@ -460,7 +471,7 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
             return true;
         }
         Some(Prompt::Resize) => {
-            if !resize(key.code, &mut v.settings, v.rows) {
+            if !resize(key.code, &mut v.settings, v.rows, v.cols) {
                 v.prompt = Some(Prompt::Resize);
             }
             return true;
@@ -772,10 +783,14 @@ fn scrollbar(f: &mut Frame, area: Rect, top: usize, shown: usize, len: usize) {
     }
 }
 
-/// Resize mode steps and limits: directories pane width in percent, log height in rows.
-const SPLIT_STEP: u16 = 5;
-const SPLIT_MIN: u16 = 15;
-const SPLIT_MAX: u16 = 85;
+/// Resize mode limits: directories pane width in percent, log height in rows.
+const SPLIT_MIN: f32 = 15.0;
+const SPLIT_MAX: f32 = 85.0;
+
+/// Width in columns of the directories pane (`split` percent of `cols`).
+fn dirs_width(split: f32, cols: u16) -> u16 {
+    (split.clamp(SPLIT_MIN, SPLIT_MAX) / 100.0 * f32::from(cols)).round() as u16
+}
 const LOG_MIN: u16 = 3;
 /// Rows of the fixed parts (header 1, overall bar 3, settings pane 3, two help lines) and
 /// the queue's minimum 6.
@@ -819,10 +834,9 @@ pub fn draw(f: &mut Frame, v: &View) {
         header,
     );
 
-    let split = v.settings.split.clamp(SPLIT_MIN, SPLIT_MAX);
     let [dirs_area, queue_area] = Layout::horizontal([
-        Constraint::Percentage(split),
-        Constraint::Percentage(100 - split),
+        Constraint::Length(dirs_width(v.settings.split, middle.width)),
+        Constraint::Fill(1),
     ])
     .areas(middle);
     let focused = |f: Focus| {
@@ -1205,6 +1219,7 @@ mod tests {
             message: String::new(),
             recheck: false,
             rows: 30,
+            cols: 120,
             queue_top: 0,
             log_top: 0,
             completions: Vec::new(),
@@ -1240,20 +1255,29 @@ mod tests {
     #[test]
     fn resize_mode_moves_dividers_within_limits() {
         let mut s = Settings::default();
-        assert!(!resize(KeyCode::Right, &mut s, 30));
-        assert!(!resize(KeyCode::Up, &mut s, 30));
-        assert_eq!((s.split, s.log_height), (45, 9));
-        for _ in 0..50 {
-            resize(KeyCode::Right, &mut s, 30);
-            resize(KeyCode::Up, &mut s, 30);
+        // One column per key, whatever the width (40% of 120 = 48 columns).
+        for cols in [80, 120, 237, 400] {
+            let mut t = Settings::default();
+            let before = dirs_width(t.split, cols);
+            resize(KeyCode::Right, &mut t, 30, cols);
+            assert_eq!(dirs_width(t.split, cols), before + 1, "{cols}");
+            resize(KeyCode::Left, &mut t, 30, cols);
+            resize(KeyCode::Left, &mut t, 30, cols);
+            assert_eq!(dirs_width(t.split, cols), before - 1, "{cols}");
+        }
+        assert!(!resize(KeyCode::Up, &mut s, 30, 120));
+        assert_eq!(s.log_height, 9);
+        for _ in 0..200 {
+            resize(KeyCode::Right, &mut s, 30, 120);
+            resize(KeyCode::Up, &mut s, 30, 120);
         }
         assert_eq!((s.split, s.log_height), (SPLIT_MAX, 30 - FIXED_ROWS));
-        for _ in 0..50 {
-            resize(KeyCode::Left, &mut s, 30);
-            resize(KeyCode::Down, &mut s, 30);
+        for _ in 0..200 {
+            resize(KeyCode::Left, &mut s, 30, 120);
+            resize(KeyCode::Down, &mut s, 30, 120);
         }
         assert_eq!((s.split, s.log_height), (SPLIT_MIN, LOG_MIN));
-        assert!(resize(KeyCode::Esc, &mut s, 30));
+        assert!(resize(KeyCode::Esc, &mut s, 30, 120));
         // The saved settings get the new positions.
         let saved = carry(&Settings::default(), &s, Settings::default());
         assert_eq!((saved.split, saved.log_height), (SPLIT_MIN, LOG_MIN));
@@ -1262,7 +1286,7 @@ mod tests {
     #[test]
     fn layout_follows_the_dividers() {
         let mut v = view();
-        v.settings.split = 25;
+        v.settings.split = 25.0;
         v.settings.log_height = 12;
         v.prompt = Some(Prompt::Resize);
         let mut t = Terminal::new(TestBackend::new(100, 30)).unwrap();

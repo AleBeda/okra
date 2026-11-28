@@ -188,3 +188,4 @@
 - Claim tree as a mermaid chart behind the mermaid switch (owner, 2026-11-28; ADR-0043 addendum). Checked on edrex EP22917455; gates unchanged.
 - 2026-11-28: ADR-0046 — the owner's three heuristics (hyphen compounds, symbol series `pipeline::series`, formula tags `pipeline::formulas`). Unit-tested; eval scores unchanged; series dry run on 20 cached documents (9 repairs, plausible), formulas tag only US5913228's three log₂ lines among the eval sets.
 - 2026-11-28: going public agreed but on hold until the NPL work is done (owner's go needed): plan, licence check and content audit in `docs/GO_PUBLIC.md`. Git identity of this repo set to `Alex Bedarida <96376540+AleBeda@users.noreply.github.com>`; the owner's email must never be published.
+- 2026-11-28: TUI resize mode moves the vertical divider by one column (setting `split` is now a fractional percent, one decimal; old integer values load). NPL sample list written into `docs/NPL.md` §5.

@@ -19,8 +19,9 @@ pub struct Settings {
     pub txt: bool,
     pub md: bool,
     pub md_name: MdName,
-    /// Terminal UI: width of the directories pane, percent (the vertical divider).
-    pub split: u16,
+    /// Terminal UI: width of the directories pane, percent of the window (the vertical
+    /// divider); fractional, so resize mode can move it by one column.
+    pub split: f32,
     /// Terminal UI: height of the log pane, rows (the horizontal divider).
     pub log_height: u16,
     /// Flowcharts on drawing sheets as mermaid in the text files (ADR-0042).
@@ -40,7 +41,7 @@ impl Default for Settings {
             txt: true,
             md: false,
             md_name: MdName::Md,
-            split: 40,
+            split: 40.0,
             log_height: 8,
             mermaid: false,
             window_cols: 0,
@@ -126,7 +127,7 @@ mod tests {
             txt: false,
             md: true,
             md_name: MdName::UnderscoreMdTxt,
-            split: 30,
+            split: 30.0,
             log_height: 12,
             mermaid: true,
             window_cols: 120,
@@ -137,7 +138,7 @@ mod tests {
         // Partial files keep defaults for the rest.
         std::fs::write(&p, "cores = 2\n").unwrap();
         assert_eq!(Settings::load(&p).unwrap().language, "auto");
-        assert_eq!(Settings::load(&p).unwrap().split, 40);
+        assert_eq!(Settings::load(&p).unwrap().split, 40.0);
         let _ = std::fs::remove_file(&p);
     }
 }

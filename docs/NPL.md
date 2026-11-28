@@ -68,7 +68,15 @@ A document kind next to the page kinds: `Patent` (today's behaviour) or `Paper`.
    aligned rows in `.txt`) and deep clause numbering (`5.3.2.1`), which the `[[section]]`
    tags of papers already prepare.
 
-## 5. Benchmark
+## 5. Samples requested from the owner (2026-11-27)
+Into `tests/corpus/npl/` (gitignored like the rest of the corpus):
+- 3–5 **recent born-digital papers**, among them
+  - a **two-column journal paper**, and
+  - one with **program code** (listings or pseudo-code);
+- if possible, one **PDF/A** file (ideally PDF/A-*a*, with a structure tree);
+- one **older scan**, for comparison.
+
+## 6. Benchmark
 As for patents: a few recent (born-digital) XP papers with a known text (the publisher's born-digital PDF or HTML
 as reference), gated in `scripts/layout_eval.sh`; plus a check that tags land where they
 should (abstract, sections, references) on hand-made expectations.

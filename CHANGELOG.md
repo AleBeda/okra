@@ -8,6 +8,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - edrex files: in the output PDF the edits are now selected and copied in the place where they belong, together with the surrounding text.
 
 ### Changed
+- Terminal UI: in resize mode, ←/→ move the vertical divider by one column (was 5% of the window width).
 - Terminal UI: file names in the queue are left-aligned over their progress bars.
 
 ### Added
