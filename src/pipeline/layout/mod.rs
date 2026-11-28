@@ -14,6 +14,7 @@ pub mod order;
 pub mod pages;
 pub mod paragraphs;
 pub mod paranum;
+pub mod running;
 
 use crate::pipeline::ocr::{Line, PageText, Paragraph, Word};
 use std::collections::HashMap;
@@ -109,6 +110,7 @@ impl PageLayout {
 /// continuing the previous page's last paragraph (ADR-0032).
 pub fn reconcile(pages: &mut [Option<&mut PageLayout>]) -> Reconciled {
     let restored = confirm_margins(pages);
+    running_lines(pages);
     let propagated = propagate_line_numbers(pages);
     let repaired = repair_paragraph_numbers(pages);
     let found: Vec<Option<String>> = pages
@@ -356,6 +358,104 @@ fn propagate_line_numbers(pages: &mut [Option<&mut PageLayout>]) -> usize {
         l.removed.extend(removed);
     }
     count
+}
+
+/// Share of the page height, at the top and the bottom, where running lines are looked for.
+const RUNNING_BAND: f32 = 0.12;
+
+/// Running headers and footers the per-page margin search misses (NPL, `running`): of each
+/// page's two topmost and two bottommost body lines inside the bands, those whose text
+/// (digits masked) recurs on enough pages move to the header or footer. Then pages without
+/// a page number get one from their header/footer lines, if those numbers form a sequence.
+/// A line must have letters or be only digits (`[0012]` alone is a paragraph number).
+fn running_lines(pages: &mut [Option<&mut PageLayout>]) {
+    let n = pages.iter().flatten().count();
+    // Per page: (block, line, top?) of the candidates, and their keys.
+    let candidates: Vec<Vec<(usize, usize, bool, String)>> = pages
+        .iter()
+        .map(|p| {
+            let Some(l) = p else { return Vec::new() };
+            let h = l.height as f32;
+            let mut lines: Vec<(usize, usize, f32, f32)> = l
+                .body
+                .iter()
+                .enumerate()
+                .flat_map(|(b, block)| {
+                    block.lines.iter().enumerate().filter_map(move |(i, line)| {
+                        let y0 = line.words.iter().map(|w| w.y0).fold(f32::MAX, f32::min);
+                        let y1 = line.words.iter().map(|w| w.y1).fold(f32::MIN, f32::max);
+                        (y0 <= y1).then_some((b, i, y0, y1))
+                    })
+                })
+                .collect();
+            lines.sort_by(|a, b| a.2.total_cmp(&b.2));
+            let top = lines.iter().take(2).filter(|c| c.3 <= RUNNING_BAND * h);
+            let bottom = lines
+                .iter()
+                .rev()
+                .take(2)
+                .filter(|c| c.2 >= (1.0 - RUNNING_BAND) * h);
+            top.map(|c| (c.0, c.1, true))
+                .chain(bottom.map(|c| (c.0, c.1, false)))
+                .map(|(b, i, t)| (b, i, t, running::key(&l.body[b].lines[i].text())))
+                .filter(|(.., k)| {
+                    k.chars().filter(|c| c.is_alphabetic()).count() >= 3
+                        || !k.is_empty() && k.chars().all(|c| c == '#')
+                })
+                .collect()
+        })
+        .collect();
+    // Pages with a similar candidate, per key.
+    let mut seen: HashMap<&str, usize> = HashMap::new();
+    for (.., k) in candidates.iter().flatten() {
+        seen.entry(k.as_str()).or_insert_with(|| {
+            candidates
+                .iter()
+                .filter(|cs| cs.iter().any(|(.., o)| running::similar(k, o)))
+                .count()
+        });
+    }
+    let need = running::needed(n);
+    for (page, cs) in pages.iter_mut().zip(&candidates) {
+        let Some(l) = page else { continue };
+        let mut moved: Vec<(usize, usize, bool)> = cs
+            .iter()
+            .filter(|(.., k)| seen[k.as_str()] >= need)
+            .map(|&(b, i, t, _)| (b, i, t))
+            .collect();
+        // Remove from the end so indices stay valid.
+        moved.sort_by_key(|m| std::cmp::Reverse((m.0, m.1)));
+        moved.dedup_by_key(|m| (m.0, m.1));
+        let (mut top, mut bottom) = (Vec::new(), Vec::new());
+        for (b, i, t) in moved {
+            let line = l.body[b].lines.remove(i);
+            if t { top.push(line) } else { bottom.push(line) }
+        }
+        top.reverse();
+        l.header.extend(top);
+        bottom.reverse();
+        l.footer.extend(bottom);
+        l.body.retain(|b| !b.lines.is_empty());
+    }
+    // Page numbers from the running lines, where none was found.
+    let found: Vec<Option<u32>> = pages
+        .iter()
+        .map(|p| {
+            let l = p.as_ref()?;
+            if l.page_label.is_some() {
+                return None;
+            }
+            l.footer
+                .iter()
+                .chain(&l.header)
+                .find_map(|line| running::edge_number(&line.text()))
+        })
+        .collect();
+    for (page, n) in pages.iter_mut().zip(running::sequence(&found)) {
+        if let (Some(l), Some(n)) = (page, n) {
+            l.page_label = Some(pages::PageNumber::Printed(n.to_string()));
+        }
+    }
 }
 
 /// Keeps header/footer candidates that repeat across pages (`margins::repeated`) and puts

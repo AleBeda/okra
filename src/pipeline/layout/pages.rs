@@ -66,10 +66,12 @@ pub fn fill(labels: &[Option<String>]) -> (Vec<Option<PageNumber>>, Numbering) {
         *counts.entry(*o).or_default() += 1;
     }
     let labelled = offsets.iter().flatten().count();
+    // A short document (a 4-page paper) can't show 3 agreeing pages: 2 do.
+    let support = if labels.len() < 6 { 2 } else { MIN_SUPPORT };
     let best = counts
         .iter()
         .max_by_key(|&(o, n)| (*n, -o.abs()))
-        .filter(|&(_, &n)| n >= MIN_SUPPORT && 2 * n >= labelled);
+        .filter(|&(_, &n)| n >= support && 2 * n >= labelled);
     let Some((&offset, &support)) = best else {
         return (printed(labels), Numbering::default());
     };

@@ -204,7 +204,8 @@ fn number(text: &str) -> Option<u32> {
 }
 
 /// The printed page number in the header/footer lines: an isolated `N`, `-N-` or `N/M`
-/// centred on the page, or an `(N)` anywhere (JP). Footers are checked first.
+/// centred on the page, or an `(N)` first on its line anywhere (JP `(4) JP 2024-177045`;
+/// an equation number comes last). Footers are checked first.
 pub fn page_label(
     footer: &[&Line],
     header: &[&Line],
@@ -214,8 +215,9 @@ pub fn page_label(
     for line in footer.iter().chain(header) {
         for w in isolated(line, 2.0 * line_height) {
             let t = w.text.as_str();
-            if let Some(n) = t
-                .strip_prefix('(')
+            if let Some(n) = Some(t)
+                .filter(|_| std::ptr::eq(w, &line.words[0]))
+                .and_then(|t| t.strip_prefix('('))
                 .and_then(|t| t.strip_suffix(')'))
                 .and_then(number)
             {
