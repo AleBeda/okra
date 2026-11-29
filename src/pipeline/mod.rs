@@ -137,9 +137,15 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
     if kind == PageKind::Digital {
         let (glyphs, w, h) = render.glyphs(path, index)?;
         return Ok(if glyphs.iter().any(|g| !g.c.is_whitespace()) {
-            let mut layout = layout::analyze(&digital::page_text(&glyphs, w, h));
+            let text = digital::page_text(&glyphs, w, h);
+            let mut layout = layout::analyze(&text);
             if !plan.kind.patent() {
                 layout.drawing = None;
+            }
+            // A born-digital page is rendered only for a possible flowchart in NPL.
+            if plan.mermaid && plan.kind.npl() && npl_figure(&layout) {
+                let image = render.image(path, index)?;
+                layout.flowchart = flowchart_on(plan, &layout, &image, &text);
             }
             let lines: Vec<&ocr::Line> = layout.body.iter().flat_map(|b| &b.lines).collect();
             let rules = render.rules(path, index)?;
@@ -183,15 +189,39 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         (layout::analyze(&text), None)
     };
     layout.evidence.dithered = dithered;
-    // Drawing sheets and their flowcharts are patent matters (ADR-0041, ADR-0042).
+    // Drawing sheets are patent matters (ADR-0041); flowcharts can be in NPL too, where
+    // only an obvious one counts (ADR-0042, ADR-0056).
     if !plan.kind.patent() {
         layout.drawing = None;
     }
-    let candidate = layout.drawing.is_some() || layout.evidence.figure_line;
-    if plan.mermaid && plan.kind.patent() && candidate {
-        layout.flowchart = flowchart::detect(&image, &text).map(|f| f.to_mermaid());
+    if plan.mermaid {
+        layout.flowchart = flowchart_on(plan, &layout, &image, &text);
     }
     Ok(Page::Ocr(layout, lang, overlay))
+}
+
+/// A page of non-patent literature with a figure caption: where a flowchart may be.
+fn npl_figure(layout: &PageLayout) -> bool {
+    let lines: Vec<ocr::Line> = layout.body.iter().flat_map(|b| b.lines.clone()).collect();
+    layout::drawings::has_caption(&lines)
+}
+
+/// The flowchart on a page, as mermaid: on a patent's drawing sheet (or a page with a figure
+/// label) any the detector finds; in non-patent literature, on a page with a figure caption,
+/// only an obvious one (`flowchart::obvious`). Unknown documents: either.
+fn flowchart_on(
+    plan: &Plan,
+    layout: &PageLayout,
+    image: &image::GrayImage,
+    text: &PageText,
+) -> Option<String> {
+    let patent = plan.kind.patent() && (layout.drawing.is_some() || layout.evidence.figure_line);
+    let npl = plan.kind.npl() && npl_figure(layout);
+    if !patent && !npl {
+        return None;
+    }
+    let f = flowchart::detect(image, text)?;
+    (patent || flowchart::obvious(&f)).then(|| f.to_mermaid())
 }
 
 /// Stage 3: the document-level pass (ADR-0017/0019/0027), the PDF with its text layer and

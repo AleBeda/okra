@@ -4,6 +4,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 ### Added
+- With `--mermaid`, flowcharts in papers and other non-patent literature too, when the diagram is unmistakable.
 - okra tells patents from non-patent literature (file name, else page 1) and runs only the processing that applies: no claim or drawing-sheet tags in papers and standards, no heading or footnote tags in patents. The log file records the kind and why.
 - Non-patent literature: the EPO's stamp (`XP-002464573`, `downloaded by EPO on …`) is tagged `[[epo stamp]]`.
 - Tables with drawn cell borders, and journal-style tables with only horizontal rules (born-digital PDFs), are written as tables (Markdown pipe tables, readable in the .txt too) between `[[table]]` and `[[end table]]`, instead of as scrambled cell fragments; a table running on to the next page is one table.

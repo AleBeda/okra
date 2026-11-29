@@ -673,6 +673,18 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                         }
                     }
                 }
+                // A flowchart on a page that is not a drawing sheet (NPL): after the
+                // paragraph open at the end of the page, like a footnote.
+                if let Some(m) = &layout.flowchart {
+                    notes.push((
+                        out.len() + usize::from(!cur.is_empty()),
+                        Paragraph {
+                            text: format!("```mermaid\n{m}```"),
+                            markers: Vec::new(),
+                            raw: true,
+                        },
+                    ));
+                }
             }
             PageContent::Extracted(text) => {
                 flush(&mut cur, &mut markers, &mut out);

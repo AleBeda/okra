@@ -58,6 +58,24 @@ const MIN_NODES: usize = 3;
 const MIN_EDGES: usize = 2;
 const MIN_CONNECTED: f32 = 0.6;
 
+/// Whether a flowchart is unmistakable, the bar for non-patent literature (owner: mermaid
+/// there only for an obvious diagram): at least four boxes, each with text, all connected,
+/// and at least as many arrows as joining them takes.
+pub fn obvious(f: &Flowchart) -> bool {
+    let n = f.nodes.len();
+    let mut linked = vec![false; n];
+    for e in &f.edges {
+        if e.from < n && e.to < n {
+            linked[e.from] = true;
+            linked[e.to] = true;
+        }
+    }
+    n >= 4
+        && f.edges.len() + 1 >= n
+        && linked.iter().all(|&l| l)
+        && f.nodes.iter().all(|nd| !nd.text.trim().is_empty())
+}
+
 /// The flowchart on a page, if there is one.
 pub fn detect(img: &GrayImage, text: &PageText) -> Option<Flowchart> {
     let (w, h) = img.dimensions();

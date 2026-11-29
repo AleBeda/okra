@@ -408,6 +408,27 @@ pub fn is_sheet_page(lines: &[Line]) -> bool {
             .is_some_and(|&m| m <= LABEL_WORDS)
 }
 
+/// Whether a line starts a figure caption as papers print them (`Figure 3:`, `Fig. 2.`,
+/// `FIGURE 1.`, `Fig.4`): where a flowchart may be in non-patent literature.
+pub fn has_caption(lines: &[Line]) -> bool {
+    lines.iter().any(|l| {
+        let mut t = l.words.iter().map(|w| w.text.as_str());
+        let (Some(first), next) = (t.next(), t.next()) else {
+            return false;
+        };
+        let lower = first.to_lowercase();
+        let number = |s: &str| s.starts_with(|c: char| c.is_ascii_digit());
+        match lower
+            .strip_prefix("figure")
+            .or_else(|| lower.strip_prefix("fig."))
+        {
+            Some("") => next.is_some_and(number),
+            Some(rest) => number(rest),
+            None => lower == "fig" && next.is_some_and(number),
+        }
+    })
+}
+
 /// Whether a line holds nothing but a figure label (`FIG. 1`).
 pub fn has_figure_line(lines: &[Line]) -> bool {
     lines.iter().any(|l| {
@@ -443,6 +464,34 @@ pub fn fill_labels(labels: &mut [Option<(u32, u32)>]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn paper_captions() {
+        let l = |t: &str| Line {
+            words: t
+                .split(' ')
+                .map(|w| crate::pipeline::ocr::Word {
+                    text: w.into(),
+                    x0: 0.0,
+                    y0: 0.0,
+                    x1: 1.0,
+                    y1: 1.0,
+                    style: Default::default(),
+                })
+                .collect(),
+        };
+        for t in [
+            "Figure 3: The pipeline",
+            "Fig. 2. Results",
+            "FIGURE 1. A storyboard",
+            "Fig.4 Overview",
+        ] {
+            assert!(has_caption(&[l(t)]), "{t}");
+        }
+        for t in ["Figures show that", "as shown in Fig. 3", "Fig leaves"] {
+            assert!(!has_caption(&[l(t)]), "{t}");
+        }
+    }
     use crate::pipeline::ocr::Word;
 
     fn lines(text: &[&str]) -> Vec<Line> {
