@@ -39,6 +39,11 @@ impl Tesseract {
         // clutter the output; send them to the null device.
         let null = if cfg!(windows) { "NUL" } else { "/dev/null" };
         api.set_variable("debug_file", null)?;
+        // No adaptive learning (ADR-0064): the legacy classifier, which Tesseract still uses
+        // for diacritics, would learn from the pages this engine read before; which pages
+        // those are depends on the worker schedule, so the same file gave different text
+        // from run to run (`thé` / `the`).
+        api.set_variable("classify_enable_learning", "0")?;
         // The library defaults to a single text block, which merges columns; the CLI and
         // the benchmark use automatic page segmentation.
         api.set_page_seg_mode(TessPageSegMode::PSM_AUTO)?;

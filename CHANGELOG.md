@@ -3,6 +3,10 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Changed
+- Faster: planning a file no longer takes minutes on born-digital pages with thousands of small text objects (one KR publication: 143 s → 4 s); the whole test corpus runs about 25 % faster.
+- Repeatable: the same scan now always gives the same text (Tesseract's adaptive learning across pages is off; it made a few words differ from run to run). Quality unchanged.
+
 ### Added
 - A PDF open in another program when okra saves it (Acrobat on Windows) no longer fails and gets OCR'd all over again: `X.pdf` stays unchanged and the result is saved as `X.OKRA.pdf` (text files as usual). Once `X.pdf` is closed, okra puts the result in its place and keeps the original as `X.ORIG.pdf` — in watched folders by itself (checked every 30 s), with `okra process` when run again — without OCR.
 
