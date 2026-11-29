@@ -3,7 +3,16 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.6.0] — 2026-11-29
+### Added (command line and Windows)
+- `okra process` and `okra watch` show progress bars in place (current file and total, with ETA); `--no-progress` turns them off (off anyway when output is not a terminal).
+- Windows: the folder browser is the modern Explorer folder picker (was the old tree dialog).
+### Added
+- Deskew (setting, on by default; `--no-deskew`, key `w`): scanned pages are straightened, dark borders and shadows cropped, and laid out on US Letter (US documents) or A4, with the running header at the same height on every page; OCR and the text layer use the straightened page.
 ### Fixed
+- Running headers and footers of several lines set off by a horizontal rule (forms, legal and administrative documents) are no longer repeated in the text on every page.
+- A few false code blocks (a lone brace in a book, contents entries in a datasheet).
 - edrex files: paragraphs are no longer split at every line on double-spaced pages; claims headed `Claims 1. …` are tagged.
 - German utility models set in a monospace font: the claims are no longer taken for program code.
 - Drawing sheets: an almost empty text page is no longer taken for a drawing sheet, and sheets OCR can't read (rotated) are recognised by their label or position (edrex: all sheets now numbered).

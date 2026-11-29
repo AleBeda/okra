@@ -207,6 +207,16 @@ fn rows_of<'a>(ws: &[&'a Word]) -> Vec<Vec<&'a Word>> {
     rows
 }
 
+/// The y of horizontal rules at least half of `width` long (collinear halves joined): the
+/// rules that may border a running header or footer.
+pub fn wide_rules(rules: &[[f32; 4]], width: f32) -> Vec<f32> {
+    rule_lines(rules)
+        .into_iter()
+        .filter(|l| l.1 - l.0 >= 0.5 * width)
+        .map(|l| l.2)
+        .collect()
+}
+
 /// Tables without vertical rules (most journals: a rule above, often one under the header,
 /// one below): a stack of 2–3 equally wide horizontal rules with no vertical rule between.
 /// Rows are the words' lines between top and bottom; columns are the white channels that

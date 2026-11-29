@@ -545,6 +545,7 @@ fn prepare(shared: &Shared, item: Item, engines: &mut Engines) {
     let plan = match plan {
         Ok(mut p) => {
             p.mermaid = shared.opts().mermaid;
+            p.deskew = shared.opts().deskew;
             Arc::new(p)
         }
         Err(e) => return failed(shared, item, &path, &hash, e),
@@ -619,7 +620,7 @@ fn page(shared: &Shared, item: Item, index: usize, engines: &mut Engines) {
         }
     };
     let class = match &page {
-        Page::Ocr(_, lang, _) if lang.is_latin() => Class::LatinOcr,
+        Page::Ocr(_, lang, ..) if lang.is_latin() => Class::LatinOcr,
         Page::Ocr(..) => Class::CjkOcr,
         _ => Class::Digital,
     };

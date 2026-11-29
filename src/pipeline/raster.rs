@@ -181,6 +181,54 @@ pub fn rules(page: &PdfPage, dpi: u32) -> Result<Vec<[f32; 4]>> {
     Ok(out)
 }
 
+/// The y of horizontal rules in a scan: rows with a run of ink at least half the image wide
+/// (gaps of a few pixels bridged); neighbouring rows are one rule.
+pub fn image_rules(img: &GrayImage) -> Vec<f32> {
+    let (w, h) = img.dimensions();
+    let need = w / 2;
+    let mut rows: Vec<u32> = Vec::new();
+    let raw = img.as_raw();
+    for y in 0..h {
+        let row = &raw[(y * w) as usize..((y + 1) * w) as usize];
+        // Most rows are far from a rule: skip those with too little ink at all.
+        if (row.iter().filter(|&&v| v < 128).count() as u32) < need {
+            continue;
+        }
+        let (mut run, mut best, mut gap) = (0u32, 0u32, 0u32);
+        for &v in row {
+            if v < 128 {
+                run += 1 + gap;
+                gap = 0;
+                best = best.max(run);
+            } else if run > 0 && gap < 4 {
+                gap += 1;
+            } else {
+                run = 0;
+                gap = 0;
+            }
+        }
+        if best >= need {
+            rows.push(y);
+        }
+    }
+    let mut out: Vec<f32> = Vec::new();
+    let mut start: Option<(u32, u32)> = None;
+    for y in rows {
+        start = match start {
+            Some((a, b)) if y <= b + 2 => Some((a, y)),
+            Some((a, b)) => {
+                out.push((a + b) as f32 / 2.0);
+                Some((y, y))
+            }
+            None => Some((y, y)),
+        };
+    }
+    if let Some((a, b)) = start {
+        out.push((a + b) as f32 / 2.0);
+    }
+    out
+}
+
 /// How a page is processed (ADR-0015, ADR-0037).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PageKind {

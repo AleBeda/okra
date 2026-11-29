@@ -28,6 +28,9 @@ pub struct Layer<'a> {
     /// The page's own visible text as stencils (overlay pages, ADR-0040): all its text is
     /// removed and these are drawn instead, so only the layer is text.
     pub masks: &'a [TextMask],
+    /// A new page image and its size in points (a straightened scan, ADR-0059): it
+    /// replaces the page's content, at that size.
+    pub page_image: Option<(&'a image::GrayImage, (f32, f32))>,
 }
 
 /// Copies `input` to `output`, adding a text layer to each listed page. Old invisible
@@ -46,6 +49,9 @@ pub fn write(input: &Path, layers: &[Layer], output: &Path) -> Result<()> {
     let pages = doc.get_pages();
     for layer in layers {
         let page_id = *pages.get(&layer.page).context("page number out of range")?;
+        if let Some((img, size)) = layer.page_image {
+            replace_page(&mut doc, page_id, img, size)?;
+        }
         let overlay = !layer.masks.is_empty();
         strip_text(&mut doc, page_id, !layer.marks.is_empty(), overlay)?;
         if !layer.marks.is_empty() || overlay {
@@ -57,6 +63,68 @@ pub fn write(input: &Path, layers: &[Layer], output: &Path) -> Result<()> {
     doc.compress();
     doc.save(output)
         .with_context(|| format!("cannot write {}", output.display()))?;
+    Ok(())
+}
+
+/// Replaces a page's content with `img` filling a page of `size` points (ADR-0059): a new
+/// media box, no crop box or rotation, the image as a 1-bit (ink below mid-grey) Flate
+/// image — scans are bilevel anyway — and nothing else; the text layer comes after.
+fn replace_page(
+    doc: &mut Document,
+    page_id: ObjectId,
+    img: &image::GrayImage,
+    size: (f32, f32),
+) -> Result<()> {
+    let (w, h) = img.dimensions();
+    let stride = w.div_ceil(8) as usize;
+    let mut bits = vec![0u8; stride * h as usize];
+    for (y, row) in img.rows().enumerate() {
+        for (x, p) in row.enumerate() {
+            // 1 = white in DeviceGray.
+            if p.0[0] >= 128 {
+                bits[y * stride + x / 8] |= 0x80 >> (x % 8);
+            }
+        }
+    }
+    let image = Stream::new(
+        dictionary! {
+            "Type" => "XObject",
+            "Subtype" => "Image",
+            "Width" => w as i64,
+            "Height" => h as i64,
+            "ColorSpace" => "DeviceGray",
+            "BitsPerComponent" => 1,
+        },
+        bits,
+    );
+    let image_id = doc.add_object(image);
+    let content = format!("q {} 0 0 {} 0 0 cm /OkraPage Do Q\n", size.0, size.1);
+    let content_id = doc.add_object(Stream::new(dictionary! {}, content.into_bytes()));
+    let page = doc.get_object_mut(page_id)?.as_dict_mut()?;
+    page.set(
+        "MediaBox",
+        vec![
+            0.into(),
+            0.into(),
+            Object::Real(size.0),
+            Object::Real(size.1),
+        ],
+    );
+    for key in [
+        &b"CropBox"[..],
+        b"TrimBox",
+        b"BleedBox",
+        b"ArtBox",
+        b"Rotate",
+        b"UserUnit",
+    ] {
+        page.remove(key);
+    }
+    page.set("Contents", content_id);
+    page.set(
+        "Resources",
+        dictionary! { "XObject" => dictionary! { "OkraPage" => image_id } },
+    );
     Ok(())
 }
 

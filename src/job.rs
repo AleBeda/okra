@@ -35,6 +35,8 @@ pub struct Options {
     pub retry: Retry,
     /// Flowcharts on drawing sheets as mermaid in the text files (ADR-0042).
     pub mermaid: bool,
+    /// Scanned pages straightened and laid out on a standard sheet (ADR-0059).
+    pub deskew: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -350,7 +352,8 @@ pub fn run(
     };
     loop {
         let result = (|| {
-            let plan = pipeline::plan(render, path, engines, opts.language)?;
+            let mut plan = pipeline::plan(render, path, engines, opts.language)?;
+            plan.deskew = opts.deskew;
             let total = plan.info.pages();
             let mut pages = Vec::with_capacity(total);
             for i in 0..total {

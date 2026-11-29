@@ -26,6 +26,8 @@ pub struct Settings {
     pub log_height: u16,
     /// Flowcharts on drawing sheets as mermaid in the text files (ADR-0042).
     pub mermaid: bool,
+    /// Scanned pages straightened, cleaned and laid out on a standard sheet (ADR-0059).
+    pub deskew: bool,
     /// Terminal UI: the window size (columns, rows) at the last quit, asked for at the next
     /// start; 0 = none saved yet (ADR-0044).
     pub window_cols: u16,
@@ -44,6 +46,7 @@ impl Default for Settings {
             split: 40.0,
             log_height: 8,
             mermaid: false,
+            deskew: true,
             window_cols: 0,
             window_rows: 0,
         }
@@ -130,6 +133,7 @@ mod tests {
             split: 30.0,
             log_height: 12,
             mermaid: true,
+            deskew: true,
             window_cols: 120,
             window_rows: 40,
         };

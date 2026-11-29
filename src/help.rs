@@ -36,6 +36,8 @@ macro_rules! help_notes {
   fails twice is left alone until it changes; 'forget' (F in the UI) retries
   failed and dismissed files.
 - Backups are never overwritten: a second backup is X.ORIG.2.pdf, and so on.
+- Scanned pages are straightened, their dark borders cropped, and laid out on US
+  Letter (US documents) or A4 (deskew: key w, --no-deskew); OCR uses that page.
 - PDFs that already have visible text (born-digital) are not modified; only
   their text files are written.
 - An old invisible OCR layer is replaced by okra's.
@@ -88,6 +90,10 @@ pub const KEYS: &[(Option<&str>, &str)] = &[
     (
         Some("g"),
         "flowcharts on drawing sheets as mermaid on / off (best effort)",
+    ),
+    (
+        Some("w"),
+        "deskew scanned pages on / off: straightened, borders cropped, laid out on Letter (US) or A4",
     ),
     (
         Some("a"),

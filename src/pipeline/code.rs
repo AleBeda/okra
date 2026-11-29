@@ -9,7 +9,13 @@ use crate::pipeline::ocr::Line;
 /// monospace inside a sentence is not: `constrain_set3_flag shall all be set to 0.`).
 const MONO_SHARE: f32 = 0.8;
 
-fn is_code(l: &Line, syntax_tables: bool, mono_counts: bool) -> bool {
+/// 3: a monospace code line; 2: a syntax line in an ordinary font; 0: not code. A
+/// contents entry (dot leaders) is never code.
+fn code_kind(l: &Line, syntax_tables: bool, mono_counts: bool) -> u8 {
+    let text = l.text();
+    if text.contains("....") {
+        return 0;
+    }
     let chars = |w: &&crate::pipeline::ocr::Word| w.text.chars().count();
     let all: usize = l.words.iter().map(|w| chars(&w)).sum();
     let mono: usize = l
@@ -18,8 +24,13 @@ fn is_code(l: &Line, syntax_tables: bool, mono_counts: bool) -> bool {
         .filter(|w| w.style.mono)
         .map(|w| chars(&w))
         .sum();
-    mono_counts && all > 0 && mono as f32 >= MONO_SHARE * all as f32
-        || syntax_tables && syntax(&l.text())
+    if mono_counts && all > 0 && mono as f32 >= MONO_SHARE * all as f32 {
+        3
+    } else if syntax_tables && syntax(&text) {
+        2
+    } else {
+        0
+    }
 }
 
 /// A short statement (`avatar();`, `numBands;`): code only beside other code — alone it may
@@ -60,9 +71,11 @@ fn syntax(text: &str) -> bool {
             })
     });
     // A syntax table's header row.
-    let header = t
-        .split_whitespace()
-        .any(|w| w == "Mnemonic" || w == "Descriptor");
+    // A syntax table's header row: `Syntax … No. of bits … Mnemonic` (not a contents
+    // entry that names a descriptor).
+    let words: Vec<&str> = t.split_whitespace().collect();
+    let header =
+        words.contains(&"Mnemonic") || words.contains(&"Descriptor") && words.contains(&"Syntax");
     // The name of a syntax structure on its own line (`avatar()`, `RAPInfo( )`).
     let name = t.replace(' ', "").strip_suffix("()").is_some_and(|n| {
         !n.is_empty()
@@ -109,10 +122,9 @@ pub fn regions(
                 (
                     b,
                     i,
-                    if is_code(l, syntax_tables, mono_counts) {
-                        2
-                    } else {
-                        u8::from(statement(l))
+                    match code_kind(l, syntax_tables, mono_counts) {
+                        0 => u8::from(statement(l)),
+                        k => k,
                     },
                 )
             })
@@ -131,9 +143,18 @@ pub fn regions(
             i += 1;
         }
         let run = &flat[start..i];
-        let strong: Vec<&(usize, usize, u8)> = run.iter().filter(|r| r.2 == 2).collect();
-        let ok = match strong.as_slice() {
-            [] => false,
+        // Monospace code: two lines, or one with code punctuation. Syntax in an ordinary
+        // font: a syntax line and one more line, or one of two tokens or more with code
+        // punctuation (`if (x >= y) {`, `} else {`); a lone `}` or `Malloc()` in a book's
+        // text is not a listing.
+        let mono: Vec<&(usize, usize, u8)> = run.iter().filter(|r| r.2 == 3).collect();
+        let syntax = run.iter().filter(|r| r.2 == 2).count();
+        let ok = match mono.as_slice() {
+            [] => {
+                let line = &page[run[0].0][run[0].1];
+                let lone = run.len() == 1 && line.words.len() >= 2 && punctuated(line);
+                syntax >= 1 && (run.len() >= 2 || lone)
+            }
             [one] => run.len() >= 2 || punctuated(&page[one.0][one.1]),
             _ => true,
         };

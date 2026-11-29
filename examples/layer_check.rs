@@ -37,6 +37,7 @@ fn main() -> anyhow::Result<()> {
             text: &text,
             marks: &[],
             masks: &[],
+            page_image: None,
         }],
         &out,
     )?;

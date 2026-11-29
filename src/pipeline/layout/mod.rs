@@ -54,6 +54,9 @@ pub struct Evidence {
     pub figure_line: bool,
     /// The scan was dithered and thickened before OCR (ADR-0038).
     pub dithered: bool,
+    /// Horizontal rules at least half the page wide: their y (pixels, top down). A rule
+    /// recurring near the top or bottom separates a running header or footer (forms).
+    pub hrules: Vec<f32>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -114,6 +117,7 @@ impl PageLayout {
 /// continuing the previous page's last paragraph (ADR-0032).
 pub fn reconcile(pages: &mut [Option<&mut PageLayout>]) -> Reconciled {
     let restored = confirm_margins(pages);
+    rule_margins(pages);
     running_lines(pages);
     let propagated = propagate_line_numbers(pages);
     let repaired = repair_paragraph_numbers(pages);
@@ -196,8 +200,14 @@ fn describe_drawings(pages: &mut [Option<&mut PageLayout>]) {
                         });
                     !part
                         && l.header.iter().flat_map(|h| &h.words).any(|w| {
+                            // n ≤ m, m a sheet count: not `WO 2024/238178`.
                             w.text.split_once('/').is_some_and(|(a, b)| {
-                                a.parse::<u32>().is_ok() && b.parse::<u32>().is_ok_and(|m| m >= 2)
+                                match (a.parse::<u32>(), b.parse::<u32>()) {
+                                    (Ok(n), Ok(m)) => {
+                                        (2..1000).contains(&m) && (1..=m).contains(&n)
+                                    }
+                                    _ => false,
+                                }
                             })
                         })
                 })
@@ -207,9 +217,14 @@ fn describe_drawings(pages: &mut [Option<&mut PageLayout>]) {
                 pages[i].as_ref().is_some_and(|l| l.drawing.is_none())
                     && (next_sheet(i)
                         || header_label(i)
-                        || pages[i].as_ref().is_some_and(|l| l.evidence.figure_line)
-                            && ((i > 0 && sheet(&pages[i - 1]))
-                                || pages.get(i + 1).is_some_and(&sheet)))
+                        || pages[i].as_ref().is_some_and(|l| {
+                            // A figure-only line on a text page (a figure list broken by
+                            // OCR) makes no sheet: the lines must be short like labels.
+                            let lines: Vec<Line> =
+                                l.body.iter().flat_map(|b| b.lines.clone()).collect();
+                            l.evidence.figure_line && drawings::short_lines(&lines)
+                        }) && ((i > 0 && sheet(&pages[i - 1]))
+                            || pages.get(i + 1).is_some_and(&sheet)))
             })
             .collect();
         if joins.is_empty() {
@@ -475,6 +490,140 @@ fn propagate_line_numbers(pages: &mut [Option<&mut PageLayout>]) -> usize {
         l.removed.extend(removed);
     }
     count
+}
+
+/// Running headers and footers set off by a horizontal rule (forms, legal and
+/// administrative documents: several lines, often noisy OCR): a rule in the top (bottom)
+/// 15% of the page that recurs at about the same height (±2% of the page) on at least
+/// two pages and 40% of them is the header's (footer's) border; on those pages every body
+/// line above (below) it is header (footer).
+fn rule_margins(pages: &mut [Option<&mut PageLayout>]) {
+    let n = pages.iter().flatten().count();
+    for top in [true, false] {
+        // Per page: its rules within the quarter.
+        let near: Vec<Vec<f32>> = pages
+            .iter()
+            .map(|p| {
+                p.as_ref().map_or(Vec::new(), |l| {
+                    let h = l.height as f32;
+                    l.evidence
+                        .hrules
+                        .iter()
+                        .copied()
+                        .filter(|&y| if top { y < 0.15 * h } else { y > 0.85 * h })
+                        .collect()
+                })
+            })
+            .collect();
+        let tol = |p: &PageLayout| 0.02 * p.height as f32;
+        // The height the most pages share a rule at (other rules on a page are underlines
+        // or tables).
+        let support = |y: f32| {
+            pages
+                .iter()
+                .zip(&near)
+                .filter(|(p, ys)| {
+                    p.as_ref()
+                        .is_some_and(|l| ys.iter().any(|&r| (r - y).abs() <= tol(l)))
+                })
+                .count()
+        };
+        let Some((median, agree)) = near
+            .iter()
+            .flatten()
+            .map(|&y| (y, support(y)))
+            .max_by_key(|&(_, n)| n)
+        else {
+            continue;
+        };
+        if agree < 2 || 5 * agree < 2 * n {
+            continue;
+        }
+        let rule: Vec<Option<f32>> = pages
+            .iter()
+            .zip(&near)
+            .map(|(p, ys)| {
+                let l = p.as_ref()?;
+                ys.iter().copied().find(|&r| (r - median).abs() <= tol(l))
+            })
+            .collect();
+        // What lies beyond each page's rule must recur too: at least one word (3+ letters)
+        // shared with another page's zone — a form header or running title does, a page
+        // that merely has a rule there (a thesis's `Abstract` heading over a rule) doesn't.
+        let beyond = |l: &PageLayout, y: f32| -> std::collections::HashSet<String> {
+            l.body
+                .iter()
+                .flat_map(|b| &b.lines)
+                .filter(|line| {
+                    let (_, y0, _, y1) = digital::extent(line);
+                    if top { y1 <= y + 5.0 } else { y0 >= y - 5.0 }
+                })
+                .flat_map(|line| line.words.iter())
+                .map(|w| w.text.to_lowercase())
+                .filter(|w| w.chars().filter(|c| c.is_alphabetic()).count() >= 3)
+                .collect()
+        };
+        let zones: Vec<std::collections::HashSet<String>> = pages
+            .iter()
+            .zip(&rule)
+            .map(|(p, r)| {
+                p.as_ref()
+                    .zip(*r)
+                    .map(|(l, y)| beyond(l, y))
+                    .unwrap_or_default()
+            })
+            .collect();
+        // Half or more of the zone's words recur in another page's zone (a form's title
+        // block on its first page, over the same rule, mostly doesn't).
+        let recurs = |i: usize| {
+            let shared = zones[i]
+                .iter()
+                .filter(|w| {
+                    zones
+                        .iter()
+                        .enumerate()
+                        .any(|(j, z)| j != i && z.contains(*w))
+                })
+                .count();
+            shared > 0 && 2 * shared >= zones[i].len()
+        };
+        // A header or footer is thin: at most 8 lines beyond the rule (a form's box line
+        // with citations below it is no footer border).
+        let thin = |l: &PageLayout, y: f32| {
+            l.body
+                .iter()
+                .flat_map(|b| &b.lines)
+                .filter(|line| {
+                    let (_, y0, _, y1) = digital::extent(line);
+                    if top { y1 <= y + 5.0 } else { y0 >= y - 5.0 }
+                })
+                .count()
+                <= 8
+        };
+        for (i, (page, r)) in pages.iter_mut().zip(&rule).enumerate() {
+            let (Some(l), Some(y)) = (page.as_mut(), *r) else {
+                continue;
+            };
+            if (y - median).abs() > tol(l) || !recurs(i) || !thin(l, y) {
+                continue;
+            }
+            let mut moved: Vec<Line> = Vec::new();
+            for b in &mut l.body {
+                let (go, keep): (Vec<Line>, Vec<Line>) = b.lines.drain(..).partition(|line| {
+                    let (_, y0, _, y1) = digital::extent(line);
+                    if top { y1 <= y + 5.0 } else { y0 >= y - 5.0 }
+                });
+                b.lines = keep;
+                moved.extend(go);
+            }
+            l.body.retain(|b| !b.lines.is_empty());
+            if top {
+                l.header.extend(moved);
+            } else {
+                l.footer.extend(moved);
+            }
+        }
+    }
 }
 
 /// Share of the page height, at the top and the bottom, where running lines are looked for.

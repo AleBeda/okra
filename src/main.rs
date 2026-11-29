@@ -1,5 +1,8 @@
+mod cli_progress;
+
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand, ValueEnum};
+use cli_progress::Bars;
 use okra::config::{self, Settings};
 use okra::fsops::Retry;
 use okra::job::{self, Outcome};
@@ -10,7 +13,6 @@ use okra::tui;
 use okra::version::LONG_VERSION;
 use okra::watch::{self, Watcher};
 use std::collections::HashMap;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
@@ -52,6 +54,9 @@ struct Cli {
     /// Terminal UI: flowcharts on drawing sheets as mermaid in the text files (best effort).
     #[arg(long)]
     mermaid: bool,
+    /// Terminal UI: leave scanned pages as they are (no straightening, cropping, resizing).
+    #[arg(long)]
+    no_deskew: bool,
     /// Settings file [default: okra/settings.toml in the user's config directory].
     #[arg(long)]
     settings: Option<PathBuf>,
@@ -110,6 +115,12 @@ enum Command {
         /// Flowcharts on drawing sheets as mermaid in the text files (best effort).
         #[arg(long)]
         mermaid: bool,
+        /// Leave scanned pages as they are (no straightening, cropping, resizing).
+        #[arg(long)]
+        no_deskew: bool,
+        /// No progress bars (the messages stay); off anyway when stderr is not a terminal.
+        #[arg(long)]
+        no_progress: bool,
     },
     /// Watch directories and OCR new PDF files in place, without the terminal UI.
     ///
@@ -140,6 +151,12 @@ enum Command {
         /// Flowcharts on drawing sheets as mermaid in the text files (best effort).
         #[arg(long)]
         mermaid: bool,
+        /// Leave scanned pages as they are (no straightening, cropping, resizing).
+        #[arg(long)]
+        no_deskew: bool,
+        /// No progress bars (the messages stay); off anyway when stderr is not a terminal.
+        #[arg(long)]
+        no_progress: bool,
     },
     /// Forget files in the state database, so failed and dismissed ones are retried.
     ///
@@ -210,6 +227,9 @@ fn main() -> Result<()> {
             if cli.mermaid {
                 session.mermaid = true;
             }
+            if cli.no_deskew {
+                session.deskew = false;
+            }
             if let Some(m) = cli.md_name {
                 session.md_name = m;
             }
@@ -234,6 +254,8 @@ fn main() -> Result<()> {
             state,
             cores: n,
             mermaid,
+            no_deskew,
+            no_progress,
         }) => {
             let language = parse_lang(&lang)?;
             let txt = text.contains(&TextFormat::Txt);
@@ -256,6 +278,8 @@ fn main() -> Result<()> {
                         language,
                         workers,
                         mermaid,
+                        !no_deskew,
+                        !no_progress,
                     )?
                 }
                 None => {
@@ -265,13 +289,16 @@ fn main() -> Result<()> {
                         md,
                         retry: Retry::default(),
                         mermaid,
+                        deskew: !no_deskew,
                     };
                     let (sched, events) =
                         scheduler(tessdata, models, state, opts, cores(n), render)?;
                     for path in &input {
                         sched.enqueue(0, path);
                     }
-                    let failed = report_until_idle(&sched, &events);
+                    let mut bars = Bars::new(!no_progress);
+                    let failed = report_until_idle(&sched, &events, &mut bars);
+                    bars.clear();
                     if failed > 0 {
                         bail!("{failed} file(s) failed (details in the state database log)");
                     }
@@ -313,6 +340,8 @@ fn main() -> Result<()> {
             state,
             cores: n,
             mermaid,
+            no_deskew,
+            no_progress,
         }) => {
             let opts = job::Options {
                 language: parse_lang(&lang)?,
@@ -320,13 +349,15 @@ fn main() -> Result<()> {
                 md: text.contains(&TextFormat::Md).then_some(md_name),
                 retry: Retry::default(),
                 mermaid,
+                deskew: !no_deskew,
             };
             let (sched, events) =
                 scheduler(tessdata, models, state, opts, cores(n), Render::start()?)?;
             let mut resolved = okra::dirspec::resolve_all(&dirs);
             let mut watcher = Watcher::new(resolved.clone(), watch::SETTLE);
+            let mut bars = Bars::new(!no_progress);
             for (d, rank) in &resolved {
-                eprintln!("watching {} (priority {})", d.display(), rank + 1);
+                bars.println(&format!("watching {} (priority {})", d.display(), rank + 1));
             }
             let mut names = HashMap::new();
             let mut last_resolve = Instant::now();
@@ -337,7 +368,11 @@ fn main() -> Result<()> {
                     let now = okra::dirspec::resolve_all(&dirs);
                     if now != resolved {
                         for (d, rank) in now.iter().filter(|e| !resolved.contains(e)) {
-                            eprintln!("watching {} (priority {})", d.display(), rank + 1);
+                            bars.println(&format!(
+                                "watching {} (priority {})",
+                                d.display(),
+                                rank + 1
+                            ));
                         }
                         watcher.set_dirs(now.clone());
                         resolved = now;
@@ -347,7 +382,7 @@ fn main() -> Result<()> {
                     sched.enqueue(rank, &path);
                 }
                 while let Ok(e) = events.try_recv() {
-                    print_event(&e, &mut names, &sched);
+                    print_event(&e, &mut names, &sched, &mut bars);
                 }
                 std::thread::sleep(Duration::from_millis(500));
             }
@@ -376,40 +411,45 @@ fn scheduler(
 }
 
 /// Prints one event; returns true if a file failed for good.
-fn print_event(e: &Event, names: &mut HashMap<FileId, String>, sched: &Scheduler) -> bool {
+fn print_event(
+    e: &Event,
+    names: &mut HashMap<FileId, String>,
+    _sched: &Scheduler,
+    bars: &mut Bars,
+) -> bool {
     let name =
         |id: &FileId, names: &HashMap<FileId, String>| names.get(id).cloned().unwrap_or_default();
     match e {
         Event::Queued { id, path, rank } => {
             names.insert(*id, path.display().to_string());
-            eprintln!("queued   {} (priority {})", path.display(), rank + 1);
+            bars.queued();
+            bars.println(&format!(
+                "queued   {} (priority {})",
+                path.display(),
+                rank + 1
+            ));
         }
         Event::Prepared {
             id,
             pages,
             ocr_pages,
         } => {
-            eprintln!(
+            bars.started(*pages);
+            bars.println(&format!(
                 "started  {} ({pages} pages, {ocr_pages} to OCR)",
                 name(id, names)
-            );
+            ));
         }
         Event::PageDone { id, done, total } => {
-            let eta = sched.status().eta.as_secs();
-            eprint!(
-                "\r  {} page {done}/{total}  (all work: ~{}:{:02} left)   ",
-                name(id, names),
-                eta / 60,
-                eta % 60
-            );
-            let _ = std::io::stderr().flush();
+            bars.page(&name(id, names), *done, *total);
         }
         Event::Retrying { id, error } => {
-            eprintln!("\nretrying {}: {error}", name(id, names));
+            bars.println(&format!("retrying {}: {error}", name(id, names)));
         }
         Event::Removed { id, path } => {
             names.remove(id);
-            eprintln!("removed  {}", path.display());
+            bars.finished();
+            bars.println(&format!("removed  {}", path.display()));
         }
         Event::Finished {
             id,
@@ -418,6 +458,7 @@ fn print_event(e: &Event, names: &mut HashMap<FileId, String>, sched: &Scheduler
             times,
         } => {
             names.remove(id);
+            bars.finished();
             let took = times
                 .map(|t| format!("  {}", t.describe()))
                 .unwrap_or_default();
@@ -425,21 +466,26 @@ fn print_event(e: &Event, names: &mut HashMap<FileId, String>, sched: &Scheduler
                 Outcome::Replaced {
                     summary, backup, ..
                 } => {
-                    eprintln!("\ndone     {}{took}", path.display());
-                    report(summary, None);
-                    eprintln!("  text layer added; original kept as {}", backup.display());
+                    bars.println(&format!("done     {}{took}", path.display()));
+                    report(summary, None, bars);
+                    bars.println(&format!(
+                        "  text layer added; original kept as {}",
+                        backup.display()
+                    ));
                 }
                 Outcome::TextOnly { summary, .. } => {
-                    eprintln!("\ndone     {}{took}", path.display());
-                    report(summary, None);
-                    eprintln!("  born-digital: PDF unchanged, text files written");
+                    bars.println(&format!("done     {}{took}", path.display()));
+                    report(summary, None, bars);
+                    bars.println("  born-digital: PDF unchanged, text files written");
                 }
-                Outcome::Skipped(why) => eprintln!("skipped  {} ({why:?})", path.display()),
+                Outcome::Skipped(why) => {
+                    bars.println(&format!("skipped  {} ({why:?})", path.display()))
+                }
                 Outcome::Failed { error, attempts } => {
-                    eprintln!(
-                        "\nFAILED   {} after {attempts} attempts: {error}",
+                    bars.println(&format!(
+                        "FAILED   {} after {attempts} attempts: {error}",
                         path.display()
-                    );
+                    ));
                     return true;
                 }
             }
@@ -449,16 +495,16 @@ fn print_event(e: &Event, names: &mut HashMap<FileId, String>, sched: &Scheduler
 }
 
 /// Prints events until the scheduler is idle; returns the number of failed files.
-fn report_until_idle(sched: &Scheduler, events: &Receiver<Event>) -> usize {
+fn report_until_idle(sched: &Scheduler, events: &Receiver<Event>, bars: &mut Bars) -> usize {
     let mut names = HashMap::new();
     let mut failed = 0;
     loop {
         match events.recv_timeout(Duration::from_millis(200)) {
-            Ok(e) => failed += print_event(&e, &mut names, sched) as usize,
+            Ok(e) => failed += print_event(&e, &mut names, sched, bars) as usize,
             Err(_) if sched.status().files.is_empty() => {
                 // Drain what's left.
                 while let Ok(e) = events.try_recv() {
-                    failed += print_event(&e, &mut names, sched) as usize;
+                    failed += print_event(&e, &mut names, sched, bars) as usize;
                 }
                 return failed;
             }
@@ -508,26 +554,21 @@ fn state_path(arg: Option<PathBuf>) -> Result<PathBuf> {
         .join("state.sqlite"))
 }
 
-fn progress(done: usize, total: usize) {
-    eprint!("\rpage {done}/{total}");
-    let _ = std::io::stderr().flush();
-}
-
-fn report(summary: &Summary, seconds: Option<f32>) {
+fn report(summary: &Summary, seconds: Option<f32>, bars: &Bars) {
     let time = seconds.map(|s| format!(" in {s:.1} s")).unwrap_or_default();
-    eprintln!(
-        "\r  {} pages ({} OCR'd, {} born-digital){time}; language {} ({})",
+    bars.println(&format!(
+        "  {} pages ({} OCR'd, {} born-digital){time}; language {} ({})",
         summary.pages,
         summary.ocr_pages,
         summary.born_digital_pages,
         summary.language.lang,
         summary.language.evidence.join("; ")
-    );
+    ));
     if summary.overlay_pages > 0 {
-        eprintln!(
+        bars.println(&format!(
             "  edrex: {} pages are scans with a text overlay (edits merged, ADR-0037)",
             summary.overlay_pages
-        );
+        ));
     }
     if !summary.other_languages.is_empty() {
         let pages: Vec<String> = summary
@@ -535,7 +576,10 @@ fn report(summary: &Summary, seconds: Option<f32>) {
             .iter()
             .map(|(p, l)| format!("p{p} {l}"))
             .collect();
-        eprintln!("  pages in another language: {}", pages.join(", "));
+        bars.println(&format!(
+            "  pages in another language: {}",
+            pages.join(", ")
+        ));
     }
 }
 
@@ -553,13 +597,21 @@ fn process_to(
     language: Option<Lang>,
     workers: usize,
     mermaid: bool,
+    deskew: bool,
+    show_progress: bool,
 ) -> Result<()> {
+    let mut bars = Bars::new(show_progress);
+    let name = input.display().to_string();
     let txt = txt.then(|| output.with_extension("txt"));
     let md = md.map(|m| m.path(output));
     let start = Instant::now();
     let mut plan = pipeline::plan(render, input, engines, language)?;
     plan.mermaid = mermaid;
+    plan.deskew = deskew;
     let total = plan.info.pages();
+    bars.queued();
+    bars.started(total);
+    let bars = &bars;
     let next = std::sync::atomic::AtomicUsize::new(0);
     let done = std::sync::atomic::AtomicUsize::new(0);
     let results: std::sync::Mutex<Vec<Option<Result<pipeline::Page>>>> =
@@ -576,7 +628,8 @@ fn process_to(
                     }
                     let page = pipeline::page(render, &plan, i, &mut engines);
                     results.lock().unwrap()[i] = Some(page);
-                    progress(
+                    bars.page(
+                        &name,
                         done.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1,
                         total,
                     );
@@ -593,12 +646,13 @@ fn process_to(
         .collect::<Result<Vec<_>>>()?;
     let summary = pipeline::assemble(&plan, pages, output, txt.as_deref(), md.as_deref())?;
     render.close(input);
-    report(&summary, Some(start.elapsed().as_secs_f32()));
+    bars.clear();
+    report(&summary, Some(start.elapsed().as_secs_f32()), bars);
     let written: Vec<String> = [Some(output), txt.as_deref(), md.as_deref()]
         .into_iter()
         .flatten()
         .map(|p| p.display().to_string())
         .collect();
-    eprintln!("  → {}", written.join(", "));
+    bars.println(&format!("  → {}", written.join(", ")));
     Ok(())
 }

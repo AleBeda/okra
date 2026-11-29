@@ -44,6 +44,7 @@ fn start(dir: &Path, runtime: &Path, cap: usize) -> (Scheduler, std::sync::mpsc:
             md: None,
             retry: Retry::default(),
             mermaid: false,
+            deskew: false,
         },
         tessdata: runtime.join("tessdata"),
         models: runtime.join("models"),

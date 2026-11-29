@@ -2,6 +2,7 @@
 
 pub mod claims;
 pub mod code;
+pub mod deskew;
 pub mod dither;
 pub mod engines;
 pub mod fixups;
@@ -67,6 +68,11 @@ pub struct Plan {
     /// Patent, non-patent literature or unknown, and why (`kind`): which heuristics run.
     pub kind: kind::Kind,
     pub kind_evidence: String,
+    /// Straighten scanned pages and lay them out on a standard sheet (ADR-0059); the caller
+    /// sets it.
+    pub deskew: bool,
+    /// The sheet for that: US Letter for US documents, A4 otherwise.
+    pub sheet: deskew::Sheet,
 }
 
 /// A scan with a text overlay (ADR-0037, ADR-0040). Its own text is redrawn as images and
@@ -79,12 +85,21 @@ pub struct Overlay {
     pub masks: Vec<raster::TextMask>,
 }
 
+/// A scanned page straightened, cleaned and laid out on a sheet (`deskew`): the image the
+/// output PDF shows instead of the scan, and the sheet's size in points.
+#[derive(Debug)]
+pub struct Normalized {
+    pub image: image::GrayImage,
+    pub size: (f32, f32),
+}
+
 /// One page's result.
 #[derive(Debug)]
 pub enum Page {
-    /// OCR'd page (gets a text layer), with the language it was read in, and what is
-    /// special about a scan with a text overlay (ADR-0037).
-    Ocr(PageLayout, Lang, Option<Overlay>),
+    /// OCR'd page (gets a text layer), with the language it was read in, what is special
+    /// about a scan with a text overlay (ADR-0037), and the page image that replaces the
+    /// scan when it was straightened and laid out on a sheet (ADR-0059).
+    Ocr(PageLayout, Lang, Option<Overlay>, Option<Box<Normalized>>),
     /// Born-digital page laid out from its own text (ADR-0015): no text layer.
     Digital(PageLayout),
     /// Born-digital page whose text pdfium can't map to characters: raw extraction.
@@ -119,6 +134,10 @@ pub fn plan(
         None => None,
     };
     let (kind, kind_evidence) = kind::decide(filename, page1.as_deref());
+    // US documents on US Letter, the others on A4 (ADR-0059).
+    let us = lang::office_from_filename(filename) == Some("US")
+        || page1.as_deref().and_then(lang::office_from_text) == Some("US");
+    let sheet = if us { deskew::LETTER } else { deskew::A4 };
     Ok(Plan {
         path: path.to_path_buf(),
         info,
@@ -127,6 +146,8 @@ pub fn plan(
         mermaid: false,
         kind,
         kind_evidence,
+        deskew: false,
+        sheet,
     })
 }
 
@@ -153,6 +174,7 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
             }
             let lines: Vec<&ocr::Line> = layout.body.iter().flat_map(|b| &b.lines).collect();
             let rules = render.rules(path, index)?;
+            layout.evidence.hrules = tables::wide_rules(&rules, w as f32);
             let mut found = tables::detect(&rules, &lines);
             found.extend(tables::detect_open(&rules, &lines, &found));
             layout.tables = found;
@@ -166,6 +188,12 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
     } else {
         render.image(path, index)?
     };
+    // A scan straightened and laid out on a sheet; OCR reads that, and the PDF shows it.
+    // Not overlay pages: their own text sits at fixed places over the scan.
+    let normalized = (plan.deskew && kind == PageKind::Scan)
+        .then(|| deskew::normalize(&image, plan.sheet))
+        .flatten();
+    let image = normalized.clone().unwrap_or(image);
     // Dithered scans: close the pinholes in the strokes before OCR (ADR-0038).
     let dithered = dither::is_dithered(&image);
     let image = if dithered {
@@ -193,6 +221,7 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         (layout::analyze(&text), None)
     };
     layout.evidence.dithered = dithered;
+    layout.evidence.hrules = raster::image_rules(&image);
     // Drawing sheets are patent matters (ADR-0041); flowcharts can be in NPL too, where
     // only an obvious one counts (ADR-0042, ADR-0056).
     if !plan.kind.patent() {
@@ -201,7 +230,13 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
     if plan.mermaid {
         layout.flowchart = flowchart_on(plan, &layout, &image, &text, 128);
     }
-    Ok(Page::Ocr(layout, lang, overlay))
+    let normalized = normalized.map(|image| {
+        Box::new(Normalized {
+            image,
+            size: plan.sheet.pt,
+        })
+    });
+    Ok(Page::Ocr(layout, lang, overlay, normalized))
 }
 
 /// A page of non-patent literature with a figure caption: where a flowchart may be.
@@ -259,21 +294,24 @@ pub fn assemble(
         .collect();
     series::repair(&mut words);
 
-    let texts: Vec<(u32, PageText, Option<&Overlay>)> = pages
+    let texts: Vec<(u32, PageText, Option<&Overlay>, Option<&Normalized>)> = pages
         .iter()
         .enumerate()
         .filter_map(|(i, p)| match p {
-            Page::Ocr(l, _, o) => Some((i as u32 + 1, l.to_page_text(), o.as_ref())),
+            Page::Ocr(l, _, o, n) => {
+                Some((i as u32 + 1, l.to_page_text(), o.as_ref(), n.as_deref()))
+            }
             Page::Digital(_) | Page::Extracted(_) => None,
         })
         .collect();
     let layers: Vec<pdfwrite::Layer> = texts
         .iter()
-        .map(|(n, t, o)| pdfwrite::Layer {
+        .map(|(n, t, o, z)| pdfwrite::Layer {
             page: *n,
             text: t,
             marks: o.map_or(&[][..], |o| &o.marks[..]),
             masks: o.map_or(&[][..], |o| &o.masks[..]),
+            page_image: z.map(|z| (&z.image, z.size)),
         })
         .collect();
     pdfwrite::write(&plan.path, &layers, output_pdf)?;
@@ -309,7 +347,7 @@ pub fn assemble(
         .iter()
         .enumerate()
         .filter_map(|(i, p)| match p {
-            Page::Ocr(_, l, _) if *l != plan.language.lang => Some((i + 1, *l)),
+            Page::Ocr(_, l, ..) if *l != plan.language.lang => Some((i + 1, *l)),
             _ => None,
         })
         .collect();

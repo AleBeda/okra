@@ -27,6 +27,10 @@ Windows: if Windows says it protected your PC (SmartScreen), click "More info",
   then "Run anyway". Or before unzipping: right-click the zip, Properties,
   tick "Unblock".
 
+Scanned pages are straightened, dark borders cropped, and laid out on US Letter
+(US documents) or A4 in the output PDF (setting "deskew", on by default; key w in
+the UI, --no-deskew on the command line). The original is always kept as X.ORIG.pdf.
+
 Settings and state
 ------------------
 Settings (folders, cores, language, outputs) are saved by the terminal UI:
