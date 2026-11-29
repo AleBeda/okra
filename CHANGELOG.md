@@ -11,6 +11,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - A PDF open in another program when okra saves it (Acrobat on Windows) no longer fails and gets OCR'd all over again: `X.pdf` stays unchanged and the result is saved as `X.OKRA.pdf` (text files as usual). Once `X.pdf` is closed, okra puts the result in its place and keeps the original as `X.ORIG.pdf` — in watched folders by itself (checked every 30 s), with `okra process` when run again — without OCR.
 
 ### Fixed
+- French publications: claims labelled `[Revendication N]` in the margin are now tagged `[[claim N]]` one by one (before: no claims found, all claim texts in one paragraph).
+- A claim number that OCR read with a comma (`4, The system …`) no longer drops that claim from the claim tags.
+- Deskew tilted some straight pages slightly (0.2°), which made OCR read two short columns as one: on the last claims page of a US patent, claims 21 and 22 were lost. The angle is now confirmed at a finer resolution before a page is turned.
 - Options written before the command (`okra --text md --mermaid process X.pdf`) were silently ignored: `process` wrote only `X.txt`, plain text, no mermaid. They now apply to `process` and `watch` (and `--state` to `forget`); an option given after the command wins. `--dir` and `--settings` before a command are an error (they belong to the terminal UI).
 
 ## [0.6.0] — 2026-11-29

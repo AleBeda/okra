@@ -39,45 +39,23 @@ const MIN_MARGIN: u32 = 120;
 /// same on every page, so headers line up.
 const TOP: u32 = 180;
 
-/// The page's skew in degrees (positive: the text rises to the right, as printed), from the
-/// sharpness of the row profile of ink pixels on a quarter-size copy: text lines give sharp
-/// peaks when the projection follows them. 0 when no angle clearly beats the page as is.
+/// The page's skew in degrees (positive: lines run down to the right in the image), from the
+/// sharpness of the row profile of ink pixels: text lines give sharp peaks when the
+/// projection follows them. Searched on a quarter-size copy, then confirmed and refined on a
+/// half-size one: at quarter size a small angle moves the far edge by a row or two, and on a
+/// page with few lines a false −0.2° could score higher than the straight page (US6049854
+/// p. 20, which then merged its columns for OCR). 0 when no angle clearly beats the page as
+/// it is.
 pub fn skew_angle(img: &GrayImage) -> f32 {
-    let (w, h) = img.dimensions();
-    // Ink pixels of a 4× smaller copy (any ink in each 4×4 cell).
-    let (sw, sh) = (w / 4, h / 4);
-    let mut pts: Vec<(f32, f32)> = Vec::new();
-    for y in 0..sh {
-        for x in 0..sw {
-            let ink =
-                (0..4).any(|dy| (0..4).any(|dx| img.get_pixel(x * 4 + dx, y * 4 + dy).0[0] < INK));
-            if ink {
-                pts.push((x as f32, y as f32));
-            }
-        }
-    }
-    // Too little or too much ink (an empty page, a photo): leave it.
-    if pts.len() < 500 || pts.len() > (sw * sh / 3) as usize {
+    let Some(coarse) = Profile::new(img, 4) else {
         return 0.0;
-    }
-    let score = |deg: f32| {
-        let (s, c) = deg.to_radians().sin_cos();
-        let mut rows = vec![0u32; (sh + sw) as usize * 2];
-        let off = sw as f32;
-        for &(x, y) in &pts {
-            let r = (y * c - x * s + off) as usize;
-            if let Some(v) = rows.get_mut(r) {
-                *v += 1;
-            }
-        }
-        rows.iter().map(|&v| (v as f64) * (v as f64)).sum::<f64>()
     };
-    let base = score(0.0);
+    let base = coarse.score(0.0);
     let mut best = (0.0f32, base);
     // Coarse, then fine around the best.
     let mut deg = -MAX_ANGLE;
     while deg <= MAX_ANGLE {
-        let s = score(deg);
+        let s = coarse.score(deg);
         if s > best.1 {
             best = (deg, s);
         }
@@ -86,16 +64,76 @@ pub fn skew_angle(img: &GrayImage) -> f32 {
     let centre = best.0;
     let mut deg = centre - 0.5;
     while deg <= centre + 0.5 {
-        let s = score(deg);
+        let s = coarse.score(deg);
         if s > best.1 {
             best = (deg, s);
         }
         deg += 0.05;
     }
+    if best.1 < GAIN as f64 * base || best.0.abs() < MIN_ANGLE {
+        return 0.0;
+    }
+    // Confirm on the half-size copy, around the candidate.
+    let Some(fine) = Profile::new(img, 2) else {
+        return 0.0;
+    };
+    let base = fine.score(0.0);
+    let centre = best.0;
+    let mut best = (0.0f32, base);
+    let mut deg = centre - 0.3;
+    while deg <= centre + 0.3 {
+        let s = fine.score(deg);
+        if s > best.1 {
+            best = (deg, s);
+        }
+        deg += 0.02;
+    }
     if best.1 >= GAIN as f64 * base && best.0.abs() >= MIN_ANGLE {
         best.0
     } else {
         0.0
+    }
+}
+
+/// Ink pixels of a copy `cell` times smaller (any ink in each cell × cell square).
+struct Profile {
+    pts: Vec<(f32, f32)>,
+    w: u32,
+    h: u32,
+}
+
+impl Profile {
+    /// `None` for too little or too much ink (an empty page, a photo): left as it is.
+    fn new(img: &GrayImage, cell: u32) -> Option<Profile> {
+        let (w, h) = (img.width() / cell, img.height() / cell);
+        let mut pts = Vec::new();
+        for y in 0..h {
+            for x in 0..w {
+                let ink = (0..cell).any(|dy| {
+                    (0..cell).any(|dx| img.get_pixel(x * cell + dx, y * cell + dy).0[0] < INK)
+                });
+                if ink {
+                    pts.push((x as f32, y as f32));
+                }
+            }
+        }
+        // Thresholds as at quarter size, scaled by the cell area.
+        let min = 500 * 16 / (cell * cell) as usize;
+        (pts.len() >= min && pts.len() <= (w * h / 3) as usize).then_some(Profile { pts, w, h })
+    }
+
+    /// Sharpness of the row profile at `deg`: the sum of squared row counts.
+    fn score(&self, deg: f32) -> f64 {
+        let (s, c) = deg.to_radians().sin_cos();
+        let mut rows = vec![0u32; (self.h + self.w) as usize * 2];
+        let off = self.w as f32;
+        for &(x, y) in &self.pts {
+            let r = (y * c - x * s + off) as usize;
+            if let Some(v) = rows.get_mut(r) {
+                *v += 1;
+            }
+        }
+        rows.iter().map(|&v| (v as f64) * (v as f64)).sum::<f64>()
     }
 }
 
@@ -295,6 +333,41 @@ mod tests {
             }
         }
         img
+    }
+
+    /// A last claims page (US6049854 p. 20): two short columns whose lines don't line up
+    /// (different spacing), tilted by `deg`.
+    fn short_columns(deg: f32) -> GrayImage {
+        let mut img = GrayImage::from_pixel(2550, 3300, Luma([255]));
+        let (s, c) = deg.to_radians().sin_cos();
+        let mut dash = |x: u32, y0: f32| {
+            for t in 0..9 {
+                let (dx, dy) = (x as f32 - 1275.0, y0 + t as f32 - 1650.0);
+                let (px, py) = (c * dx - s * dy + 1275.0, s * dx + c * dy + 1650.0);
+                img.put_pixel(px as u32, py as u32, Luma([0]));
+            }
+        };
+        for (x0, x1, top, pitch, lines) in
+            [(150, 1200, 350.0, 50.0, 7), (1350, 2400, 362.0, 57.0, 5)]
+        {
+            for line in 0..lines {
+                for x in x0..x1 {
+                    if x % 36 < 28 {
+                        dash(x, top + line as f32 * pitch);
+                    }
+                }
+            }
+        }
+        img
+    }
+
+    #[test]
+    fn short_columns_with_different_spacing_are_not_tilted() {
+        assert_eq!(skew_angle(&short_columns(0.0)), 0.0);
+        for deg in [1.0f32, -0.6] {
+            let found = skew_angle(&short_columns(deg));
+            assert!((found - deg).abs() <= 0.1, "{deg}: {found}");
+        }
     }
 
     #[test]

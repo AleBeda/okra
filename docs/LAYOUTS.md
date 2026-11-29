@@ -66,7 +66,8 @@ Fields per layout: columns · line numbers · paragraph numbers · page number �
 - **Single column**; paragraph numbers `[0001]` in a **hanging left column** (KR-like false 2-column risk). No line numbers.
 - Page number at the top centre. Bold centred headings ("Description", "Etat de la technique").
 - French, with chemical formulas (sub/superscripts) and bracketed citation numbers `[1]`, which look like paragraph numbers but sit inside the text.
-- **0.6.0:** hanging numbers attached; inline `[1]` citations not taken as paragraph numbers; formulas tagged `[[formula]]` (ADR-0046/0051). Regression run only (no exact French reference yet: Phase 4 leftover).
+- Claims: each labelled `[Revendication N]` in the hanging column.
+- **0.6.0:** hanging numbers attached; inline `[1]` citations not taken as paragraph numbers; formulas tagged `[[formula]]` (ADR-0046/0051); claim labels hang like paragraph numbers (ADR-0043 addendum, after 0.6.0). In the public regression set (`tests/public/`); no exact French reference yet (Phase 4 leftover).
 
 ### `jp-a` — JP A (sample: JP2024177045A in `gt/`, **born-digital**, 22 pp.; raster copy in `tests/derived/`)
 - **Single column**, horizontal text.

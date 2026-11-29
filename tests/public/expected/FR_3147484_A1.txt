@@ -1,0 +1,315 @@
+<!-- FR_3147484_A1.pdf as text, by okra 0.6.0. [[page N]] marks where printed page N begins ([[cover page N]]: unnumbered front pages; the PDF page number where none is printed); paragraphs and hyphenated words run on across them. [[drawing sheet N/M]] is a drawing sheet: its figures, its reference signs with the terms the description gives them, and its other words. [[claim N]] marks where claim N begins. [[claim tree]] before a claim set gives its dependencies (`1 ← 2, 3` means claims 2 and 3 refer back to claim 1; a claim never right of an arrow is independent). [[formula (N)]] marks a display formula (numbered N if printed): its line(s) are as read, so symbols, sub- and superscripts, fractions and roots may be missing or wrong; check the PDF. -->
+
+[[cover page 1]] FR 3 147 484 - A1
+
+RÉPUBLIQUE FRANÇAISE (19) N° de publication : 3 147 484
+
+(à n’utiliser que pour les
+
+INSTITUT NATIONAL commandes de reproduction)
+
+DE LA PROPRIÉTÉ INDUSTRIELLE
+
+_____ @ N° d’enregistrement national : 23 0301 5
+
+COURBEVOIE @ Int CI : H 10 N 30/092 (2023.01), H 10 N 35/80, 39/00
+
+(2 DEMANDE DE BREVET D'INVENTION A1
+
+@) Date de dépôt : 29.03.23.
+
+Priorité :
+
+Date de mise à la disposition du public de la demande : 04.10.24 Bulletin 24/40.
+
+Liste des documents cités dans le rapport de recherche préliminaire : Se reporter à la fin du présent fascicule
+
+Références à d’autres documents nationaux apparentés :
+
+e Demande(s) d’extension :
+
+Demandeur(s) : CENTRE NATIONAL DE LA RECHERCHE SCIENTIFIQUE Etablissement public national à caractère administratif — FR et SORBONNE UNIVERSITE Etablissement public national à caractère scientifique culturel et professionnel — FR.
+
+@ Inventeur(s): BECERRA Loic, MARANGOLO Massimiliano, MALLERON Kévin, ACEVEDO Ulises, HUANG Tianwen, TALLEB Hakeim et GENSBITTEL Aurélie.
+
+(3 Titulaire(s) : CENTRE NATIONAL DE LA RECHERCHE SCIENTIFIQUE Etablissement public national à caractère administratif, SORBONNE UNI-VERSITE Etablissement public national à caractère scientifique culturel et professionnel.
+
+Mandataire(s) : GEVERS & ORES.
+
+Association de matériaux piézoélectrique et magnétostrictif pour l'obtention d'un matériau composite magnétoélectrique exhibant un comportement auto-polarisé.
+
+@ Matériau composite comprenant l’empilement des couches suivantes empilées les unes sur les autres dans l’ordre suivant :
+
+une première couche comportant un matériau magnétostrictif d’une épaisseur de 1 à 50 um ;une deuxième couche comportant un matériau piézoélectrique d’une épaisseur inférieure à 1 mm ; etune troisième couche comportant ledit matériau magnétostrictif d’une épaisseur de 1 à
+
+pm.
+
+Figure 1. Écordinate system of Ni/LNO/NI trilayer (TY2} Crystallogranhic coordistate systems [xyz} of LND
+
+[[formula]] Zs+
+X=x
+*ex
+&
+sa *
+{a} à
+%
+
+Ÿxex GT
+
+[[page 1]] Description Titre de l'invention : Association de matériaux piézoélectrique et magnétostrictif pour l’obtention d’un matériau composite magnétoélectrique exhibant un comportement auto-polarisé
+
+[0001] La présente invention se rapporte au domaine des matériaux composites laminaires comprenant un substrat piézoélectrique associé à des couches de matériaux magnétostrictifs.
+
+[0002] Les références bibliographiques dans le texte qui suit sont notées de cette manière dans le texte de la description : [] ; et listés dans le tableau de références. Etat de la technique
+
+[0003] Les composites magnétoélectriques (ME) ouvrent des perspectives dans différents domaines de l'ingénierie pour concevoir des capteurs, des transducteurs, des filtres et d'autres dispositifs basés sur le changement de polarisation électrique induite par un champ magnétique d'excitation (effet ME direct) ou par le changement de M (magnétisation) induite par un champ électrique d'excitation (effet ME inverse). Par exemple, la possibilité de récupérer une énergie électrique à partir d'un champ magnétique d’excitation externe vers des dispositifs médicaux intégrés est particulièrement intéressante [11].
+
+[0004] Le terme « magnétoélectrique », utilisé ci-après par son acronyme « ME » ; définit l’aptitude d’un matériau à pouvoir faire varier son état d’aimantation sous l'action d'un champ électrique et de faire varier son état de polarisation électrique sous l'action d'un champ magnétique, généralement composé d’une composante statique de polarisation et d’une composante dynamique petit signal.
+
+[0005] Par ailleurs, l’utilisation d'une micro-source d’énergie ME pour alimenter un capteur dans le domaine biomédical à travers le corps humain est connue. Cette application est réalisable en employant un champ magnétique dynamique petit signal fonctionnant dans une gamme de fréquence où il n’y aucune absorption par le corps humain (environ 100 kHz) [2].
+
+[0006] Des dispositifs ME intégrant des composites laminaires constitués de matériaux ferroélectriques (FE) (ex. : BaTiO;, Pb(Zr, Ti)O;, Pb(Mg, Nb)O;, PbTiO;) liés à des matériaux ferromagnétiques (FM) et magnétostrictifs (ex. : CoFe,O,, Terfenol-D, Galfenol) conduisant à un couplage croisé efficace via une déformation mécanique élastique intense lors de l’application d’un champ magnétique, c’est-à-dire un couplage magnéto-élastique, sont communs [3]. Les conditions d’auto-polarisation sont difficilement obtenues mais elles permettent à des composites ME de ne plus dépendre de la composante statique du champ magnétique d’excitation.
+
+[[page 2]] [0007] Le terme « magnétostrictif » définit un matériau présentant une propriété de magnétostriction, laquelle caractérise l’aptitude d’un matériau à se déformer en fonction de l'orientation de son aimantation, par exemple sous l'influence d'un champ magnétique.
+
+[0008] Le terme « auto-polarisation » (self-bias en anglais) définit la capacité d’obtenir un coefficient magnétoélectrique exploitable sans avoir la nécessité d’imposer un champ magnétique continu extérieur, ce qui allège énormément la technologie des dispositifs ME et facilite leur utilisation pour des fins de dispositifs médicaux implantables.
+
+[0009] En raison de leurs propriétés magnétiques, les couches de nickel (Ni) sont de bons candidats pour l'actionnement magnéto-élastique par couplage avec des substrats qui présentent une anisotropie structurale dans le plan parallèle aux surfaces, tels que LiNbOs. Habituellement, les films de nickel sont composés de cristaux distribués de manière aléatoire (film dit polycristallin). Néanmoins, la magnétisation et les courbes de magnétostriction peuvent présenter des comportements anisotropiques lorsqu'une contrainte externe extensive (positive) ou compressive (négative) est appliquée le long des directions x et y du plan. Un exemple de contrôle de l’anisotropie magnétique de films de nickel déposés sur du LiNbO-est connu selon le document [4]. Cependant, les couches de nickel dans [4] sont de trop faible épaisseur, tout au plus de 100 nm, pour pouvoir obtenir, suite à l’application d’un champ magnétique extérieur d’excitation, une déformation suffisante du LiNbO; qui porte les couches de Nickel sur ses faces. En effet, les couches de Ni sont déposées par une technique de laboratoire bien adaptée aux études de couches très minces (évaporation par faisceau d’électrons), ne permettant donc pas d’obtenir une déformation suffisante.
+
+Description de l’invention
+
+[0010] Pour pallier les inconvénients de l’état de la technique précité, la présente invention concerne un matériau composite, comprenant l’empilement des couches les unes sur les autres dans l’ordre suivant : ® une première couche comportant un matériau magnétostrictif d’une épaisseur de 1 à 50 um ; ® une deuxième couche comportant un matériau piézoélectrique d’une épaisseur inférieure à | mm ; et ® une troisième couche comportant ledit matériau magnétostrictif d’une épaisseur de 1 à 50 um.
+
+[0011] Les inventeurs ont montré de manière totalement fortuite que l’association de telles couches dans ces gammes d’épaisseur permettait d’obtenir une déformation suffisante du matériau piézoélectrique par le matériau magnétoélectrique dans des conditions d’auto-polarisation. Un tel matériau composite intégrant des couches magnétostrictives relativement épaisses induisant des déformations longitudinales significatives de la couche piézoélectrique permettent d’obtenir une sortie ME élevée (-100 V/(cm Oe)) [[page 3]] dans le régime -100-400 kHz.
+
+[0012] Avantageusement, le matériau magnétostrictif est sélectionné parmi les matériaux suivants : le nickel (Ni), le fer (Fe), des alliages métalliques comprenant du Ni, des alliages métalliques comprenant du Fe, des oxydes à base de Fe et des oxydes à base de cobalt (Co), tels que CoFe,O,.
+
+[0013] Avantageusement, le matériau piézoélectrique est sélectionné parmi les matériaux comprenant au moins l’un des éléments choisis parmi N (azote), Fe, Nb (niobium), Bi (bismuth), Li (lithium), Ti (titane), Ba (barium), Pb (plomb), AI (aluminium), Mg (magnésium), O (oxygène) et Zn (zinc) ; de préférence, sélectionné parmi LINbO-, ZnO, BaTiO,, BiFeO,, LiTaO,, un titano-zirconate de plomb (PZT), un magnésium niobate de plomb - titanate de plomb (PMN-PT), voire du nitrure d’aluminium (AIN).
+
+[0014] Les inventeurs ont montré que les matériaux intégrant de tels empilements, par exemple Ni/LiNbO;/N1, permettent d'envisager des dispositifs magnétoélectriques auto-polarisés efficaces sans plomb et sans terres rares. La croissance par pulvérisation cathodique de ces tri-couches garantit une liaison physique étroite et résistante entre les couches magnétostrictives et le piézoélectrique. C’est un avantage par rapport aux composites laminaires classiques, pour lesquels les couches magnétostrictives sont collées à l’aide d’époxy au matériau piézoélectrique, ce qui rend les composites sujets à la fatigue structurelle et au vieillissement des matériaux. Dans le cas du Ni/LiNbO; / Ni, les contraintes résiduelles sont dues à l'inadéquation du coefficient d'expansion thermique du Ni et du LINbO; qui, à son tour, induit une anisotropie magnétique significative et par conséquent à un effet d’auto-polarisation du matériau composite [11].
+
+[0015] Les PZT, étant des titano-zirconates de plomb, sont des composés chimiques de formule PbZr,Ti, ,O; (0 < x < 1) et ce sont des céramiques de structure pérovskite. Les PZT pouvant être du type PZT-5A, PZT-5H ou PZT-SJ.
+
+[0016] Les PMN-PT, étant des magnésium niobate de plomb - titanate de plomb, sont des composés de formule xPb(Mg,Nb,3)Oz-(1-x)PbTiO; (0 < x < 1), comme par exemple ceux décrit dans l’article [5].
+
+[0017] Le nitrure d’aluminium de formule AIN, dont le nom IUPAC est l’azanylidynealumane, est identifié par un numéro de CAS : 24304-00-5.
+
+[0018] Avantageusement, le matériau piézoélectrique est sélectionné parmi 36° Y-cut LiNbO- ; 163° Y-cut LiNbO- ; Y-cut LINbO, ; Y-cut LiTaO, ; 36° Y-cut LITaOQ, et 163° Y-cut LiTaO,, et de préférence parmi 36° Y-cut LiNbO; ; 163° Y-cut LINbO; ; 36° Y-cut LiTaO; et 163° Y-cut LiTaO4. Les inventeurs ont démontré que l'orientation cristalline du substrat, en particulier 36° Y-cut et 163° Y-cut, induisait une contrainte résiduelle anisotrope spontanément dans les couches magnétoélectriques lors du refroidissement après croissance, comme l'attestent les mesures de diffraction des rayons X et de magnétométrie, décrites dans la partie expérimentale qui suit.
+
+[[page 4]] [0019] L’angle de coupe du cristal de LiNbO; et celui de LiTaO; sont définis par rapport à un repère orthonormé (X,Y,Z) que nous définissons de la façon suivante : la direction Z est parallèle à l’axe de rotation ternaire présent dans ces deux cristaux (groupe d’espace R3c)[Wong, K. K. (2002). Properties of Lithium Niobate. London, United Kingdom: INSPEC. p. 8. ISBN 0-85296-799-3.] Le réseau est défini par les vecteurs de base usuels d’un réseau de Bravais de la famille cristalline hexagonale : (a, b, c), avec c parallèle à Z. On définit X et YŸ les deux directions perpendiculaires à Z telles que X est parallèle au vecteur a et Y est perpendiculaire à X. En conséquent, la coupe dite Y-cut indique que le cristal est coupé avec l’axe Y parallèle à la normale à la surface. La coupe 163° Y-cut indique que le cristal est coupé au niveau du plan tourné de 163° par rapport au plan Y autour de l'axe X (rotation dans le sens inverse des aiguilles d'une montre). La coupe 36° Y-cut indique que le cristal est coupé au niveau du plan tourné de 36° par rapport au plan Y autour de l'axe X (rotation dans le sens inverse des aiguilles d'une montre). Avantageusement, l’épaisseur de chaque couche comportant le matériau magnétostrictif est de 5 à 35 um.
+
+[0020] Avantageusement, l’épaisseur de la couche comportant le matériau piézoélectrique est de 100 à 500 um.
+
+[0021] La présente invention concerne aussi un procédé de fabrication du matériau composite selon l’invention comprenant au moins une étape de dépôt de l’une des couches sélectionnées entre la première et la troisième couche désignées comme couches minces, sur la deuxième couche désignée comme substrat, mettant en œuvre la technique de pulvérisation cathodique.
+
+[0022] Avantageusement le procédé de fabrication selon la présente invention, comprend les étapes suivantes : a- nettoyage des surfaces du substrat, de préférence choisi parmi une plaque polie double face de LINbO;, dans un bain d’ultrason à l’acétone, puis à l’isopropanol ; b- introduire le substrat dans un appareil de dépôt par pulvérisation cathodique ;
+
+[0023] c- une fois le vide établi, faire in-situ dans le bâti de croissance un plasma de nettoyage de surface du substrat susmentionné ; et d- pulvériser une couche mince de matériau magnétostrictif, de préférence un film de Ni, à une pression de 10-3 à 10-1 mbar, avec une puissance de 100 à 1000 W (soit entre 1 W/cm” et 13 W/cm?). La température imposée au substrat lors de cette étape de dépôt du matériau magnétostrictif peut varier de la température ambiante jusqu’à 600°C.
+
+[0024] e- répéter les étapes b-, c- et d- précédemment décrites sur la face opposée de la plaque de LiNbO3.
+
+[0025] Avantageusement, l’appareil de pulvérisation cathodique est un bâti SCM400, comportant un magnétron, commercialisé autrefois par la société Alcatel. Le mode [[page 5]] utilisé est un mode RF (13.56 MHz) sous gaz Ar.
+
+[0026] Avantageusement, la pulvérisation du Ni aux étapes d- et e- est réalisée en conservant une surface nue, de préférence de 0,5 à 1,5 mm de largeur, sur les bords de la plaque de substrat de LINbO-. L'objectif visé étant que les deux faces opposées ne se retrouvent pas en court-circuit après les dépôts de Ni.
+
+[0027] La présente invention concerne également un transducteur magnétoélectrique comprenant le matériau composite selon l’invention, et une source de champ magnétique.
+
+[0028] La présente invention concerne aussi une utilisation d’un transducteur magnétoélectrique selon l’invention, pour obtenir une différence de potentiel de part entre la première et la troisième couche comportant le matériau magnétostrictif en appliquant un champ magnétique petit signal dynamique dans la direction des plans des couches à une fréquence de 100 à 400 kHz. Ce champ magnétique dynamique a une amplitude suffisamment faible pour qu'on reste dans une approximation linéaire. C'est notre cas ici car le champ magnétique a une amplitude de 1 Oe = 0.1 mT et la réponse du matériau magnétostrictif est linéaire.
+
+[0029] La présente invention concerne également un dispositif magnétoélectrique comportant un transducteur magnétoélectrique selon l’invention, pour générer une tension électrique sans appliquer de champ magnétique continu dit statique. Un tel comportement du dispositif est attribué à des phénomènes dits d’auto-polarisation correspondant au terme anglais « self-bias ».
+
+[0030] Un tel dispositif peut être avantageusement utilisé pour permettre d’alimenter des microsystèmes électroniques pour la surveillance des déformations dans des infrastructures de BTP, ou dans le domaine médical, utilisé dans un implant médical.
+
+[0031] La présente invention est également décrite dans la description détaillée qui va suivre, à l’aide de la partie expérimentale qui détaille certains modes de réalisation à l’aide d’exemples, uniquement donnés à titre illustratif et qui ne doivent pas être considérés comme limitatifs, et des figures brièvement décrites dans la partie qui va suivre.
+
+Brève description des figures
+
+[0032] [Fig.1] — la [Fig.1] représente des illustrations des différentes coupes du substrat monocristallin LiNbO4;
+
+[0033] [Fig.2] — la [Fig.2] représente les diagrammes XRD des films de nickel déposés (cible en Cu avec une longueur d'onde de monochromateur À = 1.54 À);
+
+[0034] [Fig.3] — la [Fig.3] représente la caractérisation de la tri-couche Ni/LiNbO-/Ni avec des champs magnétiques appliqués selon les axes x ou y
+
+[0035] [Fig.4] — la [Fig.4] représente une mesure de résonance ME effectuée pour déterminer [[page 6]] la fréquence de résonance électromécanique (EMR) de chaque échantillon dans leurs deux directions dans le plan ; deux coupes différentes de LiNbO; sont étudiées : (YXI) 36° (a) et (YXI) 163° (b);
+
+[0036] [Fig.5] — la [Fig.5] représente le coefficient ME en fonction du HDC pour les échantillons Ni/(YX]) 36° Y-cut LINbO,/Ni et Ni/(YX1) 36° Y-cut LiNbO;/Ni dans les directions x et y, les mesures sont effectuées à la fréquence de résonance électromécanique (EMR) de chaque échantillon ;
+
+[0037] [Fig.6] — la [Fig.6] représente la magnétisation de films de Nickel dans un échantillon à trois couches et à l'état libre ;
+
+[0038] [Fig.7] — la figures 7 représente les boucles d'hystérésis ME et courbes (dM?/dH)-H des échantillons tri-couches ;
+
+[0039] [Fig.8] — la [Fig.8] représente les cycles d'aimantation VSM mesurés à différentes températures dans les deux directions d'une tri-couche Ni/(YX1) 36° Y-cut LiINbO; / Ni. ; et
+
+[0040] [Fig.9] — la [Fig.9] représente les diagrammes XRD dans le plan du pic (311) du Ni d’un échantillon intégrant le (YXI) 36° Y-cut LINbOz(cible Cu sans monochromateur, à de K_a= 1.5419 À).
+
+Partie Expérimentale
+
+[0041] Matériel et méthodes Dans le cadre de l’invention, le diffractomètre mis en œuvre pour la diffraction des rayon X est un diffractomètre 5 cercles multi-configurations à anode tournante « Smartlab® » Rigaku, adapté aux films minces permettant la diffraction sous incidence rasante et autres mesures à haute résolution.
+
+[0042] Deux substrats monocristallins commerciaux (fournis sur demande spécifique auprès de la société NEYCO®) LiNbO; polis sur deux faces, coupés en Y à 36° - « 36° Y-cut » (20x5x0,1 mm°) et coupés en Y à 163° - « 163° Y-cut » (10x5x0,1 mm°) ont été utilisés pour déposer des films polycristallins épais de Ni sur chaque face par pulvérisation cathodique magnétron RF. Une cible de Ni de haute pureté (Ni > 99,95%) a été utilisée. L'axe « a » est identifié par le pic (210) des substrats LINbO; monocristallins en utilisant la diffraction des rayons X (XRD) dans le plan. Il est observé que les axes « a » des deux substrats LiINbO; sont parallèles à leurs directions x (longueur). Comme le montre la [Fig.1], la coupe Y de 36° (36° Y-cut ) et la coupe Y de 163° (163° Y-cut) peuvent être également désignée par (YX1) 36° et (YX1) 163° respectivement selon la norme IEEE [ANSVIEEE Std 176-1987 An American National Standard IEEE Standard on Piezoelectricity, 74]. Avant le dépôt, les substrats de LINbO; ont été nettoyés chimiquement (bain à ultrasons avec d'abord de l'acétone puis de l'isopropanol) avant d'être introduits dans la machine de dépôt par pulvérisation cathodique, et les surfaces des substrats ont été nettoyées in situ à l'aide d'un plasma [[page 7]] d'argon. Des films de Nickel d'une épaisseur de 5 à 35 um ont été déposés sur les deux faces sous une pression de 10! mbar avec une puissance comprise entre 100 et 500 W. Le vide limite de la chambre de pulvérisation est de 107 mbar. Les dépôts ont été effectués sous atmosphère d'argon, à température ambiante ou à 200°C. La distance entre la cible et le support du substrat est de 65 mm. Une distance de 1 mm entre les bords du substrat LiNbO- et les bords du film de nickel a été conservée pour éviter de court-circuiter les films de nickel déposés. Les deux faces d'un même échantillon sont supposées être symétriques, avec la même quantité de Ni.
+
+[0043] Les diagrammes XRD des films de nickel déposés (côté arbitraire) des deux échantillons sont présentés dans la [Fig.2], et comparés au diagramme de la cible de Ni polycristalline de référence. Les films de nickel déposés sur le substrat LiINbO; sont polycristallins.
+
+Résultats et discussion
+
+[0044] Caractérisation du comportement magnétoélectrique (ME)
+
+[0045] Comme le montre la [Fig.1], les comportements ME des échantillons de Ni/LiNbO; / Ni sont caractérisés dans le mode dit LT, où le champ magnétique externe est appliqué longitudinalement dans la direction du plan x ou y, et la tension électrique de sortie polarisée transversalement dans la direction z. D'après les études publiées dans [6-7], le coefficient ME aE est principalement déterminé par les constantes piézoélectriques transversales d_31”P, ainsi, les coupes (YX1) 36° et (YX1) 163° sont choisies avec des valeurs élevées [8], c'est-à-dire d_31”P = 18 pC/N pour la première et d_31"P = -20 pC/N pour la deuxième respectivement, favorisant l'effet ME le long des directions x et y du montage expérimental, respectivement (voir [Fig.3]).
+
+[0046] La caractérisation du coefficient ME a été réalisée en utilisant le même montage que celui décrit dans [2]. Une bobine de cuivre de 100 tours a été utilisée pour appliquer un petit signal magnétique harmonique Hac de 1 Oe = 0.1 mT en RMS. Ce champ était piloté par un courant alternatif provenant d'un générateur de formes d'onde arbitraires de type Rohde & Schwarz® HM8150. Simultanément, un champ magnétique statique de polarisation Hpc est superposé dans la même direction que Hac en fixant la distance « d » entre deux blocs d'aimants permanents montés sur un rail mobile et préalablement calibré avec un Gaussmètre au milieu de la bobine de cuivre. Les échantillons ME ont été insérés au milieu de la bobine pour appliquer le champ magnétique superposé pendant la caractérisation du coefficient ME. Ils ont été montés dans un porte-échantillon composé de plaques en plastique imprimées par une imprimante 3D et de deux fils conducteurs séparés. Les plaques en plastique ont été utilisées pour aligner la direction de la longueur ou de la largeur des échantillons ME avec le champ magnétique appliqué ; les fils sont mis en contact électrique avec les films de Ni des deux côtés de l'échantillon ME. Puis la tension de sortie ME (Vme) [[page 8]] générée entre les couches de Ni d'un échantillon ME est mesurée à l'aide d'un oscilloscope numérique de type Keysight® MSO7054A. Grâce à ces résultats, le coefficient ME aE est obtenu en utilisant la formule (A) où t, est l’épaisseur du substrat piézoélectrique :
+
+[0047] [FORMULE A]
+
+[0048] Afin d'étudier clairement les comportements ME aE en fonction de la valeur de Hpc des échantillons de Ni/LiNbO;/Ni, la fréquence de Hac est fixée en étant proche de la fréquence de résonance électromécanique (« electromecanical resonance frequency » en anglais, également connu sous l’acronyme « EMR ») de chaque échantillon pour obtenir une magnitude remarquable de la tension de sortie Vmz. Cette fréquence ou EMR est calculée à d’aide de l’équation suivante selon la formule (B) [9], où /est la longueur du substrat piézoélectrique, y le module de Youg moyen et p la densité volumique moyenne du composite ME.
+
+[0049] [FORMULE B]
+
+[0050] Les mesures sont représentées sur la [Fig.4] : les premières harmoniques obtenues sont respectivement d’environ 160 kHz et 320 kHz pour les échantillons avec le substrat (YXI) 36° de 20 mm de long et celui de (YXI) 163° de 10 mm de long [9]. La fréquence de résonance électromécanique (EMR) correspondant au maximum de la V me €st identifiée par des mesures de tension ME effectuées en balayant la fréquence du signal Hac. Ensuite, la caractérisation du coefficient ME est effectuée en balayant le H pc d'abord de de -710 Oe = -71 mT à 710 Oe = 71mT, puis de 71 à -71 mT.. La direction de Hpc est changée en permutant les aimants permanents dans la position de Hpc=0 MT (voir la [Fig.4]).
+
+[0051] Comme le montre la [Fig.5], chaque mesure présente une réponse ME maximale au champ magnétique de polarisation optimal, Hbias. On remarque que les valeurs de Hbias dans la direction x sont beaucoup plus faibles que celles dans la direction y, où x est parallèle à l’axe al dans le système trigonal de LINbO- et y est l’axe perpendiculaire à x, dans le plan : pour le Ni/(YX]1) 36° Y-cut LiNbO;/Ni, Hbias est égal à +37 Oe = + 3,7 mT et +149 Oe = + 14,9 mT dans les directions x et y, respectivement. Pour le Ni/(YX1) 163° Y-cut LINbO,/Ni, Hbias est égal à +106 Oe = + 10,6 MT et +238 Oe = +23,8 mT dans les directions x et y, respectivement.
+
+[0052] Sur la [Fig.5] (figures Sa et 5b) un comportement " auto-polarisé " est montré pour Hac parallèle à la direction x. De manière intéressante, à Hpe = 0, aE est à 94,20% de [[page 9]] sa valeur maximale pour l'échantillon cultivé sur le substrat (YXI) 36° LiNbO; et à 80% pour celui cultivé sur le substrat (YXI) 163° LINbO,. De plus, le comportement d’auto-polarisation (self-bias en anglais) est fortement réduit dans la direction y, où les valeurs oE sont inférieures à 40% de leurs valeurs maximales.
+
+[0053] Mesures des anisotropies magnétiques : rôle joué par le substrat LINbO,
+
+[0054] Dans ce qui suit, nous relions la réponse ME de nos dispositifs aux propriétés magnétiques intrinsèques des films de Ni et nous montrons le rôle important joué par le substrat LINbOs. Dans ce but, des boucles d'hystérésis magnétiques sont collectées en utilisant un magnétomètre à échantillon vibrant (VSM) disponible sur un système Physical Property Measurement System (PPMS) de Quantum Design®.
+
+[0055] L'aimantation (M) a été mesurée à 300K en fonction du Hpc de 2 kOe = 200 mT à 500 Oe = 50 mT (pas = 10 Oe = 1 mT), puis de 500 Oe = 50 mT à -500 Oe = -50 mT avec une grande précision (pas = 2 Oe= 0,2 mT), après de -500 Oe = -50 mT à -2 kOe = -200mT, et enfin une répétition en sens inverse. Une détermination précise du champ coercitif a été tentée lors de ces mesures. Avant de monter chaque échantillon, un champ oscillant de 10 kOe = 1 T à zéro a été appliqué pour réduire le champ magnétique résiduel dans le solénoïde à moins de 5 Oe = 0,5 mT.
+
+[0056] Les échantillons ont été découpés au laser en morceaux de 5 x 5 mm? pour s'adapter au porte-échantillon du VSM. Après avoir mesuré l'aimantation de l'échantillon tri-couches, des films de nickel autoportants dont l'aimantation a été mesurée par VSM ont été isolés. Comme le montre la [Fig.6], un comportement anisotrope de l'aimantation est observé sur les échantillons tri-couches, avec une rémanence plus élevée et un champ de saturation plus faible dans la direction x par rapport à la direction y. Il est intéressant de noter que l'anisotropie est plus importante dans les échantillons tri-couches que dans les films de Ni isolés. L'anisotropie est fortement réduite dans les films autoportants, ce qui indique le rôle important joué par la contrainte résiduelle imposée par le substrat. Ceci nous permet de déduire que les substrats LINbO-, induisent une contrainte interne anisotrope et une anisotropie magnétique conséquente.
+
+[0057] Relation entre les anisotropies magnétiques et ME
+
+[0058] Afin de relier l'anisotropie magnétique à la réponse anisotrope ME, nous comparons les cycles M(H) avec la dépendance au champ @. En effet, le couplage ME combine les effets piézomagnétiques et piézoélectriques, les deux effets sont supposés être linéaires [10]. Le coefficient ME peut être écrit comme le produit des gradients des effets piézomagnétiques et piézoélectriques : aE= pT/0SxoD/dT xdE/oD\x IS/0H , où T est la contrainte, D est le champ de déplacement, E est le champ électrique, S est la déformation. Ainsi, la dépendance au champ magnétique du coefficient ME est telle que [[page 10]] aE « dS/0dH = dA/0dH, où - est la déformation due à la magnétostriction. Puisque À « M2, finalement la relation obtenue par les inventeurs est aF x dM2/dH comme relation reliant la réponse ME et l'aimantation.
+
+[0059] Comme le montre la [Fig.7], nous trouvons un bon accord entre la dépendance de H de (dM?/dH) et la boucle d'hystérésis ME (permutation du signe de à_E aux antirésonances), attestant que le comportement d'anisotropie ME reflète l'anisotropie magnétique des films de nickel en contact avec les substrats LINbO-.
+
+[0060] Origine des anisotropies magnétiques et ME
+
+[0061] Grâce aux résultats présentés dans cette partie il est montré que l’origine de l'anisotropie magnétique réside dans la différence entre le coefficient d'expansion thermique (CTE) du Ni et celui du LiNbO4. Les épaisseurs des deux couches de Ni sont de 10um chacune et celle du substrat de LINbO; est de 100 um. Des effets similaires ont été observés pour des épaisseurs des Ni de 35um. En effet, les échantillons sont chauffés pendant le dépôt en raison de l'exposition au plasma et de la température de dépôt imposée au substrat, puis refroidis à la température ambiante (= 300K) après la procédure de croissance par pulvérisation cathodique. Ainsi, les films de nickel des échantillons tri-couches sont sujets à des contraintes résiduelles 7” liées aux effets de la dilatation thermique, c'est-à-dire, la formule très générale or,ij= Ce, ijkl (as-af)kl AT , où Ÿ et Gf sont respectivement les coefficients de dilatation thermique du substrat LINbO; et du film de Ni, 47 la différence entre la température ambiante et la température pendant le processus de dépôt par pulvérisation cathodique, et Ce, ijK/ est le tenseur élastique du film de nickel. Les expérimentations présentée à la suite étudient la contrainte (résiduelle) biaxiale dans le plan, induite dans les films de nickel, c'est-à-dire O7 XX et O7, YY, Puisque le CTE du substrat LINbO, dans la direction x est plus élevé que le CTE du nickel, comme le montre le tableau 1 (as-af > O), une contrainte résiduelle négative (compressive) se développe lors du refroidissement de l'échantillon. En revanche, le coefficient de dilatation thermique du substrat LINbO; dans la direction y est inférieur au CTE du nickel, comme indiqué dans le tableau 1 (&s- af < Ô) conduisant à une contrainte résiduelle positive (d'extension) en condition de refroidissement. Ainsi, la contrainte résiduelle est anisotrope à température ambiante conduisant à l'anisotropie magnétique observée. En effet, l'ordre de grandeur de la contrainte résiduelle peut être évalué en considérant un AT estimé à -100 K dû à la procédure de croissance et un module d'Young du Nickel Ce = 207 GPa. Il s'avère que la contrainte résiduelle attendue, Ÿ”, sera de l'ordre de 50 MPa, avec des signes opposés dans les directions x et y.
+
+[[page 11]] [0062] [Tableaux1] a dans la direction x a dans la direction [K"] y [K"] Nickel 13x10 13x106 (YX1) 36° LiNbO3 15.4x10° 10.23x106 (YX1) 163° LINbO3 15.4x106 10.9x106 Tableau 1: CTE du nickel af et des substrats LNO as
+
+[0063] Sonder l'anisotropie magnétique induite par la contrainte par des mesures magnétiques et structurelles
+
+[0064] Les inventeurs ont également réalisé les expériences suivantes afin de déterminer les conditions les mieux adaptées en vue d’obtenir la déformation idéale induite par les phénomènes liés à l'anisotropie magnétique.
+
+[0065] Courbes M(H) à différentes températures :
+
+[0066] Sur la [Fig.8] sont reportés les cycles d'aimantation mesurés par VSM dans les directions x et y, en fonction de la température. Il s'avère que les cycles de magnétisation sont fortement dépendants de la température dans la direction y : la rémanence magnétique est plus élevée à 400K qu'à 200K. Dans la direction x, une rémanence élevée est trouvée à toutes les températures sondées. Cela indique que la contrainte résiduelle est libérée par le chauffage, ce qui conduit à un comportement magnétique plus isotrope à 400K. Ce comportement est en lien avec celui observé à la [Fig.6] où les cycles d’aimantation des films autoportants sont fortement modifiés dans la direction y par rapport aux cycles mesurés pour la même couche lorsqu’elle était encore en contact avec le substrat.
+
+[0067] Détermination des contraintes résiduelles par la méthode de diffraction des rayons X
+
+[0068] L'existence de contraintes résiduelles est confirmée par une détermination directe et quantitative des modifications de l'espacement atomique du film de nickel par XRD phi-scan le long des directions x et y. Nous comparons l'espacement atomique correspondant au pic (311), d311, dans le film de nickel déposé sur le LINbO; avec le film de nickel libre après retrait du substrat. Comme le montre la [Fig.9], par un ajustement des pics mesurés (311) à l'aide de la fonction Pseudo-Voigt, la valeur de d311 peut être estimée dans les directions x et y. La variation négative (positive) mesurée de l'espacement atomique indique une contrainte résiduelle négative (positive) en x (y).
+
+[[page 12]] 12
+
+[0069] [Tableaux2]
+
+Ni en tri-couche Ni isolé Ni en tri-couche Ni isolé (direction x) (direction x) (direction y) (direction y) 20 [degré] 93.0401 93.0127 92.9828 93.0318 ds, [A] 1.0625 1.0627 1.0630 1.0626 Changement -0.0002 0.0004
+
+d’espace
+
+atomique [À]
+
+Tableau 2. Estimation de la variation de l'espacement atomique Références
+
+[0070] Le tableau 3 suivant liste les références citées précédemment dans le texte :
+
+[[page 13]] [Tableaux3]
+
+1 M. Paluszek, D. Avirovik, Y. Zhou, S. Kundu, A. Chopra, R. Montague, S. Priya, Compos. Magnétoélectriques, 2015, 297-327. 2 K. Malleron, À. Gensbittel, H. Talleb, Z. Ren, Microelectronics Journal Volume 88, June 2019, 184-189 3 Xianfeng Liang, Huaihao Chen, and Nian X., SunMater 9, 2021 041114 4 _ |Scott A. Mathews, Joseph Prestigiacomo., Journ. Of Magnetism and Magnetic Mat. 566, 2023, 170314 5 Ioan Alexandru Ivan, Joël Agnus, Pierre Lambert. Sensors and Actuators A-Physical, 177, 2012, 37-47 6 |Y. Zhou, S. Chul Yang, D. J. Apo, D. Maurya, S. Priya, Appl. Phys. Lett.2012, 101, 232905 7 F. Yang, Y. M. Wen, P. Li, M. Zheng, L. X. Bian, Sensors and Actuators À : Physical2008, 141, 129 8 _ |Wang Yuea,, Jiang Yi-jian, Optical Materials 23, 2003, 403—408 9 J. G. Wan, Z. Y. Li, Y. Wang, M. Zeng, G. H. Wang, J.-M. Liu, Appl. Phys. Lett.2005, 86, 202504 10 |Yan, Y. K., Y. Zhou, and S. Priya. 2013. “Giant Self-Biased Magnetoelectric Coupling in Co-fired Textured Layered Composites.” Applied Physics Letters 102 (5):052907. doi: 10.1063/1.4791685. 11 |Orpita Saha; Erik Andersen; Shad Roundy Wireless Power Transfer by Self-biased Magnetoelectric Laminate for Biomedical Implants, 2021/ÆEE 20th International Conference on Micro and Nanotechnology for Power Generation and
+
+Energy Conversion Applications (PowerMEMS) p.36
+
+[[page 14]] Revendications
+
+[[claim tree]] 1 ← 2, 3, 4, 5, 6, 7; 2 ← 3, 4, 5, 6, 7; 3 ← 4, 5, 6, 7; 4 ← 5, 6, 7; 5 ← 6, 7; 6 ← 7; 7 ← 8, 9
+
+```mermaid
+flowchart BT
+    %% okra: claim dependencies read from the claim texts ("according to claim N" and the like); check the claims
+    c1(["claim 1"])
+    c2["claim 2"]
+    c3["claim 3"]
+    c4["claim 4"]
+    c5["claim 5"]
+    c6["claim 6"]
+    c7["claim 7"]
+    c8["claim 8"]
+    c9["claim 9"]
+    c2 --> c1
+    c3 --> c1
+    c3 --> c2
+    c4 --> c1
+    c4 --> c2
+    c4 --> c3
+    c5 --> c1
+    c5 --> c2
+    c5 --> c3
+    c5 --> c4
+    c6 --> c1
+    c6 --> c2
+    c6 --> c3
+    c6 --> c4
+    c6 --> c5
+    c7 --> c1
+    c7 --> c2
+    c7 --> c3
+    c7 --> c4
+    c7 --> c5
+    c7 --> c6
+    c8 --> c7
+    c9 --> c7
+```
+
+[[claim 1]] [Revendication 1] Matériau composite comprenant l’empilement des couches les unes sur les autres dans l’ordre suivant : - une première couche comportant un matériau magnétostrictif d’une épaisseur de 1 à 50 um ; - une deuxième couche comportant un matériau piézoélectrique d’une épaisseur inférieure à 1 mm ; et - une troisième couche comportant ledit matériau magnétostrictif d’une épaisseur de 1 à 50 um.
+
+[[claim 2]] [Revendication 2] Matériau composite selon la revendication 1, dans lequel le matériau magnétostrictif est sélectionné parmi le Ni, le Fe, des alliages métalliques comprenant du Ni, des alliages métalliques comprenant du Fe, des oxydes à base de Fe et des oxydes à base de Co.
+
+[[claim 3]] [Revendication 3] Matériau composite selon la revendication 1 ou 2, dans lequel le matériau piézoélectrique est sélectionné parmi les matériaux comprenant au moins l’un des éléments choisis parmi N, Fe, Nb, Bi, Li, Ti, Ba, Pb, AI, Mg, O et Zn.
+
+[[claim 4]] [Revendication 4] Matériau composite selon l’une des revendications 1 à 3, dans lequel le matériau piézoélectrique est sélectionné parmi 36° Y-cut LiINbO; ; 163° Y-cut LiINbO, ; Y-cut LiNbO, ; Y-cut LiTaO, ; 36° Y-cut LiTaO- et 163° Y-cut LiTaO,.
+
+[[claim 5]] [Revendication 5] Matériau composite selon l’une des revendications 1 à 4, dans lequel l’épaisseur de chaque couche comportant le matériau magnétostrictif est de 5 à 35 um.
+
+[[claim 6]] [Revendication 6] Matériau composite selon l’une des revendications 1 à 5, dans lequel l’épaisseur de la couche comportant le matériau piézoélectrique est de 100 à 500 um.
+
+[[claim 7]] [Revendication 7] Transducteur magnétoélectrique comprenant le matériau composite selon l’une des revendication 1 à 6, et une source de champ magnétique.
+
+[[claim 8]] [Revendication 8] Utilisation d’un transducteur magnétoélectrique selon la revendication 7, pour obtenir une différence de potentiel de part entre la première et la troisième couche comportant le matériau magnétostricif en appliquant un champ magnétique dynamique de petite amplitude dans la direction des plans des couches à une fréquence de 100 à 400 kHz.
+
+[[claim 9]] [Revendication 9] Dispositif magnétoélectrique comportant un transducteur magnétoélectrique selon la revendication 7, pour générer des tensions électriques sans appliquer de champ magnétique constant dit statique.
+
+[[drawing sheet 1/5]] Reference signs: 1 épaisseur de. Other numerals: 2, 32, 20, 49, 70, 80. Words: system trilayer XYZ system xyz LNO LNO LNO
+
+[[drawing sheet 2/5]] Reference signs: 163 et. Other numerals: 8, 136, 318, 324, 327. Words: ici Frequency kHz kHz
+
+[[drawing sheet 3/5]] Reference signs: 5 matériau magnétostrictif est de. Other numerals: 150, 72. Words: son trilayer
+
+[[drawing sheet 4/5]] Other numerals: 10e, 8. Words: EST
+
+[[drawing sheet 3/5]] Other numerals: 9, 7
+
+[[page 20]] H
+
+EPO FORM 1503 12.99 (P04C14)
+
+RÉPUB
+
+LIQUE FRANÇAISE ; ee, RAPPORT DE RECHERCHE N° d'entegistrement IEEE INSTITUT NATIONAL
+
+DE LA PROPRIÉTÉ PRÉLIMINAIRE INDUSTRIELLE établi sur la base des dernières revendications FA 917940 déposées avant le commencement de la recherche FR 2303015
+
+DOCUMENTS CONSIDÉRÉS COMME PERTINENTS Revendication(s) | Classement attribué
+
+concernée(s) à l'invention par l'INPI Catégorie Citation du document avc ncication, en cas de besoin, x Timopheev A A ET AL: "Direct and converse 1-8 H10N 30/092 magnetoelectric effects in Metglas/LiNbO 3 H10N 35/80 /Metglas trilayers", H10N 39/00 r 3 juillet 2013 (2013-07-03), XP093084424,
+
+DOI: 10.1063/1.4816400 Extrait de l'Internet: URL:https://arxiv.org/ftp/arxiv/papers/130 7/1307.0425.pdf
+
+[extrait le 2023-09-21] * page 3, ligne 27 — page 5, ligne 30; figure 1 * x MA JIANNAN ET AL: "Self-biased 1-3,5-7, magnetoelectric effect in (Pb, 9 Zr) Ti03/metglas laminates by annealing method", SCIENCE BULLETIN, ZHONGGUO KEXUE ZAZHISHE, CN, vol. 61, no. 5, 23 janvier 2016 (2016-01-23), pages De SC NIQUES 378-382, XP035765013, ISSN: 2095-9273, DOI: H10N 10.1007/S11434-016-1002-5
+
+[extrait le 2016-01-23] * page 378, colonne de droite, ligne 13 — page 379, colonne de droite, ligne 12 *
+
+T Anonymous: "METGLAS 2826MB3 Iron-Nickel Base Magnetic Core", r 6 février 2013 (2013-02-06), pages 1-8, xP093084603, Extrait de l'Internet: URL:https: //metglas.com/wp-content/uploads /2016/12/Metglas-Alloy-2826MB3-Iron-Nickel —-Based-Alloy.pdf [extrait le 2023-09-22] Date d'achèvement de la recherche Examinateur 22 septembre 2023 Grôger, Andreas CATÉGORIE DES DOCUMENTS CITÉS T : théorie ou principe à la base de l'invention Lu ; 1. E : document de brevet bénéficiant d'une date antérieure X : particulièrement pertinent à lui seul à la date de dépôt et qui n'a été publié qu'à cette date Y : particulièrement pertinent en combinaison avec un de dépôt ou qu'à une date postérieure. autre document de la même catégorie D : cité dans la demande À : arrière-plan technologique L : cité pour d'autres raisons O : divulgation non-écrite meeeeeeeeeeeeeeeeeeeereeeereereeeeereeereeeree encre cerner encens eee ere P : document intercalaire & : membre de la même famille, document correspondant
+

@@ -61,6 +61,7 @@ pub fn claim_sets(texts: &[&str]) -> Vec<Vec<(usize, u32)>> {
             match numbers[j] {
                 Some(1) => break,
                 Some(n) if (expected..=expected + MISSING).contains(&n) => run.push((j, n)),
+                None if comma_number(texts[j]) == Some(expected) => run.push((j, expected)),
                 _ => {}
             }
             j += 1;
@@ -289,6 +290,12 @@ pub fn leading_number(text: &str) -> Option<u32> {
         }
         Some((s[..n].parse().ok()?, n))
     };
+    // A hanging label moved to the front (`[Revendication 3] Matériau …`, FR A1).
+    if let Some(i) = t.find(']')
+        && crate::pipeline::layout::paranum::is_claim_label(&t[..=i])
+    {
+        return digits(t[1..i].rsplit(' ').next()?).map(|(n, _)| n);
+    }
     for prefix in ["Claim ", "CLAIM "] {
         if let Some(rest) = t.strip_prefix(prefix) {
             return digits(rest.trim_start()).map(|(n, _)| n);
@@ -325,9 +332,51 @@ pub fn leading_number(text: &str) -> Option<u32> {
     (next.is_alphabetic() || next == '(' || next == '[').then_some(n)
 }
 
+/// `4, The image display system …`: a claim number OCR read with a comma for the full stop.
+/// Taken only as the next claim of a run (`claim_sets`), and only before a capital letter,
+/// so a list like `4, 5 and 6` is not.
+fn comma_number(text: &str) -> Option<u32> {
+    let t = text.trim_start();
+    let n = t.chars().take_while(char::is_ascii_digit).count();
+    if !(1..=3).contains(&n) {
+        return None;
+    }
+    let rest = t[n..].strip_prefix(", ")?;
+    rest.chars()
+        .next()?
+        .is_uppercase()
+        .then(|| t[..n].parse().ok())?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_claim_number_with_a_comma_continues_a_run_only() {
+        assert_eq!(comma_number("4, The image display system"), Some(4));
+        assert_eq!(comma_number("4, 5 and 6 are"), None);
+        assert_eq!(comma_number("4. The system"), None);
+        let texts = [
+            "1. An image display system comprising a unit.",
+            "2. The system according to claim 1.",
+            "3. The system according to claim 2.",
+            "4, The system according to claim 3.",
+            "5. The system according to claim 4.",
+        ];
+        let sets = claim_sets(&texts);
+        assert_eq!(
+            sets[0].iter().map(|c| c.1).collect::<Vec<_>>(),
+            [1, 2, 3, 4, 5]
+        );
+        // Not as a run's start, and not when it isn't the next number.
+        let texts = [
+            "1. A system.",
+            "2. The system of claim 1.",
+            "7, Then something.",
+        ];
+        assert_eq!(claim_sets(&texts)[0].len(), 2);
+    }
 
     #[test]
     fn numbers() {
@@ -336,6 +385,8 @@ mod tests {
             Some(1)
         );
         assert_eq!(leading_number("CLAIMS: 1. A method"), Some(1));
+        assert_eq!(leading_number("[Revendication 3] Matériau selon"), Some(3));
+        assert_eq!(leading_number("[0003] Matériau selon"), None);
         assert_eq!(
             leading_number("1. A wireless keyboard (1), comprising:"),
             Some(1)

@@ -7,6 +7,22 @@
 const MAX_EDITS: usize = 2;
 
 /// True if `token` is a whole paragraph number: 1–5 digits in `[…]` or `【…】`.
+/// A bracketed claim label in a hanging margin column, as FR A1 publications print them:
+/// `[Revendication 3]` (also `[Claim 3]`, `[Anspruch 3]`), as one token.
+pub fn is_claim_label(token: &str) -> bool {
+    let Some(inner) = token.strip_prefix('[').and_then(|t| t.strip_suffix(']')) else {
+        return false;
+    };
+    match inner.split_whitespace().collect::<Vec<_>>()[..] {
+        [label, n] => {
+            ["revendication", "claim", "anspruch"].contains(&label.to_lowercase().as_str())
+                && (1..=3).contains(&n.len())
+                && n.chars().all(|c| c.is_ascii_digit())
+        }
+        _ => false,
+    }
+}
+
 pub fn is_paragraph_number(token: &str) -> bool {
     let inner = token
         .strip_prefix('[')

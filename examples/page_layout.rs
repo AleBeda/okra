@@ -1,6 +1,6 @@
 //! Debug view: one page through the real pipeline (kind, OCR or overlay merge, layout):
 //! its body blocks with flags and the layout evidence.
-//! Usage: cargo run --example page_layout -- FILE.pdf PAGE [TESSDATA] [MODELS]
+//! Usage: [DESKEW=1 [SAVE=page.png]] cargo run --example page_layout -- FILE.pdf PAGE [TESSDATA] [MODELS]
 use okra::pipeline::{self, Page, engines::Engines, render::Render};
 use std::path::PathBuf;
 
@@ -11,10 +11,26 @@ fn main() -> anyhow::Result<()> {
     let arg = |i: usize, d: &str| PathBuf::from(a.get(i).map_or(d, |s| s.as_str()));
     let mut engines = Engines::new(arg(2, "target/debug/tessdata"), arg(3, "tests/models"));
     let render = Render::start()?;
-    let plan = pipeline::plan(&render, &path, &mut engines, None)?;
+    let mut plan = pipeline::plan(&render, &path, &mut engines, None)?;
+    // DESKEW=1: straighten scanned pages as `okra` does by default.
+    plan.deskew = std::env::var_os("DESKEW").is_some();
     println!("kind {:?}", plan.info.kinds[index]);
+    if plan.deskew {
+        let img = render.image(&path, index)?;
+        println!(
+            "skew angle {:.2}°",
+            okra::pipeline::deskew::skew_angle(&img)
+        );
+    }
     let layout = match pipeline::page(&render, &plan, index, &mut engines)? {
-        Page::Ocr(l, ..) | Page::Digital(l) => l,
+        Page::Ocr(l, _, _, normalized) => {
+            // SAVE=file.png: the straightened page OCR read (with DESKEW=1).
+            if let (Some(n), Some(out)) = (&normalized, std::env::var_os("SAVE")) {
+                n.image.save(out)?;
+            }
+            l
+        }
+        Page::Digital(l) => l,
         Page::Extracted(t) => {
             println!("{t}");
             return Ok(());

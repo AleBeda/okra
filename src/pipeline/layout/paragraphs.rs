@@ -4,7 +4,7 @@
 //! A block is a list of lines (one OCR paragraph). All functions take blocks in reading
 //! order and return them in reading order.
 
-use super::paranum::is_paragraph_number;
+use super::paranum::{is_claim_label, is_paragraph_number};
 use crate::pipeline::ocr::{Line, Word};
 
 pub type Block = Vec<Line>;
@@ -22,23 +22,49 @@ fn lone_number(line: &Line) -> Option<&Word> {
     }
 }
 
+/// A hanging-column line that is only a claim label (`[Revendication 3]`, after
+/// `join_claim_labels`).
+fn lone_label(line: &Line) -> Option<&Word> {
+    match &line.words[..] {
+        [w] if is_claim_label(&w.text) => Some(w),
+        _ => lone_number(line),
+    }
+}
+
+/// A line that is exactly `[Revendication` `3]` becomes one word, so the label can hang
+/// like a paragraph number (FR A1 claims).
+fn join_claim_labels(blocks: &mut [Block]) {
+    for l in blocks.iter_mut().flatten() {
+        if let [a, b] = &l.words[..] {
+            let text = format!("{} {}", a.text, b.text);
+            if is_claim_label(&text) {
+                let mut w = a.clone();
+                w.text = text;
+                (w.x1, w.y0, w.y1) = (b.x1.max(a.x1), a.y0.min(b.y0), a.y1.max(b.y1));
+                l.words = vec![w];
+            }
+        }
+    }
+}
+
 /// Hanging paragraph numbers (KR, WO, FR: a margin column of numbers left of the text):
 /// a line holding only a paragraph number is moved to the front of the text line beside
 /// it (vertical overlap of at least half its height, to its right), and that line then
 /// starts a block. Numbers with no line beside them stay where they are. Returns the
 /// number of numbers moved.
-pub fn attach_hanging(blocks: Vec<Block>) -> (Vec<Block>, usize) {
+pub fn attach_hanging(mut blocks: Vec<Block>) -> (Vec<Block>, usize) {
+    join_claim_labels(&mut blocks);
     // (block, line) of each lone number, and of its target line.
     let mut moves: Vec<((usize, usize), (usize, usize))> = Vec::new();
     for (bi, b) in blocks.iter().enumerate() {
         for (li, l) in b.iter().enumerate() {
-            let Some(n) = lone_number(l) else { continue };
+            let Some(n) = lone_label(l) else { continue };
             let h = n.y1 - n.y0;
             let target = blocks
                 .iter()
                 .enumerate()
                 .flat_map(|(tb, b)| b.iter().enumerate().map(move |(tl, l)| (tb, tl, l)))
-                .filter(|&(_, _, l)| lone_number(l).is_none() && !l.words.is_empty())
+                .filter(|&(_, _, l)| lone_label(l).is_none() && !l.words.is_empty())
                 .filter(|&(_, _, l)| {
                     let (y0, y1) = (l.words[0].y0, l.words[0].y1);
                     let overlap = n.y1.min(y1) - n.y0.max(y0);
