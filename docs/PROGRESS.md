@@ -1,7 +1,7 @@
 # Progress
 
-**Current phase:** 8 — Packaging (done: 0.2.0 released); Phase 9 next; Phase 4 leftovers open
-**Next step:** (1) Owner: try the 0.2.0 Windows zip on Windows 11 (clean machine: VC++ DLLs app-local) and the TUI on both, report what to change. (2) Phase 9 (hardening). Phase 4 leftovers: vertical text, zh tiny vs medium, TW check. Carried over: header/footer re-OCR for single-digit page numbers; drawing light OCR and rotation (ADR-0018/0020).
+**Current phase:** 9 — Hardening and non-patent literature (0.4.0 released; much unreleased in CHANGELOG). Going public is planned and on hold (`docs/GO_PUBLIC.md`).
+**Next step:** on the owner's go, the go-public preparation (`docs/GO_PUBLIC.md`: history rewrite, feedback link, issue templates, 0.5.0); then NPL standards (tables, deep clause numbering) and document kind (`docs/NPL.md` §7); Windows check of ADR-0040 once CI runs.
 
 ## Phase checklist
 - [x] 0. Scaffold (repo, docs, CI, version/build-time)
@@ -17,7 +17,7 @@
 
 ## Open items
 - **Owner's heuristic ideas (2026-11-28): implemented** (ADR-0046): hyphen compounds by their halves, symbol series repair, formula tags. Open: LaTeX for simple formulas or from born-digital/PDF-A structure; test formula tagging on the NPL papers when they arrive (only one formula-bearing document in the eval sets).
-- **Non-patent literature (owner, 2026-11-27):** scientific papers (EPO `XP…`) first: design draft in `docs/NPL.md` (paper detection, patent steps off, tags `[[abstract]]`, `[[section 3.2]]`, `[[references]]`, `[[code]]…[[end code]]`, figure captions, photos left alone); waiting for the owner's examples and answers to its open questions.
+- **Non-patent literature:** papers done (headings, abstract/keywords/references, running headers and journal page numbers, footnotes, multi-line formulas, TeX accents, code blocks: ADR-0047–0053). Open: standards (tables, deep clause numbering, `downloaded by EPO` stamp), document kind, figure/table caption tags, pseudo-code without monospace, the thesis/book/datasheet samples (`docs/NPL.md` §7).
 - **Verify on Windows (ADR-0040):** the Leptonica flood is gone and the bundle is optimised; needs a CI build (owner out of Actions credits since 2026-11-27: don't push until the owner says so).
 - **Thin clean type (ADR-0038 follow-up):** dilation also helped the clean EP raster copy (word F1 +0.011) but hurt the US scan slightly; try a milder or stroke-width-based thickening.
 - **Overlay pages lose Tesseract's paragraph grouping** (lines regrouped by position): a line ending a sentence inside a paragraph starts a new one (`[0003] …images.` / `Captured images…`). Possible fix: keep the scan's Tesseract blocks and insert the overlay lines into them.
