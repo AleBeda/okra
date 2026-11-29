@@ -22,6 +22,10 @@ Settings are a TOML file you can edit (`~/Library/Application Support/okra/setti
 
 A plain-text log, `okra.log`, sits next to the state database (`~/Library/Application Support/okra/`, `%LOCALAPPDATA%\okra\`): for every file the folder it was found in, when it was detected, started and finished, how many pages were OCR'd or born-digital, dithering, the language and the files written.
 
+## Feedback
+
+Bug reports, suggestions and questions are welcome as [issues](https://github.com/AleBeda/okra/issues). Sample PDFs help a lot, but only if they are **not confidential**: share them as a temporary link (Dropbox, WeTransfer, Storage.to) in the issue, never as an attachment — attachments on GitHub are public and hard to remove.
+
 ## Development
 
 macOS (Windows: same steps in Git Bash with Visual Studio Build Tools):

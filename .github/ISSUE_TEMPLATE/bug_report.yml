@@ -1,0 +1,46 @@
+name: Bug report
+description: Something okra does wrong (OCR text, layout, a crash, the terminal UI).
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Sample PDFs:** only if they are **not confidential**, and only
+        as a temporary link (Dropbox, WeTransfer, Storage.to) below — please don't attach PDFs
+        to the issue: attachments on GitHub are public and hard to remove.
+  - type: input
+    id: version
+    attributes:
+      label: okra version
+      description: The first line of `okra --version` (also shown at the top of the terminal UI).
+      placeholder: 0.5.0 (built 2026-…)
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: System
+      options:
+        - macOS (Apple Silicon)
+        - Windows 11
+        - other
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+      description: For text problems, quote the wrong passage and what the page actually says (page number).
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: The file's block from okra.log (next to the state database; see `okra --help`), or the terminal output.
+      render: text
+  - type: input
+    id: sample
+    attributes:
+      label: Sample PDF (temporary link, not confidential)
+      placeholder: https://we.tl/…

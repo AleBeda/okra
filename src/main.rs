@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
     version = LONG_VERSION,
     about,
     long_about = okra::help_overview!(),
+    after_help = "Feedback, bug reports, ideas: https://github.com/AleBeda/okra/issues",
     after_long_help = concat!(
         okra::help_notes!(),
         "\n\nTerminal UI: run okra without a command; press ? there for the keys.\n",

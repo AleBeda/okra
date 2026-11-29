@@ -51,7 +51,10 @@ macro_rules! help_notes {
   Support, Windows %APPDATA%). State: okra/state.sqlite in the local data folder
   (macOS ~/Library/Application Support, Windows %LOCALAPPDATA%), with okra.log next to
   it: per file the folder, when it was detected, started and finished, pages OCR'd or
-  born-digital, dithering, language and the files written."
+  born-digital, dithering, language and the files written.
+- Feedback, bug reports, ideas: https://github.com/AleBeda/okra/issues
+  Sample PDFs only if they are not confidential, as a temporary link (Dropbox,
+  WeTransfer, Storage.to), not attached to the issue (attachments are public)."
     };
 }
 
@@ -134,5 +137,6 @@ mod tests {
             assert!(COMMANDS.contains(c), "{c}");
         }
         assert!(OVERVIEW.contains("X.ORIG.pdf") && NOTES.contains("forget"));
+        assert!(NOTES.contains("https://github.com/AleBeda/okra/issues"));
     }
 }

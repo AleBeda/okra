@@ -1,0 +1,22 @@
+name: Suggestion
+description: An idea for okra (a document type it should handle better, a feature, the UI).
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Sample PDFs:** only if they are **not confidential**, and only as a temporary link
+        (Dropbox, WeTransfer, Storage.to) — please don't attach PDFs to the issue: attachments
+        on GitHub are public and hard to remove.
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: What should okra do, and why would it help?
+    validations:
+      required: true
+  - type: input
+    id: sample
+    attributes:
+      label: Sample PDF (temporary link, not confidential)
+      placeholder: https://we.tl/…

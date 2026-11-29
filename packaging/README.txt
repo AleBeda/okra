@@ -38,6 +38,13 @@ okra.log (plain text) records per file: the folder it was found in, when it was
 detected, started and finished, the pages OCR'd or born-digital, dithering, the
 language and the files written (renamed to okra.log.1 beyond 5 MB).
 
+Feedback
+--------
+Bug reports, suggestions and questions: https://github.com/AleBeda/okra/issues
+Sample PDFs help a lot, but only if they are not confidential: share them as a
+temporary link (Dropbox, WeTransfer, Storage.to) in the issue, never as an
+attachment (attachments on GitHub are public and hard to remove).
+
 Licenses
 --------
 okra is MIT licensed (LICENSE). It includes Tesseract, Leptonica, ONNX Runtime,
