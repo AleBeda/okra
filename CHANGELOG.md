@@ -4,6 +4,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 ### Added
+- Non-patent literature: the EPO's stamp (`XP-002464573`, `downloaded by EPO on …`) is tagged `[[epo stamp]]`.
 - Tables with drawn cell borders (born-digital PDFs, most standards) are written as tables (Markdown pipe tables, readable in the .txt too) between `[[table]]` and `[[end table]]`, instead of as scrambled cell fragments; a table running on to the next page is one table.
 - Standards: tables of contents are tagged `[[contents]]` (their entries are no longer taken for section headings), and bitstream syntax tables (`for (…) {`, `avatarCount 16 uimsbf`) are kept as code with their columns.
 

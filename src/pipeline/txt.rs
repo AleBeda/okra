@@ -82,6 +82,11 @@ pub fn declaration(source: &str, paragraphs: &[Paragraph], markdown: bool) -> St
     if used(|m| matches!(m, Marker::Abstract | Marker::Keywords)) {
         say("[[abstract]] and [[keywords]] mark the abstract and the keywords.");
     }
+    if used(|m| matches!(m, Marker::Stamp)) {
+        say(
+            "[[epo stamp]] marks the stamp the EPO added to the document (its XP number, the download date): not part of the document.",
+        );
+    }
     if used(|m| matches!(m, Marker::Contents)) {
         say(
             "[[contents]] marks a table of contents: a list of headings and page numbers, not text.",
@@ -150,6 +155,8 @@ pub enum Marker {
     Keywords,
     References,
     Contents,
+    /// The EPO's stamp on non-patent literature (`sections::epo_stamp`).
+    Stamp,
 }
 
 impl From<sections::Kind> for Marker {
@@ -180,6 +187,7 @@ impl Marker {
             Marker::Keywords => "[[keywords]]".into(),
             Marker::References => "[[references]]".into(),
             Marker::Contents => "[[contents]]".into(),
+            Marker::Stamp => "[[epo stamp]]".into(),
             Marker::Footnote => "[[footnote]]".into(),
             Marker::Code => "[[code]]".into(),
             Marker::EndCode => "[[end code]]".into(),
@@ -676,7 +684,11 @@ fn tag_run_in(paragraphs: &mut [Paragraph]) {
             .iter()
             .any(|m| matches!(m, Marker::Abstract | Marker::Keywords | Marker::References));
         let rest = p.text.trim_start_matches([MARK, ' ']);
-        let Some(kind) = sections::run_in(rest).filter(|_| !tagged) else {
+        let marker = if sections::epo_stamp(rest) {
+            Marker::Stamp
+        } else if let Some(kind) = sections::run_in(rest).filter(|_| !tagged) {
+            Marker::from(kind)
+        } else {
             continue;
         };
         let lead = p.text[..p.text.len() - rest.len()]
@@ -684,7 +696,7 @@ fn tag_run_in(paragraphs: &mut [Paragraph]) {
             .filter(|&c| c == MARK)
             .count();
         p.text = format!("{} {rest}", marks(lead + 1));
-        p.markers.insert(lead, Marker::from(kind));
+        p.markers.insert(lead, marker);
     }
 }
 

@@ -41,6 +41,7 @@ fn body(text: &str) -> String {
             "[[keywords]]",
             "[[references]]",
             "[[contents]]",
+            "[[epo stamp]]",
             "[[footnote]]",
             "[[code]]",
             "[[end code]]",

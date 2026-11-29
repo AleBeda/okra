@@ -194,6 +194,17 @@ pub fn headings(lines: &[Line], body: f32) -> Vec<(usize, usize, Kind)> {
     out
 }
 
+/// Whether a paragraph is the stamp the EPO adds to non-patent literature: `XP-002464573`
+/// (scans) or `server date 20100827; downloaded by EPO on 20190807` (standards).
+pub fn epo_stamp(paragraph: &str) -> bool {
+    let t = paragraph.trim();
+    let xp = t
+        .strip_prefix("XP")
+        .map(|r| r.trim_start_matches(['-', ' ']))
+        .is_some_and(|n| (6..=9).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit()));
+    xp || t.starts_with("server date") && t.contains("downloaded by EPO")
+}
+
 /// A label that starts a paragraph (`Abstract—Ultrasonic…`, `Abstract: This paper…`,
 /// `Keywords: assembly…`, `Index Terms— …`, `References 1. Chiacchio…`), for headings run
 /// into their text.
@@ -312,6 +323,18 @@ mod tests {
             None
         );
         assert_eq!(heading("2. NTRRNET MODULE || | !", OCR), None);
+    }
+
+    #[test]
+    fn epo_stamps() {
+        assert!(epo_stamp("XP-002464573"));
+        assert!(epo_stamp(
+            "server date 20100827; downloaded by EPO on 20190807"
+        ));
+        assert!(!epo_stamp(
+            "XP-002464573, cited in the search report, discloses"
+        ));
+        assert!(!epo_stamp("XP 12"));
     }
 
     #[test]
