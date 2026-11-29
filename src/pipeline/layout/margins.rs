@@ -215,11 +215,12 @@ pub fn page_label(
     for line in footer.iter().chain(header) {
         for w in isolated(line, 2.0 * line_height) {
             let t = w.text.as_str();
-            if let Some(n) = Some(t)
-                .filter(|_| std::ptr::eq(w, &line.words[0]))
-                .and_then(|t| t.strip_prefix('('))
-                .and_then(|t| t.strip_suffix(')'))
-                .and_then(number)
+            let first = std::ptr::eq(w, &line.words[0]);
+            if first
+                && let Some(n) = t
+                    .strip_prefix('(')
+                    .and_then(|t| t.strip_suffix(')'))
+                    .and_then(number)
             {
                 return Some(n.to_string());
             }
