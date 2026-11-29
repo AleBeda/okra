@@ -19,3 +19,16 @@ Detect dithering per page before OCR: share of tiny enclosed white holes per uni
 - **Data:** dithered pages with a known text. Best: the same document as a born-digital publication: e.g. the EP A1 (or WO) publication of EP24727998 from the EP Register / Espacenet (owner to download into `tests/corpus/dither/`), page-aligned like the other layout references. Plus 1–2 more dithered EPO scans with references, and the clean sets of `scripts/layout_eval.sh` as a no-harm check.
 - **Metrics:** word F1 and 4-gram F1 (as `layout_eval`), paragraph-number recall (`[0001]` misreads), and milliseconds per page for the preprocessing and for OCR (preprocessing can change OCR time too).
 - **Procedure:** an `examples/dither_eval.rs` that renders each page, applies each method (with its parameters), OCRs it and scores it; a table in `docs/BENCHMARK.md`. Pick the method with the best F1 gain per millisecond; gate the dithered set in `layout_eval.sh`.
+
+## Thin clean type (follow-up, 2026-11-29): closed, no change
+Question (ADR-0038 open item): should clean, thin type be thickened too? `dither_eval`, word F1, none → 3×3 dilation (2×2 in brackets):
+
+| set | none | dilate | |
+|---|---|---|---|
+| EP A1 image copy (pp. 2–27) | 0.9656 | 0.9771 (+0.0115) | 2×2: 0.9743 |
+| EP B1 image copy (pp. 3–30) | 0.9581 | 0.9683 (+0.0102) | |
+| US5913228 scan (pp. 11–17) | 0.8675 | 0.8666 (−0.0009) | 2×2: 0.8667 |
+| US_9977536_B2 scan (pp. 34–55) | 0.9979 | 0.9974 (−0.0005) | |
+| DE_202013012697_U1 scan (pp. 2–37, eng model) | 0.8977 | 0.8955 (−0.0022) | |
+
+The gain is on the EP "image copies" — okra's own anti-aliased greyscale renders of the born-digital documents (`tests/derived/*.image.pdf`), not real EPO raster files — and every real scan loses a little. No page feature separates the two groups: stroke width (median horizontal ink run 3 px everywhere, DE 4), pinholes per ink pixel (0.0041–0.0054), grey share at stroke edges (EP 0.28, US 0.66–0.77, DE 0). Kept as is: thickening only on dithered pages. Reopen if real EPO raster copies with thin type turn up.
