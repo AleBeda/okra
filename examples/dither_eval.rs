@@ -44,6 +44,8 @@ fn body(text: &str) -> String {
             "[[footnote]]",
             "[[code]]",
             "[[end code]]",
+            "[[table]]",
+            "[[end table]]",
         ]
         .iter()
         .filter_map(|m| rest.find(m))

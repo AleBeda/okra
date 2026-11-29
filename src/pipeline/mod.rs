@@ -17,6 +17,7 @@ pub mod raster;
 pub mod render;
 pub mod sections;
 pub mod series;
+pub mod tables;
 pub mod txt;
 
 use anyhow::Result;
@@ -115,7 +116,10 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
     if kind == PageKind::Digital {
         let (glyphs, w, h) = render.glyphs(path, index)?;
         return Ok(if glyphs.iter().any(|g| !g.c.is_whitespace()) {
-            Page::Digital(layout::analyze(&digital::page_text(&glyphs, w, h)))
+            let mut layout = layout::analyze(&digital::page_text(&glyphs, w, h));
+            let lines: Vec<&ocr::Line> = layout.body.iter().flat_map(|b| &b.lines).collect();
+            layout.tables = tables::detect(&render.rules(path, index)?, &lines);
+            Page::Digital(layout)
         } else {
             Page::Extracted(render.text(path, index)?)
         });

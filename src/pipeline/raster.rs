@@ -152,6 +152,35 @@ fn clipped_away(ch: &PdfPageTextChar) -> bool {
     x0 <= x1 && !(x0..=x1).contains(&cx) || y0 <= y1 && !(y0..=y1).contains(&cy)
 }
 
+/// The page's thin vector paths — table rules — as boxes (x0, y0, x1, y1) in the pixels of
+/// the image `render_gray` would produce at `dpi`, like `glyphs`.
+pub fn rules(page: &PdfPage, dpi: u32) -> Result<Vec<[f32; 4]>> {
+    let config = render_config(page, dpi);
+    let mut out = Vec::new();
+    for o in page.objects().iter() {
+        if o.object_type() != PdfPageObjectType::Path {
+            continue;
+        }
+        let Ok(b) = PdfPageObjectCommon::bounds(&o) else {
+            continue;
+        };
+        let (w, h) = (b.width().value, b.height().value);
+        // Thin in one direction (~1.5 pt), longer in the other.
+        if !(w <= 1.5 && h > 2.0 || h <= 1.5 && w > 2.0) {
+            continue;
+        }
+        let (ax, ay) = page.points_to_pixels(b.left(), b.top(), &config)?;
+        let (bx, by) = page.points_to_pixels(b.right(), b.bottom(), &config)?;
+        out.push([
+            ax.min(bx) as f32,
+            ay.min(by) as f32,
+            ax.max(bx) as f32,
+            ay.max(by) as f32,
+        ]);
+    }
+    Ok(out)
+}
+
 /// How a page is processed (ADR-0015, ADR-0037).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PageKind {

@@ -75,6 +75,8 @@ pub struct PageLayout {
     pub drawing: Option<drawings::Sheet>,
     /// The flowchart on the page as mermaid, if asked for and found (ADR-0042).
     pub flowchart: Option<String>,
+    /// Ruled tables of a born-digital page (`pipeline::tables`).
+    pub tables: Vec<crate::pipeline::tables::Table>,
 }
 
 impl PageLayout {
@@ -588,6 +590,7 @@ pub fn analyze(page: &PageText) -> PageLayout {
         evidence: ev,
         drawing: None,
         flowchart: None,
+        tables: Vec::new(),
     };
     let lines: Vec<Line> = all_lines().cloned().collect();
     ev.figure_line = drawings::has_figure_line(&lines);
@@ -728,5 +731,6 @@ pub fn analyze(page: &PageText) -> PageLayout {
         evidence: ev,
         drawing: None,
         flowchart: None,
+        tables: Vec::new(),
     }
 }

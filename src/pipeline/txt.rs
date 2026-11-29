@@ -15,7 +15,7 @@
 
 use crate::eval::dehyphenate_keeping;
 use crate::pipeline::layout::{PageLayout, digital::cjk, pages::PageNumber};
-use crate::pipeline::{claims, code, fixups, footnotes, formulas, sections};
+use crate::pipeline::{claims, code, fixups, footnotes, formulas, sections, tables};
 use crate::version::VERSION;
 
 /// A page for the text writers: laid out (OCR'd or born-digital), or raw extracted text.
@@ -93,6 +93,12 @@ pub fn declaration(source: &str, paragraphs: &[Paragraph], markdown: bool) -> St
              works, whose words are not this document's own content.",
         );
     }
+    if used(|m| matches!(m, Marker::Table)) {
+        say(
+            "[[table]] … [[end table]] enclose a table, as a pipe table (first row: the \
+             header; a cell spanning columns or rows appears in one of them).",
+        );
+    }
     if used(|m| matches!(m, Marker::Code)) {
         say(
             "[[code]] … [[end code]] enclose program code (set in a monospace font), with its \
@@ -135,6 +141,9 @@ pub enum Marker {
     /// Program code, verbatim, between these two (`pipeline::code`).
     Code,
     EndCode,
+    /// A ruled table as a pipe table, between these two (`pipeline::tables`).
+    Table,
+    EndTable,
     /// NPL headings (`pipeline::sections`).
     Section(Option<String>),
     Abstract,
@@ -174,6 +183,8 @@ impl Marker {
             Marker::Footnote => "[[footnote]]".into(),
             Marker::Code => "[[code]]".into(),
             Marker::EndCode => "[[end code]]".into(),
+            Marker::Table => "[[table]]".into(),
+            Marker::EndTable => "[[end table]]".into(),
         }
     }
 }
@@ -203,8 +214,9 @@ impl Paragraph {
         if self.raw {
             return self.text.clone();
         }
-        // Code is written as it is: no escaping.
-        let verbatim = self.markers.contains(&Marker::Code);
+        // Code and tables are written as they are: no escaping.
+        let verbatim =
+            self.markers.contains(&Marker::Code) || self.markers.contains(&Marker::Table);
         let mut out = String::new();
         let mut markers = self.markers.iter();
         for (i, line) in self.text.split('\n').enumerate() {
@@ -256,6 +268,8 @@ pub fn paragraphs(pages: &[PageContent], mermaid: bool) -> Vec<Paragraph> {
     // bibliography.
     let mut notes: Vec<(usize, Paragraph)> = Vec::new();
     let mut in_refs = false;
+    // The last table written (index into `out`, columns), for tables running on.
+    let mut last_table: Option<(usize, usize)> = None;
     // Words written inside a line: a line-end hyphen is kept if the document writes the
     // hyphenated form more often than the joined one (ADR-0033).
     let lines: Vec<String> = pages
@@ -362,6 +376,30 @@ pub fn paragraphs(pages: &[PageContent], mermaid: bool) -> Vec<Paragraph> {
                     }
                 }
                 let mut open_code: Option<(usize, usize)> = None;
+                // Tables (not those that are mostly syntax code: those stay code blocks),
+                // and which are written already.
+                let page_tables: Vec<&tables::Table> = layout
+                    .tables
+                    .iter()
+                    .filter(|t| {
+                        let inside: Vec<(usize, usize)> = blocks
+                            .iter()
+                            .enumerate()
+                            .flat_map(|(b, ls)| {
+                                ls.iter()
+                                    .enumerate()
+                                    .filter(|(_, l)| tables::holds(t, l))
+                                    .map(move |(l, _)| (b, l))
+                            })
+                            .collect();
+                        let code = inside
+                            .iter()
+                            .filter(|&&(b, l)| code_region[b][l].is_some())
+                            .count();
+                        2 * code <= inside.len()
+                    })
+                    .collect();
+                let mut written = vec![false; page_tables.len()];
                 // The formula region last written, and its paragraph (index into `out`).
                 let mut open_formula: Option<(usize, usize)> = None;
                 for (bi, b) in layout.body.iter().enumerate() {
@@ -384,7 +422,25 @@ pub fn paragraphs(pages: &[PageContent], mermaid: bool) -> Vec<Paragraph> {
                         .iter()
                         .map(|(f, l, k)| (*f, *l, Marker::from(k.clone()), None))
                         .collect();
-                    // Code first: its lines are neither headings nor formulas.
+                    // Tables first, then code: their lines are neither headings nor formulas.
+                    let mut l = 0;
+                    while l < all.len() {
+                        let Some(t) = page_tables.iter().position(|t| tables::holds(t, &all[l]))
+                        else {
+                            l += 1;
+                            continue;
+                        };
+                        let first = l;
+                        while l + 1 < all.len() && tables::holds(page_tables[t], &all[l + 1]) {
+                            l += 1;
+                        }
+                        found.retain(|(a, z, ..)| *z < first || *a > l);
+                        found.push((first, l, Marker::Table, Some(t)));
+                        l += 1;
+                    }
+                    let in_table = |a: usize, z: usize| {
+                        (a..=z).any(|i| page_tables.iter().any(|t| tables::holds(t, &all[i])))
+                    };
                     let mut l = 0;
                     while l < all.len() {
                         let Some(r) = code_region[bi][l] else {
@@ -395,8 +451,10 @@ pub fn paragraphs(pages: &[PageContent], mermaid: bool) -> Vec<Paragraph> {
                         while l + 1 < all.len() && code_region[bi][l + 1] == Some(r) {
                             l += 1;
                         }
-                        found.retain(|(a, z, ..)| *z < first || *a > l);
-                        found.push((first, l, Marker::Code, Some(r)));
+                        if !in_table(first, l) {
+                            found.retain(|(a, z, ..)| *z < first || *a > l);
+                            found.push((first, l, Marker::Code, Some(r)));
+                        }
                         l += 1;
                     }
                     let in_code =
@@ -414,6 +472,7 @@ pub fn paragraphs(pages: &[PageContent], mermaid: bool) -> Vec<Paragraph> {
                         }
                         if !heads.iter().any(|(a, z, _)| first <= *z && *a <= l)
                             && !in_code(first, l)
+                            && !in_table(first, l)
                         {
                             let number = regions.numbers[r].clone();
                             found.push((first, l, Marker::Formula(number), Some(r)));
@@ -450,6 +509,50 @@ pub fn paragraphs(pages: &[PageContent], mermaid: bool) -> Vec<Paragraph> {
                                 .iter()
                                 .map(|l| sanitize(&l.text()))
                                 .collect();
+                            if marker == Marker::Table {
+                                // Written once, where its first line is; its other lines go.
+                                let t = region.unwrap_or(0);
+                                let cols = page_tables[t].rows[0].len();
+                                // Continued from the previous page (the paragraph just
+                                // written is a table with as many columns): its rows join
+                                // it, and the page marker waits for what follows.
+                                let continued = !written[t]
+                                    && last_table.is_some_and(|(at, n)| {
+                                        at + 1 == out.len() && n == cols && cur.is_empty()
+                                    })
+                                    && pending.iter().all(|m| matches!(m, Marker::Page(_)));
+                                if continued {
+                                    written[t] = true;
+                                    let (at, _) = last_table.unwrap();
+                                    let rows: Vec<String> =
+                                        sanitize(&tables::pipe_table(page_tables[t]))
+                                            .lines()
+                                            .enumerate()
+                                            .filter(|(i, _)| *i != 1)
+                                            .map(|(_, l)| l.to_string())
+                                            .collect();
+                                    let text = &mut out[at].text;
+                                    text.truncate(text.len() - MARK.len_utf8() - 1);
+                                    *text += &format!("\n{}\n{MARK}", rows.join("\n"));
+                                } else if !written[t] {
+                                    written[t] = true;
+                                    last_table = Some((out.len(), cols));
+                                    pending.push(Marker::Table);
+                                    let mut markers = std::mem::take(&mut pending);
+                                    markers.push(Marker::EndTable);
+                                    out.push(Paragraph {
+                                        text: format!(
+                                            "{}\n{}\n{MARK}",
+                                            marks(markers.len() - 1),
+                                            sanitize(&tables::pipe_table(page_tables[t]))
+                                        ),
+                                        markers,
+                                        raw: false,
+                                    });
+                                }
+                                start = last + 1;
+                                continue;
+                            }
                             if marker == Marker::Code {
                                 let lines: Vec<String> = (first..=last)
                                     .map(|i| code_lines[&(bi, i)].clone())
@@ -789,6 +892,7 @@ pub(crate) mod tests {
             evidence: Evidence::default(),
             drawing: None,
             flowchart: None,
+            tables: Vec::new(),
         }
     }
 

@@ -50,6 +50,7 @@ fn load(path: &Path) -> PageLayout {
             evidence: Evidence::default(),
             drawing: None,
             flowchart: None,
+            tables: Vec::new(),
         }
     } else {
         layout::analyze(&page)
@@ -84,6 +85,8 @@ fn strip_markers(line: &str) -> String {
         "[[footnote]]",
         "[[code]]",
         "[[end code]]",
+        "[[table]]",
+        "[[end table]]",
     ]
     .iter()
     .filter_map(|m| rest.find(m))
