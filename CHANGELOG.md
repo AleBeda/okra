@@ -4,6 +4,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 ### Fixed
+- edrex files: paragraphs are no longer split at every line on double-spaced pages; claims headed `Claims 1. …` are tagged.
+- German utility models set in a monospace font: the claims are no longer taken for program code.
 - Drawing sheets: an almost empty text page is no longer taken for a drawing sheet, and sheets OCR can't read (rotated) are recognised by their label or position (edrex: all sheets now numbered).
 ### Added
 - With `--mermaid`, flowcharts in papers and other non-patent literature too, when the diagram is unmistakable.

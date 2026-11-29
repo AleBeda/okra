@@ -309,6 +309,20 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
         .map(|l| l.text())
         .collect();
     let counts = fixups::word_counts(lines.iter().map(String::as_str));
+    // Monospace marks code unless the document is set mostly in it (decided once).
+    let mono_code = code::mono_marks_code(
+        pages
+            .iter()
+            .filter_map(|p| match p {
+                PageContent::Layout(l) => Some(l),
+                PageContent::Extracted(_) => None,
+            })
+            .flat_map(|l| {
+                l.body
+                    .iter()
+                    .flat_map(|b| b.lines.iter().flat_map(|l| &l.words))
+            }),
+    );
     // Compounds by their halves only where compounds are hyphenated (English, French).
     let sample: String = lines
         .iter()
@@ -381,7 +395,7 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                 let body = sizes.get(sizes.len() / 2).copied().unwrap_or(0.0);
                 let regions = formulas::regions(&blocks);
                 // Code regions, and each code line's text indented over its whole region.
-                let code_region = code::regions(&blocks, npl);
+                let code_region = code::regions(&blocks, npl, mono_code);
                 let mut code_lines: std::collections::HashMap<(usize, usize), String> =
                     Default::default();
                 {

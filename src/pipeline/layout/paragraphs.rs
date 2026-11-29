@@ -243,8 +243,30 @@ fn line_start(line: &Line) -> Start {
             Some(n) if n.chars().all(|c| c.is_ascii_digit()) && words.next().is_some_and(lower) => {
                 Start::Lower
             }
-            _ => Start::Bracket,
+            _ => {
+                // An item marker: `(45)`, `(a)`, `(iv)`, `[0012]`, `【図1】`. An aside or
+                // abbreviation in parentheses runs on (`(e.g., wheel type`, `(MCU), a`).
+                let inner = first
+                    .trim_start_matches(['(', '['])
+                    .trim_end_matches([')', ']', ',', ';', '.']);
+                let marker = !first.starts_with('(')
+                    || inner.chars().all(|c| c.is_ascii_digit())
+                    || inner.chars().count() == 1
+                    || !inner.is_empty() && inner.chars().all(|c| "ivxlc".contains(c))
+                    || !first.contains(')');
+                if marker {
+                    Start::Bracket
+                } else if lower(inner) {
+                    Start::Lower
+                } else {
+                    Start::Other
+                }
+            }
         };
+    }
+    // A reference numeral before a lower-case word (`140 may be implemented`) runs on.
+    if first.chars().all(|c| c.is_ascii_digit()) && words.next().is_some_and(lower) {
+        return Start::Lower;
     }
     if lower(first) {
         Start::Lower

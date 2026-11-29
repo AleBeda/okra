@@ -8,7 +8,7 @@
 //! 3. Consecutive lines are grouped into blocks as for born-digital pages.
 
 use super::digital::{blocks, extent};
-use crate::pipeline::ocr::{Line, PageText};
+use crate::pipeline::ocr::{Line, PageText, Paragraph};
 
 /// Minimum share of lines lying within each half for a two-column page.
 const COLUMN_SHARE: f32 = 0.25;
@@ -101,14 +101,75 @@ pub fn arrange(lines: Vec<Line>, width: u32, height: u32) -> PageText {
 }
 
 /// A scan's OCR (`scan`) and the PDF text drawn over it (`text`: an edrex header and
-/// edits, ADR-0037) as one page: all lines, merged where they share a baseline (an edit
-/// inserted into a scanned line), in reading order.
+/// edits, ADR-0037) as one page. The scan's paragraphs (Tesseract's grouping) stay the
+/// blocks — rebuilding blocks from gaps splits the double-spaced pages at every line — and
+/// each PDF line goes where it belongs: into the scanned line on its baseline (an edit
+/// inserted into a line), else into the scan paragraph whose lines it lies between, else
+/// into a block of its own (the header), all by position.
 pub fn overlay(scan: &PageText, text: &PageText) -> PageText {
-    let lines = [scan, text]
+    let mut blocks: Vec<Paragraph> = scan
+        .paragraphs
         .iter()
-        .flat_map(|p| p.paragraphs.iter().flat_map(|b| b.lines.iter().cloned()))
+        .filter(|p| p.lines.iter().any(|l| !l.words.is_empty()))
+        .cloned()
         .collect();
-    arrange(lines, scan.width, scan.height)
+    let span = |b: &Paragraph| {
+        let ys = b.lines.iter().map(extent);
+        let (mut y0, mut y1) = (f32::MAX, f32::MIN);
+        for (_, a, _, z) in ys {
+            (y0, y1) = (y0.min(a), y1.max(z));
+        }
+        (y0, y1)
+    };
+    for l in text.paragraphs.iter().flat_map(|p| &p.lines) {
+        if l.words.is_empty() {
+            continue;
+        }
+        let (_, y0, _, y1) = extent(l);
+        let cy = (y0 + y1) / 2.0;
+        // 1. On a scanned line's baseline.
+        let same = blocks
+            .iter_mut()
+            .flat_map(|b| b.lines.iter_mut())
+            .find(|m| {
+                let (_, my0, _, my1) = extent(m);
+                y1.min(my1) - y0.max(my0) >= 0.5 * (y1 - y0).min(my1 - my0)
+            });
+        if let Some(m) = same {
+            m.words.extend(l.words.iter().cloned());
+            m.words.sort_by(|a, b| a.x0.total_cmp(&b.x0));
+            continue;
+        }
+        // 2. Between the lines of a scan paragraph.
+        if let Some(b) = blocks.iter_mut().find(|b| {
+            let (a, z) = span(b);
+            cy > a && cy < z
+        }) {
+            let at = b
+                .lines
+                .iter()
+                .position(|m| extent(m).1 > y0)
+                .unwrap_or(b.lines.len());
+            b.lines.insert(at, l.clone());
+            continue;
+        }
+        // 3. A block of its own, before the first block below it.
+        let at = blocks
+            .iter()
+            .position(|b| span(b).0 > y0)
+            .unwrap_or(blocks.len());
+        blocks.insert(
+            at,
+            Paragraph {
+                lines: vec![l.clone()],
+            },
+        );
+    }
+    PageText {
+        width: scan.width,
+        height: scan.height,
+        paragraphs: blocks,
+    }
 }
 
 #[cfg(test)]

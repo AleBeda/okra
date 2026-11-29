@@ -20,7 +20,7 @@
 - **Non-patent literature:** papers done (headings, abstract/keywords/references, running headers and journal page numbers, footnotes, multi-line formulas, TeX accents, code blocks: ADR-0047–0053). Open: standards (tables, deep clause numbering, `downloaded by EPO` stamp), document kind, figure/table caption tags, pseudo-code without monospace, the thesis/book/datasheet samples (`docs/NPL.md` §7).
 - **Windows (ADR-0040):** CI on the public repo (2026-11-29) ran the tests with real OCR on Windows: no Leptonica flood. Owner may still try the 0.5.0 zip by hand.
 - **Thin clean type (ADR-0038 follow-up):** dilation also helped the clean EP raster copy (word F1 +0.011) but hurt the US scan slightly; try a milder or stroke-width-based thickening.
-- **Overlay pages lose Tesseract's paragraph grouping** (lines regrouped by position): a line ending a sentence inside a paragraph starts a new one (`[0003] …images.` / `Captured images…`). Possible fix: keep the scan's Tesseract blocks and insert the overlay lines into them.
+- **Overlay paragraphs:** fixed 2026-11-29 (ADR-0058); left: an attorney reference glued into a text line by Tesseract.
 - **edrex leftover (ADR-0037):** drawing sheets keep their edrex header in the PDF layer (text files describe sheets, so harmless). EP25168970 checked end to end 2026-11-29 (ADR-0057).
 - **`log,(` for `log₂(` (us_a, ADR-0033):** subscript 2 read as a comma (7× in US5913228); not repaired, a guess could be wrong elsewhere.
 - **Korean line joins (ADR-0032):** Korean lines are joined without a space, which glues two words when the line breaks between words (`순서도` + `도 6은` → `순서도도 6은`); Korean breaks lines both inside and between words. Needs evidence beyond the text (e.g. line fill, a dictionary); low priority.
@@ -198,3 +198,4 @@
 - 2026-11-29: open tables (horizontal rules only) as pipe tables too (ADR-0055 addendum); EPO stamp tagged.
 - 2026-11-29: ADR-0056 document kind (`pipeline::kind`) decided in `plan`; patent-only and NPL-only heuristics gated; per-page cost of the heuristics measured (negligible).
 - 2026-11-29: flowcharts in NPL when obvious; ADR-0057 drawing-sheet fixes (lone pages, joins by number and header label), edrex EP25168970 fully right.
+- 2026-11-29: ADR-0058 edrex paragraphs (scan's paragraphs kept, numbered-document joining, line-start rules), claims heading glued, monospace code decided per document (DE claims fixed).

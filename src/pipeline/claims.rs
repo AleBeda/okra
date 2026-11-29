@@ -303,6 +303,19 @@ pub fn leading_number(text: &str) -> Option<u32> {
             return digits(t[i + label.len()..].trim_start()).map(|(n, _)| n);
         }
     }
+    // The claims heading glued on by OCR (`Claims 1. A mobile robot`).
+    let t = [
+        "Claims",
+        "CLAIMS",
+        "Patentansprüche",
+        "PATENTANSPRÜCHE",
+        "Revendications",
+        "REVENDICATIONS",
+    ]
+    .iter()
+    .find_map(|h| t.strip_prefix(h))
+    .map(|r| r.trim_start_matches([':', ' ']).to_string())
+    .unwrap_or(t);
     let (n, len) = digits(&t)?;
     let rest = &t[len..];
     let rest = rest.strip_prefix(' ').unwrap_or(rest);
@@ -318,6 +331,11 @@ mod tests {
 
     #[test]
     fn numbers() {
+        assert_eq!(
+            leading_number("Claims 1. A mobile robot (100), comprising:"),
+            Some(1)
+        );
+        assert_eq!(leading_number("CLAIMS: 1. A method"), Some(1));
         assert_eq!(
             leading_number("1. A wireless keyboard (1), comprising:"),
             Some(1)

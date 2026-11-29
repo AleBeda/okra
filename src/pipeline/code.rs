@@ -9,7 +9,7 @@ use crate::pipeline::ocr::Line;
 /// monospace inside a sentence is not: `constrain_set3_flag shall all be set to 0.`).
 const MONO_SHARE: f32 = 0.8;
 
-fn is_code(l: &Line, syntax_tables: bool) -> bool {
+fn is_code(l: &Line, syntax_tables: bool, mono_counts: bool) -> bool {
     let chars = |w: &&crate::pipeline::ocr::Word| w.text.chars().count();
     let all: usize = l.words.iter().map(|w| chars(&w)).sum();
     let mono: usize = l
@@ -18,7 +18,8 @@ fn is_code(l: &Line, syntax_tables: bool) -> bool {
         .filter(|w| w.style.mono)
         .map(|w| chars(&w))
         .sum();
-    all > 0 && mono as f32 >= MONO_SHARE * all as f32 || syntax_tables && syntax(&l.text())
+    mono_counts && all > 0 && mono as f32 >= MONO_SHARE * all as f32
+        || syntax_tables && syntax(&l.text())
 }
 
 /// A short statement (`avatar();`, `numBands;`): code only beside other code — alone it may
@@ -71,6 +72,16 @@ fn syntax(text: &str) -> bool {
     control || mnemonic || header || name
 }
 
+/// Whether monospace marks code in a document: unless most of its words are monospace.
+pub fn mono_marks_code<'a>(words: impl Iterator<Item = &'a crate::pipeline::ocr::Word>) -> bool {
+    let (mut mono, mut all) = (0usize, 0usize);
+    for w in words {
+        all += 1;
+        mono += usize::from(w.style.mono);
+    }
+    2 * mono < all.max(1)
+}
+
 /// Code punctuation: a single monospace line counts as code only with some.
 fn punctuated(l: &Line) -> bool {
     l.text()
@@ -82,7 +93,13 @@ fn punctuated(l: &Line) -> bool {
 /// block `b`.
 /// `syntax_tables`: also syntax set in ordinary fonts (standards; not patents, whose claims
 /// can look like statements).
-pub fn regions(page: &[&[Line]], syntax_tables: bool) -> Vec<Vec<Option<usize>>> {
+/// `mono_counts`: monospace marks code (false in a document set mostly in a monospace
+/// font, such as a German utility model in Courier: `mono_marks_code`).
+pub fn regions(
+    page: &[&[Line]],
+    syntax_tables: bool,
+    mono_counts: bool,
+) -> Vec<Vec<Option<usize>>> {
     // Per line: 2 code, 1 a statement (code only beside code), 0 not code.
     let flat: Vec<(usize, usize, u8)> = page
         .iter()
@@ -92,7 +109,7 @@ pub fn regions(page: &[&[Line]], syntax_tables: bool) -> Vec<Vec<Option<usize>>>
                 (
                     b,
                     i,
-                    if is_code(l, syntax_tables) {
+                    if is_code(l, syntax_tables, mono_counts) {
                         2
                     } else {
                         u8::from(statement(l))
@@ -235,7 +252,7 @@ mod tests {
         ];
         let prose = vec![line("The syntax of the box is as follows.", 0, false)];
         let page: Vec<&[Line]> = vec![&claim, &prose, &table];
-        let r = regions(&page, true);
+        let r = regions(&page, true, true);
         assert_eq!(r[0], vec![None]);
         assert_eq!(r[2], vec![Some(0); 3]);
     }
@@ -251,7 +268,7 @@ mod tests {
         ];
         let inline = vec![line("constrain_set3_flag shall all be set to 0.", 0, false)];
         let page: Vec<&[Line]> = vec![&prose, &listing, &inline];
-        let r = regions(&page, true);
+        let r = regions(&page, true, true);
         assert_eq!(r[1], vec![Some(0); 4]);
         assert_eq!((r[0][0], r[2][0]), (None, None));
         let lines: Vec<&Line> = listing.iter().collect();

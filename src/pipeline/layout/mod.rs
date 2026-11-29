@@ -152,6 +152,7 @@ pub fn reconcile(pages: &mut [Option<&mut PageLayout>]) -> Reconciled {
         }
     }
     let page_continuations = join_pages(pages);
+    join_unnumbered(pages);
     describe_drawings(pages);
     Reconciled {
         numbering,
@@ -322,6 +323,57 @@ fn describe_drawings(pages: &mut [Option<&mut PageLayout>]) {
     }
 }
 
+/// In a document that numbers its paragraphs (`[0012]`: at least 10 blocks and 30% of all
+/// start with a number), a block that starts without one continues the paragraph before —
+/// OCR breaks double-spaced paragraphs at wide gaps — unless it is a claim (`12.`), an item
+/// (`(a)`, a bracket), or a heading (one line of at most eight words, no final full stop).
+/// Drawing sheets are left alone. Returns how many blocks were joined.
+fn join_unnumbered(pages: &mut [Option<&mut PageLayout>]) -> usize {
+    let first_word = |b: &Block| {
+        b.lines
+            .first()
+            .and_then(|l| l.words.first())
+            .map(|w| w.text.clone())
+    };
+    let text_blocks = || {
+        pages
+            .iter()
+            .flatten()
+            .filter(|l| l.drawing.is_none())
+            .flat_map(|l| l.body.iter())
+    };
+    let all = text_blocks().count();
+    let numbered = text_blocks()
+        .filter(|b| first_word(b).is_some_and(|w| paranum::is_paragraph_number(&w)))
+        .count();
+    if numbered < 10 || 10 * numbered < 3 * all {
+        return 0;
+    }
+    let mut joined = 0;
+    let mut seen_number = false;
+    for l in pages.iter_mut().flatten().filter(|l| l.drawing.is_none()) {
+        for b in &mut l.body {
+            let Some(w) = first_word(b) else { continue };
+            if paranum::is_paragraph_number(&w) {
+                seen_number = true;
+                continue;
+            }
+            let claim =
+                w.trim_end_matches('.').chars().all(|c| c.is_ascii_digit()) && w.ends_with('.');
+            let item = w.starts_with(['(', '[', '【']) || w.ends_with(')');
+            let text: String = b.lines.iter().map(Line::text).collect::<Vec<_>>().join(" ");
+            let heading = b.lines.len() == 1
+                && text.split_whitespace().count() <= 8
+                && !text.trim_end().ends_with(['.', ',', ';', ':']);
+            if seen_number && !b.continues && !claim && !item && !heading {
+                b.continues = true;
+                joined += 1;
+            }
+        }
+    }
+    joined
+}
+
 /// Sets `continues` on the first body block of each text page that carries on the last
 /// paragraph of the text page before (`paragraphs::continues_page`); returns how many.
 fn join_pages(pages: &mut [Option<&mut PageLayout>]) -> usize {
@@ -426,7 +478,7 @@ fn propagate_line_numbers(pages: &mut [Option<&mut PageLayout>]) -> usize {
 }
 
 /// Share of the page height, at the top and the bottom, where running lines are looked for.
-const RUNNING_BAND: f32 = 0.12;
+const RUNNING_BAND: f32 = 0.15;
 
 /// Running headers and footers the per-page margin search misses (NPL, `running`): of each
 /// page's two topmost and two bottommost body lines inside the bands, those whose text
