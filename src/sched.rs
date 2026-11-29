@@ -531,6 +531,14 @@ fn prepare(shared: &Shared, item: Item, engines: &mut Engines) {
     let hash = match check {
         Ok(Check::Go(hash)) => hash,
         Ok(Check::Skip(skip)) => return finished(shared, item.file, &path, Outcome::Skipped(skip)),
+        Ok(Check::SwapIn { hash, aside }) => {
+            let outcome = job::swap_and_record(&path, &hash, &aside, &shared.state())
+                .unwrap_or_else(|e| Outcome::Failed {
+                    error: format!("state database: {e:#}"),
+                    attempts: MAX_ATTEMPTS,
+                });
+            return finished(shared, item.file, &path, outcome);
+        }
         Err(e) => {
             // The state DB or the file can't be read: report, don't retry.
             let outcome = Outcome::Failed {

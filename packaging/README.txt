@@ -31,6 +31,11 @@ Scanned pages are straightened, dark borders cropped, and laid out on US Letter
 (US documents) or A4 in the output PDF (setting "deskew", on by default; key w in
 the UI, --no-deskew on the command line). The original is always kept as X.ORIG.pdf.
 
+If X.pdf is open in another program (e.g. Acrobat on Windows) when okra is done, X.pdf
+stays as it is and the result is saved as X.OKRA.pdf. Once X.pdf is closed, okra puts
+the result in its place (in watched folders by itself within a minute; with okra
+process, run the same command again) and keeps the original as X.ORIG.pdf as usual.
+
 Settings and state
 ------------------
 Settings (folders, cores, language, outputs) are saved by the terminal UI:

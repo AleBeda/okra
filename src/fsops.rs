@@ -72,6 +72,47 @@ pub fn is_backup(path: &Path) -> bool {
             .is_some_and(|(_, n)| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
 }
 
+/// Where the OCR'd PDF goes when `dir/X.pdf` can't be replaced because another program has
+/// it open: `X.OKRA.pdf` (ADR-0063). It carries okra's marker, so it is never processed.
+pub fn aside_path(target: &Path) -> PathBuf {
+    let stem = target.file_stem().unwrap_or_default().to_string_lossy();
+    let ext = target
+        .extension()
+        .map(|e| format!(".{}", e.to_string_lossy()))
+        .unwrap_or_default();
+    target.with_file_name(format!("{stem}.OKRA{ext}"))
+}
+
+/// True for `X.OKRA.pdf` names.
+pub fn is_aside(path: &Path) -> bool {
+    path.file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .ends_with(".OKRA")
+}
+
+/// True when another program has `path` open in a way that blocks replacing it (Windows;
+/// elsewhere an open file can be replaced, so never).
+#[cfg(windows)]
+pub fn in_use(path: &Path) -> bool {
+    use std::os::windows::fs::OpenOptionsExt;
+    match fs::OpenOptions::new().read(true).share_mode(0).open(path) {
+        Ok(_) => false,
+        Err(e) => is_locked(&e),
+    }
+}
+
+#[cfg(not(windows))]
+pub fn in_use(_: &Path) -> bool {
+    false
+}
+
+/// True for an error from `replace` because another program has the file open (after the
+/// retries): Windows' lock codes, or "resource busy".
+pub fn is_in_use_error(e: &io::Error) -> bool {
+    is_locked(e) || e.kind() == io::ErrorKind::ResourceBusy
+}
+
 /// A temporary path next to `target` (same directory, so a rename is atomic).
 pub fn temp_path(target: &Path, tag: &str) -> PathBuf {
     let name = target.file_name().unwrap_or_default().to_string_lossy();

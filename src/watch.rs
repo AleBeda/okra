@@ -32,6 +32,7 @@ pub fn is_candidate(path: &Path) -> bool {
         && !name.starts_with('.')
         && !name.ends_with(fsops::TEMP_SUFFIX)
         && !fsops::is_backup(path)
+        && !fsops::is_aside(path)
 }
 
 struct Track {
@@ -40,6 +41,9 @@ struct Track {
     modified: Option<SystemTime>,
     since: Instant,
     handed: bool,
+    /// Modification time of `X.OKRA.pdf` when this file was last handed again for the
+    /// swap (ADR-0063), so a swap that can't happen isn't retried every rescan.
+    aside_seen: Option<SystemTime>,
 }
 
 type EventResult = notify::Result<notify::Event>;
@@ -172,6 +176,21 @@ impl Watcher {
             }
         }
 
+        // A file whose OCR'd version waits as X.OKRA.pdf (it was open in another program):
+        // hand it again once nobody has it open, so the scheduler swaps it in (ADR-0063).
+        if full {
+            for (path, t) in self.tracks.iter_mut().filter(|(_, t)| t.handed) {
+                let aside = fs::metadata(fsops::aside_path(path)).and_then(|m| m.modified());
+                if let Ok(m) = aside
+                    && t.aside_seen != Some(m)
+                    && !fsops::in_use(path)
+                {
+                    t.aside_seen = Some(m);
+                    t.handed = false;
+                }
+            }
+        }
+
         let mut out = Vec::new();
         for (path, t) in self.tracks.iter_mut() {
             if !t.handed
@@ -215,6 +234,7 @@ impl Watcher {
                         modified,
                         since: now,
                         handed: false,
+                        aside_seen: None,
                     },
                 );
             }
@@ -312,6 +332,23 @@ mod tests {
     }
 
     #[test]
+    fn file_with_a_result_aside_is_handed_again_once() {
+        let tmp = TempDir::new();
+        let f = tmp.0.join("a.pdf");
+        fs::write(&f, b"one").unwrap();
+        let mut w = Watcher::new(ranked(vec![tmp.0.clone()]), SETTLE);
+        let t0 = Instant::now();
+        w.poll(t0);
+        assert_eq!(w.poll(after(t0, SETTLE)).len(), 1);
+        // Saved as a.OKRA.pdf because a.pdf was open: at the next full scan a.pdf comes
+        // back (not in use here), and only once for this a.OKRA.pdf.
+        fs::write(tmp.0.join("a.OKRA.pdf"), b"ocrd").unwrap();
+        assert_eq!(w.poll(after(t0, RESCAN)), vec![(0, f.clone())]);
+        assert!(w.poll(after(t0, RESCAN * 2)).is_empty());
+        assert!(w.poll(after(t0, RESCAN * 3)).is_empty());
+    }
+
+    #[test]
     fn changed_file_handed_out_again() {
         let tmp = TempDir::new();
         let f = tmp.0.join("a.pdf");
@@ -333,6 +370,7 @@ mod tests {
             ".hidden.pdf",
             "X.ORIG.pdf",
             "X.ORIG.2.pdf",
+            "X.OKRA.pdf",
             "x.pdf.okra-tmp",
         ] {
             assert!(!is_candidate(Path::new(n)), "{n}");

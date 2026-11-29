@@ -530,6 +530,22 @@ fn print_event(
                     report(summary, None, bars);
                     bars.println("  born-digital: PDF unchanged, text files written");
                 }
+                Outcome::SavedAside { summary, aside, .. } => {
+                    bars.println(&format!("done     {}{took}", path.display()));
+                    report(summary, None, bars);
+                    bars.println(&format!(
+                        "  the file is open in another program: left unchanged, OCR'd version saved \
+                         as {}; it replaces the file once that is closed (watched folders: by \
+                         itself; else process the file again)",
+                        aside.display()
+                    ));
+                }
+                Outcome::SwappedIn { backup, from } => bars.println(&format!(
+                    "done     {}: OCR'd version {} put in place (no OCR needed); original kept as {}",
+                    path.display(),
+                    from.display(),
+                    backup.display()
+                )),
                 Outcome::Skipped(why) => {
                     bars.println(&format!("skipped  {}: {}", path.display(), why.explain()))
                 }

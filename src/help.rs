@@ -36,6 +36,9 @@ macro_rules! help_notes {
   fails twice is left alone until it changes; 'forget' (F in the UI) retries
   failed and dismissed files.
 - Backups are never overwritten: a second backup is X.ORIG.2.pdf, and so on.
+- X.pdf open in another program (Windows) when okra saves: it stays unchanged
+  and the result is saved as X.OKRA.pdf, which replaces X.pdf once it is closed
+  (watched folders: by themselves; okra process: run it again).
 - Scanned pages are straightened, their dark borders cropped, and laid out on US
   Letter (US documents) or A4 (deskew: key w, --no-deskew); OCR uses that page.
 - PDFs that already have visible text (born-digital) are not modified; only
