@@ -11,7 +11,7 @@ Batch OCR of patent-publication PDFs appearing in monitored directories. Rust; T
 - Append a dated entry to `docs/PROGRESS.md` (what was done, what's verified, what's open) and update **Next step**.
 - Record new design decisions as an ADR in `docs/DECISIONS.md`. Never silently reverse an existing ADR; supersede it.
 - Update `CHANGELOG.md` for user-visible changes. Bump semver in `Cargo.toml` when releasing.
-- Commit and push to `origin main` (https://github.com/AleBeda/okra, private).
+- Commit and push to `origin main` (https://github.com/AleBeda/okra, public since 2026-11-29; the old private repo is `okra-archive`).
 
 ## Conventions
 - `cargo fmt`, `cargo clippy -- -D warnings` and `cargo test` must pass before committing (CI enforces this on macOS and Windows).
