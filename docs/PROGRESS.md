@@ -1,7 +1,7 @@
 # Progress
 
 **Current phase:** 9 — Hardening and non-patent literature (0.6.0 released 2026-11-29). Public since 2026-11-29 (github.com/AleBeda/okra); 0.5.0 released.
-**Next step:** older open items (thin clean type, edrex paragraph grouping, Korean line joins, Edge highlight, Phase 9 hardening).
+**Next step:** (owner's order, 2026-11-29) 1. ~~options before the command~~ (done, ADR-0062); 2. fallback name when the PDF is open in another app (Windows; Open items); 3. Phase 9 hardening: accept the regression baseline for 0.6.0, regression corpus in CI (needs owner-cleared public documents or synthetic ones), performance profile (and Windows speed), document every layout in LAYOUTS.md, re-check templates/classifier (ADR-0027); 4. Phase 4 leftovers: vertical CJK text, fr and exact ja/zh-Hant references; 5. low priority: Korean line joins, Edge highlights, `log₂(`, NPL captions/rule-less tables/LaTeX.
 
 ## Phase checklist
 - [x] 0. Scaffold (repo, docs, CI, version/build-time)
@@ -16,7 +16,6 @@
 - [ ] 9. Hardening
 
 ## Open items
-- **CLI options before the command are ignored (owner, Windows, 2026-11-29; reproduced on macOS):** `okra --text md --mermaid process X.pdf` writes only `X.txt`, plain text, no mermaid. The top-level `--text`, `--md-name`, `--mermaid`, `--no-deskew` (and `--lang`, `--cores`, `--tessdata`, `--models`) belong to the terminal UI and are read only when there is no command (`src/main.rs:236–246`); `process`/`watch` have their own copies with defaults, which win silently. Fix: either apply the top-level values to `process`/`watch` too (clap `global = true`, or merge them), or reject them with a clear error when a command is given. Also the earlier 0.5.0 report (`--text md` gave a .txt) was probably this, not a skip.
 - **File open in another app when saving (owner, Windows, 2026-11-29):** with X.pdf open in Acrobat, the replace at the end fails (`ReplaceFileW`, retried 30 s in `fsops::replace`), the file counts as failed and the whole OCR runs again (MAX_ATTEMPTS). Wanted: a fallback that saves the result under another name, e.g. `X.OKRA.pdf` next to it (original untouched, text files as usual), reported in the CLI/TUI and log, and without re-OCR. Decide: the name (must not look like a backup and must be skipped as okra output — it carries the marker), what the state database records, and whether a later run replaces X.pdf once it is closed.
 - **Owner's heuristic ideas (2026-11-28): implemented** (ADR-0046): hyphen compounds by their halves, symbol series repair, formula tags. Open: LaTeX for simple formulas or from born-digital/PDF-A structure; test formula tagging on the NPL papers when they arrive (only one formula-bearing document in the eval sets).
 - **Non-patent literature:** papers done (headings, abstract/keywords/references, running headers and journal page numbers, footnotes, multi-line formulas, TeX accents, code blocks: ADR-0047–0053). Open: standards (tables, deep clause numbering, `downloaded by EPO` stamp), document kind, figure/table caption tags, pseudo-code without monospace, the thesis/book/datasheet samples (`docs/NPL.md` §7).
@@ -205,3 +204,5 @@
 - 2026-11-29: owner's Windows test of 0.5.0 — ADR-0060 rule-bordered running headers/footers, code cues tightened; ADR-0059 deskew (straighten, crop borders, Letter/A4 layout, text layer on the new page) for scanned pages, on by default. `scripts/regress.sh`: local regression run over the corpus with a baseline (Phase 9); baseline 74 files, 3521 pages, ~210 pages/min.
 - 2026-11-29: CLI help (owner): exact command syntax in --help/-h, terminal UI options under a heading, argument descriptions; skip reasons explained with what to do. Owner's `--text md` on Windows gave only a .txt: most likely the file had been processed before and was skipped (the old .txt stayed); the message now says so and how to process it again.
 - 2026-11-29: **0.6.0 released** (deskew, rule-bordered headers/footers, drawing-sheet and code fixes, CLI progress bars, Windows folder picker, CLI help); CI green on macOS and Windows. Next: owner's checks on Windows (folder picker, progress bars, help); open items in this file.
+- 2026-11-29: Options before a command now apply to it (ADR-0062, owner's Windows report: `okra --text md --mermaid process X.pdf` gave plain X.txt). Checked: md / md.txt / mermaid before the command (US5913228: 4 mermaid charts), command's own option wins, `--dir` before a command is an error; integration test added. Next step rewritten in the owner's priority order.
+

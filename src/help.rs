@@ -77,7 +77,9 @@ macro_rules! help_commands {
   okra forget --all                    forget every processed, failed and dismissed
                                        file (files okra converted stay skipped: to
                                        OCR one again, copy its X.ORIG.pdf to a new name)
-  okra --version"
+  okra --version
+
+Options can come before or after the command (okra --text md process X.pdf)."
     };
 }
 

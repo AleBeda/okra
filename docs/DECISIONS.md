@@ -438,3 +438,10 @@ Step 2 of the drawing work (ADR-0041). Pure Rust, no model (a multimodal model i
 ## ADR-0061 — CLI progress bars; modern folder picker on Windows · Accepted · 2026-11-29 (owner)
 - **Progress** (`cli_progress::Bars`, `indicatif`, MIT): `process` and `watch` draw two bars in place below the messages — the file last advanced (name, pages) and the total (files done/queued, pages of the started files, elapsed, ETA); messages print above them. `--no-progress` turns them off; they are off anyway when stderr is not a terminal.
 - **Folder picker on Windows** (`browse::pick_folder`): `rfd` (MIT; on Windows only `windows-sys` and `raw-window-handle`) opens the system's IFileOpenDialog folder picker; PowerShell's `FolderBrowserDialog` showed the old tree dialog. macOS keeps AppleScript's `choose folder` (the native Finder dialog).
+
+## ADR-0062 — Options before a command apply to it · Accepted · 2026-11-29 (owner's report)
+- **Problem:** `okra --text md --mermaid process X.pdf` (owner, Windows) wrote only `X.txt`, plain, no mermaid. The top-level options were read only for the terminal UI; `process`/`watch` had their own copies with defaults, which won without a word. A silent wrong output is worse than an error.
+- **Decision:** the top-level `--lang`, `--text`, `--md-name`, `--mermaid`, `--no-deskew`, `--cores`, `--state`, `--tessdata`, `--models` also apply to `process` and `watch` (`--state` to `forget`). The command's own option wins when both are given; flags count if given in either place. Defaults (`auto`, `txt`, `md`) are applied after the merge, so the subcommand options became `Option`s with the default stated in their help. `--dir` and `--settings` before a command are an error naming why.
+- **Rejected:** clap `global = true` (would show the terminal UI options in every command's help under the wrong heading and needs one definition per option, losing the per-command help texts); rejecting all top-level options with a command (users naturally write options first).
+- Test: `tests/process.rs::options_before_the_command_apply_to_it`.
+

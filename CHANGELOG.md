@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Fixed
+- Options written before the command (`okra --text md --mermaid process X.pdf`) were silently ignored: `process` wrote only `X.txt`, plain text, no mermaid. They now apply to `process` and `watch` (and `--state` to `forget`); an option given after the command wins. `--dir` and `--settings` before a command are an error (they belong to the terminal UI).
 
 ## [0.6.0] — 2026-11-29
 ### Added (command line and Windows)

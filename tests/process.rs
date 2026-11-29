@@ -51,3 +51,36 @@ fn process_writes_text_layer_txt_and_md() {
     assert!(content.contains("3 Tr"), "no invisible text layer");
     std::fs::remove_dir_all(&out).unwrap();
 }
+
+#[test]
+fn options_before_the_command_apply_to_it() {
+    let exe = Path::new(env!("CARGO_BIN_EXE_okra"));
+    let dir = exe.parent().unwrap();
+    let has_pdfium = ["libpdfium.dylib", "pdfium.dll", "libpdfium.so"]
+        .iter()
+        .any(|lib| dir.join(lib).exists());
+    if !has_pdfium || !dir.join("tessdata/eng.traineddata").exists() {
+        eprintln!("skipped: runtime files missing in {}", dir.display());
+        return;
+    }
+    let out = std::env::temp_dir().join(format!("okra-test-before-{}", std::process::id()));
+    std::fs::create_dir_all(&out).unwrap();
+    let pdf = out.join("sample.pdf");
+    let status = Command::new(exe)
+        .args(["--text", "md", "--md-name", "md.txt", "process"])
+        .args(["tests/data/sample.pdf", "--no-progress", "-o"])
+        .arg(&pdf)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    assert!(out.join("sample.md.txt").exists());
+    assert!(!out.join("sample.txt").exists());
+    // `--dir` is for the terminal UI only: an error, not silently ignored.
+    let o = Command::new(exe)
+        .args(["--dir", "x", "process", "tests/data/sample.pdf"])
+        .output()
+        .unwrap();
+    assert!(!o.status.success());
+    assert!(String::from_utf8_lossy(&o.stderr).contains("for the terminal UI"));
+    let _ = std::fs::remove_dir_all(&out);
+}

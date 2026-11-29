@@ -40,7 +40,8 @@ struct Cli {
     /// Monitored directory or pattern (~, foo*, foo/*, foo/**; quote it),
     /// repeat for more (highest priority first).
     /// --dir, --cores, --lang, --text and --md-name override the saved settings for this
-    /// session only.
+    /// session only. Except --dir and --settings, these options also work before a command
+    /// (okra --text md process X.pdf); the command's own options win.
     #[arg(long = "dir", help_heading = "Terminal UI options")]
     dirs: Vec<PathBuf>,
     /// Worker threads (cores), at most the machine's.
@@ -93,9 +94,9 @@ enum Command {
         #[arg(short, long)]
         output: Option<PathBuf>,
         /// Language: `auto` (detected per document, checked per page), or one of eng, deu,
-        /// fra, jpn, kor, chi_sim, chi_tra for every page.
-        #[arg(short, long, default_value = "auto")]
-        lang: String,
+        /// fra, jpn, kor, chi_sim, chi_tra for every page [default: auto].
+        #[arg(short, long)]
+        lang: Option<String>,
         /// Directory with <lang>.traineddata and osd.traineddata
         /// [default: $TESSDATA_PREFIX, else `tessdata` next to the executable].
         #[arg(long)]
@@ -104,12 +105,12 @@ enum Command {
         /// [default: $OKRA_MODELS, else `models` next to the executable].
         #[arg(long)]
         models: Option<PathBuf>,
-        /// Text outputs, comma-separated; `none` writes only the PDF.
-        #[arg(long, value_delimiter = ',', default_value = "txt")]
-        text: Vec<TextFormat>,
-        /// File name of the Markdown output.
-        #[arg(long, default_value = "md")]
-        md_name: MdName,
+        /// Text outputs, comma-separated; `none` writes only the PDF [default: txt].
+        #[arg(long, value_delimiter = ',')]
+        text: Option<Vec<TextFormat>>,
+        /// File name of the Markdown output [default: md].
+        #[arg(long)]
+        md_name: Option<MdName>,
         /// State database [default: $OKRA_STATE, else okra/state.sqlite in the user's
         /// local data directory].
         #[arg(long)]
@@ -140,16 +141,22 @@ enum Command {
         /// highest priority first.
         #[arg(required = true, value_name = "DIR")]
         dirs: Vec<PathBuf>,
-        #[arg(short, long, default_value = "auto")]
-        lang: String,
+        /// Language: `auto` or one of eng, deu, fra, jpn, kor, chi_sim, chi_tra
+        /// [default: auto].
+        #[arg(short, long)]
+        lang: Option<String>,
+        /// Directory with <lang>.traineddata and osd.traineddata.
         #[arg(long)]
         tessdata: Option<PathBuf>,
+        /// Directory with the PaddleOCR models.
         #[arg(long)]
         models: Option<PathBuf>,
-        #[arg(long, value_delimiter = ',', default_value = "txt")]
-        text: Vec<TextFormat>,
-        #[arg(long, default_value = "md")]
-        md_name: MdName,
+        /// Text outputs, comma-separated; `none` writes only the PDF [default: txt].
+        #[arg(long, value_delimiter = ',')]
+        text: Option<Vec<TextFormat>>,
+        /// File name of the Markdown output [default: md].
+        #[arg(long)]
+        md_name: Option<MdName>,
         #[arg(long)]
         state: Option<PathBuf>,
         /// Worker threads (cores) [default: all; at most the machine's].
@@ -212,6 +219,32 @@ fn cores(arg: Option<usize>) -> usize {
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
+    if cli.command.is_some() && (!cli.dirs.is_empty() || cli.settings.is_some()) {
+        bail!(
+            "--dir and --settings are for the terminal UI (okra without a command); \
+             `okra watch` takes its directories after the command"
+        );
+    }
+    // Options before a command apply to it too; the command's own options win.
+    let (top_text, top_md_name) = (cli.text.clone(), cli.md_name);
+    let text_outputs = move |text: Option<Vec<TextFormat>>, md_name: Option<MdName>| {
+        let text = text
+            .or_else(|| top_text.clone())
+            .unwrap_or(vec![TextFormat::Txt]);
+        let md_name = md_name.or(top_md_name).unwrap_or(MdName::Md);
+        (
+            text.contains(&TextFormat::Txt),
+            text.contains(&TextFormat::Md).then_some(md_name),
+        )
+    };
+    let top_lang = cli.lang.clone();
+    let lang_of = move |lang: Option<String>| -> Result<Option<Lang>> {
+        parse_lang(
+            lang.or_else(|| top_lang.clone())
+                .as_deref()
+                .unwrap_or("auto"),
+        )
+    };
     match cli.command {
         None => {
             let path = cli
@@ -270,9 +303,11 @@ fn main() -> Result<()> {
             no_deskew,
             no_progress,
         }) => {
-            let language = parse_lang(&lang)?;
-            let txt = text.contains(&TextFormat::Txt);
-            let md = text.contains(&TextFormat::Md).then_some(md_name);
+            let language = lang_of(lang)?;
+            let (txt, md) = text_outputs(text, md_name);
+            let (tessdata, models) = (tessdata.or(cli.tessdata), models.or(cli.models));
+            let (state, n) = (state.or(cli.state), n.or(cli.cores));
+            let (mermaid, no_deskew) = (mermaid || cli.mermaid, no_deskew || cli.no_deskew);
             let render = Render::start()?;
             match output {
                 Some(output) => {
@@ -319,7 +354,7 @@ fn main() -> Result<()> {
             }
         }
         Some(Command::Forget { files, all, state }) => {
-            let state = State::open(&state_path(state)?)?;
+            let state = State::open(&state_path(state.or(cli.state))?)?;
             if all {
                 let n = state.forget_all()?;
                 state.log(None, "forget", &format!("{n} file record(s) forgotten"))?;
@@ -356,10 +391,14 @@ fn main() -> Result<()> {
             no_deskew,
             no_progress,
         }) => {
+            let (txt, md) = text_outputs(text, md_name);
+            let (tessdata, models) = (tessdata.or(cli.tessdata), models.or(cli.models));
+            let (state, n) = (state.or(cli.state), n.or(cli.cores));
+            let (mermaid, no_deskew) = (mermaid || cli.mermaid, no_deskew || cli.no_deskew);
             let opts = job::Options {
-                language: parse_lang(&lang)?,
-                txt: text.contains(&TextFormat::Txt),
-                md: text.contains(&TextFormat::Md).then_some(md_name),
+                language: lang_of(lang)?,
+                txt,
+                md,
                 retry: Retry::default(),
                 mermaid,
                 deskew: !no_deskew,
