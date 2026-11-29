@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Fixed
+- Drawing sheets: an almost empty text page is no longer taken for a drawing sheet, and sheets OCR can't read (rotated) are recognised by their label or position (edrex: all sheets now numbered).
 ### Added
 - With `--mermaid`, flowcharts in papers and other non-patent literature too, when the diagram is unmistakable.
 - okra tells patents from non-patent literature (file name, else page 1) and runs only the processing that applies: no claim or drawing-sheet tags in papers and standards, no heading or footnote tags in patents. The log file records the kind and why.

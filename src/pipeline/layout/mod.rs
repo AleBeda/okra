@@ -167,15 +167,48 @@ pub fn reconcile(pages: &mut [Option<&mut PageLayout>]) -> Reconciled {
 /// them. Words that recur on most sheets (a running header) are dropped from their words.
 fn describe_drawings(pages: &mut [Option<&mut PageLayout>]) {
     // Drawing sheets come in runs: a page with a figure-only line next to a sheet is one too
-    // (a sheet whose long box labels made it pass for a text page).
+    // (a sheet whose long box labels made it pass for a text page), and so is a page right
+    // after a sheet whose printed number is the next sheet's (`19` after 18 sheets: its
+    // label `19/48` was read as the page number).
     loop {
         let sheet = |p: &Option<&mut PageLayout>| p.as_ref().is_some_and(|l| l.drawing.is_some());
+        let next_sheet = |i: usize| {
+            let before = pages[..i].iter().filter(|p| sheet(p)).count();
+            i > 0
+                && sheet(&pages[i - 1])
+                && pages[i].as_ref().is_some_and(|l| {
+                    let lines: Vec<Line> = l.body.iter().flat_map(|b| b.lines.clone()).collect();
+                    matches!(&l.page_label, Some(pages::PageNumber::Printed(n))
+                        if n.parse::<usize>() == Ok(before + 1))
+                        && drawings::short_lines(&lines)
+                })
+        };
+        // A sheet label (`19/48`) in the page's header, next to a sheet: edrex prints
+        // `DRAWING (07.04.2025) 19/48 → 20/48` on rotated sheets OCR can't read.
+        let header_label = |i: usize| {
+            ((i > 0 && sheet(&pages[i - 1])) || pages.get(i + 1).is_some_and(&sheet))
+                && pages[i].as_ref().is_some_and(|l| {
+                    // Not a text part's page (`CLAIMS (30.01.2026) 4 → 1/48`).
+                    let part =
+                        l.header.iter().flat_map(|h| &h.words).any(|w| {
+                            matches!(w.text.as_str(), "CLAIMS" | "DESCRIPTION" | "ABSTRACT")
+                        });
+                    !part
+                        && l.header.iter().flat_map(|h| &h.words).any(|w| {
+                            w.text.split_once('/').is_some_and(|(a, b)| {
+                                a.parse::<u32>().is_ok() && b.parse::<u32>().is_ok_and(|m| m >= 2)
+                            })
+                        })
+                })
+        };
         let joins: Vec<usize> = (0..pages.len())
             .filter(|&i| {
-                pages[i]
-                    .as_ref()
-                    .is_some_and(|l| l.drawing.is_none() && l.evidence.figure_line)
-                    && ((i > 0 && sheet(&pages[i - 1])) || pages.get(i + 1).is_some_and(&sheet))
+                pages[i].as_ref().is_some_and(|l| l.drawing.is_none())
+                    && (next_sheet(i)
+                        || header_label(i)
+                        || pages[i].as_ref().is_some_and(|l| l.evidence.figure_line)
+                            && ((i > 0 && sheet(&pages[i - 1]))
+                                || pages.get(i + 1).is_some_and(&sheet)))
             })
             .collect();
         if joins.is_empty() {
@@ -191,10 +224,38 @@ fn describe_drawings(pages: &mut [Option<&mut PageLayout>]) {
                 .chain(&l.removed)
                 .cloned()
                 .collect();
+            let numbered = matches!(&l.page_label, Some(pages::PageNumber::Printed(_)))
+                || !l.header.is_empty();
             l.drawing = drawings::sheet(&lines);
+            if l.drawing.is_none() && numbered && !l.evidence.figure_line {
+                // Joined by its number: a sheet even with nothing to describe.
+                l.drawing = Some(drawings::Sheet::default());
+            }
             if l.drawing.is_none() {
                 l.evidence.figure_line = false; // no sheet after all: don't try again
             }
+        }
+    }
+    // A lone "sheet" with neither a sheet label nor a figure label, no sheet beside it, is
+    // a page with little text (an inserted page `1a` of an edrex file), not a drawing.
+    let lone: Vec<usize> = (0..pages.len())
+        .filter(|&i| {
+            let sheet = |j: usize| {
+                pages
+                    .get(j)
+                    .is_some_and(|p| p.as_ref().is_some_and(|l| l.drawing.is_some()))
+            };
+            pages[i].as_ref().is_some_and(|l| {
+                l.drawing
+                    .as_ref()
+                    .is_some_and(|s| s.label.is_none() && s.figures.is_empty())
+            }) && !(i > 0 && sheet(i - 1))
+                && !sheet(i + 1)
+        })
+        .collect();
+    for i in lone {
+        if let Some(l) = pages[i].as_mut() {
+            l.drawing = None;
         }
     }
     let texts: Vec<String> = pages
@@ -594,7 +655,13 @@ pub fn analyze(page: &PageText) -> PageLayout {
     };
     let lines: Vec<Line> = all_lines().cloned().collect();
     ev.figure_line = drawings::has_figure_line(&lines);
-    if !ev.text_page || drawings::is_sheet_page(&lines) {
+    if !ev.text_page {
+        return PageLayout {
+            drawing: drawings::sheet(&lines),
+            ..passthrough(ev)
+        };
+    }
+    if drawings::is_sheet_page(&lines) {
         return PageLayout {
             drawing: drawings::sheet(&lines),
             ..passthrough(ev)

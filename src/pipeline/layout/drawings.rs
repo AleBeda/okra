@@ -408,6 +408,20 @@ pub fn is_sheet_page(lines: &[Line]) -> bool {
             .is_some_and(|&m| m <= LABEL_WORDS)
 }
 
+/// Whether a page's lines are short like a sheet's labels (median words per line at most
+/// `LABEL_WORDS`), not a text page's.
+pub fn short_lines(lines: &[Line]) -> bool {
+    let mut counts: Vec<usize> = lines
+        .iter()
+        .map(|l| l.words.len())
+        .filter(|&n| n > 0)
+        .collect();
+    counts.sort_unstable();
+    counts
+        .get(counts.len() / 2)
+        .is_some_and(|&m| m <= LABEL_WORDS)
+}
+
 /// Whether a line starts a figure caption as papers print them (`Figure 3:`, `Fig. 2.`,
 /// `FIGURE 1.`, `Fig.4`): where a flowchart may be in non-patent literature.
 pub fn has_caption(lines: &[Line]) -> bool {

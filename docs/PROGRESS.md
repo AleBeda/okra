@@ -21,7 +21,7 @@
 - **Windows (ADR-0040):** CI on the public repo (2026-11-29) ran the tests with real OCR on Windows: no Leptonica flood. Owner may still try the 0.5.0 zip by hand.
 - **Thin clean type (ADR-0038 follow-up):** dilation also helped the clean EP raster copy (word F1 +0.011) but hurt the US scan slightly; try a milder or stroke-width-based thickening.
 - **Overlay pages lose Tesseract's paragraph grouping** (lines regrouped by position): a line ending a sentence inside a paragraph starts a new one (`[0003] …images.` / `Captured images…`). Possible fix: keep the scan's Tesseract blocks and insert the overlay lines into them.
-- **edrex leftovers (ADR-0037):** (a) drawing sheets keep their edrex header; (b) check the long file EP25168970 end to end (page labels at the end were taken from the drawing sheets' `47/48 - 48/48`).
+- **edrex leftover (ADR-0037):** drawing sheets keep their edrex header in the PDF layer (text files describe sheets, so harmless). EP25168970 checked end to end 2026-11-29 (ADR-0057).
 - **`log,(` for `log₂(` (us_a, ADR-0033):** subscript 2 read as a comma (7× in US5913228); not repaired, a guess could be wrong elsewhere.
 - **Korean line joins (ADR-0032):** Korean lines are joined without a space, which glues two words when the line breaks between words (`순서도` + `도 6은` → `순서도도 6은`); Korean breaks lines both inside and between words. Needs evidence beyond the text (e.g. line fill, a dictionary); low priority.
 - **Nice to have (owner, 2026-11-26):** Edge highlights in the text layer are still slightly off after the word/space fix (Acrobat perfect). Likely Edge's own highlight geometry (pdfium boxes match within 0.03 pt); try font metrics (Ascent/Descent, baseline position) with the owner checking in Edge, keeping Acrobat perfect. Tools: `examples/layer_check.rs`, `tests/data/viewer-check.pdf`.
@@ -197,3 +197,4 @@
 - 2026-11-29: ADR-0055 ruled tables (`pipeline::tables`, `raster::rules`): pipe tables between `[[table]]` and `[[end table]]`, joined across pages. Open: tables without vertical rules, document kind.
 - 2026-11-29: open tables (horizontal rules only) as pipe tables too (ADR-0055 addendum); EPO stamp tagged.
 - 2026-11-29: ADR-0056 document kind (`pipeline::kind`) decided in `plan`; patent-only and NPL-only heuristics gated; per-page cost of the heuristics measured (negligible).
+- 2026-11-29: flowcharts in NPL when obvious; ADR-0057 drawing-sheet fixes (lone pages, joins by number and header label), edrex EP25168970 fully right.
