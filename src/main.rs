@@ -23,54 +23,58 @@ use std::time::{Duration, Instant};
     version = LONG_VERSION,
     about,
     long_about = okra::help_overview!(),
-    after_help = "Feedback, bug reports, ideas: https://github.com/AleBeda/okra/issues",
+    after_help = concat!(
+        okra::help_commands!(),
+        "\n\nMore: okra --help. Feedback, bug reports, ideas: https://github.com/AleBeda/okra/issues"
+    ),
     after_long_help = concat!(
         okra::help_notes!(),
-        "\n\nTerminal UI: run okra without a command; press ? there for the keys.\n",
-        "Short help: okra -h. Help on a command: okra COMMAND --help."
+        "\n\n",
+        okra::help_commands!(),
+        "\n\nIn the terminal UI press ? for the keys. Short help: okra -h."
     )
 )]
 struct Cli {
     #[command(subcommand)]
     command: Option<Command>,
-    /// Terminal UI: monitored directory or pattern (~, foo*, foo/*, foo/**; quote it),
+    /// Monitored directory or pattern (~, foo*, foo/*, foo/**; quote it),
     /// repeat for more (highest priority first).
     /// --dir, --cores, --lang, --text and --md-name override the saved settings for this
     /// session only.
-    #[arg(long = "dir")]
+    #[arg(long = "dir", help_heading = "Terminal UI options")]
     dirs: Vec<PathBuf>,
-    /// Terminal UI: worker threads (cores), at most the machine's.
-    #[arg(long)]
+    /// Worker threads (cores), at most the machine's.
+    #[arg(long, help_heading = "Terminal UI options")]
     cores: Option<usize>,
-    /// Terminal UI: `auto` or one of eng, deu, fra, jpn, kor, chi_sim, chi_tra.
-    #[arg(short, long)]
+    /// `auto` or one of eng, deu, fra, jpn, kor, chi_sim, chi_tra.
+    #[arg(short, long, help_heading = "Terminal UI options")]
     lang: Option<String>,
-    /// Terminal UI: text outputs, comma-separated (`none`: only the PDF).
-    #[arg(long, value_delimiter = ',')]
+    /// Text outputs, comma-separated (`none`: only the PDF).
+    #[arg(long, value_delimiter = ',', help_heading = "Terminal UI options")]
     text: Option<Vec<TextFormat>>,
-    /// Terminal UI: file name of the Markdown output.
-    #[arg(long)]
+    /// File name of the Markdown output.
+    #[arg(long, help_heading = "Terminal UI options")]
     md_name: Option<MdName>,
-    /// Terminal UI: flowcharts on drawing sheets as mermaid in the text files (best effort).
-    #[arg(long)]
+    /// Flowcharts on drawing sheets as mermaid in the text files (best effort).
+    #[arg(long, help_heading = "Terminal UI options")]
     mermaid: bool,
-    /// Terminal UI: leave scanned pages as they are (no straightening, cropping, resizing).
-    #[arg(long)]
+    /// Leave scanned pages as they are (no straightening, cropping, resizing).
+    #[arg(long, help_heading = "Terminal UI options")]
     no_deskew: bool,
     /// Settings file [default: okra/settings.toml in the user's config directory].
-    #[arg(long)]
+    #[arg(long, help_heading = "Terminal UI options")]
     settings: Option<PathBuf>,
     /// State database [default: $OKRA_STATE, else okra/state.sqlite in the user's local
     /// data directory].
-    #[arg(long)]
+    #[arg(long, help_heading = "Terminal UI options")]
     state: Option<PathBuf>,
     /// Directory with <lang>.traineddata and osd.traineddata [default: $TESSDATA_PREFIX,
     /// else `tessdata` next to the executable].
-    #[arg(long)]
+    #[arg(long, help_heading = "Terminal UI options")]
     tessdata: Option<PathBuf>,
     /// Directory with the PaddleOCR models [default: $OKRA_MODELS, else `models` next to
     /// the executable].
-    #[arg(long)]
+    #[arg(long, help_heading = "Terminal UI options")]
     models: Option<PathBuf>,
 }
 
@@ -83,7 +87,8 @@ enum Command {
     /// okra's marker in the PDF) are skipped. With --output, one file is written to OUTPUT
     /// instead, without backup or state database.
     Process {
-        #[arg(required = true)]
+        /// The PDF files (one only with --output).
+        #[arg(required = true, value_name = "FILE")]
         input: Vec<PathBuf>,
         #[arg(short, long)]
         output: Option<PathBuf>,
@@ -131,7 +136,9 @@ enum Command {
     /// depth inside foo); new matching folders are picked up within 30 seconds. Runs until
     /// interrupted (Ctrl-C).
     Watch {
-        #[arg(required = true)]
+        /// Directories or patterns to watch (~, foo*, foo/*, foo/**; quote patterns),
+        /// highest priority first.
+        #[arg(required = true, value_name = "DIR")]
         dirs: Vec<PathBuf>,
         #[arg(short, long, default_value = "auto")]
         lang: String,
@@ -164,8 +171,14 @@ enum Command {
     /// processed, failed and dismissed file. Files okra converted still carry its marker
     /// and stay skipped; to OCR one again, copy its backup X.ORIG.pdf to a new name.
     Forget {
-        #[arg(required_unless_present = "all", conflicts_with = "all")]
+        /// The PDF files to forget (originals or okra's output).
+        #[arg(
+            required_unless_present = "all",
+            conflicts_with = "all",
+            value_name = "FILE"
+        )]
         files: Vec<PathBuf>,
+        /// Forget every processed, failed and dismissed file.
         #[arg(long)]
         all: bool,
         /// State database [default: $OKRA_STATE, else okra/state.sqlite in the user's
@@ -479,7 +492,7 @@ fn print_event(
                     bars.println("  born-digital: PDF unchanged, text files written");
                 }
                 Outcome::Skipped(why) => {
-                    bars.println(&format!("skipped  {} ({why:?})", path.display()))
+                    bars.println(&format!("skipped  {}: {}", path.display(), why.explain()))
                 }
                 Outcome::Failed { error, attempts } => {
                     bars.println(&format!(

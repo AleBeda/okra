@@ -6,6 +6,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [0.6.0] — 2026-11-29
 ### Added (command line and Windows)
+- `okra --help` and `okra -h` give the exact syntax of every command, including `okra forget FILE...` and `okra forget --all`; the terminal UI's options are listed under their own heading (no more `Terminal UI:` on every line); `forget`, `process` and `watch` describe their arguments.
+- A skipped file is reported with the reason and what to do: processed before (`okra forget FILE` to process it again, for other text outputs say), already has okra's text layer (copy X.ORIG.pdf to a new name), dismissed, failed twice.
 - `okra process` and `okra watch` show progress bars in place (current file and total, with ETA); `--no-progress` turns them off (off anyway when output is not a terminal).
 - Windows: the folder browser is the modern Explorer folder picker (was the old tree dialog).
 ### Added

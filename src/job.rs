@@ -53,6 +53,27 @@ pub enum Skip {
     Failed,
 }
 
+impl Skip {
+    /// Why a file was skipped, and how to have it processed after all (for the user).
+    pub fn explain(self) -> &'static str {
+        match self {
+            Skip::Backup => "a backup okra made (X.ORIG.pdf); backups are never processed",
+            Skip::Done => {
+                "processed before (same content, maybe under another name); \
+                 `okra forget FILE` to process it again (for other text outputs, say)"
+            }
+            Skip::Output => {
+                "already has okra's text layer; to OCR it again, copy its backup X.ORIG.pdf \
+                 to a new name and process that"
+            }
+            Skip::Dismissed => {
+                "dismissed from the queue before; `okra forget FILE` to take it again"
+            }
+            Skip::Failed => "failed twice before; `okra forget FILE` to try again",
+        }
+    }
+}
+
 #[derive(Debug)]
 pub enum Outcome {
     /// Text layer added: `X.pdf` replaced, original in `backup`.

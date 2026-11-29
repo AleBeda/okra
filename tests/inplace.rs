@@ -108,7 +108,7 @@ fn scan_is_replaced_with_backup_and_skipped_afterwards() {
     // Again: our own output is known; nothing changes, no second backup.
     let o = okra(&dir, &[x.to_str().unwrap()]);
     assert!(
-        o.status.success() && stderr(&o).contains("(Output)"),
+        o.status.success() && stderr(&o).contains("already has okra's text layer"),
         "{}",
         stderr(&o)
     );
@@ -118,14 +118,14 @@ fn scan_is_replaced_with_backup_and_skipped_afterwards() {
     let y = dir.join("Y.pdf");
     fs::write(&y, &original).unwrap();
     let o = okra(&dir, &[y.to_str().unwrap()]);
-    assert!(stderr(&o).contains("(Done)"), "{}", stderr(&o));
+    assert!(stderr(&o).contains("processed before"), "{}", stderr(&o));
 
     // The output moved elsewhere, with a fresh state database: the marker tells.
     let other = temp_dir("scan-other");
     let z = other.join("Z.pdf");
     fs::copy(&x, &z).unwrap();
     let o = okra(&other, &[z.to_str().unwrap()]);
-    assert!(stderr(&o).contains("(Output)"), "{}", stderr(&o));
+    assert!(stderr(&o).contains("already has okra's text layer"), "{}", stderr(&o));
     let _ = fs::remove_dir_all(&dir);
     let _ = fs::remove_dir_all(&other);
 }
@@ -148,7 +148,7 @@ fn broken_file_fails_twice_and_stays_untouched() {
     // Same content again: left alone until it changes.
     let o = okra(&dir, &[bad.to_str().unwrap()]);
     assert!(
-        o.status.success() && stderr(&o).contains("(Failed)"),
+        o.status.success() && stderr(&o).contains("failed twice before"),
         "{}",
         stderr(&o)
     );

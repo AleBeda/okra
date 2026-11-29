@@ -61,13 +61,27 @@ macro_rules! help_notes {
 }
 
 /// The commands, for the help overlay (`okra --help` lists them itself).
-pub const COMMANDS: &str = "Command line:
-  okra                        terminal UI (--dir, --cores, --lang, --text,
-                              --md-name override the settings for the session)
-  okra process FILE...        OCR files in place (-o OUT: write a copy instead)
-  okra watch DIR...           watch folders without the UI
-  okra forget FILE... | --all forget files in the state database
-  okra --help, okra COMMAND --help, okra --version";
+/// The commands with their exact syntax (`okra --help`, the help overlay).
+#[macro_export]
+macro_rules! help_commands {
+    () => {
+        "Commands (okra COMMAND --help for all options):
+  okra [OPTIONS]                       terminal UI; its options (--dir, --cores,
+                                       --lang, --text, --md-name …) apply to this
+                                       session only, the settings file keeps the rest
+  okra process FILE... [OPTIONS]       OCR the files in place
+  okra process FILE -o OUT [OPTIONS]   one file, written to OUT instead (no backup,
+                                       no state database)
+  okra watch DIR... [OPTIONS]          watch folders without the UI (patterns: quote)
+  okra forget FILE...                  forget these files: checked again when seen
+  okra forget --all                    forget every processed, failed and dismissed
+                                       file (files okra converted stay skipped: to
+                                       OCR one again, copy its X.ORIG.pdf to a new name)
+  okra --version"
+    };
+}
+
+pub const COMMANDS: &str = help_commands!();
 
 pub const OVERVIEW: &str = help_overview!();
 pub const NOTES: &str = help_notes!();
