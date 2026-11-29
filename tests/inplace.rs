@@ -125,7 +125,11 @@ fn scan_is_replaced_with_backup_and_skipped_afterwards() {
     let z = other.join("Z.pdf");
     fs::copy(&x, &z).unwrap();
     let o = okra(&other, &[z.to_str().unwrap()]);
-    assert!(stderr(&o).contains("already has okra's text layer"), "{}", stderr(&o));
+    assert!(
+        stderr(&o).contains("already has okra's text layer"),
+        "{}",
+        stderr(&o)
+    );
     let _ = fs::remove_dir_all(&dir);
     let _ = fs::remove_dir_all(&other);
 }
