@@ -684,11 +684,16 @@ fn process_to(
     let done = std::sync::atomic::AtomicUsize::new(0);
     let results: std::sync::Mutex<Vec<Option<Result<pipeline::Page>>>> =
         std::sync::Mutex::new((0..total).map(|_| None).collect());
+    let threads = workers.min(total).max(1);
+    let paddle = okra::pipeline::engines::PaddlePool::for_workers(engines.models.clone(), threads);
     std::thread::scope(|scope| {
-        for _ in 0..workers.min(total).max(1) {
+        for _ in 0..threads {
             scope.spawn(|| {
-                let mut engines = Engines::new(engines.tessdata.clone(), engines.models.clone());
-                engines.threads = Some(1);
+                let mut engines = Engines::with_paddle(
+                    engines.tessdata.clone(),
+                    engines.models.clone(),
+                    paddle.clone(),
+                );
                 loop {
                     let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     if i >= total {

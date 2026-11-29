@@ -3,6 +3,9 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Changed
+- Chinese, Japanese and Korean scans need far less memory: the PaddleOCR engines are shared by the workers (at most 4), so a 56-page Korean scan peaks at 5.8 GB instead of 14 GB, for about 10 % more time.
+- Planning a scanned file no longer asks pdfium for a text index on pages without text.
 
 ## [0.6.1] — 2026-11-29
 ### Changed

@@ -429,10 +429,21 @@ pub fn render_scan_only(pdfium: &Pdfium, path: &Path, index: usize, dpi: u32) ->
 /// One text page for all objects: `PdfPageTextObject::text` builds a new one per call, which
 /// made planning take minutes on pages with thousands of small text objects (Phase 9).
 pub fn page_content(page: &PdfPage) -> (usize, f32) {
-    fn walk(o: &PdfPageObject, text: Option<&PdfPageText>, chars: &mut usize, image: &mut f32) {
+    /// The page's text page, made on the first text object (none for a scan).
+    type Lazy<'a> = Option<Option<PdfPageText<'a>>>;
+    fn walk<'a>(
+        o: &PdfPageObject,
+        page: &'a PdfPage,
+        text: &mut Lazy<'a>,
+        chars: &mut usize,
+        image: &mut f32,
+    ) {
         if let Some(t) = o.as_text_object() {
             if t.render_mode() != PdfPageTextRenderMode::Invisible {
-                let s = text.map_or_else(|| t.text(), |text| text.for_object(t));
+                let text = text.get_or_insert_with(|| page.text().ok());
+                let s = text
+                    .as_ref()
+                    .map_or_else(|| t.text(), |text| text.for_object(t));
                 *chars += s.chars().filter(|c| !c.is_whitespace()).count();
             }
         } else if o.as_image_object().is_some() {
@@ -441,14 +452,14 @@ pub fn page_content(page: &PdfPage) -> (usize, f32) {
             }
         } else if let Some(form) = o.as_x_object_form_object() {
             for child in form.as_range().filter_map(|i| form.get(i).ok()) {
-                walk(&child, text, chars, image);
+                walk(&child, page, text, chars, image);
             }
         }
     }
-    let text = page.text().ok();
+    let mut text = None;
     let (mut chars, mut image) = (0, 0.0);
     for o in page.objects().iter() {
-        walk(&o, text.as_ref(), &mut chars, &mut image);
+        walk(&o, page, &mut text, &mut chars, &mut image);
     }
     (chars, image)
 }

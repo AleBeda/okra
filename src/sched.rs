@@ -8,7 +8,7 @@
 //! once more (ADR-0008), then left alone.
 
 use crate::job::{self, Check, MAX_ATTEMPTS, Outcome};
-use crate::pipeline::engines::Engines;
+use crate::pipeline::engines::{Engines, PaddlePool};
 use crate::pipeline::raster::PageKind;
 use crate::pipeline::render::Render;
 use crate::pipeline::{self, Page, Plan};
@@ -191,6 +191,8 @@ struct Shared {
     opts: Mutex<job::Options>,
     tessdata: PathBuf,
     models: PathBuf,
+    /// PaddleOCR engines, shared by the workers (ADR-0065).
+    paddle: Arc<PaddlePool>,
     events: Sender<Event>,
 }
 
@@ -245,6 +247,7 @@ impl Scheduler {
             render,
             opts: Mutex::new(config.opts),
             tessdata: config.tessdata,
+            paddle: PaddlePool::for_workers(config.models.clone(), config.cap),
             models: config.models,
             events: tx,
         });
@@ -504,8 +507,11 @@ fn next(shared: &Shared, index: usize) -> Option<Item> {
 }
 
 fn worker(shared: Arc<Shared>, index: usize) {
-    let mut engines = Engines::new(shared.tessdata.clone(), shared.models.clone());
-    engines.threads = Some(1);
+    let mut engines = Engines::with_paddle(
+        shared.tessdata.clone(),
+        shared.models.clone(),
+        shared.paddle.clone(),
+    );
     while let Some(item) = next(&shared, index) {
         match item.stage {
             Stage::Prepare => prepare(&shared, item, &mut engines),

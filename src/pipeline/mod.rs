@@ -168,7 +168,7 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
             // text, and a vector figure's labels come out of the render as well.
             if plan.mermaid && plan.kind.npl() && npl_figure(&layout) {
                 let image = render.image(path, index)?;
-                let read = engines.get(plan.language.lang)?.recognize(&image, DPI)?;
+                let read = engines.recognize(plan.language.lang, &image, DPI)?;
                 layout.flowchart =
                     flowchart_on(plan, &layout, &image, &read, flowchart::INK_RENDERED);
             }
@@ -206,7 +206,7 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
     } else {
         lang::page_language(plan.language.lang, index + 1, engines.script(&image, DPI))
     };
-    let mut text = engines.get(lang)?.recognize(&image, DPI)?;
+    let mut text = engines.recognize(lang, &image, DPI)?;
     fixups::ocr(&mut text);
     let (mut layout, overlay) = if kind == PageKind::Overlay {
         // The scan's OCR and the PDF's own text (header, edits), merged line by line.
@@ -396,11 +396,7 @@ pub fn detect_language(
     let page1 = if info.kinds[0] == PageKind::Digital {
         render.text(path, 0)?
     } else {
-        plain(
-            &engines
-                .get(Lang::Eng)?
-                .recognize(&render.image(path, 0)?, DPI)?,
-        )
+        plain(&engines.recognize(Lang::Eng, &render.image(path, 0)?, DPI)?)
     };
     inp.page1 = Some(&page1);
     let body = BODY_PAGE.min(info.pages() - 1);
@@ -415,7 +411,7 @@ pub fn detect_language(
             .filter(|(_, c)| *c >= lang::MIN_OSD_CONFIDENCE)
             .map(|(s, _)| s);
         sample = if inp.body_script == Some(lang::Script::Latin) {
-            plain(&engines.get(Lang::Eng)?.recognize(&image, DPI)?)
+            plain(&engines.recognize(Lang::Eng, &image, DPI)?)
         } else {
             String::new()
         };
