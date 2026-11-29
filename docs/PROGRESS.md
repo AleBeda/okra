@@ -1,6 +1,6 @@
 # Progress
 
-**Current phase:** 9 — Hardening and non-patent literature (0.5.0 released 2026-11-29). Public since 2026-11-29 (github.com/AleBeda/okra); 0.5.0 released.
+**Current phase:** 9 — Hardening and non-patent literature (0.6.0 released 2026-11-29). Public since 2026-11-29 (github.com/AleBeda/okra); 0.5.0 released.
 **Next step:** older open items (thin clean type, edrex paragraph grouping, Korean line joins, Edge highlight, Phase 9 hardening).
 
 ## Phase checklist
@@ -202,3 +202,4 @@
 - 2026-11-29: owner's NPL diagram list checked page by page: MDPI Figures 3 and 4 now come out (OCR of rendered pages, ink < 200 on renders, NPL bar ≥ 75% connected); the others need arrows the raster detector misses or vector reading. Thin clean type closed (no change, evidence in DITHERING.md).
 - 2026-11-29: owner's Windows test of 0.5.0 — ADR-0060 rule-bordered running headers/footers, code cues tightened; ADR-0059 deskew (straighten, crop borders, Letter/A4 layout, text layer on the new page) for scanned pages, on by default. `scripts/regress.sh`: local regression run over the corpus with a baseline (Phase 9); baseline 74 files, 3521 pages, ~210 pages/min.
 - 2026-11-29: CLI help (owner): exact command syntax in --help/-h, terminal UI options under a heading, argument descriptions; skip reasons explained with what to do. Owner's `--text md` on Windows gave only a .txt: most likely the file had been processed before and was skipped (the old .txt stayed); the message now says so and how to process it again.
+- 2026-11-29: **0.6.0 released** (deskew, rule-bordered headers/footers, drawing-sheet and code fixes, CLI progress bars, Windows folder picker, CLI help); CI green on macOS and Windows. Next: owner's checks on Windows (folder picker, progress bars, help); open items in this file.
