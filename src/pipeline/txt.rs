@@ -15,7 +15,7 @@
 
 use crate::eval::dehyphenate_keeping;
 use crate::pipeline::layout::{PageLayout, digital::cjk, pages::PageNumber};
-use crate::pipeline::{claims, fixups, footnotes, formulas, sections};
+use crate::pipeline::{claims, code, fixups, footnotes, formulas, sections};
 use crate::version::VERSION;
 
 /// A page for the text writers: laid out (OCR'd or born-digital), or raw extracted text.
@@ -88,6 +88,12 @@ pub fn declaration(source: &str, paragraphs: &[Paragraph], markdown: bool) -> St
              works, whose words are not this document's own content.",
         );
     }
+    if used(|m| matches!(m, Marker::Code)) {
+        say(
+            "[[code]] … [[end code]] enclose program code (set in a monospace font), with its \
+             line breaks and indentation as printed.",
+        );
+    }
     if used(|m| matches!(m, Marker::Footnote)) {
         say(
             "[[footnote]] marks a footnote, moved out of the text it interrupted to after \
@@ -121,6 +127,9 @@ pub enum Marker {
     Formula(Option<String>),
     /// A footnote moved after the paragraph it interrupted (`pipeline::footnotes`).
     Footnote,
+    /// Program code, verbatim, between these two (`pipeline::code`).
+    Code,
+    EndCode,
     /// NPL headings (`pipeline::sections`).
     Section(Option<String>),
     Abstract,
@@ -155,6 +164,8 @@ impl Marker {
             Marker::Keywords => "[[keywords]]".into(),
             Marker::References => "[[references]]".into(),
             Marker::Footnote => "[[footnote]]".into(),
+            Marker::Code => "[[code]]".into(),
+            Marker::EndCode => "[[end code]]".into(),
         }
     }
 }
@@ -184,6 +195,8 @@ impl Paragraph {
         if self.raw {
             return self.text.clone();
         }
+        // Code is written as it is: no escaping.
+        let verbatim = self.markers.contains(&Marker::Code);
         let mut out = String::new();
         let mut markers = self.markers.iter();
         for (i, line) in self.text.split('\n').enumerate() {
@@ -195,7 +208,11 @@ impl Paragraph {
                     out += &markers.next().map(&marker).unwrap_or_default();
                 }
                 if !piece.is_empty() {
-                    out += &text(piece, j == 0);
+                    out += &if verbatim {
+                        piece.to_string()
+                    } else {
+                        text(piece, j == 0)
+                    };
                 }
             }
         }
@@ -314,6 +331,29 @@ pub fn paragraphs(pages: &[PageContent], mermaid: bool) -> Vec<Paragraph> {
                 sizes.sort_by(f32::total_cmp);
                 let body = sizes.get(sizes.len() / 2).copied().unwrap_or(0.0);
                 let regions = formulas::regions(&blocks);
+                // Code regions, and each code line's text indented over its whole region.
+                let code_region = code::regions(&blocks);
+                let mut code_lines: std::collections::HashMap<(usize, usize), String> =
+                    Default::default();
+                {
+                    let mut by_region: std::collections::BTreeMap<usize, Vec<(usize, usize)>> =
+                        Default::default();
+                    for (b, ls) in code_region.iter().enumerate() {
+                        for (l, r) in ls.iter().enumerate() {
+                            if let Some(r) = r {
+                                by_region.entry(*r).or_default().push((b, l));
+                            }
+                        }
+                    }
+                    for at in by_region.values() {
+                        let lines: Vec<&crate::pipeline::ocr::Line> =
+                            at.iter().map(|&(b, l)| &blocks[b][l]).collect();
+                        for (k, t) in at.iter().zip(code::text(&lines)) {
+                            code_lines.insert(*k, sanitize(&t));
+                        }
+                    }
+                }
+                let mut open_code: Option<(usize, usize)> = None;
                 // The formula region last written, and its paragraph (index into `out`).
                 let mut open_formula: Option<(usize, usize)> = None;
                 for (bi, b) in layout.body.iter().enumerate() {
@@ -336,6 +376,23 @@ pub fn paragraphs(pages: &[PageContent], mermaid: bool) -> Vec<Paragraph> {
                         .iter()
                         .map(|(f, l, k)| (*f, *l, Marker::from(k.clone()), None))
                         .collect();
+                    // Code first: its lines are neither headings nor formulas.
+                    let mut l = 0;
+                    while l < all.len() {
+                        let Some(r) = code_region[bi][l] else {
+                            l += 1;
+                            continue;
+                        };
+                        let first = l;
+                        while l + 1 < all.len() && code_region[bi][l + 1] == Some(r) {
+                            l += 1;
+                        }
+                        found.retain(|(a, z, ..)| *z < first || *a > l);
+                        found.push((first, l, Marker::Code, Some(r)));
+                        l += 1;
+                    }
+                    let in_code =
+                        |a: usize, z: usize| (a..=z).any(|i| code_region[bi][i].is_some());
                     // Formula lines: runs of the page's formula regions in this block.
                     let mut l = 0;
                     while l < all.len() {
@@ -347,7 +404,9 @@ pub fn paragraphs(pages: &[PageContent], mermaid: bool) -> Vec<Paragraph> {
                         while l + 1 < all.len() && regions.region[bi][l + 1] == Some(r) {
                             l += 1;
                         }
-                        if !heads.iter().any(|(a, z, _)| first <= *z && *a <= l) {
+                        if !heads.iter().any(|(a, z, _)| first <= *z && *a <= l)
+                            && !in_code(first, l)
+                        {
                             let number = regions.numbers[r].clone();
                             found.push((first, l, Marker::Formula(number), Some(r)));
                         }
@@ -383,6 +442,37 @@ pub fn paragraphs(pages: &[PageContent], mermaid: bool) -> Vec<Paragraph> {
                                 .iter()
                                 .map(|l| sanitize(&l.text()))
                                 .collect();
+                            if marker == Marker::Code {
+                                let lines: Vec<String> = (first..=last)
+                                    .map(|i| code_lines[&(bi, i)].clone())
+                                    .collect();
+                                // Continued from the previous block: before its end marker.
+                                if let (Some(r), Some((open, at))) = (region, open_code)
+                                    && r == open
+                                    && at + 1 == out.len()
+                                    && pending.is_empty()
+                                {
+                                    let t = &mut out[at].text;
+                                    t.truncate(t.len() - MARK.len_utf8() - 1);
+                                    *t += &format!("\n{}\n{MARK}", lines.join("\n"));
+                                } else {
+                                    open_code = region.map(|r| (r, out.len()));
+                                    pending.push(Marker::Code);
+                                    let mut markers = std::mem::take(&mut pending);
+                                    markers.push(Marker::EndCode);
+                                    out.push(Paragraph {
+                                        text: format!(
+                                            "{}\n{}\n{MARK}",
+                                            marks(markers.len() - 1),
+                                            lines.join("\n")
+                                        ),
+                                        markers,
+                                        raw: false,
+                                    });
+                                }
+                                start = last + 1;
+                                continue;
+                            }
                             // The same formula continued from the previous block: its lines
                             // join the formula paragraph just written.
                             if let (Some(r), Some((open, at))) = (region, open_formula)

@@ -16,6 +16,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - Terminal UI: file names in the queue are left-aligned over their progress bars.
 
 ### Added
+- Program code set in a monospace font (such as the XML schemas in ISO standards) is kept as written, with its line breaks and indentation, between `[[code]]` and `[[end code]]` (a fenced block in Markdown).
 - A plain-text log file, `okra.log`, next to the state database: per file the folder it was found in, when it was detected, started and finished, pages OCR'd or born-digital, dithering, language and the files written.
 - Formulas over several lines (fractions, sums, matrices) are tagged once, as a whole, with their number, instead of in fragments.
 - Scientific papers: footnotes no longer interrupt the paragraph they fall into; they follow it, tagged `[[footnote]]`.

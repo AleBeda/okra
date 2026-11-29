@@ -81,6 +81,8 @@ fn strip_markers(line: &str) -> String {
         "[[keywords]]",
         "[[references]]",
         "[[footnote]]",
+        "[[code]]",
+        "[[end code]]",
     ]
     .iter()
     .filter_map(|m| rest.find(m))

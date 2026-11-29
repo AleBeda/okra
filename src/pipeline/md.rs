@@ -11,7 +11,12 @@ pub fn render(pages: &[PageContent], source: &str, mermaid: bool) -> String {
     let paragraphs = paragraphs(pages, mermaid);
     let mut out = declaration(source, &paragraphs, true) + "\n\n";
     for p in paragraphs {
-        out += &p.render(escape, |m: &Marker| format!("`{}`", m.text()));
+        out += &p.render(escape, |m: &Marker| match m {
+            // A fenced block, so code is shown as written (`<complexType>` is not HTML).
+            Marker::Code => format!("`{}`\n```", m.text()),
+            Marker::EndCode => "```".into(),
+            _ => format!("`{}`", m.text()),
+        });
         out += "\n\n";
     }
     out

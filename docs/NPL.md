@@ -125,7 +125,7 @@ claim, drawing-sheet or cover tags on papers (patent features don't fire).
 **Done 2026-11-29:** steps 1–2 (font style, headings and tags, ADR-0047; hidden clipped
 text skipped), 3 (running headers/footers, journal page numbers, ADR-0048), 4 (footnotes,
 ADR-0049), 5 (multi-line formulas, ADR-0051), 6 (TeX accents, ADR-0050); the text files'
-header now explains only the markers used. Next: 7 (code), 8 (document kind), 9 (standards).
+header now explains only the markers used; 7 (code blocks from monospace fonts, ADR-0053). Next: 8 (document kind), 9 (standards).
 
 Steps 1–2 first (most value for LLM readers), then 3–4, then 5–7; each gated by a small
 tag benchmark (hand-made expected tags per working-set paper) plus the patent eval gates.
