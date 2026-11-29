@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.6.1] — 2026-11-29
 ### Changed
 - Faster: planning a file no longer takes minutes on born-digital pages with thousands of small text objects (one KR publication: 143 s → 4 s); the whole test corpus runs about 25 % faster.
 - Repeatable: the same scan now always gives the same text (Tesseract's adaptive learning across pages is off; it made a few words differ from run to run). Quality unchanged.
