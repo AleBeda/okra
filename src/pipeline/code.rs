@@ -9,7 +9,7 @@ use crate::pipeline::ocr::Line;
 /// monospace inside a sentence is not: `constrain_set3_flag shall all be set to 0.`).
 const MONO_SHARE: f32 = 0.8;
 
-fn is_code(l: &Line) -> bool {
+fn is_code(l: &Line, syntax_tables: bool) -> bool {
     let chars = |w: &&crate::pipeline::ocr::Word| w.text.chars().count();
     let all: usize = l.words.iter().map(|w| chars(&w)).sum();
     let mono: usize = l
@@ -18,7 +18,7 @@ fn is_code(l: &Line) -> bool {
         .filter(|w| w.style.mono)
         .map(|w| chars(&w))
         .sum();
-    all > 0 && mono as f32 >= MONO_SHARE * all as f32 || syntax(&l.text())
+    all > 0 && mono as f32 >= MONO_SHARE * all as f32 || syntax_tables && syntax(&l.text())
 }
 
 /// A short statement (`avatar();`, `numBands;`): code only beside other code — alone it may
@@ -80,7 +80,9 @@ fn punctuated(l: &Line) -> bool {
 /// The code regions of a page, in reading order across blocks: runs of monospace lines,
 /// at least two, or one with code punctuation. `region[b][l]` is the region of line `l` of
 /// block `b`.
-pub fn regions(page: &[&[Line]]) -> Vec<Vec<Option<usize>>> {
+/// `syntax_tables`: also syntax set in ordinary fonts (standards; not patents, whose claims
+/// can look like statements).
+pub fn regions(page: &[&[Line]], syntax_tables: bool) -> Vec<Vec<Option<usize>>> {
     // Per line: 2 code, 1 a statement (code only beside code), 0 not code.
     let flat: Vec<(usize, usize, u8)> = page
         .iter()
@@ -90,7 +92,7 @@ pub fn regions(page: &[&[Line]]) -> Vec<Vec<Option<usize>>> {
                 (
                     b,
                     i,
-                    if is_code(l) {
+                    if is_code(l, syntax_tables) {
                         2
                     } else {
                         u8::from(statement(l))
@@ -233,7 +235,7 @@ mod tests {
         ];
         let prose = vec![line("The syntax of the box is as follows.", 0, false)];
         let page: Vec<&[Line]> = vec![&claim, &prose, &table];
-        let r = regions(&page);
+        let r = regions(&page, true);
         assert_eq!(r[0], vec![None]);
         assert_eq!(r[2], vec![Some(0); 3]);
     }
@@ -249,7 +251,7 @@ mod tests {
         ];
         let inline = vec![line("constrain_set3_flag shall all be set to 0.", 0, false)];
         let page: Vec<&[Line]> = vec![&prose, &listing, &inline];
-        let r = regions(&page);
+        let r = regions(&page, true);
         assert_eq!(r[1], vec![Some(0); 4]);
         assert_eq!((r[0][0], r[2][0]), (None, None));
         let lines: Vec<&Line> = listing.iter().collect();

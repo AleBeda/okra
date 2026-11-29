@@ -211,6 +211,7 @@ pub fn report(
             },
         ),
     );
+    line("kind", format!("{} ({})", s.kind, s.kind_evidence));
     line(
         "OCR",
         if s.ocr_pages == 0 {

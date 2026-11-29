@@ -14,6 +14,7 @@
 //! can't be mapped give the raw extraction, kept line by line.
 
 use crate::eval::dehyphenate_keeping;
+use crate::pipeline::kind::Kind;
 use crate::pipeline::layout::{PageLayout, digital::cjk, pages::PageNumber};
 use crate::pipeline::{claims, code, fixups, footnotes, formulas, sections, tables};
 use crate::version::VERSION;
@@ -267,7 +268,25 @@ fn marks(n: usize) -> String {
 /// page break) joined to the paragraph they continue and hyphens at line ends rejoined.
 /// Each page and column marker goes where its page or column starts: at the start of a
 /// paragraph, inside a joined one, or after a word that the break splits (`place`). A page without text gets a paragraph of just its marker.
-pub fn paragraphs(pages: &[PageContent], mermaid: bool) -> Vec<Paragraph> {
+/// What the text files are made with: claim-tree charts (`mermaid`), and the document's kind,
+/// which decides the heuristics run (`pipeline::kind`).
+#[derive(Debug, Clone, Copy)]
+pub struct Options {
+    pub mermaid: bool,
+    pub kind: Kind,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Options {
+            mermaid: false,
+            kind: Kind::Unknown,
+        }
+    }
+}
+
+pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
+    let (mermaid, npl) = (opts.mermaid, opts.kind.npl());
     let mut out = Vec::new();
     let mut cur: Vec<String> = Vec::new();
     let mut markers: Vec<Marker> = Vec::new();
@@ -362,7 +381,7 @@ pub fn paragraphs(pages: &[PageContent], mermaid: bool) -> Vec<Paragraph> {
                 let body = sizes.get(sizes.len() / 2).copied().unwrap_or(0.0);
                 let regions = formulas::regions(&blocks);
                 // Code regions, and each code line's text indented over its whole region.
-                let code_region = code::regions(&blocks);
+                let code_region = code::regions(&blocks, npl);
                 let mut code_lines: std::collections::HashMap<(usize, usize), String> =
                     Default::default();
                 {
@@ -417,7 +436,7 @@ pub fn paragraphs(pages: &[PageContent], mermaid: bool) -> Vec<Paragraph> {
                     pending.extend(b.column_label.map(Marker::Column));
                     // A footnote at the end of the block leaves the flow (`footnotes`); not
                     // in the bibliography, often set as small (`[1] S. Oney, …`).
-                    let k = if in_refs {
+                    let k = if in_refs || !npl {
                         0
                     } else {
                         footnotes::trailing(&b.lines, &blocks, body, layout.height as f32)
@@ -425,7 +444,12 @@ pub fn paragraphs(pages: &[PageContent], mermaid: bool) -> Vec<Paragraph> {
                     let all = &b.lines[..b.lines.len() - k];
                     // Headings and display formulas split the block: text, heading, text,
                     // formula, text … (a formula overlapping a heading is not one).
-                    let heads = sections::headings(all, body);
+                    // NPL headings (not in patents: their headings are plain text).
+                    let heads = if npl {
+                        sections::headings(all, body)
+                    } else {
+                        Vec::new()
+                    };
                     let mut found: Vec<(usize, usize, Marker, Option<usize>)> = heads
                         .iter()
                         .map(|(f, l, k)| (*f, *l, Marker::from(k.clone()), None))
@@ -670,8 +694,12 @@ pub fn paragraphs(pages: &[PageContent], mermaid: bool) -> Vec<Paragraph> {
     for (at, note) in notes.into_iter().rev() {
         out.insert(at.min(out.len()), note);
     }
-    tag_run_in(&mut out);
-    tag_claims(&mut out, mermaid);
+    if npl {
+        tag_run_in(&mut out);
+    }
+    if opts.kind.patent() {
+        tag_claims(&mut out, mermaid);
+    }
     out
 }
 
@@ -851,9 +879,9 @@ fn hyphenates_compounds(text: &str) -> bool {
     matches!(latin_language(text), Some(Lang::Eng | Lang::Fra))
 }
 
-/// The `.txt` file for the PDF named `source`; `mermaid`: charts for claim trees too.
-pub fn render(pages: &[PageContent], source: &str, mermaid: bool) -> String {
-    let paragraphs = paragraphs(pages, mermaid);
+/// The `.txt` file for the PDF named `source`.
+pub fn render(pages: &[PageContent], source: &str, opts: &Options) -> String {
+    let paragraphs = paragraphs(pages, opts);
     let mut out = declaration(source, &paragraphs, false) + "\n\n";
     for p in paragraphs {
         out += &p.render(|t, _| t.to_string(), Marker::text);
@@ -910,7 +938,7 @@ pub(crate) mod tests {
 
     /// The text after the declaration line.
     fn body(pages: &[PageContent]) -> String {
-        let out = render(pages, "X.pdf", false);
+        let out = render(pages, "X.pdf", &Options::default());
         let (first, rest) = out.split_once("\n\n").unwrap();
         assert!(first.starts_with("<!-- X.pdf as text, by okra ") && first.ends_with(" -->"));
         rest.to_string()

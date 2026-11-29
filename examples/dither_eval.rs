@@ -132,7 +132,14 @@ fn main() -> anyhow::Result<()> {
         let mut refs: Vec<Option<&mut PageLayout>> = layouts.iter_mut().map(Some).collect();
         layout::reconcile(&mut refs);
         let contents: Vec<PageContent> = layouts.iter().map(PageContent::Layout).collect();
-        let out = txt::render(&contents, "dither.pdf", false);
+        let out = txt::render(
+            &contents,
+            "dither.pdf",
+            &txt::Options {
+                mermaid: false,
+                kind: okra::pipeline::kind::Kind::Patent,
+            },
+        );
         let name = format!("{method:?}");
         if let Some(dir) = &save {
             std::fs::create_dir_all(dir)?;

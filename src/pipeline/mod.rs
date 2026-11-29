@@ -8,6 +8,7 @@ pub mod fixups;
 pub mod flowchart;
 pub mod footnotes;
 pub mod formulas;
+pub mod kind;
 pub mod lang;
 pub mod layout;
 pub mod md;
@@ -48,6 +49,9 @@ pub struct Summary {
     /// Drawing sheets (ADR-0041) and flowcharts written as mermaid (ADR-0042).
     pub drawing_sheets: usize,
     pub flowcharts: usize,
+    /// The document's kind and why (`kind`).
+    pub kind: kind::Kind,
+    pub kind_evidence: String,
 }
 
 /// What `plan` found out about a document: page kinds and its language.
@@ -60,6 +64,9 @@ pub struct Plan {
     pub forced: bool,
     /// Look for flowcharts on drawing sheets (ADR-0042); the caller sets it.
     pub mermaid: bool,
+    /// Patent, non-patent literature or unknown, and why (`kind`): which heuristics run.
+    pub kind: kind::Kind,
+    pub kind_evidence: String,
 }
 
 /// A scan with a text overlay (ADR-0037, ADR-0040). Its own text is redrawn as images and
@@ -93,19 +100,33 @@ pub fn plan(
 ) -> Result<Plan> {
     let info = render.info(path)?;
     anyhow::ensure!(info.pages() > 0, "no pages");
-    let decision = match language {
-        Some(lang) => Decision {
-            lang,
-            evidence: vec!["set by the user".into()],
-        },
+    let (decision, page1) = match language {
+        Some(lang) => (
+            Decision {
+                lang,
+                evidence: vec!["set by the user".into()],
+            },
+            None,
+        ),
         None => detect_language(render, path, &info, engines)?,
     };
+    // The document's kind, from the file name or the page-1 text already read (a born-digital
+    // page 1 is read if the language was set; a scanned one is not OCR'd just for this).
+    let filename = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    let page1 = match page1 {
+        Some(t) => Some(t),
+        None if info.kinds[0] == PageKind::Digital => render.text(path, 0).ok(),
+        None => None,
+    };
+    let (kind, kind_evidence) = kind::decide(filename, page1.as_deref());
     Ok(Plan {
         path: path.to_path_buf(),
         info,
         language: decision,
         forced: language.is_some(),
         mermaid: false,
+        kind,
+        kind_evidence,
     })
 }
 
@@ -117,6 +138,9 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         let (glyphs, w, h) = render.glyphs(path, index)?;
         return Ok(if glyphs.iter().any(|g| !g.c.is_whitespace()) {
             let mut layout = layout::analyze(&digital::page_text(&glyphs, w, h));
+            if !plan.kind.patent() {
+                layout.drawing = None;
+            }
             let lines: Vec<&ocr::Line> = layout.body.iter().flat_map(|b| &b.lines).collect();
             let rules = render.rules(path, index)?;
             let mut found = tables::detect(&rules, &lines);
@@ -159,9 +183,12 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         (layout::analyze(&text), None)
     };
     layout.evidence.dithered = dithered;
-    // Flowcharts on what may be a drawing sheet, while the image is at hand (ADR-0042).
+    // Drawing sheets and their flowcharts are patent matters (ADR-0041, ADR-0042).
+    if !plan.kind.patent() {
+        layout.drawing = None;
+    }
     let candidate = layout.drawing.is_some() || layout.evidence.figure_line;
-    if plan.mermaid && candidate {
+    if plan.mermaid && plan.kind.patent() && candidate {
         layout.flowchart = flowchart::detect(&image, &text).map(|f| f.to_mermaid());
     }
     Ok(Page::Ocr(layout, lang, overlay))
@@ -224,11 +251,15 @@ pub fn assemble(
         })
         .collect();
     let source = plan.path.file_name().unwrap_or_default().to_string_lossy();
+    let opts = txt::Options {
+        mermaid: plan.mermaid,
+        kind: plan.kind,
+    };
     if let Some(path) = output_txt {
-        std::fs::write(path, txt::render(&contents, &source, plan.mermaid))?;
+        std::fs::write(path, txt::render(&contents, &source, &opts))?;
     }
     if let Some(path) = output_md {
-        std::fs::write(path, md::render(&contents, &source, plan.mermaid))?;
+        std::fs::write(path, md::render(&contents, &source, &opts))?;
     }
     let count = |f: fn(&PageLayout) -> bool| {
         pages
@@ -262,6 +293,8 @@ pub fn assemble(
         dithered_pages: count(|l| l.evidence.dithered),
         drawing_sheets: count(|l| l.drawing.is_some()),
         flowcharts: count(|l| l.flowchart.is_some()),
+        kind: plan.kind,
+        kind_evidence: plan.kind_evidence.clone(),
     })
 }
 
@@ -270,13 +303,14 @@ pub fn assemble(
 const BODY_PAGE: usize = 3;
 
 /// Gathers the inputs of the language decision (ADR-0021) and decides. Only as much as
-/// needed: the file name may already name a national office.
+/// needed: the file name may already name a national office. Also returns page 1's text if
+/// it was read (for the document's kind).
 pub fn detect_language(
     render: &Render,
     path: &Path,
     info: &render::Info,
     engines: &mut Engines,
-) -> Result<Decision> {
+) -> Result<(Decision, Option<String>)> {
     let filename = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
     let mut inp = lang::Input {
         filename,
@@ -284,7 +318,7 @@ pub fn detect_language(
     };
     let decisive = |office: Option<&str>| office.and_then(lang::office_language).is_some();
     if decisive(lang::office_from_filename(filename)) {
-        return Ok(lang::decide(&inp));
+        return Ok((lang::decide(&inp), None));
     }
     let page1 = if info.kinds[0] == PageKind::Digital {
         render.text(path, 0)?
@@ -314,7 +348,7 @@ pub fn detect_language(
         };
     }
     inp.sample = Some(&sample);
-    Ok(lang::decide(&inp))
+    Ok((lang::decide(&inp), Some(page1)))
 }
 
 fn plain(text: &PageText) -> String {

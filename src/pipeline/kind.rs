@@ -1,0 +1,153 @@
+//! What kind of document a PDF is, decided once per document (docs/NPL.md §7 step 8): a
+//! patent publication, non-patent literature (EPO "XP" documents: papers, standards …), or
+//! unknown. Heuristics that only make sense for one kind run only there: claims and drawing
+//! sheets for patents; headings, footnotes, stamps and syntax code for NPL. Unknown runs
+//! everything. Pure: the file name and page 1's text in, the kind and its evidence out.
+
+use crate::pipeline::lang;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Patent,
+    /// Non-patent literature.
+    Npl,
+    Unknown,
+}
+
+impl Kind {
+    /// Patent heuristics (claims, drawing sheets, flowcharts) apply.
+    pub fn patent(self) -> bool {
+        self != Kind::Npl
+    }
+
+    /// NPL heuristics (headings, footnotes, stamps, syntax code) apply.
+    pub fn npl(self) -> bool {
+        self != Kind::Patent
+    }
+}
+
+impl std::fmt::Display for Kind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Kind::Patent => "patent",
+            Kind::Npl => "non-patent literature",
+            Kind::Unknown => "unknown",
+        })
+    }
+}
+
+/// The EPO's XP number as a file name (`XP_81787270.pdf`, `XP-002464573.pdf`).
+fn xp_name(name: &str) -> bool {
+    let n = name.trim_start_matches(|c: char| !c.is_ascii_alphanumeric());
+    n.get(..2).is_some_and(|p| p.eq_ignore_ascii_case("XP"))
+        && n[2..]
+            .trim_start_matches(['_', '-', ' '])
+            .starts_with(|c: char| c.is_ascii_digit())
+}
+
+/// INID codes of a patent front page: `(11)`, `(21)`, `(54)` …
+const INID: &[&str] = &[
+    "(10)", "(11)", "(12)", "(19)", "(21)", "(22)", "(30)", "(43)", "(51)", "(54)", "(57)", "(71)",
+    "(72)", "(74)",
+];
+
+/// Words of non-patent literature on page 1 (lowercase).
+const NPL_WORDS: &[&str] = &[
+    "abstract",
+    "keywords",
+    "index terms",
+    "references",
+    "doi",
+    "iso/iec",
+    "3gpp",
+    "downloaded by epo",
+    "proceedings",
+    "journal",
+    "conference",
+    "university",
+];
+
+/// The document's kind and why: the file name decides when it is an XP number or names a
+/// patent office (`EP…`, `WO…`); otherwise page 1's text: three or more INID codes make a
+/// patent, three or more NPL words (and fewer than two INID codes) non-patent literature.
+pub fn decide(filename: &str, page1: Option<&str>) -> (Kind, String) {
+    if xp_name(filename) {
+        return (Kind::Npl, "file name is an XP number".into());
+    }
+    if let Some(office) = lang::office_from_filename(filename) {
+        return (Kind::Patent, format!("file name names office {office}"));
+    }
+    // An EPO file-wrapper document: `17830981-2019-01-18-CLMS-Claims.pdf`.
+    let digits = filename.bytes().take_while(u8::is_ascii_digit).count();
+    if digits == 8 && filename[8..].starts_with(['-', '_', ' ']) {
+        return (
+            Kind::Patent,
+            "file name starts with an EP application number".into(),
+        );
+    }
+    let Some(text) = page1 else {
+        return (Kind::Unknown, "no page-1 text".into());
+    };
+    let inid = INID.iter().filter(|c| text.contains(*c)).count();
+    let lower = text.to_lowercase();
+    let npl = NPL_WORDS.iter().filter(|w| lower.contains(*w)).count();
+    // Decisive on their own: the EPO's stamp, a DOI, an ISSN or ISBN.
+    let stamp = text.lines().any(crate::pipeline::sections::epo_stamp);
+    let strong = ["downloaded by epo", "doi.org", "doi:", "issn", "isbn"]
+        .iter()
+        .find(|w| lower.contains(*w));
+    if inid >= 3 {
+        (Kind::Patent, format!("{inid} INID codes on page 1"))
+    } else if inid < 2 && (stamp || strong.is_some()) {
+        let why = if stamp {
+            "the EPO's XP stamp"
+        } else {
+            strong.unwrap()
+        };
+        (Kind::Npl, format!("{why} on page 1"))
+    } else if npl >= 3 && inid < 2 {
+        (Kind::Npl, format!("{npl} non-patent words on page 1"))
+    } else {
+        (
+            Kind::Unknown,
+            format!("{inid} INID codes, {npl} non-patent words on page 1"),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn file_names_decide() {
+        assert_eq!(decide("XP_81787270.pdf", None).0, Kind::Npl);
+        assert_eq!(decide("XP-002464573.pdf", None).0, Kind::Npl);
+        assert_eq!(decide("EP3614251A1.pdf", None).0, Kind::Patent);
+        assert_eq!(decide("scan.pdf", None).0, Kind::Unknown);
+        assert_eq!(
+            decide("17830981-2019-01-18-CLMS-Claims.pdf", None).0,
+            Kind::Patent
+        );
+    }
+
+    #[test]
+    fn page_one_decides() {
+        let patent = "(19) Europäisches Patentamt (11) EP 3 614 251 A1 (12) EUROPEAN PATENT \
+                      APPLICATION (21) Application number (54) MOBILE TERMINAL (57) A mobile";
+        assert_eq!(decide("a.pdf", Some(patent)).0, Kind::Patent);
+        let paper = "Efficient Typing on Ultrasmall Touch Screens. Abstract Typing on a \
+                     smartwatch … Index Terms Consumer electronics. University of Seoul";
+        assert_eq!(decide("a.pdf", Some(paper)).0, Kind::Npl);
+        assert_eq!(
+            decide("a.pdf", Some("Some letter of 2024")).0,
+            Kind::Unknown
+        );
+        let standard = "server date 20180829; downloaded by EPO on 20180829\n3GPP TS 26.118";
+        assert_eq!(decide("a.pdf", Some(standard)).0, Kind::Npl);
+        assert_eq!(
+            decide("a.pdf", Some("XP-002464573\nHIM: A Framework")).0,
+            Kind::Npl
+        );
+    }
+}

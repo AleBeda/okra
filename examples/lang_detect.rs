@@ -14,7 +14,7 @@ fn main() -> anyhow::Result<()> {
     for f in args.iter().filter(|a| !a.starts_with("--")) {
         let t = std::time::Instant::now();
         let info = render.info(Path::new(f))?;
-        let d = detect_language(&render, Path::new(f), &info, &mut engines)?;
+        let (d, _) = detect_language(&render, Path::new(f), &info, &mut engines)?;
         let name: String = Path::new(f)
             .file_name()
             .unwrap()

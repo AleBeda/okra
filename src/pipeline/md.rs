@@ -3,12 +3,12 @@
 //! never read as wiki links (Obsidian), and the same search string `[[page 5]]` as in the
 //! `.txt`. Text that Markdown would read as formatting is escaped.
 
-use crate::pipeline::txt::{Marker, PageContent, declaration, paragraphs};
+use crate::pipeline::txt::{Marker, Options, PageContent, declaration, paragraphs};
 use std::path::{Path, PathBuf};
 
 /// The Markdown file for the PDF named `source`.
-pub fn render(pages: &[PageContent], source: &str, mermaid: bool) -> String {
-    let paragraphs = paragraphs(pages, mermaid);
+pub fn render(pages: &[PageContent], source: &str, opts: &Options) -> String {
+    let paragraphs = paragraphs(pages, opts);
     let mut out = declaration(source, &paragraphs, true) + "\n\n";
     for p in paragraphs {
         out += &p.render(escape, |m: &Marker| match m {
@@ -113,7 +113,7 @@ mod tests {
                 PageContent::Extracted("# 5\n1. claim\n"),
             ],
             "X.pdf",
-            false,
+            &Options::default(),
         );
         let (first, rest) = out.split_once("\n\n").unwrap();
         assert!(first.starts_with("<!-- X.pdf as text") && first.ends_with(" -->"));

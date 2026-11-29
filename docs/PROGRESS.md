@@ -1,7 +1,7 @@
 # Progress
 
 **Current phase:** 9 — Hardening and non-patent literature (0.5.0 released 2026-11-29). Public since 2026-11-29 (github.com/AleBeda/okra); 0.5.0 released.
-**Next step:** document kind (`docs/NPL.md` §7), then older open items.
+**Next step:** older open items (thin clean type, edrex paragraph grouping, Korean line joins, Edge highlight, Phase 9 hardening).
 
 ## Phase checklist
 - [x] 0. Scaffold (repo, docs, CI, version/build-time)
@@ -196,3 +196,4 @@
 - 2026-11-29: ADR-0054 standards: `[[contents]]`, dot-leader lines not headings, syntax tables as code (text cues), bullets not formulas. Next: tables (born-digital cell positions → Markdown), document kind.
 - 2026-11-29: ADR-0055 ruled tables (`pipeline::tables`, `raster::rules`): pipe tables between `[[table]]` and `[[end table]]`, joined across pages. Open: tables without vertical rules, document kind.
 - 2026-11-29: open tables (horizontal rules only) as pipe tables too (ADR-0055 addendum); EPO stamp tagged.
+- 2026-11-29: ADR-0056 document kind (`pipeline::kind`) decided in `plan`; patent-only and NPL-only heuristics gated; per-page cost of the heuristics measured (negligible).
