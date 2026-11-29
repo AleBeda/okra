@@ -420,13 +420,15 @@ fn print_event(e: &Event, names: &mut HashMap<FileId, String>, sched: &Scheduler
             let took = times
                 .map(|t| format!("  {}", t.describe()))
                 .unwrap_or_default();
-            match outcome {
-                Outcome::Replaced { summary, backup } => {
+            match &**outcome {
+                Outcome::Replaced {
+                    summary, backup, ..
+                } => {
                     eprintln!("\ndone     {}{took}", path.display());
                     report(summary, None);
                     eprintln!("  text layer added; original kept as {}", backup.display());
                 }
-                Outcome::TextOnly { summary } => {
+                Outcome::TextOnly { summary, .. } => {
                     eprintln!("\ndone     {}{took}", path.display());
                     report(summary, None);
                     eprintln!("  born-digital: PDF unchanged, text files written");

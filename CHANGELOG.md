@@ -16,6 +16,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - Terminal UI: file names in the queue are left-aligned over their progress bars.
 
 ### Added
+- A plain-text log file, `okra.log`, next to the state database: per file the folder it was found in, when it was detected, started and finished, pages OCR'd or born-digital, dithering, language and the files written.
 - Formulas over several lines (fractions, sums, matrices) are tagged once, as a whole, with their number, instead of in fragments.
 - Scientific papers: footnotes no longer interrupt the paragraph they fall into; they follow it, tagged `[[footnote]]`.
 - Scientific papers and other non-patent literature: section headings are tagged `[[section 2.1]]` (as numbered in the document), and the abstract, keywords and bibliography `[[abstract]]`, `[[keywords]]`, `[[references]]`; the file header tells readers that the references are cited works, not the document's content.

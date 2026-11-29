@@ -49,7 +49,9 @@ macro_rules! help_notes {
   that match are picked up within 30 seconds.
 - Settings: okra/settings.toml in the config folder (macOS ~/Library/Application
   Support, Windows %APPDATA%). State: okra/state.sqlite in the local data folder
-  (macOS ~/Library/Application Support, Windows %LOCALAPPDATA%)."
+  (macOS ~/Library/Application Support, Windows %LOCALAPPDATA%), with okra.log next to
+  it: per file the folder, when it was detected, started and finished, pages OCR'd or
+  born-digital, dithering, language and the files written."
     };
 }
 

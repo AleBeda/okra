@@ -70,7 +70,7 @@ fn finished(events: &std::sync::mpsc::Receiver<Event>, n: usize) -> Vec<(PathBuf
             .recv_timeout(Duration::from_secs(120))
             .expect("scheduler stalled")
         {
-            Event::Finished { path, outcome, .. } => out.push((path, outcome)),
+            Event::Finished { path, outcome, .. } => out.push((path, *outcome)),
             Event::Removed { path, .. } => out.push((path, Outcome::Skipped(Skip::Dismissed))),
             _ => {}
         }

@@ -20,6 +20,8 @@ okra forget --all             # retry failed and dismissed files
 
 Settings are a TOML file you can edit (`~/Library/Application Support/okra/settings.toml`, `%APPDATA%\okra\settings.toml`). The terminal UI asks the terminal for a readable window and remembers its size; Windows Terminal ignores such requests, so set the size there under Settings → your profile → "Launch size" (e.g. 120 × 40).
 
+A plain-text log, `okra.log`, sits next to the state database (`~/Library/Application Support/okra/`, `%LOCALAPPDATA%\okra\`): for every file the folder it was found in, when it was detected, started and finished, how many pages were OCR'd or born-digital, dithering, the language and the files written.
+
 ## Development
 
 macOS (Windows: same steps in Git Bash with Visual Studio Build Tools):

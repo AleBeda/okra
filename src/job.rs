@@ -57,10 +57,13 @@ pub enum Outcome {
     Replaced {
         summary: Summary,
         backup: PathBuf,
+        /// The text files written (`X.txt`, `X.md`).
+        texts: Vec<PathBuf>,
     },
     /// Nothing to OCR (born-digital): only the text files were written.
     TextOnly {
         summary: Summary,
+        texts: Vec<PathBuf>,
     },
     Skipped(Skip),
     /// Gave up after the last attempt; `X.pdf` is untouched.
@@ -118,6 +121,9 @@ pub fn check(path: &Path, state: &State) -> Result<Check> {
 pub struct Times {
     pub work: std::time::Duration,
     pub total: std::time::Duration,
+    /// When the file was detected (queued) and when its processing began (wall clock).
+    pub detected: chrono::DateTime<chrono::Local>,
+    pub started: chrono::DateTime<chrono::Local>,
 }
 
 impl Times {
@@ -139,6 +145,131 @@ pub fn seconds(d: std::time::Duration) -> String {
     } else {
         format!("{} min {:02} s", s / 60, s % 60)
     }
+}
+
+/// A file's block in the log file (`okra.log`): where it was found, when it was detected,
+/// started and finished, what was done to it and what was written. `outcome` for a
+/// success, `failure` (attempt, error) otherwise.
+pub fn report(
+    path: &Path,
+    outcome: Option<&Outcome>,
+    failure: Option<(u32, &str)>,
+    times: Option<Times>,
+) -> String {
+    let stamp = |t: chrono::DateTime<chrono::Local>| t.format("%Y-%m-%d %H:%M:%S %z").to_string();
+    let now = chrono::Local::now();
+    let name = |p: &Path| {
+        std::path::absolute(p)
+            .unwrap_or(p.to_path_buf())
+            .display()
+            .to_string()
+    };
+    let event = if failure.is_some() { "FAILED" } else { "done" };
+    let mut out = format!("{}  {event}  {}\n", stamp(now), name(path));
+    let mut line = |k: &str, v: String| out += &format!("  {k:<16}{v}\n");
+    if let Some(dir) = path.parent() {
+        line("found in", name(dir));
+    }
+    if let Some(t) = times {
+        line("detected", stamp(t.detected));
+        line("started", stamp(t.started));
+        line(
+            "finished",
+            format!(
+                "{} (processing {}, since detected {})",
+                stamp(now),
+                seconds(t.work),
+                seconds(t.total)
+            ),
+        );
+    }
+    if let Some((attempt, error)) = failure {
+        line(
+            "error",
+            format!("attempt {attempt} of {MAX_ATTEMPTS}: {error}"),
+        );
+    }
+    let summary = match outcome {
+        Some(Outcome::Replaced { summary, .. } | Outcome::TextOnly { summary, .. }) => summary,
+        _ => return out,
+    };
+    let s = summary;
+    line(
+        "pages",
+        format!(
+            "{} ({} OCR'd, {} born-digital{}{})",
+            s.pages,
+            s.ocr_pages,
+            s.born_digital_pages,
+            match s.overlay_pages {
+                0 => String::new(),
+                n => format!(", {n} scans with a text overlay (edrex)"),
+            },
+            match s.drawing_sheets {
+                0 => String::new(),
+                n => format!(", {n} drawing sheets"),
+            },
+        ),
+    );
+    line(
+        "OCR",
+        if s.ocr_pages == 0 {
+            "not needed: born-digital, the PDF has its own text".into()
+        } else {
+            format!("{} pages", s.ocr_pages)
+        },
+    );
+    if s.ocr_pages > 0 {
+        line(
+            "dithering",
+            match s.dithered_pages {
+                0 => "none detected".into(),
+                n => format!("{n} dithered pages, thickened before OCR"),
+            },
+        );
+    }
+    line(
+        "language",
+        format!("{} ({})", s.language.lang, s.language.evidence.join("; ")),
+    );
+    if !s.other_languages.is_empty() {
+        let pages: Vec<String> = s
+            .other_languages
+            .iter()
+            .map(|(p, l)| format!("page {p}: {l}"))
+            .collect();
+        line("other languages", pages.join(", "));
+    }
+    if s.flowcharts > 0 {
+        line("flowcharts", format!("{} written as mermaid", s.flowcharts));
+    }
+    match outcome {
+        Some(Outcome::Replaced { backup, texts, .. }) => {
+            line(
+                "PDF",
+                format!("text layer added; original kept as {}", name(backup)),
+            );
+            line("text files", list(texts));
+        }
+        Some(Outcome::TextOnly { texts, .. }) => {
+            line("PDF", "unchanged".into());
+            line("text files", list(texts));
+        }
+        _ => {}
+    }
+    line("okra", crate::version::LONG_VERSION.to_string());
+    out
+}
+
+fn list(paths: &[PathBuf]) -> String {
+    if paths.is_empty() {
+        return "none (turned off)".into();
+    }
+    paths
+        .iter()
+        .map(|p| p.display().to_string())
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// `edrex: N pages with a text overlay` when the file has such pages (ADR-0037).
@@ -165,7 +296,9 @@ pub fn record(
             };
             state.record_done(&shown, hash, out_hash.as_deref())?;
             let mut detail = match &outcome {
-                Outcome::Replaced { summary, backup } => format!(
+                Outcome::Replaced {
+                    summary, backup, ..
+                } => format!(
                     "{} pages, {} OCR'd, language {}{}; backup {}",
                     summary.pages,
                     summary.ocr_pages,
@@ -173,7 +306,7 @@ pub fn record(
                     edrex(summary),
                     backup.display()
                 ),
-                Outcome::TextOnly { summary } => {
+                Outcome::TextOnly { summary, .. } => {
                     format!("{} pages, born-digital: text files only", summary.pages)
                 }
                 _ => String::new(),
@@ -182,6 +315,7 @@ pub fn record(
                 detail += &format!("; {}", t.describe());
             }
             state.log(Some(&shown), "done", &detail)?;
+            state.note(&report(path, Some(&outcome), None, times));
             Ok(outcome)
         }
         Err(e) => {
@@ -192,6 +326,7 @@ pub fn record(
                 "failed",
                 &format!("attempt {attempts}: {error}"),
             )?;
+            state.note(&report(path, None, Some((attempts, &error)), times));
             Ok(Outcome::Failed { error, attempts })
         }
     }
@@ -273,14 +408,16 @@ pub fn finish(plan: &Plan, pages: Vec<Page>, hash: &str, opts: &Options) -> Resu
     )?;
 
     // Text files first: if the PDF step fails, they're still right, and the retry rewrites them.
+    let mut texts = Vec::new();
     for (temp, dest) in [(temp_txt, txt), (temp_md, md)] {
         if let (Some(temp), Some(dest)) = (temp, dest) {
             fsops::persist(&temp, &dest, opts.retry)
                 .with_context(|| format!("cannot write {}", dest.display()))?;
+            texts.push(dest);
         }
     }
     if summary.ocr_pages == 0 {
-        return Ok(Outcome::TextOnly { summary });
+        return Ok(Outcome::TextOnly { summary, texts });
     }
 
     let backup = existing_backup(path, hash)?.map_or_else(
@@ -294,7 +431,11 @@ pub fn finish(plan: &Plan, pages: Vec<Page>, hash: &str, opts: &Options) -> Resu
     )?;
     fsops::replace(path, &temp_pdf, opts.retry)
         .with_context(|| format!("cannot replace {}", path.display()))?;
-    Ok(Outcome::Replaced { summary, backup })
+    Ok(Outcome::Replaced {
+        summary,
+        backup,
+        texts,
+    })
 }
 
 /// A backup of exactly this content from an interrupted earlier run (`X.ORIG.pdf`,
@@ -322,9 +463,12 @@ mod tests {
         assert_eq!(seconds(Duration::from_millis(400)), "0 s");
         assert_eq!(seconds(Duration::from_millis(12_600)), "13 s");
         assert_eq!(seconds(Duration::from_secs(125)), "2 min 05 s");
+        let now = chrono::Local::now();
         let t = Times {
             work: Duration::from_secs(12),
             total: Duration::from_secs(65),
+            detected: now,
+            started: now,
         };
         assert_eq!(t.describe(), "12 s (since queued 1 min 05 s)");
     }

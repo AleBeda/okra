@@ -41,6 +41,11 @@ pub struct Summary {
     pub language: Decision,
     /// OCR'd pages read in another language than the document's (1-based page, language).
     pub other_languages: Vec<(usize, Lang)>,
+    /// Dithered scans thickened before OCR (ADR-0038).
+    pub dithered_pages: usize,
+    /// Drawing sheets (ADR-0041) and flowcharts written as mermaid (ADR-0042).
+    pub drawing_sheets: usize,
+    pub flowcharts: usize,
 }
 
 /// What `plan` found out about a document: page kinds and its language.
@@ -120,7 +125,8 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         render.image(path, index)?
     };
     // Dithered scans: close the pinholes in the strokes before OCR (ADR-0038).
-    let image = if dither::is_dithered(&image) {
+    let dithered = dither::is_dithered(&image);
+    let image = if dithered {
         dither::thicken(&image)
     } else {
         image
@@ -144,6 +150,7 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
     } else {
         (layout::analyze(&text), None)
     };
+    layout.evidence.dithered = dithered;
     // Flowcharts on what may be a drawing sheet, while the image is at hand (ADR-0042).
     let candidate = layout.drawing.is_some() || layout.evidence.figure_line;
     if plan.mermaid && candidate {
@@ -215,6 +222,15 @@ pub fn assemble(
     if let Some(path) = output_md {
         std::fs::write(path, md::render(&contents, &source, plan.mermaid))?;
     }
+    let count = |f: fn(&PageLayout) -> bool| {
+        pages
+            .iter()
+            .filter(|p| match p {
+                Page::Ocr(l, ..) | Page::Digital(l) => f(l),
+                Page::Extracted(_) => false,
+            })
+            .count()
+    };
     let other_languages = pages
         .iter()
         .enumerate()
@@ -235,6 +251,9 @@ pub fn assemble(
             .count(),
         language: plan.language.clone(),
         other_languages,
+        dithered_pages: count(|l| l.evidence.dithered),
+        drawing_sheets: count(|l| l.drawing.is_some()),
+        flowcharts: count(|l| l.flowchart.is_some()),
     })
 }
 

@@ -46,7 +46,8 @@ pub enum Event {
     Finished {
         id: FileId,
         path: PathBuf,
-        outcome: Outcome,
+        /// Boxed: much larger than the other events.
+        outcome: Box<Outcome>,
         /// Processing time and time since queued (`None` if never started).
         times: Option<job::Times>,
     },
@@ -759,7 +760,7 @@ fn finished(shared: &Shared, file: FileId, path: &Path, outcome: Outcome) {
     shared.send(Event::Finished {
         id: file,
         path: path.to_path_buf(),
-        outcome,
+        outcome: Box::new(outcome),
         times,
     });
 }
@@ -768,9 +769,14 @@ fn finished(shared: &Shared, file: FileId, path: &Path, outcome: Outcome) {
 fn times(shared: &Shared, file: FileId) -> Option<job::Times> {
     let inner = shared.lock();
     let e = inner.files.get(&file)?;
+    let now = chrono::Local::now();
+    let ago = |d: Duration| now - chrono::Duration::from_std(d).unwrap_or_default();
+    let (work, total) = (e.started?.elapsed(), e.queued.elapsed());
     Some(job::Times {
-        work: e.started?.elapsed(),
-        total: e.queued.elapsed(),
+        work,
+        total,
+        detected: ago(total),
+        started: ago(work),
     })
 }
 

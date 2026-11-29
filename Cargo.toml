@@ -8,6 +8,7 @@ repository = "https://github.com/AleBeda/okra"
 publish = false
 
 [dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 anyhow = "1.0.105"
 arboard = { version = "3.7.0", default-features = false }
 blake3 = "1.8.7"

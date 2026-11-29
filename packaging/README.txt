@@ -33,7 +33,10 @@ Settings (folders, cores, language, outputs) are saved by the terminal UI:
   macOS   ~/Library/Application Support/okra/settings.toml
   Windows %APPDATA%\okra\settings.toml
 Processed files are remembered in okra/state.sqlite in the local data folder
-(macOS ~/Library/Application Support, Windows %LOCALAPPDATA%).
+(macOS ~/Library/Application Support, Windows %LOCALAPPDATA%). Next to it,
+okra.log (plain text) records per file: the folder it was found in, when it was
+detected, started and finished, the pages OCR'd or born-digital, dithering, the
+language and the files written (renamed to okra.log.1 beyond 5 MB).
 
 Licenses
 --------

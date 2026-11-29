@@ -52,6 +52,8 @@ pub struct Evidence {
     /// A line holds nothing but a figure label (`FIG. 1`): a drawing sheet if it sits next
     /// to one (ADR-0041).
     pub figure_line: bool,
+    /// The scan was dithered and thickened before OCR (ADR-0038).
+    pub dithered: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]

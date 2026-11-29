@@ -93,10 +93,14 @@ pub struct LogEntry {
     pub detail: String,
 }
 
-/// The state database.
+/// The state database, and the plain-text log file next to it (`okra.log`).
 pub struct State {
     conn: Connection,
+    log_file: Option<std::path::PathBuf>,
 }
+
+/// The log file is renamed to `okra.log.1` (replacing an older one) beyond this size.
+const LOG_FILE_MAX: u64 = 5 * 1024 * 1024;
 
 fn now() -> i64 {
     SystemTime::now()
@@ -134,7 +138,9 @@ impl State {
         }
         let conn = Connection::open(path)?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
-        Ok(Self::init(conn)?)
+        let mut state = Self::init(conn)?;
+        state.log_file = Some(path.with_file_name("okra.log"));
+        Ok(state)
     }
 
     /// An in-memory database (for tests).
@@ -148,7 +154,10 @@ impl State {
             conn.execute_batch(SCHEMA)?;
             conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         }
-        Ok(State { conn })
+        Ok(State {
+            conn,
+            log_file: None,
+        })
     }
 
     /// The record whose input_hash or output_hash equals `hash`
@@ -212,13 +221,47 @@ impl State {
         Ok(())
     }
 
-    /// Appends an event to the log.
+    /// Appends an event to the log (shown in the terminal UI) and a line to the log file.
     pub fn log(&self, path: Option<&str>, event: &str, detail: &str) -> rusqlite::Result<()> {
         self.conn.execute(
             "INSERT INTO log (at, path, event, detail) VALUES (?1, ?2, ?3, ?4)",
             params![now(), path, event, detail],
         )?;
+        // Finished and failed files get a block of their own (`note`).
+        if !matches!(event, "done" | "failed") {
+            let stamp = chrono::Local::now().format("%Y-%m-%d %H:%M:%S %z");
+            let mut line = format!("{stamp}  {event}");
+            for part in [path.unwrap_or(""), detail] {
+                if !part.is_empty() {
+                    line += "  ";
+                    line += part;
+                }
+            }
+            self.note(&(line + "\n"));
+        }
         Ok(())
+    }
+
+    /// Appends `text` to the log file (`okra.log` next to the database), rotating it to
+    /// `okra.log.1` beyond `LOG_FILE_MAX`. Best effort: the log file never stops the work.
+    pub fn note(&self, text: &str) {
+        use std::io::Write;
+        let Some(path) = &self.log_file else { return };
+        if std::fs::metadata(path).is_ok_and(|m| m.len() > LOG_FILE_MAX) {
+            let _ = std::fs::rename(path, path.with_extension("log.1"));
+        }
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+        {
+            let _ = f.write_all(text.as_bytes());
+        }
+    }
+
+    /// The log file's path, if the database is on disk.
+    pub fn log_file(&self) -> Option<&Path> {
+        self.log_file.as_deref()
     }
 
     /// Forgets every file (done, failed, dismissed): they are checked again when next seen.
