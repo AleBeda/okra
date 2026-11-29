@@ -8,7 +8,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - German utility models set in a monospace font: the claims are no longer taken for program code.
 - Drawing sheets: an almost empty text page is no longer taken for a drawing sheet, and sheets OCR can't read (rotated) are recognised by their label or position (edrex: all sheets now numbered).
 ### Added
-- With `--mermaid`, flowcharts in papers and other non-patent literature too, when the diagram is unmistakable.
+- With `--mermaid`, flowcharts in papers and other non-patent literature too, when the diagram reads clearly (also when the figure is an embedded image).
 - okra tells patents from non-patent literature (file name, else page 1) and runs only the processing that applies: no claim or drawing-sheet tags in papers and standards, no heading or footnote tags in patents. The log file records the kind and why.
 - Non-patent literature: the EPO's stamp (`XP-002464573`, `downloaded by EPO on …`) is tagged `[[epo stamp]]`.
 - Tables with drawn cell borders, and journal-style tables with only horizontal rules (born-digital PDFs), are written as tables (Markdown pipe tables, readable in the .txt too) between `[[table]]` and `[[end table]]`, instead of as scrambled cell fragments; a table running on to the next page is one table.

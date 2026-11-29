@@ -10,8 +10,10 @@ use crate::pipeline::layout::drawings::is_numeral;
 use crate::pipeline::ocr::{PageText, Word};
 use image::GrayImage;
 
-/// Grey value below which a pixel is ink.
+/// Grey value below which a pixel is ink: on scans; and on a born-digital page rendered
+/// from its vectors, whose hairline arrows and grey outlines come out light grey.
 const INK: u8 = 128;
+pub const INK_RENDERED: u8 = 200;
 /// A region's pixels, (x, y).
 type Pixels = Vec<(u32, u32)>;
 
@@ -58,9 +60,10 @@ const MIN_NODES: usize = 3;
 const MIN_EDGES: usize = 2;
 const MIN_CONNECTED: f32 = 0.6;
 
-/// Whether a flowchart is unmistakable, the bar for non-patent literature (owner: mermaid
-/// there only for an obvious diagram): at least four boxes, each with text, all connected,
-/// and at least as many arrows as joining them takes.
+/// Whether a flowchart is clear enough for non-patent literature (owner: mermaid there only
+/// for a clear diagram): at least four boxes, each with text, three quarters of them
+/// connected, and at least boxes − 2 arrows (one arrow missed is common; the chart's
+/// comment says the reading is uncertain).
 pub fn obvious(f: &Flowchart) -> bool {
     let n = f.nodes.len();
     let mut linked = vec![false; n];
@@ -71,15 +74,21 @@ pub fn obvious(f: &Flowchart) -> bool {
         }
     }
     n >= 4
-        && f.edges.len() + 1 >= n
-        && linked.iter().all(|&l| l)
+        && f.edges.len() + 2 >= n
+        && 4 * linked.iter().filter(|&&l| l).count() >= 3 * n
         && f.nodes.iter().all(|nd| !nd.text.trim().is_empty())
 }
 
-/// The flowchart on a page, if there is one.
+/// The flowchart on a scanned page, if there is one.
 pub fn detect(img: &GrayImage, text: &PageText) -> Option<Flowchart> {
+    detect_at(img, text, INK)
+}
+
+/// The flowchart on a page, with pixels darker than `ink` as ink (`INK_RENDERED` for a
+/// born-digital page rendered from its vectors).
+pub fn detect_at(img: &GrayImage, text: &PageText, ink_level: u8) -> Option<Flowchart> {
     let (w, h) = img.dimensions();
-    let ink: Vec<bool> = img.pixels().map(|p| p.0[0] < INK).collect();
+    let ink: Vec<bool> = img.pixels().map(|p| p.0[0] < ink_level).collect();
     let words: Vec<&Word> = text
         .paragraphs
         .iter()
@@ -127,7 +136,7 @@ pub fn detect(img: &GrayImage, text: &PageText) -> Option<Flowchart> {
             Node {
                 id: String::new(),
                 shape: *shape,
-                text: text.join(" "),
+                text: box_text(&text),
                 bbox: *bbox,
             }
         })
@@ -799,6 +808,31 @@ fn components(mask: &[bool], w: u32, h: u32, value: bool) -> Vec<Vec<(u32, u32)>
     out
 }
 
+/// A box's words without the debris OCR makes of its corners and edges: brackets at word
+/// edges (`[Read`, `Tablet}`) and lone bracket-like tokens at either end (`[ }`, `L J`).
+fn box_text(words: &[&str]) -> String {
+    const EDGE: &[char] = &['[', ']', '{', '}', '|'];
+    let lone = |w: &str| w.chars().count() <= 1 && w.chars().all(|c| "[]{}()|LJ".contains(c));
+    let mut v: Vec<String> = words
+        .iter()
+        .map(|w| {
+            let t = w.trim_start_matches(EDGE).trim_end_matches(EDGE);
+            if t.is_empty() {
+                w.to_string()
+            } else {
+                t.to_string()
+            }
+        })
+        .collect();
+    while v.first().is_some_and(|w| lone(w)) {
+        v.remove(0);
+    }
+    while v.last().is_some_and(|w| lone(w)) {
+        v.pop();
+    }
+    v.join(" ")
+}
+
 /// The boxes `detect` finds on a page (for debugging): interior boxes and shapes.
 pub fn find_boxes(img: &GrayImage) -> Vec<([u32; 4], Shape)> {
     let (w, h) = img.dimensions();
@@ -901,6 +935,17 @@ fn shape(b: &[u32; 4], comp: &[(u32, u32)], w: u32) -> Shape {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn box_corners_are_not_text() {
+        assert_eq!(box_text(&["L", "J", "Train", "model"]), "Train model");
+        assert_eq!(
+            box_text(&["[", "}", "Make", "predictions"]),
+            "Make predictions"
+        );
+        assert_eq!(box_text(&["[Read", "Tablet}", "Raw"]), "Read Tablet Raw");
+        assert_eq!(box_text(&["Step", "A"]), "Step A");
+    }
     use crate::pipeline::ocr::{Line, Paragraph};
 
     /// Two boxes, one above the other, joined by a vertical line with an arrowhead at the

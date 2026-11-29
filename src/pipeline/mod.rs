@@ -142,10 +142,14 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
             if !plan.kind.patent() {
                 layout.drawing = None;
             }
-            // A born-digital page is rendered only for a possible flowchart in NPL.
+            // A born-digital page is rendered only for a possible flowchart in NPL, and read
+            // by OCR: a figure is often an embedded image whose labels are not in the PDF's
+            // text, and a vector figure's labels come out of the render as well.
             if plan.mermaid && plan.kind.npl() && npl_figure(&layout) {
                 let image = render.image(path, index)?;
-                layout.flowchart = flowchart_on(plan, &layout, &image, &text);
+                let read = engines.get(plan.language.lang)?.recognize(&image, DPI)?;
+                layout.flowchart =
+                    flowchart_on(plan, &layout, &image, &read, flowchart::INK_RENDERED);
             }
             let lines: Vec<&ocr::Line> = layout.body.iter().flat_map(|b| &b.lines).collect();
             let rules = render.rules(path, index)?;
@@ -195,7 +199,7 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         layout.drawing = None;
     }
     if plan.mermaid {
-        layout.flowchart = flowchart_on(plan, &layout, &image, &text);
+        layout.flowchart = flowchart_on(plan, &layout, &image, &text, 128);
     }
     Ok(Page::Ocr(layout, lang, overlay))
 }
@@ -214,13 +218,14 @@ fn flowchart_on(
     layout: &PageLayout,
     image: &image::GrayImage,
     text: &PageText,
+    ink: u8,
 ) -> Option<String> {
     let patent = plan.kind.patent() && (layout.drawing.is_some() || layout.evidence.figure_line);
     let npl = plan.kind.npl() && npl_figure(layout);
     if !patent && !npl {
         return None;
     }
-    let f = flowchart::detect(image, text)?;
+    let f = flowchart::detect_at(image, text, ink)?;
     (patent || flowchart::obvious(&f)).then(|| f.to_mermaid())
 }
 
