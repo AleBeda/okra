@@ -1,7 +1,7 @@
 # Progress
 
-**Current phase:** 9 — Hardening and non-patent literature (0.4.0 released; much unreleased in CHANGELOG). Going public is planned and on hold (`other/GO_PUBLIC.md`, private, not in the repository).
-**Next step:** on the owner's go, the go-public preparation (`other/GO_PUBLIC.md`, private, not in the repository: history rewrite, feedback link, issue templates, 0.5.0); then NPL standards (tables, deep clause numbering) and document kind (`docs/NPL.md` §7); Windows check of ADR-0040 once CI runs.
+**Current phase:** 9 — Hardening and non-patent literature (0.4.0 released; much unreleased in CHANGELOG). Public since 2026-11-29 (github.com/AleBeda/okra); 0.5.0 released.
+**Next step:** NPL standards (tables, deep clause numbering, stamp line) and document kind (`docs/NPL.md` §7).
 
 ## Phase checklist
 - [x] 0. Scaffold (repo, docs, CI, version/build-time)
@@ -18,7 +18,7 @@
 ## Open items
 - **Owner's heuristic ideas (2026-11-28): implemented** (ADR-0046): hyphen compounds by their halves, symbol series repair, formula tags. Open: LaTeX for simple formulas or from born-digital/PDF-A structure; test formula tagging on the NPL papers when they arrive (only one formula-bearing document in the eval sets).
 - **Non-patent literature:** papers done (headings, abstract/keywords/references, running headers and journal page numbers, footnotes, multi-line formulas, TeX accents, code blocks: ADR-0047–0053). Open: standards (tables, deep clause numbering, `downloaded by EPO` stamp), document kind, figure/table caption tags, pseudo-code without monospace, the thesis/book/datasheet samples (`docs/NPL.md` §7).
-- **Verify on Windows (ADR-0040):** the Leptonica flood is gone and the bundle is optimised; needs a CI build (owner out of Actions credits since 2026-11-27: don't push until the owner says so).
+- **Windows (ADR-0040):** CI on the public repo (2026-11-29) ran the tests with real OCR on Windows: no Leptonica flood. Owner may still try the 0.5.0 zip by hand.
 - **Thin clean type (ADR-0038 follow-up):** dilation also helped the clean EP raster copy (word F1 +0.011) but hurt the US scan slightly; try a milder or stroke-width-based thickening.
 - **Overlay pages lose Tesseract's paragraph grouping** (lines regrouped by position): a line ending a sentence inside a paragraph starts a new one (`[0003] …images.` / `Captured images…`). Possible fix: keep the scan's Tesseract blocks and insert the overlay lines into them.
 - **edrex leftovers (ADR-0037):** (a) drawing sheets keep their edrex header; (b) check the long file EP25168970 end to end (page labels at the end were taken from the drawing sheets' `47/48 - 48/48`).
@@ -192,3 +192,4 @@
 - 2026-11-29: owner tested the TUI features on macOS (directory field, folder chooser, clipboard, resize, window size): they work. ADR-0052: plain-text `okra.log` with details per file (folder, detected/started/finished, OCR'd or born-digital, dithering, language, outputs).
 - 2026-11-29: ADR-0053 code blocks (`pipeline::code`): monospace runs verbatim between `[[code]]` and `[[end code]]`, fenced in Markdown; ISO standard's XML schemas intact.
 - 2026-11-29: go-public step 1 done (`other/GO_PUBLIC.md`, private, not in the repository): audit repeated (clean), feedback link and issue templates, 0.5.0, history rewritten to the public identity and verified; `origin` removed by filter-repo until the new public repo exists.
+- 2026-11-29: repo public (fresh `AleBeda/okra`; old private repo renamed `okra-archive` by the owner); first CI run failed on two lints of a newer Clippy, fixed; CI green on macOS and Windows; **0.5.0 released** (macOS arm64 and Windows x64 zips). Old tags v0.2.0–v0.4.0 not pushed (release.yml would rebuild them).
