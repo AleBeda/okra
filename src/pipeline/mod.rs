@@ -118,7 +118,10 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         return Ok(if glyphs.iter().any(|g| !g.c.is_whitespace()) {
             let mut layout = layout::analyze(&digital::page_text(&glyphs, w, h));
             let lines: Vec<&ocr::Line> = layout.body.iter().flat_map(|b| &b.lines).collect();
-            layout.tables = tables::detect(&render.rules(path, index)?, &lines);
+            let rules = render.rules(path, index)?;
+            let mut found = tables::detect(&rules, &lines);
+            found.extend(tables::detect_open(&rules, &lines, &found));
+            layout.tables = found;
             Page::Digital(layout)
         } else {
             Page::Extracted(render.text(path, index)?)

@@ -3,7 +3,7 @@
 //! to cells by position, and the text files get the table as a pipe table (Markdown), not
 //! as scrambled cell fragments. Pure: rules and words in, tables out.
 
-use crate::pipeline::ocr::Line;
+use crate::pipeline::ocr::{Line, Word};
 
 /// A table: its box (x0, y0, x1, y1 in the page image's pixels) and its cells' text, row by
 /// row.
@@ -168,6 +168,179 @@ pub fn detect(rules: &[[f32; 4]], lines: &[&Line]) -> Vec<Table> {
     out
 }
 
+/// Shortest rule of an open table, pixels (~ a third of a column).
+const OPEN_MIN: f32 = 200.0;
+/// The top and bottom rules of an open table are at most this far apart (pixels).
+const OPEN_MAX_HEIGHT: f32 = 2400.0;
+
+/// Horizontal rules merged into lines: collinear segments that touch (Springer draws a
+/// rule as two halves). (x0, x1, y), sorted by y.
+fn rule_lines(rules: &[[f32; 4]]) -> Vec<(f32, f32, f32)> {
+    let mut h: Vec<(f32, f32, f32)> = rules
+        .iter()
+        .filter(|r| horizontal(r))
+        .map(|r| (r[0], r[2], (r[1] + r[3]) / 2.0))
+        .collect();
+    h.sort_by(|a, b| a.2.total_cmp(&b.2).then(a.0.total_cmp(&b.0)));
+    let mut out: Vec<(f32, f32, f32)> = Vec::new();
+    for (x0, x1, y) in h {
+        match out.last_mut() {
+            Some(l) if (y - l.2).abs() < TOUCH && x0 <= l.1 + TOUCH => l.1 = l.1.max(x1),
+            _ => out.push((x0, x1, y)),
+        }
+    }
+    out
+}
+
+/// Words grouped into lines by their vertical centre, top to bottom.
+fn rows_of<'a>(ws: &[&'a Word]) -> Vec<Vec<&'a Word>> {
+    let mut sorted: Vec<&Word> = ws.to_vec();
+    sorted.sort_by(|a, b| (a.y0 + a.y1).total_cmp(&(b.y0 + b.y1)));
+    let mut rows: Vec<Vec<&Word>> = Vec::new();
+    for w in sorted {
+        let cy = (w.y0 + w.y1) / 2.0;
+        match rows.last_mut() {
+            Some(r) if (cy - (r[0].y0 + r[0].y1) / 2.0).abs() < 0.5 * (w.y1 - w.y0) => r.push(w),
+            _ => rows.push(vec![w]),
+        }
+    }
+    rows
+}
+
+/// Tables without vertical rules (most journals: a rule above, often one under the header,
+/// one below): a stack of 2–3 equally wide horizontal rules with no vertical rule between.
+/// Rows are the words' lines between top and bottom; columns are the white channels that
+/// run through every row (wider than `gap`: about a line's height). A row with an empty
+/// first column continues the row above; rows above a header rule are one header row.
+/// Regions overlapping `taken` (ruled tables) are skipped.
+pub fn detect_open(rules: &[[f32; 4]], lines: &[&Line], taken: &[Table]) -> Vec<Table> {
+    let verticals: Vec<&[f32; 4]> = rules.iter().filter(|r| vertical(r)).collect();
+    let mut lines_h: Vec<(f32, f32, f32)> = rule_lines(rules)
+        .into_iter()
+        .filter(|l| l.1 - l.0 >= OPEN_MIN)
+        .collect();
+    lines_h.sort_by(|a, b| a.2.total_cmp(&b.2));
+    let words: Vec<&Word> = lines.iter().flat_map(|l| &l.words).collect();
+    let same_width = |a: &(f32, f32, f32), b: &(f32, f32, f32)| {
+        (a.0 - b.0).abs() < 4.0 * TOUCH && (a.1 - b.1).abs() < 4.0 * TOUCH
+    };
+    // Words strictly between two y's within an x range.
+    let between = |x0: f32, x1: f32, y0: f32, y1: f32| -> Vec<&Word> {
+        words
+            .iter()
+            .copied()
+            .filter(|w| {
+                let (cx, cy) = ((w.x0 + w.x1) / 2.0, (w.y0 + w.y1) / 2.0);
+                cx >= x0 - TOUCH && cx <= x1 + TOUCH && cy > y0 && cy < y1
+            })
+            .collect()
+    };
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i + 1 < lines_h.len() {
+        let top = lines_h[i];
+        // The rules below of the same width, within reach.
+        let stack: Vec<usize> = (i + 1..lines_h.len())
+            .filter(|&j| same_width(&top, &lines_h[j]) && lines_h[j].2 - top.2 <= OPEN_MAX_HEIGHT)
+            .take(2)
+            .collect();
+        let Some(&first) = stack.first() else {
+            i += 1;
+            continue;
+        };
+        // top, header rule, bottom — when the first gap holds one or two lines (a header).
+        let header_rows = rows_of(&between(top.0, top.1, top.2, lines_h[first].2)).len();
+        let (mid, bottom) = match stack.get(1) {
+            Some(&second) if header_rows <= 2 => (Some(first), second),
+            _ => (None, first),
+        };
+        let (x0, x1, y0, y1) = (top.0, top.1, top.2, lines_h[bottom].2);
+        let bbox = [x0, y0, x1, y1];
+        let crossed = verticals
+            .iter()
+            .any(|v| v[0] > x0 && v[2] < x1 && v[1] < y1 && v[3] > y0);
+        let overlaps = taken
+            .iter()
+            .any(|t| t.bbox[0] < x1 && t.bbox[2] > x0 && t.bbox[1] < y1 && t.bbox[3] > y0);
+        let inside = between(x0, x1, y0, y1);
+        if crossed || overlaps || inside.is_empty() {
+            i += 1;
+            continue;
+        }
+        let rows = rows_of(&inside);
+        // Columns: white channels through every row, wider than about a line's height.
+        let mut heights: Vec<f32> = inside.iter().map(|w| w.y1 - w.y0).collect();
+        heights.sort_by(f32::total_cmp);
+        let gap = 0.8 * heights[heights.len() / 2];
+        let mut spans: Vec<(f32, f32)> = inside.iter().map(|w| (w.x0, w.x1)).collect();
+        spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut cols: Vec<(f32, f32)> = Vec::new();
+        for (a, z) in spans {
+            match cols.last_mut() {
+                Some(c) if a <= c.1 + gap => c.1 = c.1.max(z),
+                _ => cols.push((a, z)),
+            }
+        }
+        if cols.len() < 2 || rows.len() < 2 {
+            i += 1;
+            continue;
+        }
+        let col_of = |w: &Word| {
+            let cx = (w.x0 + w.x1) / 2.0;
+            cols.iter()
+                .position(|c| cx >= c.0 - gap && cx <= c.1 + gap)
+                .unwrap_or(0)
+        };
+        let header_y = mid.map(|m| lines_h[m].2);
+        let mut table: Vec<Vec<String>> = Vec::new();
+        let mut in_header = header_y.is_some();
+        for row in rows {
+            let mut cells = vec![String::new(); cols.len()];
+            let mut sorted = row.clone();
+            sorted.sort_by(|a, b| a.x0.total_cmp(&b.x0));
+            for w in sorted {
+                let c = &mut cells[col_of(w)];
+                if !c.is_empty() {
+                    c.push(' ');
+                }
+                c.push_str(&w.text);
+            }
+            let below_header = header_y.is_some_and(|y| row[0].y0 > y);
+            let joins = match table.last() {
+                // Header lines are one row; a row with an empty first column continues.
+                Some(_) if in_header && !below_header => true,
+                Some(_) => cells[0].is_empty(),
+                None => false,
+            };
+            if below_header && in_header {
+                in_header = false;
+                table.push(cells);
+                continue;
+            }
+            if joins {
+                let last = table.last_mut().unwrap();
+                for (l, c) in last.iter_mut().zip(cells) {
+                    if !c.is_empty() {
+                        if !l.is_empty() {
+                            l.push(' ');
+                        }
+                        l.push_str(&c);
+                    }
+                }
+            } else {
+                table.push(cells);
+            }
+        }
+        if table.len() >= 2 {
+            out.push(Table { bbox, rows: table });
+            i = bottom + 1;
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
 /// A table as a pipe table: the first row as the header, `|` in cells escaped.
 pub fn pipe_table(t: &Table) -> String {
     let row = |cells: &[String]| {
@@ -192,7 +365,6 @@ pub fn holds(t: &Table, l: &Line) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pipeline::ocr::Word;
 
     fn word(t: &str, x: f32, y: f32) -> Word {
         Word {
@@ -256,6 +428,61 @@ mod tests {
             "| Resolution | Frame rates |\n| --- | --- |\n| 4096 × 2048 | 24; 25 |\n| 3840 | 50\\|60 |"
         );
         assert!(holds(&t[0], &lines[1]) && !holds(&t[0], &lines[3]));
+    }
+
+    #[test]
+    fn open_table_between_two_rules() {
+        // Rules above and below (each in two halves), no vertical rules.
+        let rules = vec![
+            [0.0, 0.0, 300.0, 4.0],
+            [296.0, 0.0, 700.0, 4.0],
+            [0.0, 300.0, 700.0, 304.0],
+        ];
+        let lines = [
+            Line {
+                words: vec![
+                    word("Feature", 10.0, 20.0),
+                    word("Description", 400.0, 20.0),
+                ],
+            },
+            Line {
+                words: vec![
+                    word("Fixation", 10.0, 80.0),
+                    word("duration", 100.0, 80.0),
+                    word("Elapsed", 400.0, 80.0),
+                    word("time", 480.0, 80.0),
+                ],
+            },
+            Line {
+                words: vec![
+                    word("Dispersion", 10.0, 140.0),
+                    word("Root", 400.0, 140.0),
+                    word("mean", 450.0, 140.0),
+                ],
+            },
+            // A wrapped cell: its first column is empty.
+            Line {
+                words: vec![word("square", 400.0, 180.0)],
+            },
+            Line {
+                words: vec![word("Below", 10.0, 400.0)],
+            },
+        ];
+        let refs: Vec<&Line> = lines.iter().collect();
+        let t = detect_open(&rules, &refs, &[]);
+        assert_eq!(t.len(), 1);
+        assert_eq!(
+            t[0].rows,
+            vec![
+                vec!["Feature".to_string(), "Description".into()],
+                vec!["Fixation duration".into(), "Elapsed time".into()],
+                vec!["Dispersion".into(), "Root mean square".into()],
+            ]
+        );
+        // With a vertical rule across, it is a ruled table's business.
+        let mut ruled = rules.clone();
+        ruled.push([350.0, 0.0, 352.0, 300.0]);
+        assert!(detect_open(&ruled, &refs, &[]).is_empty());
     }
 
     #[test]
