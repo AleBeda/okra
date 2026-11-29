@@ -556,20 +556,34 @@ fn place_pdf(
     retry: fsops::Retry,
     replace: impl FnOnce(&Path, &Path, fsops::Retry) -> std::io::Result<()>,
 ) -> Result<Placed> {
-    let (backup, made) = backup(path, hash)?;
+    let aside = |made: Option<&Path>| -> Result<Placed> {
+        if let Some(b) = made {
+            let _ = std::fs::remove_file(b);
+        }
+        let aside = fsops::aside_path(path);
+        fsops::persist(temp, &aside, retry)
+            .with_context(|| format!("cannot write {}", aside.display()))?;
+        Ok(Placed::Aside(aside))
+    };
+    // A program that denies even reading (not Acrobat, which denies writing) stops the
+    // backup already.
+    let (backup, made) = match backup(path, hash) {
+        Ok(b) => b,
+        Err(e) if in_use(&e) => return aside(None),
+        Err(e) => return Err(e),
+    };
     match replace(path, temp, retry) {
         Ok(()) => Ok(Placed::Replaced(backup)),
-        Err(e) if fsops::is_in_use_error(&e) => {
-            if made {
-                let _ = std::fs::remove_file(&backup);
-            }
-            let aside = fsops::aside_path(path);
-            fsops::persist(temp, &aside, retry)
-                .with_context(|| format!("cannot write {}", aside.display()))?;
-            Ok(Placed::Aside(aside))
-        }
+        Err(e) if fsops::is_in_use_error(&e) => aside(made.then_some(backup.as_path())),
         Err(e) => Err(e).with_context(|| format!("cannot replace {}", path.display())),
     }
+}
+
+/// True when `e` comes from a file another program has open.
+fn in_use(e: &anyhow::Error) -> bool {
+    e.chain()
+        .filter_map(|c| c.downcast_ref::<std::io::Error>())
+        .any(fsops::is_in_use_error)
 }
 
 /// The backup of `path` (content `hash`): one left by an interrupted earlier run, or a new
@@ -588,7 +602,11 @@ fn backup(path: &Path, hash: &str) -> Result<(PathBuf, bool)> {
 /// `hash`: backup first, as for a normal run. Still open in another program: nothing
 /// changes (`Skipped(Aside)`); no waiting, the next check tries again.
 pub fn swap_in(path: &Path, hash: &str, aside: &Path) -> Result<Outcome> {
-    let (backup, made) = backup(path, hash)?;
+    let (backup, made) = match backup(path, hash) {
+        Ok(b) => b,
+        Err(e) if in_use(&e) => return Ok(Outcome::Skipped(Skip::Aside)),
+        Err(e) => return Err(e),
+    };
     let once = fsops::Retry {
         attempts: 1,
         ..Default::default()
@@ -721,9 +739,12 @@ mod tests {
         std::fs::write(&x, b"original").unwrap();
         std::fs::write(&temp, b"ocrd").unwrap();
         let hash = state::hash_file(&x).unwrap();
+        // Like Acrobat: others may read, not write or delete. The backup works, the
+        // replace doesn't.
+        const FILE_SHARE_READ: u32 = 1;
         let held = std::fs::OpenOptions::new()
             .read(true)
-            .share_mode(0)
+            .share_mode(FILE_SHARE_READ)
             .open(&x)
             .unwrap();
         assert!(fsops::in_use(&x));
@@ -741,6 +762,26 @@ mod tests {
         let o = swap_in(&x, &hash, &d.join("X.OKRA.pdf")).unwrap();
         assert!(matches!(o, Outcome::SwappedIn { .. }), "{o:?}");
         assert_eq!(std::fs::read(&x).unwrap(), b"ocrd");
+        assert_eq!(std::fs::read(d.join("X.ORIG.pdf")).unwrap(), b"original");
+
+        // A program that denies even reading: no backup possible, still saved aside.
+        let y = d.join("Y.pdf");
+        std::fs::write(&y, b"original").unwrap();
+        std::fs::write(&temp, b"ocrd").unwrap();
+        let hash = state::hash_file(&y).unwrap();
+        let held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&y)
+            .unwrap();
+        let placed = place_pdf(&y, &temp, &hash, quick, fsops::replace).unwrap();
+        assert_eq!(placed, Placed::Aside(d.join("Y.OKRA.pdf")));
+        let o = swap_in(&y, &hash, &d.join("Y.OKRA.pdf")).unwrap();
+        assert!(matches!(o, Outcome::Skipped(Skip::Aside)), "{o:?}");
+        assert!(!d.join("Y.ORIG.pdf").exists());
+        drop(held);
+        let o = swap_in(&y, &hash, &d.join("Y.OKRA.pdf")).unwrap();
+        assert!(matches!(o, Outcome::SwappedIn { .. }), "{o:?}");
         let _ = std::fs::remove_dir_all(&d);
     }
 
