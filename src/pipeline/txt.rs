@@ -82,6 +82,11 @@ pub fn declaration(source: &str, paragraphs: &[Paragraph], markdown: bool) -> St
     if used(|m| matches!(m, Marker::Abstract | Marker::Keywords)) {
         say("[[abstract]] and [[keywords]] mark the abstract and the keywords.");
     }
+    if used(|m| matches!(m, Marker::Contents)) {
+        say(
+            "[[contents]] marks a table of contents: a list of headings and page numbers, not text.",
+        );
+    }
     if used(|m| matches!(m, Marker::References)) {
         say(
             "[[references]] marks the start of the bibliography: what follows are cited \
@@ -135,6 +140,7 @@ pub enum Marker {
     Abstract,
     Keywords,
     References,
+    Contents,
 }
 
 impl From<sections::Kind> for Marker {
@@ -144,6 +150,7 @@ impl From<sections::Kind> for Marker {
             sections::Kind::Abstract => Marker::Abstract,
             sections::Kind::Keywords => Marker::Keywords,
             sections::Kind::References => Marker::References,
+            sections::Kind::Contents => Marker::Contents,
         }
     }
 }
@@ -163,6 +170,7 @@ impl Marker {
             Marker::Abstract => "[[abstract]]".into(),
             Marker::Keywords => "[[keywords]]".into(),
             Marker::References => "[[references]]".into(),
+            Marker::Contents => "[[contents]]".into(),
             Marker::Footnote => "[[footnote]]".into(),
             Marker::Code => "[[code]]".into(),
             Marker::EndCode => "[[end code]]".into(),

@@ -18,7 +18,57 @@ fn is_code(l: &Line) -> bool {
         .filter(|w| w.style.mono)
         .map(|w| chars(&w))
         .sum();
-    all > 0 && mono as f32 >= MONO_SHARE * all as f32
+    all > 0 && mono as f32 >= MONO_SHARE * all as f32 || syntax(&l.text())
+}
+
+/// A short statement (`avatar();`, `numBands;`): code only beside other code — alone it may
+/// be a claim element (`a display (151);`). Not a clause ending a claim (`…entspricht;`).
+fn statement(l: &Line) -> bool {
+    let t = l.text();
+    let t = t.trim();
+    let n = t.split_whitespace().count();
+    t.ends_with(';') && n <= 3 && (n == 1 || t.contains(['(', '=']))
+}
+
+/// Mnemonics of bitstream syntax tables in MPEG/ITU standards (`avatarCount 16 uimsbf`).
+const MNEMONICS: &[&str] = &[
+    "uimsbf", "uilsbf", "bslbf", "simsbf", "tcimsbf", "vlclbf", "rpchof", "ue(v)", "se(v)",
+    "ae(v)", "me(v)", "te(v)",
+];
+
+/// A line of syntax set in an ordinary font: C-like control (`for (i = 0; …) {`, `if (`,
+/// `else`, a lone brace, a line ending with `{`) or a bitstream syntax row with its
+/// mnemonic. Standards print their syntax tables this way.
+fn syntax(text: &str) -> bool {
+    let t = text.trim();
+    let first = t.split_whitespace().next().unwrap_or("");
+    let control = ["for", "if", "while", "switch"].iter().any(|k| {
+        t.strip_prefix(k)
+            .is_some_and(|r| r.trim_start().starts_with('('))
+    }) || first == "else"
+        || first == "}" && t.len() <= 12
+        || t == "{"
+        || t.ends_with('{');
+    let mnemonic = t.split_whitespace().any(|w| {
+        let w = w.trim_end_matches([',', ';']);
+        MNEMONICS.contains(&w)
+            || ["f(", "u(", "i(", "b("].iter().any(|p| {
+                w.strip_prefix(p)
+                    .and_then(|r| r.strip_suffix(')'))
+                    .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+            })
+    });
+    // A syntax table's header row.
+    let header = t
+        .split_whitespace()
+        .any(|w| w == "Mnemonic" || w == "Descriptor");
+    // The name of a syntax structure on its own line (`avatar()`, `RAPInfo( )`).
+    let name = t.replace(' ', "").strip_suffix("()").is_some_and(|n| {
+        !n.is_empty()
+            && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+            && n.starts_with(|c: char| c.is_ascii_alphabetic())
+    });
+    control || mnemonic || header || name
 }
 
 /// Code punctuation: a single monospace line counts as code only with some.
@@ -31,30 +81,44 @@ fn punctuated(l: &Line) -> bool {
 /// at least two, or one with code punctuation. `region[b][l]` is the region of line `l` of
 /// block `b`.
 pub fn regions(page: &[&[Line]]) -> Vec<Vec<Option<usize>>> {
-    let flat: Vec<(usize, usize, bool)> = page
+    // Per line: 2 code, 1 a statement (code only beside code), 0 not code.
+    let flat: Vec<(usize, usize, u8)> = page
         .iter()
         .enumerate()
         .flat_map(|(b, lines)| {
-            lines
-                .iter()
-                .enumerate()
-                .map(move |(i, l)| (b, i, is_code(l)))
+            lines.iter().enumerate().map(move |(i, l)| {
+                (
+                    b,
+                    i,
+                    if is_code(l) {
+                        2
+                    } else {
+                        u8::from(statement(l))
+                    },
+                )
+            })
         })
         .collect();
     let mut region: Vec<Vec<Option<usize>>> = page.iter().map(|b| vec![None; b.len()]).collect();
     let mut next = 0;
     let mut i = 0;
     while i < flat.len() {
-        if !flat[i].2 {
+        if flat[i].2 == 0 {
             i += 1;
             continue;
         }
         let start = i;
-        while i < flat.len() && flat[i].2 {
+        while i < flat.len() && flat[i].2 > 0 {
             i += 1;
         }
         let run = &flat[start..i];
-        if run.len() >= 2 || punctuated(&page[run[0].0][run[0].1]) {
+        let strong: Vec<&(usize, usize, u8)> = run.iter().filter(|r| r.2 == 2).collect();
+        let ok = match strong.as_slice() {
+            [] => false,
+            [one] => run.len() >= 2 || punctuated(&page[one.0][one.1]),
+            _ => true,
+        };
+        if ok {
             for &(b, l, _) in run {
                 region[b][l] = Some(next);
             }
@@ -131,6 +195,47 @@ mod tests {
             x += w + 10.0;
         }
         Line { words }
+    }
+
+    #[test]
+    fn syntax_tables_in_ordinary_fonts() {
+        for t in [
+            "for (i = 0; i < avatarCount; i++) {",
+            "if (type == 0) {",
+            "}",
+            "avatarCount 16 uilsbf",
+            "nal_unit_type u(6)",
+            "else",
+            "avatar()",
+            "Syntax No. of bits Mnemonic",
+        ] {
+            assert!(syntax(t), "{t}");
+        }
+        for t in [
+            "The encoder can output two types of file formats.",
+            "if the device supports it, the value is set to 1.",
+            "for example (see Figure 3) the bands are",
+            "Set of values {0, 1}",
+            "as in the previous clause; see also",
+            "tungsmodus entspricht;",
+        ] {
+            assert!(!syntax(t), "{t}");
+        }
+    }
+
+    #[test]
+    fn statements_only_beside_code() {
+        let claim = vec![line("a display (151);", 0, false)];
+        let table = vec![
+            line("for (i = 0; i < n; i++) {", 0, false),
+            line("avatar();", 2, false),
+            line("}", 0, false),
+        ];
+        let prose = vec![line("The syntax of the box is as follows.", 0, false)];
+        let page: Vec<&[Line]> = vec![&claim, &prose, &table];
+        let r = regions(&page);
+        assert_eq!(r[0], vec![None]);
+        assert_eq!(r[2], vec![Some(0); 3]);
     }
 
     #[test]

@@ -40,6 +40,7 @@ fn body(text: &str) -> String {
             "[[abstract]]",
             "[[keywords]]",
             "[[references]]",
+            "[[contents]]",
             "[[footnote]]",
             "[[code]]",
             "[[end code]]",

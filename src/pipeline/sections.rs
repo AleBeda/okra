@@ -15,6 +15,8 @@ pub enum Kind {
     Abstract,
     Keywords,
     References,
+    /// A table of contents: its entries are not the document's text.
+    Contents,
 }
 
 /// What a line looks like, for `heading`.
@@ -40,6 +42,8 @@ const NAMED: &[(&str, Option<Kind>)] = &[
     ("key words", Some(Kind::Keywords)),
     ("index terms", Some(Kind::Keywords)),
     ("author keywords", Some(Kind::Keywords)),
+    ("contents", Some(Kind::Contents)),
+    ("table of contents", Some(Kind::Contents)),
     ("references", Some(Kind::References)),
     ("bibliography", Some(Kind::References)),
     ("literature cited", Some(Kind::References)),
@@ -98,6 +102,10 @@ fn named(text: &str) -> Option<(Option<String>, Option<Kind>)> {
 pub fn heading(text: &str, look: Look) -> Option<Kind> {
     let words: Vec<&str> = text.split_whitespace().collect();
     if words.is_empty() || words.len() > MAX_WORDS || text.trim_end().ends_with([',', ';']) {
+        return None;
+    }
+    // A contents entry: dot leaders to a page number (`1 Scope ........ 1`).
+    if text.contains("....") || text.contains(". . . .") {
         return None;
     }
     let numbered = section_number(words[0])
@@ -297,6 +305,12 @@ mod tests {
         assert_eq!(heading("1. A method comprising", OCR), None);
         assert_eq!(heading("13 INTERNET MODULE", OCR), None);
         assert_eq!(heading("conclusions.", OCR), None);
+        // Contents: the heading, not its entries.
+        assert_eq!(heading("Contents", BOLD), Some(Kind::Contents));
+        assert_eq!(
+            heading("1 Scope ............................ 7", BOLD),
+            None
+        );
         assert_eq!(heading("2. NTRRNET MODULE || | !", OCR), None);
     }
 

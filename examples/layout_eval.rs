@@ -80,6 +80,7 @@ fn strip_markers(line: &str) -> String {
         "[[abstract]]",
         "[[keywords]]",
         "[[references]]",
+        "[[contents]]",
         "[[footnote]]",
         "[[code]]",
         "[[end code]]",

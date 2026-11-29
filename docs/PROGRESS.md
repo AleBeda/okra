@@ -1,6 +1,6 @@
 # Progress
 
-**Current phase:** 9 — Hardening and non-patent literature (0.4.0 released; much unreleased in CHANGELOG). Public since 2026-11-29 (github.com/AleBeda/okra); 0.5.0 released.
+**Current phase:** 9 — Hardening and non-patent literature (0.5.0 released 2026-11-29). Public since 2026-11-29 (github.com/AleBeda/okra); 0.5.0 released.
 **Next step:** NPL standards (tables, deep clause numbering, stamp line) and document kind (`docs/NPL.md` §7).
 
 ## Phase checklist
@@ -193,3 +193,4 @@
 - 2026-11-29: ADR-0053 code blocks (`pipeline::code`): monospace runs verbatim between `[[code]]` and `[[end code]]`, fenced in Markdown; ISO standard's XML schemas intact.
 - 2026-11-29: go-public step 1 done (`other/GO_PUBLIC.md`, private, not in the repository): audit repeated (clean), feedback link and issue templates, 0.5.0, history rewritten to the public identity and verified; `origin` removed by filter-repo until the new public repo exists.
 - 2026-11-29: repo public (fresh `AleBeda/okra`; old private repo renamed `okra-archive` by the owner); first CI run failed on two lints of a newer Clippy, fixed; CI green on macOS and Windows; **0.5.0 released** (macOS arm64 and Windows x64 zips). Old tags v0.2.0–v0.4.0 not pushed (release.yml would rebuild them).
+- 2026-11-29: ADR-0054 standards: `[[contents]]`, dot-leader lines not headings, syntax tables as code (text cues), bullets not formulas. Next: tables (born-digital cell positions → Markdown), document kind.

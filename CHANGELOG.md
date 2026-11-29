@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- Standards: tables of contents are tagged `[[contents]]` (their entries are no longer taken for section headings), and bitstream syntax tables (`for (…) {`, `avatarCount 16 uimsbf`) are kept as code with their columns.
 
 ## [0.5.0] — 2026-11-29
 ### Changed (project)

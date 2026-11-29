@@ -151,6 +151,13 @@ enum Kind {
 const FRAGMENT_INDENT: f32 = 0.05;
 
 fn kind(l: &Line, (left, right): (f32, f32)) -> Kind {
+    // A list item (`○ Amplitude = 0`, `• x = 1`) is not a formula.
+    if l.words
+        .first()
+        .is_some_and(|w| w.text.starts_with(['○', '•', '●', '▪', '◦', '■', '□', '–']))
+    {
+        return Kind::Prose;
+    }
     if let Some(n) = formula_line(l, (left, right)) {
         return Kind::Anchor(n);
     }
