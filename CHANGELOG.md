@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.7.0] — 2026-11-30
 ### Removed
 - The temporary `OKRA_TESSERACT_LEARNING` switch of 0.6.2 (timed on Windows: learning on or off makes no difference).
 ### Added
