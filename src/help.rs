@@ -10,7 +10,8 @@ macro_rules! help_overview {
 
 For each X.pdf:
   X.pdf       gets an invisible, searchable text layer; pages look unchanged
-  X.ORIG.pdf  the original, an exact copy (times, permissions, attributes)
+  X.ORIG.pdf  the original, an exact copy (times, permissions, attributes),
+              kept in the ORIGINALS folder next to X.pdf
   X.txt       the text in reading order: paragraphs joined, line numbers, running
               headers and footers removed, [[page N]] / [[col. N]] where printed
               pages and columns begin, claims, drawing sheets, tables tagged
@@ -30,45 +31,133 @@ file are OCR'd in parallel on the cores allowed."
 
 /// Behaviour worth knowing.
 #[macro_export]
+/// The parts of the notes that differ by platform (owner: Windows help without macOS
+/// details and the reverse).
+#[cfg(windows)]
+#[macro_export]
+macro_rules! help_os_open {
+    () => {
+        "- X.pdf open in another program when okra saves: it stays unchanged and the
+  result is saved as X.OKRA.pdf, which replaces X.pdf once it is closed (watched
+  folders: by themselves; okra process: run it again). A file open in a viewer
+  is first retried for 30 seconds.
+"
+    };
+}
+#[cfg(not(windows))]
+#[macro_export]
+macro_rules! help_os_open {
+    () => {
+        ""
+    };
+}
+#[cfg(windows)]
+#[macro_export]
+macro_rules! help_os_window {
+    () => {
+        "- The terminal UI asks for a readable window (110×34) and remembers the size it
+  had at quit. Windows Terminal ignores such requests: set 'Launch size' in its
+  profile settings instead.
+"
+    };
+}
+#[cfg(not(windows))]
+#[macro_export]
+macro_rules! help_os_window {
+    () => {
+        "- The terminal UI asks for a readable window (110×34) and remembers the size it
+  had at quit.
+"
+    };
+}
+#[cfg(windows)]
+#[macro_export]
+macro_rules! help_os_select {
+    () => {
+        "- The mouse wheel scrolls the pane with the focus, Shift+wheel pans it. To select
+  text with the mouse, hold Shift while dragging.
+"
+    };
+}
+#[cfg(not(windows))]
+#[macro_export]
+macro_rules! help_os_select {
+    () => {
+        "- The mouse wheel scrolls the pane with the focus, ⇧+wheel pans it. To select
+  text with the mouse, hold ⌥ (Option) while dragging.
+"
+    };
+}
+#[cfg(windows)]
+#[macro_export]
+macro_rules! help_os_patterns {
+    () => {
+        "- Monitored directories can be patterns: ~ for your user folder, / or \\ as
+  separators, foo* (names beginning with foo), foo/* (one level under foo),
+  foo/*/* (two levels), foo/** (every folder inside foo, at any depth, but not
+  foo itself), foo/**/ (the same, and foo itself). A trailing / or \\ matters
+  only after **: for a plain folder, foo and foo\\ are the same. New folders
+  that match are picked up within 30 seconds.
+- Settings: okra\\settings.toml in %APPDATA%. State: okra\\state.sqlite in
+  %LOCALAPPDATA%, with okra.log next to it: per file the folder, when it was
+  detected, started and finished, pages OCR'd or born-digital, dithering,
+  language and the files written.
+"
+    };
+}
+#[cfg(not(windows))]
+#[macro_export]
+macro_rules! help_os_patterns {
+    () => {
+        "- Monitored directories can be patterns: ~ for the home folder, foo* (names
+  beginning with foo), foo/* (one level under foo), foo/*/* (two levels),
+  foo/** (every folder inside foo, at any depth, but not foo itself), foo/**/
+  (the same, and foo itself). A trailing / matters only after **: for a plain
+  folder, foo and foo/ are the same. New folders that match are picked up
+  within 30 seconds.
+- Settings: okra/settings.toml in ~/Library/Application Support. State:
+  okra/state.sqlite there too, with okra.log next to it: per file the folder,
+  when it was detected, started and finished, pages OCR'd or born-digital,
+  dithering, language and the files written.
+"
+    };
+}
+
+#[macro_export]
 macro_rules! help_notes {
     () => {
-        "Good to know:
+        concat!(
+            "Good to know:
 - Files okra converted carry a marker and are never OCR'd again, even after a
   rename or 'forget'. To OCR one again, copy its X.ORIG.pdf to a new name.
 - Processed files are remembered by content in a state database. A file that
   fails twice is left alone until it changes; 'forget' (F in the UI) retries
   failed and dismissed files.
 - Backups are never overwritten: a second backup is X.ORIG.2.pdf, and so on.
-- X.pdf open in another program (Windows) when okra saves: it stays unchanged
-  and the result is saved as X.OKRA.pdf, which replaces X.pdf once it is closed
-  (watched folders: by themselves; okra process: run it again).
-- Scanned pages are straightened, their dark borders cropped, and laid out on US
+- Where things go (keys P, O, T, M; --pdf-dir, --originals-dir, --txt-dir,
+  --md-dir): the OCR'd PDF and the text files next to X.pdf, the original in
+  ORIGINALS, unless set otherwise. A relative directory is relative to each
+  file's folder; an absolute one collects the files of all folders. With the
+  PDF elsewhere, X.pdf leaves its folder: OCR'd to the PDF directory, the
+  original to the originals directory.
+",
+            $crate::help_os_open!(),
+            "- Scanned pages are straightened, their dark borders cropped, and laid out on US
   Letter (US documents) or A4 (deskew: key w, --no-deskew); OCR uses that page.
 - PDFs that already have visible text (born-digital) are not modified; only
   their text files are written.
 - An old invisible OCR layer is replaced by okra's.
-- On Windows a file open in a viewer is retried for 30 seconds.
-- The terminal UI asks for a readable window (110×34) and remembers the size it
-  had at quit. Windows Terminal ignores such requests: set 'Launch size' in its
-  profile settings instead.
-- Q (clear the queue), L (clear the log), D (clear the directories) and F
+",
+            $crate::help_os_window!(),
+            "- Q (clear the queue), L (clear the log), D (clear the directories) and F
   (forget) ask first: only an upper-case Y confirms, any other key cancels.
-- The mouse wheel scrolls the pane with the focus, Shift+wheel pans it. To select
-  text with the mouse, hold Shift (Windows Terminal) or ⌥ (macOS) while dragging.
-- Monitored directories can be patterns: ~ for the home folder (also on Windows),
-  / or \\ as separators, foo* (names beginning with foo), foo/* (one level
-  under foo), foo/*/* (two levels), foo/** (every folder inside foo, at any
-  depth, but not foo itself), foo/**/ (the same, and foo itself). A trailing /
-  or \\ matters only after **: for a plain folder, foo and foo/ are the same.
-  New folders that match are picked up within 30 seconds.
-- Settings: okra/settings.toml in the config folder (macOS ~/Library/Application
-  Support, Windows %APPDATA%). State: okra/state.sqlite in the local data folder
-  (macOS ~/Library/Application Support, Windows %LOCALAPPDATA%), with okra.log next to
-  it: per file the folder, when it was detected, started and finished, pages OCR'd or
-  born-digital, dithering, language and the files written.
-- Feedback, bug reports, ideas: https://github.com/AleBeda/okra/issues
+",
+            $crate::help_os_select!(),
+            $crate::help_os_patterns!(),
+            "- Feedback, bug reports, ideas: https://github.com/AleBeda/okra/issues
   Sample PDFs only if they are not confidential, as a temporary link (Dropbox,
   WeTransfer, Storage.to), not attached to the issue (attachments are public)."
+        )
     };
 }
 
@@ -110,7 +199,11 @@ pub const KEYS: &[(Option<&str>, &str)] = &[
         "scroll the pane (Directories: select); the mouse wheel too",
     ),
     (
-        Some("← → ⇧+wheel"),
+        Some(if cfg!(windows) {
+            "← → Shift+wheel"
+        } else {
+            "← → ⇧+wheel"
+        }),
         "pan the pane sideways for long lines (Tab: back to the left edge)",
     ),
     (Some("p"), "pause / resume"),
@@ -121,7 +214,7 @@ pub const KEYS: &[(Option<&str>, &str)] = &[
     (Some("n"), "Markdown file name: X.md, X.md.txt, X_md.txt"),
     (
         Some("g"),
-        "flowcharts on drawing sheets as mermaid on / off (best effort)",
+        "mermaid charts on / off: claim trees, and flowcharts and block diagrams on drawing sheets",
     ),
     (
         Some("w"),
@@ -148,10 +241,18 @@ pub const KEYS: &[(Option<&str>, &str)] = &[
     (Some("x"), "remove the selected directory"),
     (Some("K J"), "move it up / down (priority)"),
     (Some("D"), "clear all directories"),
+    (
+        Some("P O T M"),
+        "where the OCR'd PDF, the originals, X.txt and the Markdown file go (empty: next to X.pdf)",
+    ),
     (None, "Directory field (a, o, e)"),
     (
         Some("← → Home End"),
-        "move (with ⌥ or Ctrl: by word; with ⇧: select)",
+        if cfg!(windows) {
+            "move (with Ctrl: by word; with Shift: select)"
+        } else {
+            "move (with ⌥ or Ctrl: by word; with ⇧: select)"
+        },
     ),
     (
         Some("^A ^C ^X ^V"),
@@ -171,6 +272,7 @@ mod tests {
     fn guide_mentions_every_key_and_command() {
         for k in [
             "?", "Tab", "p", "l", "t", "m", "n", "g", "a", "Q", "L", "F", "r", "q", "x", "D",
+            "P O T M",
         ] {
             assert!(KEYS.iter().any(|(key, _)| *key == Some(k)), "{k}");
         }

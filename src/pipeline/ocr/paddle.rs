@@ -17,10 +17,12 @@ use std::path::Path;
 pub fn models(lang: &str) -> Option<(&'static str, &'static str, &'static str)> {
     const DET: &str = "pp-ocrv6_medium_det.onnx";
     match lang {
-        // PP-OCRv6 medium: tiny has no kana (ADR-0023); zh tiny vs medium still open.
-        "chi_sim" | "chi_tra" | "jpn" => {
-            Some((DET, "pp-ocrv6_medium_rec.onnx", "ppocrv6_dict.txt"))
-        }
+        // Simplified Chinese: PP-OCRv6 tiny, 5–7× faster than medium on dense pages for a
+        // small loss (ADR-0067: 4 CN raster copies, char F1 0.9837 vs 0.9852).
+        "chi_sim" => Some((DET, "pp-ocrv6_tiny_rec.onnx", "ppocrv6_tiny_dict.txt")),
+        // Traditional Chinese and Japanese: medium; the tiny dictionary lacks the kana
+        // (ADR-0023) and many traditional characters (6.5 % of a TW B's text, ADR-0067).
+        "chi_tra" | "jpn" => Some((DET, "pp-ocrv6_medium_rec.onnx", "ppocrv6_dict.txt")),
         "kor" => Some((
             DET,
             "korean_pp-ocrv5_mobile_rec.onnx",
@@ -110,6 +112,7 @@ fn glyphs(
                 x1: gx1,
                 y1: gy1,
                 style: Default::default(),
+                angle: 0.0,
             }
         })
         .collect()

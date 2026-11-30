@@ -1,4 +1,4 @@
-<!-- WO2024238178A1_p1-8.pdf as text, by okra 0.6.0. [[page N]] marks where printed page N begins ([[cover page N]]: unnumbered front pages; the PDF page number where none is printed); paragraphs and hyphenated words run on across them. -->
+<!-- WO2024238178A1_p1-8.pdf as text, by okra 0.6.2. [[page N]] marks where printed page N begins ([[cover page N]]: unnumbered front pages; the PDF page number where none is printed); paragraphs and hyphenated words run on across them. -->
 
 [[cover page 1]] wo 2024/238178 A1 | I 000 KOO 00T R 0 0
 

@@ -20,6 +20,17 @@ pub struct Sheet {
     pub legend: Vec<(String, String)>,
     /// Other words (labels in boxes, axis titles), in reading order.
     pub words: Vec<String>,
+    /// With several figures on the sheet, its numerals and words by figure (each to the
+    /// figure label nearest below it, else the nearest one).
+    pub parts: Vec<Part>,
+}
+
+/// One figure of a sheet with several.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Part {
+    pub figure: String,
+    pub numerals: Vec<String>,
+    pub words: Vec<String>,
 }
 
 /// Most words a reference-sign term may have (`first detection unit`).
@@ -32,6 +43,12 @@ pub fn sheet(lines: &[Line]) -> Option<Sheet> {
         .iter()
         .flat_map(|l| l.words.iter().map(|w| w.text.as_str()))
         .collect();
+    let boxes: Vec<[f32; 4]> = lines
+        .iter()
+        .flat_map(|l| l.words.iter().map(|w| [w.x0, w.y0, w.x1, w.y1]))
+        .collect();
+    // Each figure label and where it is.
+    let mut placed: Vec<(String, [f32; 4])> = Vec::new();
     let label = sheet_label(&tokens);
     let mut s = Sheet {
         label: label.as_ref().map(|(n, m, _)| (*n, *m)),
@@ -63,8 +80,17 @@ pub fn sheet(lines: &[Line]) -> Option<Sheet> {
         while i < end {
             if let Some((fig, len)) = figure(&tokens[i..end]) {
                 if !s.figures.contains(&fig) {
-                    s.figures.push(fig);
+                    s.figures.push(fig.clone());
                 }
+                let b = boxes[i..i + len].iter().fold(boxes[i], |a, b| {
+                    [
+                        a[0].min(b[0]),
+                        a[1].min(b[1]),
+                        a[2].max(b[2]),
+                        a[3].max(b[3]),
+                    ]
+                });
+                placed.push((fig, b));
                 for u in &mut used[i..i + len] {
                     *u = true;
                 }
@@ -75,23 +101,75 @@ pub fn sheet(lines: &[Line]) -> Option<Sheet> {
         }
         start = end;
     }
+    let split = s.figures.len() >= 2;
+    if split {
+        s.parts = s
+            .figures
+            .iter()
+            .map(|f| Part {
+                figure: f.clone(),
+                ..Default::default()
+            })
+            .collect();
+    }
     for (k, (t, &u)) in tokens.iter().zip(&used).enumerate() {
         if u {
             continue;
         }
         let t = trim(t);
+        let part = if split {
+            figure_of(boxes[k], &placed).and_then(|f| s.parts.iter().position(|p| p.figure == f))
+        } else {
+            None
+        };
         if is_numeral(t) && !header.contains(&k) {
             if !s.numerals.iter().any(|n| n == t) {
                 s.numerals.push(t.to_string());
+            }
+            if let Some(p) = part
+                && !s.parts[p].numerals.iter().any(|n| n == t)
+            {
+                s.parts[p].numerals.push(t.to_string());
             }
         } else if !is_numeral(t)
             && !t.to_uppercase().starts_with("FIG")
             && t.chars().filter(|c| c.is_alphabetic()).count() >= 3
         {
             s.words.push(t.to_string());
+            if let Some(p) = part {
+                s.parts[p].words.push(t.to_string());
+            }
         }
     }
     (s.label.is_some() || !s.figures.is_empty() || s.numerals.len() >= 2).then_some(s)
+}
+
+/// The figure a word at `b` belongs to: the label nearest below it (patent figures have
+/// their label underneath), else the nearest one.
+fn figure_of(b: [f32; 4], placed: &[(String, [f32; 4])]) -> Option<String> {
+    let (cx, cy) = ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0);
+    let centre = |l: &[f32; 4]| ((l[0] + l[2]) / 2.0, (l[1] + l[3]) / 2.0);
+    let below = placed
+        .iter()
+        .filter(|(_, l)| centre(l).1 > cy)
+        .min_by(|a, b| {
+            let d = |l: &[f32; 4]| {
+                let (lx, ly) = centre(l);
+                (ly - cy) + 0.5 * (lx - cx).abs()
+            };
+            d(&a.1).total_cmp(&d(&b.1))
+        });
+    below
+        .or_else(|| {
+            placed.iter().min_by(|a, b| {
+                let d = |l: &[f32; 4]| {
+                    let (lx, ly) = centre(l);
+                    (lx - cx).hypot(ly - cy)
+                };
+                d(&a.1).total_cmp(&d(&b.1))
+            })
+        })
+        .map(|(f, _)| f.clone())
 }
 
 /// A token without surrounding punctuation and brackets.
@@ -118,6 +196,17 @@ pub fn is_numeral(t: &str) -> bool {
 /// The first one in reading order (an edrex header `1/3 → 2/3` names the current sheet
 /// first).
 fn sheet_label(tokens: &[&str]) -> Option<(u32, u32, std::ops::Range<usize>)> {
+    let found = sheet_label_any(tokens)?;
+    // CN headers number each section's pages: `说明书 1/4 页` (description, page 1 of 4) is
+    // no sheet label; only the drawings section's `说明书附图 1/1 页` is.
+    let paged = tokens.get(found.2.end).is_some_and(|t| t.starts_with('页'));
+    if paged && !tokens.concat().contains("附图") {
+        return None;
+    }
+    Some(found)
+}
+
+fn sheet_label_any(tokens: &[&str]) -> Option<(u32, u32, std::ops::Range<usize>)> {
     let number = |t: &str| -> Option<u32> {
         let n: u32 = trim(t).parse().ok()?;
         (1..=999).contains(&n).then_some(n)

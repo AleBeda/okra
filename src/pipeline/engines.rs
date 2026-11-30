@@ -135,9 +135,40 @@ impl Engines {
         text
     }
 
+    /// The page read again in sparse-text mode, for Latin scripts (Tesseract; PaddleOCR
+    /// finds isolated lines anyway): `None` for CJK.
+    pub fn recognize_sparse(
+        &mut self,
+        lang: Lang,
+        image: &GrayImage,
+        dpi: u32,
+    ) -> Result<Option<PageText>> {
+        if !lang.is_latin() {
+            return Ok(None);
+        }
+        let start = std::time::Instant::now();
+        if !self.tesseract.contains_key(&lang) {
+            let t = Tesseract::new(&self.tessdata, lang.code())?;
+            self.tesseract.insert(lang, t);
+        }
+        let text = self
+            .tesseract
+            .get_mut(&lang)
+            .unwrap()
+            .recognize_sparse(image, dpi)?;
+        self.ocr_time += start.elapsed();
+        Ok(Some(text))
+    }
+
     /// Script of the page image with its confidence; `None` if OSD can't tell (too little
     /// text, e.g. a drawing sheet) or `osd.traineddata` is missing.
     pub fn script(&mut self, image: &GrayImage, dpi: u32) -> Option<(Script, f32)> {
+        self.osd(image, dpi).map(|o| (o.0, o.1))
+    }
+
+    /// Script and orientation of the page image: (script, confidence, orientation in
+    /// degrees, its confidence); `None` as for `script`.
+    pub fn osd(&mut self, image: &GrayImage, dpi: u32) -> Option<(Script, f32, i32, f32)> {
         if self.osd.is_none() {
             self.osd = Some(Tesseract::new(&self.tessdata, "osd").ok()?);
         }
@@ -149,7 +180,8 @@ impl Engines {
             image.height() / factor,
             image::imageops::FilterType::Triangle,
         );
-        let (name, confidence) = self.osd.as_mut()?.script(&small, dpi / factor).ok()?;
-        Some((Script::from_osd(&name), confidence))
+        let (deg, deg_conf, name, confidence) =
+            self.osd.as_mut()?.osd(&small, dpi / factor).ok()?;
+        Some((Script::from_osd(&name), confidence, deg, deg_conf))
     }
 }

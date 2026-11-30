@@ -87,6 +87,40 @@ pub enum Prompt {
     Resize,
     /// The help overlay, scrolled to this line (ADR-0036).
     Help(usize),
+    /// Typing an output directory (ADR-0069).
+    Dest {
+        which: Dest,
+        edit: LineEdit,
+    },
+}
+
+/// The output directories (ADR-0069), set with P, O, T, M.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Dest {
+    Pdf,
+    Originals,
+    Txt,
+    Md,
+}
+
+impl Dest {
+    fn label(self) -> &'static str {
+        match self {
+            Dest::Pdf => "PDF directory",
+            Dest::Originals => "originals directory",
+            Dest::Txt => "txt directory",
+            Dest::Md => "md directory",
+        }
+    }
+
+    fn field(self, s: &mut Settings) -> &mut String {
+        match self {
+            Dest::Pdf => &mut s.pdf_dir,
+            Dest::Originals => &mut s.orig_dir,
+            Dest::Txt => &mut s.txt_dir,
+            Dest::Md => &mut s.md_dir,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -285,6 +319,22 @@ fn carry(before: &Settings, after: &Settings, mut saved: Settings) -> Settings {
     if before.dirs != after.dirs {
         saved.dirs = after.dirs.clone();
     }
+    if (
+        &before.pdf_dir,
+        &before.orig_dir,
+        &before.txt_dir,
+        &before.md_dir,
+    ) != (
+        &after.pdf_dir,
+        &after.orig_dir,
+        &after.txt_dir,
+        &after.md_dir,
+    ) {
+        saved.pdf_dir = after.pdf_dir.clone();
+        saved.orig_dir = after.orig_dir.clone();
+        saved.txt_dir = after.txt_dir.clone();
+        saved.md_dir = after.md_dir.clone();
+    }
     if before.cores != after.cores {
         saved.cores = after.cores;
     }
@@ -324,6 +374,12 @@ pub fn options(s: &Settings) -> job::Options {
         retry: fsops::Retry::default(),
         mermaid: s.mermaid,
         deskew: s.deskew,
+        dirs: job::Dirs {
+            pdf: s.pdf_dir.clone(),
+            orig: s.orig_dir.clone(),
+            txt: s.txt_dir.clone(),
+            md: s.md_dir.clone(),
+        },
     }
 }
 
@@ -514,6 +570,23 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
             }
             return true;
         }
+        Some(Prompt::Dest { which, mut edit }) => {
+            match key.code {
+                // As typed: empty is the input file's folder, a relative path is relative
+                // to it (checked when a file is written).
+                KeyCode::Enter => {
+                    *which.field(&mut v.settings) = unescape_path(&edit.text()).trim().to_string()
+                }
+                KeyCode::Esc => {}
+                // The line editing, completion, browser and clipboard of the directory prompt.
+                _ => {
+                    if dir_key(key, &mut edit, None, v) {
+                        v.prompt = Some(Prompt::Dest { which, edit });
+                    }
+                }
+            }
+            return true;
+        }
         Some(Prompt::Help(top)) => {
             let page = help_rows(v.rows);
             let max = help_text().len().saturating_sub(page);
@@ -585,6 +658,17 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
                 edit: LineEdit::default(),
                 replace: None,
             })
+        }
+        KeyCode::Char(c @ ('P' | 'O' | 'T' | 'M')) => {
+            let which = match c {
+                'P' => Dest::Pdf,
+                'O' => Dest::Originals,
+                'T' => Dest::Txt,
+                _ => Dest::Md,
+            };
+            let mut edit = LineEdit::default();
+            edit.set(which.field(&mut v.settings));
+            v.prompt = Some(Prompt::Dest { which, edit });
         }
         // The system's folder chooser; its choice lands in the prompt to confirm.
         KeyCode::Char('o') => {
@@ -846,9 +930,9 @@ fn dirs_width(split: f32, cols: u16) -> u16 {
     (split.clamp(SPLIT_MIN, SPLIT_MAX) / 100.0 * f32::from(cols)).round() as u16
 }
 const LOG_MIN: u16 = 3;
-/// Rows of the fixed parts (header 1, overall bar 3, settings pane 3, two help lines) and
+/// Rows of the fixed parts (header 1, overall bar 3, settings pane 4, two help lines) and
 /// the queue's minimum 6.
-const FIXED_ROWS: u16 = 15;
+const FIXED_ROWS: u16 = 16;
 
 /// The tallest log pane that leaves the other panes their minimum (`rows` = terminal height).
 fn max_log(rows: u16) -> u16 {
@@ -865,7 +949,7 @@ pub fn draw(f: &mut Frame, v: &View) {
         Constraint::Min(6),
         Constraint::Length(3),
         Constraint::Length(log_height),
-        Constraint::Length(3),
+        Constraint::Length(4),
         Constraint::Length(HELP_LINES as u16),
     ])
     .areas(f.area());
@@ -969,13 +1053,13 @@ pub fn draw(f: &mut Frame, v: &View) {
     scrollbar(f, log, log_top, shown, v.log.len());
 
     f.render_widget(
-        Paragraph::new(settings_line(v))
+        Paragraph::new(vec![settings_line(v), dest_line(v)])
             .block(Block::new().borders(Borders::ALL).title(" Settings ")),
         settings_area,
     );
     let (help, keyed) = match &v.prompt {
         Some(Prompt::Dir { .. }) => {
-            let mut hints = "Enter ok · Esc cancel · Tab complete · ^O browse · ⇧←→ select · ^A all · ^C copy · ^X cut · ^V paste".to_string();
+            let mut hints = format!("Enter ok · Esc cancel · Tab complete · ^O browse · {SHIFT}←→ select · ^A all · ^C copy · ^X cut · ^V paste");
             if !v.completions.is_empty() {
                 hints = format!("Tab {}", v.completions.join("  "));
             }
@@ -984,10 +1068,11 @@ pub fn draw(f: &mut Frame, v: &View) {
         Some(Prompt::Resize) => ("resize: ←/→ vertical divider · ↑/↓ horizontal divider · Esc done".into(), false),
         Some(Prompt::Confirm(a)) => (format!("{} · Y confirms, any other key cancels", confirm_text(*a)), false),
         Some(Prompt::Help(_)) => ("Esc close · ↑↓/PgUp/PgDn/Home/End scroll".into(), true),
+        Some(Prompt::Dest { .. }) => ("Enter ok (empty: the input file's folder; a relative path is relative to it) · Esc cancel · Tab complete · ^O browse".into(), true),
         None if !v.message.is_empty() => (v.message.clone(), false),
         None => (match v.focus {
             Focus::Dirs => "? help · a add · o browse · e edit · x remove · K/J move · ←→ pan · D clear dirs · Q clear queue · L clear log · F forget · p pause · r resize · Tab pane · q quit",
-            Focus::Queue | Focus::Log => "? help · ↑↓/PgUp/PgDn/Home/End scroll · ←→/⇧wheel pan · Q clear queue · L clear log · F forget · a add dir · p pause · r resize · Tab pane · q quit",
+            Focus::Queue | Focus::Log => "? help · ↑↓/PgUp/PgDn/Home/End scroll · ←→/shift-wheel pan · Q clear queue · L clear log · F forget · a add dir · p pause · r resize · Tab pane · q quit",
         }.into(), true),
     };
     // The directory prompt takes the first line; its hints the second.
@@ -1000,6 +1085,13 @@ pub fn draw(f: &mut Frame, v: &View) {
             };
             (
                 Some(field_line(label, edit, help_area.width as usize)),
+                HELP_LINES - 1,
+            )
+        }
+        Some(Prompt::Dest { which, edit }) => {
+            let label = format!("{}: ", which.label());
+            (
+                Some(field_line(&label, edit, help_area.width as usize)),
                 HELP_LINES - 1,
             )
         }
@@ -1079,6 +1171,37 @@ fn keyed_line(line: &str) -> Line<'static> {
 }
 
 /// The settings with their keys: `l language auto · t txt on · …`.
+/// The output directories (ADR-0069), keyed like the settings above them.
+fn dest_line(v: &View) -> Line<'static> {
+    let s = &v.settings;
+    let shown = |d: &str| {
+        if d.trim().is_empty() {
+            "(input folder)".to_string()
+        } else {
+            d.to_string()
+        }
+    };
+    let items = [
+        ("P", "PDF to", shown(&s.pdf_dir)),
+        ("O", "originals to", shown(&s.orig_dir)),
+        ("T", "txt to", shown(&s.txt_dir)),
+        ("M", "md to", shown(&s.md_dir)),
+    ];
+    let mut spans = vec![Span::raw(" ")];
+    for (i, (key, what, value)) in items.into_iter().enumerate() {
+        if i > 0 {
+            spans.push(Span::raw(" · "));
+        }
+        spans.push(Span::styled(key, key_style()));
+        spans.push(Span::raw(format!(" {what} ")));
+        spans.push(Span::styled(
+            value,
+            Style::new().add_modifier(Modifier::BOLD),
+        ));
+    }
+    Line::from(spans)
+}
+
 fn settings_line(v: &View) -> Line<'static> {
     let s = &v.settings;
     let on = |b: bool| if b { "on" } else { "off" };
@@ -1092,7 +1215,7 @@ fn settings_line(v: &View) -> Line<'static> {
         ("t", "txt", on(s.txt).to_string()),
         ("m", "md", on(s.md).to_string()),
         ("n", "md name", name.to_string()),
-        ("g", "flowcharts", on(s.mermaid).to_string()),
+        ("g", "mermaid charts", on(s.mermaid).to_string()),
         ("w", "deskew", on(s.deskew).to_string()),
         ("+/-", "cores", s.effective_cores().to_string()),
     ];
@@ -1183,6 +1306,9 @@ fn confirm_text(a: Action) -> &'static str {
         }
     }
 }
+
+/// The Shift key as each platform's users know it.
+const SHIFT: &str = if cfg!(windows) { "Shift+" } else { "⇧" };
 
 /// Lines one wheel notch scrolls.
 const WHEEL_LINES: usize = 3;
@@ -1528,9 +1654,9 @@ mod tests {
         t.draw(|f| draw(f, &v)).unwrap();
         let buf = t.backend().buffer();
         // The queue pane starts at 25% of the width; the log pane is 12 rows above the
-        // settings pane (3 rows) and the help lines (2).
+        // settings pane (4 rows) and the help lines (2).
         assert_eq!(buf[(25, 1)].symbol(), "┌");
-        assert_eq!(buf[(0, 30 - 5 - 12)].symbol(), "┌");
+        assert_eq!(buf[(0, 30 - 6 - 12)].symbol(), "┌");
         let row: String = (0..100).map(|x| buf[(x, 28)].symbol()).collect();
         assert!(row.contains("resize:"), "{row}");
     }
@@ -1545,7 +1671,7 @@ mod tests {
         assert!(all.contains(" Settings "), "{all}");
         assert!(
             all.contains(
-                "l language auto · t txt on · m md on · n md name X.md · g flowcharts off · w deskew on · +/- cores 1"
+                "l language auto · t txt on · m md on · n md name X.md · g mermaid charts off · w deskew on · +/- cores 1"
             ),
             "{all}"
         );
@@ -1580,7 +1706,7 @@ mod tests {
         v.prompt = Some(Prompt::Help(10_000));
         let all = screen(&v, 100, 30).join("\n");
         // Clamped to the last page: the end of the notes is visible.
-        assert!(all.contains("%LOCALAPPDATA%"), "{all}");
+        assert!(all.contains("okra.log"), "{all}");
         // Every key of the guide is in the overlay text.
         let text: String = help_text().iter().map(|l| l.to_string() + "\n").collect();
         for (key, _) in help::KEYS.iter().filter_map(|(k, w)| k.map(|k| (k, w))) {

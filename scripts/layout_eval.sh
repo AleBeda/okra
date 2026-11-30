@@ -75,7 +75,8 @@ SETS=(
   "dith_a1|$R/dith_a1/body.txt|1-37|0.960 0.925 0.995 6"
   # CJK scans with PaddleOCR (ocr_dump --paddle), scored by characters (--cjk)
   "krp_b1|$R/kr_b1|3-31|0.990 0.960 0.995 2|--cjk"
-  "cnp_b|$R/cn_b|2-33|0.990 0.975 0.995 2|--cjk"
+  # cnp_b: tiny recognizer since ADR-0067 (paragraph recall 0.9945: 6 of 365 missed)
+  "cnp_b|$R/cn_b|2-33|0.990 0.975 0.990 2|--cjk"
   "jpp_a|$R/jp_a|2-14|0.955 0.915 0 6|--cjk"
   # CJK born-digital
   "cnd_b|$R/cn_b|2-33|0.999 0.985 0.995 2|--cjk"

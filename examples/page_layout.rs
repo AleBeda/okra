@@ -36,6 +36,13 @@ fn main() -> anyhow::Result<()> {
             return Ok(());
         }
     };
+    if let Some(d) = &layout.drawing {
+        println!(
+            "drawing sheet: label {:?}, figures {:?}",
+            d.label, d.figures
+        );
+    }
+    println!("turned {}°", layout.evidence.rotated);
     let e = &layout.evidence;
     println!(
         "header={:?} footer={:?} cont={}",

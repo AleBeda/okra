@@ -38,6 +38,7 @@ fn main() -> anyhow::Result<()> {
             marks: &[],
             masks: &[],
             page_image: None,
+            rotate: 0,
         }],
         &out,
     )?;

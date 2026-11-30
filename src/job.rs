@@ -33,10 +33,61 @@ pub struct Options {
     /// Write the Markdown file under this name (ADR-0024).
     pub md: Option<MdName>,
     pub retry: Retry,
-    /// Flowcharts on drawing sheets as mermaid in the text files (ADR-0042).
+    /// Mermaid charts in the text files: claim trees, flowcharts (ADR-0042, ADR-0068).
     pub mermaid: bool,
     /// Scanned pages straightened and laid out on a standard sheet (ADR-0059).
     pub deskew: bool,
+    /// Where the outputs go (ADR-0069).
+    pub dirs: Dirs,
+}
+
+/// The default originals directory, next to the files (ADR-0069).
+pub const ORIGINALS: &str = "ORIGINALS";
+
+/// Where the outputs go (owner, ADR-0069): the OCR'd PDF, the original (`X.ORIG.pdf`), the
+/// text file and the Markdown file. Each `""` (the input file's folder), relative (to it)
+/// or absolute; `~` is the home folder.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Dirs {
+    pub pdf: String,
+    pub orig: String,
+    pub txt: String,
+    pub md: String,
+}
+
+impl Default for Dirs {
+    fn default() -> Self {
+        Dirs {
+            pdf: String::new(),
+            orig: ORIGINALS.into(),
+            txt: String::new(),
+            md: String::new(),
+        }
+    }
+}
+
+impl Dirs {
+    /// The directory `spec` names for the input file `input`.
+    pub fn resolve(spec: &str, input: &Path) -> PathBuf {
+        let folder = input
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        let spec = spec.trim();
+        if spec.is_empty() {
+            return folder.to_path_buf();
+        }
+        let p = PathBuf::from(crate::dirspec::expand_home(spec));
+        if p.is_absolute() { p } else { folder.join(p) }
+    }
+}
+
+/// Whether two directories are the same (as they exist on disk, else as written).
+fn same_dir(a: &Path, b: &Path) -> bool {
+    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(x), Ok(y)) => x == y,
+        _ => a == b,
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -82,10 +133,12 @@ impl Skip {
 
 #[derive(Debug)]
 pub enum Outcome {
-    /// Text layer added: `X.pdf` replaced, original in `backup`.
+    /// Text layer added: the OCR'd PDF is `output` (`X.pdf` replaced, or in the PDF
+    /// directory, ADR-0069), the original is `backup`.
     Replaced {
         summary: Summary,
         backup: PathBuf,
+        output: PathBuf,
         /// The text files written (`X.txt`, `X.md`).
         texts: Vec<PathBuf>,
     },
@@ -273,7 +326,7 @@ pub fn report(
             s.born_digital_pages,
             match s.overlay_pages {
                 0 => String::new(),
-                n => format!(", {n} scans with a text overlay (edrex)"),
+                n => format!(", {n} with text drawn over an image"),
             },
             match s.drawing_sheets {
                 0 => String::new(),
@@ -315,10 +368,20 @@ pub fn report(
         line("flowcharts", format!("{} written as mermaid", s.flowcharts));
     }
     match outcome {
-        Some(Outcome::Replaced { backup, texts, .. }) => {
+        Some(Outcome::Replaced {
+            backup,
+            texts,
+            output,
+            ..
+        }) => {
+            let at = if output == path {
+                String::new()
+            } else {
+                format!(", saved as {}", name(output))
+            };
             line(
                 "PDF",
-                format!("text layer added; original kept as {}", name(backup)),
+                format!("text layer added{at}; original kept as {}", name(backup)),
             );
             line("text files", list(texts));
         }
@@ -354,11 +417,12 @@ fn list(paths: &[PathBuf]) -> String {
         .join(", ")
 }
 
-/// `edrex: N pages with a text overlay` when the file has such pages (ADR-0037).
+/// `N pages with text over an image` when the file has such pages (edrex edits, drawing
+/// labels; ADR-0037).
 fn edrex(summary: &crate::pipeline::Summary) -> String {
     match summary.overlay_pages {
         0 => String::new(),
-        n => format!("; edrex: {n} pages with a text overlay"),
+        n => format!("; {n} pages with text over an image"),
     }
 }
 
@@ -373,9 +437,8 @@ pub fn record(
     match result {
         Ok(outcome) => {
             let out_hash = match &outcome {
-                Outcome::Replaced { .. } | Outcome::SwappedIn { .. } => {
-                    Some(state::hash_file(path)?)
-                }
+                Outcome::Replaced { output, .. } => Some(state::hash_file(output)?),
+                Outcome::SwappedIn { .. } => Some(state::hash_file(path)?),
                 Outcome::SavedAside { aside, .. } => Some(state::hash_file(aside)?),
                 _ => None,
             };
@@ -443,7 +506,9 @@ pub fn run(
 ) -> Result<Outcome> {
     let hash = match check(path, state)? {
         Check::Skip(skip) => return Ok(Outcome::Skipped(skip)),
-        Check::SwapIn { hash, aside } => return swap_and_record(path, &hash, &aside, state),
+        Check::SwapIn { hash, aside } => {
+            return swap_and_record(path, &hash, &aside, state, &opts.dirs);
+        }
         Check::Go(hash) => hash,
     };
     loop {
@@ -468,9 +533,12 @@ pub fn run(
 
 /// The text outputs for `path`: `X.txt` and the Markdown file, if wanted.
 fn text_paths(path: &Path, opts: &Options) -> (Option<PathBuf>, Option<PathBuf>) {
+    let name = path.file_name().unwrap_or_default();
+    let txt = Dirs::resolve(&opts.dirs.txt, path).join(name);
+    let md = Dirs::resolve(&opts.dirs.md, path).join(name);
     (
-        opts.txt.then(|| path.with_extension("txt")),
-        opts.md.map(|m| m.path(path)),
+        opts.txt.then(|| txt.with_extension("txt")),
+        opts.md.map(|m| m.path(&md)),
     )
 }
 
@@ -511,6 +579,10 @@ pub fn finish(plan: &Plan, pages: Vec<Page>, hash: &str, opts: &Options) -> Resu
     let mut texts = Vec::new();
     for (temp, dest) in [(temp_txt, txt), (temp_md, md)] {
         if let (Some(temp), Some(dest)) = (temp, dest) {
+            if let Some(dir) = dest.parent() {
+                std::fs::create_dir_all(dir)
+                    .with_context(|| format!("cannot create {}", dir.display()))?;
+            }
             fsops::persist(&temp, &dest, opts.retry)
                 .with_context(|| format!("cannot write {}", dest.display()))?;
             texts.push(dest);
@@ -520,12 +592,28 @@ pub fn finish(plan: &Plan, pages: Vec<Page>, hash: &str, opts: &Options) -> Resu
         return Ok(Outcome::TextOnly { summary, texts });
     }
 
+    let orig = Dirs::resolve(&opts.dirs.orig, path);
+    let pdf_dir = Dirs::resolve(&opts.dirs.pdf, path);
+    let here = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    if !same_dir(&pdf_dir, here) {
+        let (output, backup) = place_elsewhere(path, &temp_pdf, hash, opts.retry, &pdf_dir, &orig)?;
+        return Ok(Outcome::Replaced {
+            summary,
+            backup,
+            texts,
+            output,
+        });
+    }
     Ok(
-        match place_pdf(path, &temp_pdf, hash, opts.retry, fsops::replace)? {
+        match place_pdf(path, &temp_pdf, hash, opts.retry, &orig, fsops::replace)? {
             Placed::Replaced(backup) => Outcome::Replaced {
                 summary,
                 backup,
                 texts,
+                output: path.to_path_buf(),
             },
             Placed::Aside(aside) => Outcome::SavedAside {
                 summary,
@@ -554,6 +642,7 @@ fn place_pdf(
     temp: &Path,
     hash: &str,
     retry: fsops::Retry,
+    orig: &Path,
     replace: impl FnOnce(&Path, &Path, fsops::Retry) -> std::io::Result<()>,
 ) -> Result<Placed> {
     let aside = |made: Option<&Path>| -> Result<Placed> {
@@ -567,7 +656,7 @@ fn place_pdf(
     };
     // A program that denies even reading (not Acrobat, which denies writing) stops the
     // backup already.
-    let (backup, made) = match backup(path, hash) {
+    let (backup, made) = match backup(path, hash, orig) {
         Ok(b) => b,
         Err(e) if in_use(&e) => return aside(None),
         Err(e) => return Err(e),
@@ -586,13 +675,55 @@ fn in_use(e: &anyhow::Error) -> bool {
         .any(fsops::is_in_use_error)
 }
 
-/// The backup of `path` (content `hash`): one left by an interrupted earlier run, or a new
-/// one (then `true`).
-fn backup(path: &Path, hash: &str) -> Result<(PathBuf, bool)> {
-    if let Some(b) = existing_backup(path, hash)? {
+/// The OCR'd PDF written to `pdf_dir` and the original moved to the originals directory
+/// `orig` as `X.ORIG.pdf` (ADR-0069): (the output, the original's new path). Still open in
+/// another program: the original is copied there and stays.
+fn place_elsewhere(
+    path: &Path,
+    temp: &Path,
+    hash: &str,
+    retry: fsops::Retry,
+    pdf_dir: &Path,
+    orig: &Path,
+) -> Result<(PathBuf, PathBuf)> {
+    let name = path.file_name().unwrap_or_default();
+    std::fs::create_dir_all(pdf_dir)
+        .with_context(|| format!("cannot create {}", pdf_dir.display()))?;
+    let output = pdf_dir.join(name);
+    let _ = fsops::copy_times(path, temp);
+    fsops::persist(temp, &output, retry)
+        .with_context(|| format!("cannot write {}", output.display()))?;
+    std::fs::create_dir_all(orig).with_context(|| format!("cannot create {}", orig.display()))?;
+    let target = orig.join(name);
+    if let Some(b) = existing_backup(&target, hash)? {
+        // Backed up by an interrupted earlier run: the original can go.
+        let _ = std::fs::remove_file(path);
+        return Ok((output, b));
+    }
+    let b = fsops::backup_path(&target);
+    match fsops::move_file(path, &b, retry) {
+        Ok(()) => {}
+        Err(e) if fsops::is_in_use_error(&e) => {
+            fsops::clone_backup(path, &b)
+                .with_context(|| format!("cannot create backup {}", b.display()))?;
+        }
+        Err(e) => {
+            return Err(e)
+                .with_context(|| format!("cannot move {} to {}", path.display(), b.display()));
+        }
+    }
+    Ok((output, b))
+}
+
+/// The backup of `path` (content `hash`) in the originals directory `orig`: one left by an
+/// interrupted earlier run, or a new one (then `true`).
+fn backup(path: &Path, hash: &str, orig: &Path) -> Result<(PathBuf, bool)> {
+    let target = orig.join(path.file_name().unwrap_or_default());
+    if let Some(b) = existing_backup(&target, hash)? {
         return Ok((b, false));
     }
-    let b = fsops::backup_path(path);
+    std::fs::create_dir_all(orig).with_context(|| format!("cannot create {}", orig.display()))?;
+    let b = fsops::backup_path(&target);
     fsops::clone_backup(path, &b)
         .with_context(|| format!("cannot create backup {}", b.display()))?;
     Ok((b, true))
@@ -601,8 +732,8 @@ fn backup(path: &Path, hash: &str) -> Result<(PathBuf, bool)> {
 /// Puts an earlier result `aside` (`X.OKRA.pdf`) in place of `path`, which has content
 /// `hash`: backup first, as for a normal run. Still open in another program: nothing
 /// changes (`Skipped(Aside)`); no waiting, the next check tries again.
-pub fn swap_in(path: &Path, hash: &str, aside: &Path) -> Result<Outcome> {
-    let (backup, made) = match backup(path, hash) {
+pub fn swap_in(path: &Path, hash: &str, aside: &Path, orig: &Path) -> Result<Outcome> {
+    let (backup, made) = match backup(path, hash, orig) {
         Ok(b) => b,
         Err(e) if in_use(&e) => return Ok(Outcome::Skipped(Skip::Aside)),
         Err(e) => return Err(e),
@@ -631,8 +762,14 @@ pub fn swap_in(path: &Path, hash: &str, aside: &Path) -> Result<Outcome> {
 
 /// `swap_in`, recorded: a swap as done (the output hash stays), a failure only logged, so
 /// the file keeps its done record and `X.OKRA.pdf` stays for another try.
-pub fn swap_and_record(path: &Path, hash: &str, aside: &Path, state: &State) -> Result<Outcome> {
-    match swap_in(path, hash, aside) {
+pub fn swap_and_record(
+    path: &Path,
+    hash: &str,
+    aside: &Path,
+    state: &State,
+    dirs: &Dirs,
+) -> Result<Outcome> {
+    match swap_in(path, hash, aside, &Dirs::resolve(&dirs.orig, path)) {
         Ok(o @ Outcome::SwappedIn { .. }) => record(path, hash, Ok(o), state, None),
         Ok(o) => Ok(o),
         Err(e) => {
@@ -673,6 +810,18 @@ mod tests {
     }
 
     #[test]
+    fn output_directories_resolve_against_each_file() {
+        let input = Path::new("/data/inbox/X.pdf");
+        assert_eq!(Dirs::resolve("", input), Path::new("/data/inbox"));
+        assert_eq!(
+            Dirs::resolve("ORIGINALS", input),
+            Path::new("/data/inbox/ORIGINALS")
+        );
+        assert_eq!(Dirs::resolve("/archive", input), Path::new("/archive"));
+        assert_eq!(Dirs::resolve("  ", Path::new("X.pdf")), Path::new("."));
+    }
+
+    #[test]
     fn busy_file_gets_the_result_beside_it_without_backup() {
         let d = temp_dir("aside");
         let (x, temp) = (d.join("X.pdf"), d.join("new.tmp"));
@@ -680,7 +829,7 @@ mod tests {
         std::fs::write(&temp, b"ocrd").unwrap();
         let hash = state::hash_file(&x).unwrap();
         let busy = |_: &Path, _: &Path, _| Err(std::io::ErrorKind::ResourceBusy.into());
-        let placed = place_pdf(&x, &temp, &hash, fsops::Retry::default(), busy).unwrap();
+        let placed = place_pdf(&x, &temp, &hash, fsops::Retry::default(), &d, busy).unwrap();
         assert_eq!(placed, Placed::Aside(d.join("X.OKRA.pdf")));
         assert_eq!(std::fs::read(&x).unwrap(), b"original");
         assert_eq!(std::fs::read(d.join("X.OKRA.pdf")).unwrap(), b"ocrd");
@@ -688,7 +837,7 @@ mod tests {
         // Another error is still an error, and the backup stays (as before).
         std::fs::write(&temp, b"ocrd").unwrap();
         let denied = |_: &Path, _: &Path, _| Err(std::io::ErrorKind::PermissionDenied.into());
-        assert!(place_pdf(&x, &temp, &hash, fsops::Retry::default(), denied).is_err());
+        assert!(place_pdf(&x, &temp, &hash, fsops::Retry::default(), &d, denied).is_err());
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -711,7 +860,17 @@ mod tests {
         let Check::SwapIn { hash, aside: a } = check(&x, &state).unwrap() else {
             panic!("expected a swap");
         };
-        let o = swap_and_record(&x, &hash, &a, &state).unwrap();
+        let o = swap_and_record(
+            &x,
+            &hash,
+            &a,
+            &state,
+            &Dirs {
+                orig: String::new(),
+                ..Dirs::default()
+            },
+        )
+        .unwrap();
         assert!(matches!(o, Outcome::SwappedIn { .. }), "{o:?}");
         assert_eq!(std::fs::read(&x).unwrap(), b"ocrd");
         assert_eq!(std::fs::read(d.join("X.ORIG.pdf")).unwrap(), b"original");
@@ -752,14 +911,14 @@ mod tests {
             attempts: 2,
             delay: std::time::Duration::from_millis(50),
         };
-        let placed = place_pdf(&x, &temp, &hash, quick, fsops::replace).unwrap();
+        let placed = place_pdf(&x, &temp, &hash, quick, &d, fsops::replace).unwrap();
         assert_eq!(placed, Placed::Aside(d.join("X.OKRA.pdf")));
-        let o = swap_in(&x, &hash, &d.join("X.OKRA.pdf")).unwrap();
+        let o = swap_in(&x, &hash, &d.join("X.OKRA.pdf"), &d).unwrap();
         assert!(matches!(o, Outcome::Skipped(Skip::Aside)), "{o:?}");
         assert!(!d.join("X.ORIG.pdf").exists());
         drop(held);
         assert!(!fsops::in_use(&x));
-        let o = swap_in(&x, &hash, &d.join("X.OKRA.pdf")).unwrap();
+        let o = swap_in(&x, &hash, &d.join("X.OKRA.pdf"), &d).unwrap();
         assert!(matches!(o, Outcome::SwappedIn { .. }), "{o:?}");
         assert_eq!(std::fs::read(&x).unwrap(), b"ocrd");
         assert_eq!(std::fs::read(d.join("X.ORIG.pdf")).unwrap(), b"original");
@@ -774,13 +933,13 @@ mod tests {
             .share_mode(0)
             .open(&y)
             .unwrap();
-        let placed = place_pdf(&y, &temp, &hash, quick, fsops::replace).unwrap();
+        let placed = place_pdf(&y, &temp, &hash, quick, &d, fsops::replace).unwrap();
         assert_eq!(placed, Placed::Aside(d.join("Y.OKRA.pdf")));
-        let o = swap_in(&y, &hash, &d.join("Y.OKRA.pdf")).unwrap();
+        let o = swap_in(&y, &hash, &d.join("Y.OKRA.pdf"), &d).unwrap();
         assert!(matches!(o, Outcome::Skipped(Skip::Aside)), "{o:?}");
         assert!(!d.join("Y.ORIG.pdf").exists());
         drop(held);
-        let o = swap_in(&y, &hash, &d.join("Y.OKRA.pdf")).unwrap();
+        let o = swap_in(&y, &hash, &d.join("Y.OKRA.pdf"), &d).unwrap();
         assert!(matches!(o, Outcome::SwappedIn { .. }), "{o:?}");
         let _ = std::fs::remove_dir_all(&d);
     }

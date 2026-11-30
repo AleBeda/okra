@@ -74,6 +74,7 @@ pub fn glyphs(page: &PdfPage, dpi: u32) -> Result<(Vec<Glyph>, u32, u32)> {
         if ch.fill_color().is_ok_and(|c| is_mark(&c)) {
             continue;
         }
+        let angle = ch.angle_degrees().unwrap_or(0.0);
         if c.is_whitespace() || c.is_control() {
             out.push(Glyph {
                 c,
@@ -82,6 +83,7 @@ pub fn glyphs(page: &PdfPage, dpi: u32) -> Result<(Vec<Glyph>, u32, u32)> {
                 x1: 0.0,
                 y1: 0.0,
                 style: Style::default(),
+                angle,
             });
             continue;
         }
@@ -122,6 +124,7 @@ pub fn glyphs(page: &PdfPage, dpi: u32) -> Result<(Vec<Glyph>, u32, u32)> {
                 heavy,
                 ch.font_is_fixed_pitch(),
             ),
+            angle,
         });
     }
     Ok((out, size.0, size.1))
@@ -177,6 +180,84 @@ pub fn rules(page: &PdfPage, dpi: u32) -> Result<Vec<[f32; 4]>> {
             ax.max(bx) as f32,
             ay.max(by) as f32,
         ]);
+    }
+    Ok(out)
+}
+
+/// The page's vector drawing as subpaths in pixels at `dpi` (y down), form XObjects
+/// included: the input of the vector flowchart reader (`vflow`, ADR-0068).
+pub fn paths(page: &PdfPage, dpi: u32) -> Result<Vec<crate::pipeline::vflow::VPath>> {
+    use crate::pipeline::vflow::VPath;
+    let config = render_config(page, dpi);
+    let mut out = Vec::new();
+    // `outer`: the matrices of the forms around the object, innermost first.
+    fn walk(
+        o: &PdfPageObject,
+        outer: &[PdfMatrix],
+        page: &PdfPage,
+        config: &PdfRenderConfig,
+        out: &mut Vec<VPath>,
+    ) {
+        if let Some(form) = o.as_x_object_form_object() {
+            let mut m = Vec::with_capacity(outer.len() + 1);
+            if let Ok(fm) = form.matrix() {
+                m.push(fm);
+            }
+            m.extend_from_slice(outer);
+            for child in form.as_range().filter_map(|i| form.get(i).ok()) {
+                walk(&child, &m, page, config, out);
+            }
+            return;
+        }
+        let Some(path) = o.as_path_object() else {
+            return;
+        };
+        let Ok(matrix) = path.matrix() else { return };
+        let filled = path.fill_mode().is_ok_and(|m| m != PdfPathFillMode::None);
+        let stroked = path.is_stroked().unwrap_or(true);
+        let mut cur = VPath {
+            pts: Vec::new(),
+            closed: false,
+            curved: false,
+            filled,
+            stroked,
+        };
+        let flush = |cur: &mut VPath, out: &mut Vec<VPath>| {
+            if cur.pts.len() >= 2 {
+                out.push(cur.clone());
+            }
+            cur.pts.clear();
+            cur.closed = false;
+            cur.curved = false;
+        };
+        for seg in path.segments().transform(matrix).iter() {
+            let (mut x, mut y) = seg.point();
+            for m in outer {
+                (x, y) = m.apply_to_points(x, y);
+            }
+            let Ok((px, py)) = page.points_to_pixels(x, y, config) else {
+                continue;
+            };
+            let p = (px as f32, py as f32);
+            match seg.segment_type() {
+                PdfPathSegmentType::MoveTo => {
+                    flush(&mut cur, out);
+                    cur.pts.push(p);
+                }
+                PdfPathSegmentType::BezierTo => {
+                    cur.curved = true;
+                    cur.pts.push(p);
+                }
+                _ => cur.pts.push(p),
+            }
+            if seg.is_close() {
+                cur.closed = true;
+            }
+        }
+        flush(&mut cur, out);
+    }
+    for o in page.objects().iter() {
+        walk(&o, &[], page, &config, &mut out);
     }
     Ok(out)
 }

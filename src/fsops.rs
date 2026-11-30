@@ -353,9 +353,38 @@ fn copy_acl_and_xattrs(from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Moves `temp` to `dest` (replacing it), retrying while another program blocks it.
+/// Moves `temp` to `dest` (replacing it), retrying while another program blocks it; to
+/// another volume (a destination directory elsewhere, ADR-0069) by copying.
 pub fn persist(temp: &Path, dest: &Path, retry: Retry) -> io::Result<()> {
-    rename_with_retry(temp, dest, retry)
+    match rename_with_retry(temp, dest, retry) {
+        Err(e) if crosses_devices(&e) => {
+            fs::copy(temp, dest)?;
+            fs::remove_file(temp)
+        }
+        r => r,
+    }
+}
+
+/// Moves `from` to `to` (a new name; an original into the originals directory, ADR-0069),
+/// keeping its times and attributes; to another volume as a backup copy, then removed.
+pub fn move_file(from: &Path, to: &Path, retry: Retry) -> io::Result<()> {
+    match rename_with_retry(from, to, retry) {
+        Err(e) if crosses_devices(&e) => {
+            clone_backup(from, to)?;
+            fs::remove_file(from)
+        }
+        r => r,
+    }
+}
+
+/// The file times of `from` (creation, access, modification) set on `to`.
+pub fn copy_times(from: &Path, to: &Path) -> io::Result<()> {
+    set_times(to, times_of(&fs::metadata(from)?, true))
+}
+
+fn crosses_devices(e: &io::Error) -> bool {
+    e.kind() == io::ErrorKind::CrossesDevices
+        || e.raw_os_error() == Some(if cfg!(windows) { 17 } else { 18 })
 }
 
 fn rename_with_retry(from: &Path, to: &Path, retry: Retry) -> io::Result<()> {

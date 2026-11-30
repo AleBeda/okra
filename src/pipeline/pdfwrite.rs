@@ -31,6 +31,9 @@ pub struct Layer<'a> {
     /// A new page image and its size in points (a straightened scan, ADR-0059): it
     /// replaces the page's content, at that size.
     pub page_image: Option<(&'a image::GrayImage, (f32, f32))>,
+    /// Clockwise degrees to turn the page as shown (a landscape drawing read upright,
+    /// ADR-0020): added to its `/Rotate`; the text layer is in the turned page's frame.
+    pub rotate: u32,
 }
 
 /// Copies `input` to `output`, adding a text layer to each listed page. Old invisible
@@ -51,6 +54,13 @@ pub fn write(input: &Path, layers: &[Layer], output: &Path) -> Result<()> {
         let page_id = *pages.get(&layer.page).context("page number out of range")?;
         if let Some((img, size)) = layer.page_image {
             replace_page(&mut doc, page_id, img, size)?;
+        }
+        if layer.rotate != 0 {
+            let now = inherited(&doc, page_id, b"Rotate")
+                .and_then(|o| o.as_i64().ok())
+                .unwrap_or(0);
+            let page = doc.get_object_mut(page_id)?.as_dict_mut()?;
+            page.set("Rotate", (now + layer.rotate as i64).rem_euclid(360));
         }
         let overlay = !layer.masks.is_empty();
         strip_text(&mut doc, page_id, !layer.marks.is_empty(), overlay)?;

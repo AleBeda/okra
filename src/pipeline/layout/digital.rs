@@ -15,6 +15,9 @@ pub struct Glyph {
     pub x1: f32,
     pub y1: f32,
     pub style: Style,
+    /// Direction of the text as pdfium reports it, degrees (0 upright; ±90 on a landscape
+    /// figure; see `page_text_oriented`).
+    pub angle: f32,
 }
 
 /// A horizontal gap wider than this fraction of the character height ends a word (for
@@ -243,6 +246,88 @@ fn attach_accents(glyphs: &[Glyph]) -> Vec<Glyph> {
 }
 
 /// The page's text as `PageText` (width and height of the rendered image).
+/// `page_text` for a page with text in several directions (a landscape figure on an
+/// upright sheet, ADR-0020): each group of turned characters (90°, 180°, 270°) is read in
+/// its own upright frame, so its words come out whole (not `p a t h t g i L`), and its
+/// word boxes are mapped back onto the page; upright text is read as usual.
+pub fn page_text_oriented(glyphs: &[Glyph], width: u32, height: u32) -> PageText {
+    // pdfium's angle turns clockwise on the page as shown: 90 is text running top to
+    // bottom, which reads upright after a quarter turn counter-clockwise (quarter 3 here).
+    let turn = |g: &Glyph| ((-g.angle / 90.0).round() as i32).rem_euclid(4) as u32;
+    if glyphs.iter().all(|g| turn(g) == 0 || g.c.is_whitespace()) {
+        return page_text(glyphs, width, height);
+    }
+    let (w, h) = (width as f32, height as f32);
+    // Into the turned group's upright frame, and back (pixel boxes, y down).
+    let into = |q: u32, b: [f32; 4]| match q {
+        1 => [h - b[3], b[0], h - b[1], b[2]],
+        2 => [w - b[2], h - b[3], w - b[0], h - b[1]],
+        _ => [b[1], w - b[2], b[3], w - b[0]],
+    };
+    let back = |q: u32, b: [f32; 4]| match q {
+        1 => [b[1], h - b[2], b[3], h - b[0]],
+        2 => [w - b[2], h - b[3], w - b[0], h - b[1]],
+        _ => [w - b[3], b[0], w - b[1], b[2]],
+    };
+    // Spaces have no box: they go with the characters around them.
+    let mut quarter = Vec::with_capacity(glyphs.len());
+    let mut last = 0;
+    for g in glyphs {
+        if !g.c.is_whitespace() {
+            last = turn(g);
+        }
+        quarter.push(last);
+    }
+    let upright: Vec<Glyph> = glyphs
+        .iter()
+        .zip(&quarter)
+        .filter(|(_, q)| **q == 0)
+        .map(|(g, _)| g.clone())
+        .collect();
+    let mut out = page_text(&upright, width, height);
+    for q in 1..4 {
+        let turned: Vec<Glyph> = glyphs
+            .iter()
+            .zip(&quarter)
+            .filter(|(_, x)| **x == q)
+            .map(|(g, _)| {
+                let b = if g.x1 > g.x0 {
+                    into(q, [g.x0, g.y0, g.x1, g.y1])
+                } else {
+                    [0.0; 4]
+                };
+                Glyph {
+                    x0: b[0],
+                    y0: b[1],
+                    x1: b[2],
+                    y1: b[3],
+                    angle: 0.0,
+                    ..g.clone()
+                }
+            })
+            .collect();
+        if turned.iter().all(|g| g.c.is_whitespace()) {
+            continue;
+        }
+        let (tw, th) = if q == 2 {
+            (width, height)
+        } else {
+            (height, width)
+        };
+        let mut part = page_text(&turned, tw, th);
+        for p in &mut part.paragraphs {
+            for l in &mut p.lines {
+                for wd in &mut l.words {
+                    let b = back(q, [wd.x0, wd.y0, wd.x1, wd.y1]);
+                    (wd.x0, wd.y0, wd.x1, wd.y1) = (b[0], b[1], b[2], b[3]);
+                }
+            }
+        }
+        out.paragraphs.extend(part.paragraphs);
+    }
+    out
+}
+
 pub fn page_text(glyphs: &[Glyph], width: u32, height: u32) -> PageText {
     PageText {
         width,
@@ -263,7 +348,57 @@ mod tests {
             x1,
             y1: 784.0,
             style: Default::default(),
+            angle: 0.0,
         }
+    }
+
+    #[test]
+    fn turned_text_is_read_in_its_own_frame() {
+        // `Light tap` set top to bottom (pdfium angle 90) next to an upright `FIG.`.
+        let glyph = |c: char, b: [f32; 4], angle: f32| Glyph {
+            c,
+            x0: b[0],
+            y0: b[1],
+            x1: b[2],
+            y1: b[3],
+            style: Default::default(),
+            angle,
+        };
+        let mut gs: Vec<Glyph> = Vec::new();
+        let mut y = 1000.0;
+        for c in "Light tap".chars() {
+            if c == ' ' {
+                gs.push(glyph(c, [0.0; 4], 90.0));
+                y += 20.0;
+                continue;
+            }
+            gs.push(glyph(c, [500.0, y, 530.0, y + 20.0], 90.0));
+            y += 22.0;
+        }
+        for (k, c) in "FIG.".chars().enumerate() {
+            let x = 100.0 + 25.0 * k as f32;
+            gs.push(glyph(c, [x, 2000.0, x + 22.0, 2030.0], 0.0));
+        }
+        let t = page_text_oriented(&gs, 2480, 3508);
+        let words: Vec<&crate::pipeline::ocr::Word> = t
+            .paragraphs
+            .iter()
+            .flat_map(|p| &p.lines)
+            .flat_map(|l| &l.words)
+            .collect();
+        let texts: Vec<&str> = words.iter().map(|w| w.text.as_str()).collect();
+        assert!(texts.contains(&"FIG."), "{texts:?}");
+        let i = texts
+            .iter()
+            .position(|w| *w == "Light")
+            .expect("Light read whole");
+        assert_eq!(texts[i + 1], "tap");
+        // The word's box is back on the page, where its letters are.
+        let light = words[i];
+        assert!(
+            light.x0 >= 495.0 && light.x1 <= 535.0 && light.y0 >= 995.0,
+            "{light:?}"
+        );
     }
 
     #[test]
@@ -275,6 +410,7 @@ mod tests {
             x1: 0.0,
             y1: 0.0,
             style: Default::default(),
+            angle: 0.0,
         };
         // T e l ´ ␠ e c: the accent sits over the first e.
         let glyphs = vec![
@@ -323,6 +459,7 @@ mod tests {
                 x1: x + 20.0 * i as f32 + 18.0,
                 y1: y + 40.0,
                 style: Default::default(),
+                angle: 0.0,
             })
             .collect()
     }
@@ -344,6 +481,7 @@ mod tests {
             x1: 0.0,
             y1: 0.0,
             style: Default::default(),
+            angle: 0.0,
         });
         g.extend(run("the embodiment.", 300.0, 150.0));
         // Paragraph gap, then a word positioned without a space character.

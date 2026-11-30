@@ -45,6 +45,7 @@ fn start(dir: &Path, runtime: &Path, cap: usize) -> (Scheduler, std::sync::mpsc:
             retry: Retry::default(),
             mermaid: false,
             deskew: false,
+            dirs: Default::default(),
         },
         tessdata: runtime.join("tessdata"),
         models: runtime.join("models"),
@@ -134,6 +135,6 @@ fn dropping_and_clearing() {
         Status::Dismissed
     );
     // Files untouched.
-    assert!(!d.join("x.ORIG.pdf").exists());
+    assert!(!d.join("x.ORIG.pdf").exists() && !d.join("ORIGINALS/x.ORIG.pdf").exists());
     let _ = fs::remove_dir_all(&d);
 }

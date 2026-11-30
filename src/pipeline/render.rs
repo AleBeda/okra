@@ -35,6 +35,7 @@ enum Request {
     ScanImage(PathBuf, usize, Reply<GrayImage>),
     Marks(PathBuf, usize, Reply<Vec<[f32; 4]>>),
     Rules(PathBuf, usize, Reply<Vec<[f32; 4]>>),
+    Paths(PathBuf, usize, Reply<Vec<crate::pipeline::vflow::VPath>>),
     TextMasks(PathBuf, usize, Reply<Vec<raster::TextMask>>),
     Glyphs(PathBuf, usize, Reply<(Vec<Glyph>, u32, u32)>),
     Text(PathBuf, usize, Reply<String>),
@@ -109,6 +110,11 @@ impl Render {
         self.ask(|r| Request::Rules(path.into(), index, r))
     }
 
+    /// The vector drawing of page `index` as subpaths in pixels (`raster::paths`).
+    pub fn paths(&self, path: &Path, index: usize) -> Result<Vec<crate::pipeline::vflow::VPath>> {
+        self.ask(|r| Request::Paths(path.into(), index, r))
+    }
+
     /// The visible characters of page `index` with pixel boxes, and the image size.
     pub fn glyphs(&self, path: &Path, index: usize) -> Result<(Vec<Glyph>, u32, u32)> {
         self.ask(|r| Request::Glyphs(path.into(), index, r))
@@ -178,6 +184,13 @@ fn serve(rx: Receiver<Request>, ready: Sender<Result<(), String>>) {
                 let r = cached(&pdfium, &path, &mut open).and_then(|i| {
                     let page = open[i].1.pages().get(index as i32)?;
                     raster::rules(&page, DPI)
+                });
+                let _ = reply.send(r.map_err(err));
+            }
+            Request::Paths(path, index, reply) => {
+                let r = cached(&pdfium, &path, &mut open).and_then(|i| {
+                    let page = open[i].1.pages().get(index as i32)?;
+                    raster::paths(&page, DPI)
                 });
                 let _ = reply.send(r.map_err(err));
             }

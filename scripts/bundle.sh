@@ -31,6 +31,7 @@ fetch tessdata/deu.traineddata https://github.com/tesseract-ocr/tessdata_best/ra
 fetch tessdata/fra.traineddata https://github.com/tesseract-ocr/tessdata_best/raw/main/fra.traineddata
 ms="https://www.modelscope.cn/api/v1/models/greatv/oar-ocr/repo?Revision=master&FilePath="
 for f in pp-ocrv6_medium_det.onnx pp-ocrv6_medium_rec.onnx ppocrv6_dict.txt \
+         pp-ocrv6_tiny_rec.onnx ppocrv6_tiny_dict.txt \
          korean_pp-ocrv5_mobile_rec.onnx ppocrv5_korean_dict.txt; do
   fetch "models/$f" "$ms$f"
 done
@@ -73,7 +74,7 @@ cp LICENSE "$b/LICENSE.txt"
   cat packaging/licenses/tessdata-LICENSE.txt
   section "Tesseract models tessdata_best (deu, fra) (Apache-2.0)"
   cat packaging/licenses/tessdata_best-LICENSE.txt
-  section "PaddleOCR models PP-OCRv6 medium, Korean PP-OCRv5 mobile (Apache-2.0), via oar-ocr"
+  section "PaddleOCR models PP-OCRv6 medium and tiny, Korean PP-OCRv5 mobile (Apache-2.0), via oar-ocr"
   cat packaging/licenses/paddleocr-LICENSE.txt
 } > "$b/THIRD-PARTY-NOTICES.txt"
 

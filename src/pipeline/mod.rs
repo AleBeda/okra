@@ -21,6 +21,7 @@ pub mod sections;
 pub mod series;
 pub mod tables;
 pub mod txt;
+pub mod vflow;
 
 use anyhow::Result;
 use engines::Engines;
@@ -158,7 +159,7 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
     if kind == PageKind::Digital {
         let (glyphs, w, h) = render.glyphs(path, index)?;
         return Ok(if glyphs.iter().any(|g| !g.c.is_whitespace()) {
-            let text = digital::page_text(&glyphs, w, h);
+            let text = digital::page_text_oriented(&glyphs, w, h);
             let mut layout = layout::analyze(&text);
             if !plan.kind.patent() {
                 layout.drawing = None;
@@ -166,18 +167,65 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
             // A born-digital page is rendered only for a possible flowchart in NPL, and read
             // by OCR: a figure is often an embedded image whose labels are not in the PDF's
             // text, and a vector figure's labels come out of the render as well.
-            if plan.mermaid && plan.kind.npl() && npl_figure(&layout) {
-                let image = render.image(path, index)?;
-                let read = engines.recognize(plan.language.lang, &image, DPI)?;
-                layout.flowchart =
-                    flowchart_on(plan, &layout, &image, &read, flowchart::INK_RENDERED);
-            }
             let lines: Vec<&ocr::Line> = layout.body.iter().flat_map(|b| &b.lines).collect();
             let rules = render.rules(path, index)?;
             layout.evidence.hrules = tables::wide_rules(&rules, w as f32);
             let mut found = tables::detect(&rules, &lines);
             found.extend(tables::detect_open(&rules, &lines, &found));
             layout.tables = found;
+            // Diagrams drawn as vectors are read from the PDF's shapes and text (ADR-0068),
+            // each under its figure; else, in NPL, from the render.
+            let figure = layout.drawing.is_some() || layout.evidence.figure_line;
+            if plan.mermaid && (figure || npl_figure(&layout)) {
+                let words: Vec<ocr::Word> = text
+                    .paragraphs
+                    .iter()
+                    .flat_map(|p| &p.lines)
+                    .flat_map(|l| l.words.clone())
+                    .collect();
+                // Not a table's cells; in NPL only a clear diagram (owner, ADR-0042).
+                let in_table = |f: &flowchart::Flowchart| {
+                    let inside = f
+                        .nodes
+                        .iter()
+                        .filter(|n| {
+                            let (x, y) = (
+                                (n.bbox[0] + n.bbox[2]) as f32 / 2.0,
+                                (n.bbox[1] + n.bbox[3]) as f32 / 2.0,
+                            );
+                            layout.tables.iter().any(|t| {
+                                x >= t.bbox[0] && x <= t.bbox[2] && y >= t.bbox[1] && y <= t.bbox[3]
+                            })
+                        })
+                        .count();
+                    2 * inside >= f.nodes.len()
+                };
+                layout.flowcharts = vflow::detect(&render.paths(path, index)?, &words)
+                    .into_iter()
+                    .filter(|(_, f)| {
+                        let readable = f.nodes.iter().filter(|n| vflow::readable(&n.text)).count();
+                        !in_table(f)
+                            && (plan.kind != kind::Kind::Npl
+                                || (flowchart::obvious(f) && 4 * readable >= 3 * f.nodes.len()))
+                    })
+                    .map(|(fig, f)| match fig {
+                        Some(fig) => format!("---\ntitle: {fig}\n---\n{}", f.to_mermaid()),
+                        None => f.to_mermaid(),
+                    })
+                    .collect();
+            }
+            if plan.mermaid
+                && layout.flowcharts.is_empty()
+                && plan.kind.npl()
+                && npl_figure(&layout)
+            {
+                let image = render.image(path, index)?;
+                let read = engines.recognize(plan.language.lang, &image, DPI)?;
+                layout.flowcharts =
+                    flowchart_on(plan, &layout, &image, &read, flowchart::INK_RENDERED)
+                        .into_iter()
+                        .collect();
+            }
             Page::Digital(layout)
         } else {
             Page::Extracted(render.text(path, index)?)
@@ -201,13 +249,61 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
     } else {
         image
     };
+    let osd = engines.osd(&image, DPI);
     let lang = if plan.forced {
         plan.language.lang
     } else {
-        lang::page_language(plan.language.lang, index + 1, engines.script(&image, DPI))
+        lang::page_language(plan.language.lang, index + 1, osd.map(|o| (o.0, o.1)))
     };
+    let mut image = image;
     let mut text = engines.recognize(lang, &image, DPI)?;
     fixups::ocr(&mut text);
+    // A landscape drawing sheet (ADR-0020): a page without body text whose script
+    // detection finds sideways text, or can't tell (little text), is read turned 90° each
+    // way; a turn that reads clearly more words wins, and the output page gets that
+    // `/Rotate`. Overlay pages keep their orientation (their own text sits on them).
+    let mut rotated = 0u32;
+    if std::env::var_os("OKRA_DEBUG_TURN").is_some() {
+        eprintln!(
+            "turn p{}: osd {:?} text_page {} words {}",
+            index + 1,
+            osd.map(|o| (o.2, o.3)),
+            layout::analyze(&text).evidence.text_page,
+            real_words(&text)
+        );
+    }
+    if kind == PageKind::Scan
+        && plan.kind.patent()
+        && osd.is_none_or(|o| o.2 == 90 || o.2 == 270 || o.3 < OSD_SURE)
+        && !layout::analyze(&text).evidence.text_page
+    {
+        let base = real_words(&text);
+        let mut best: Option<(u32, image::GrayImage, PageText, usize)> = None;
+        for turn in [90u32, 270] {
+            let img = if turn == 90 {
+                image::imageops::rotate90(&image)
+            } else {
+                image::imageops::rotate270(&image)
+            };
+            let mut t = engines.recognize(lang, &img, DPI)?;
+            fixups::ocr(&mut t);
+            let n = real_words(&t);
+            if best.as_ref().is_none_or(|b| n > b.3) {
+                best = Some((turn, img, t, n));
+            }
+        }
+        // A landscape figure's label turns with it: the turn must also find a figure label
+        // the upright reading lacks (more "words" alone can be noise read sideways:
+        // US6049854 sheet 8; and noise can pass for a sheet label `138/151`: KR B1).
+        let labels = |t: &PageText| layout::analyze(t).drawing.map_or(0, |d| d.figures.len());
+        if let Some((turn, img, t, n)) = best
+            && n >= 3
+            && 2 * n >= 3 * base.max(1)
+            && labels(&t) > labels(&text)
+        {
+            (image, text, rotated) = (img, t, turn);
+        }
+    }
     let (mut layout, overlay) = if kind == PageKind::Overlay {
         // The scan's OCR and the PDF's own text (header, edits), merged line by line.
         let (glyphs, w, h) = render.glyphs(path, index)?;
@@ -218,9 +314,42 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         };
         (layout::analyze(&merged), Some(overlay))
     } else {
-        (layout::analyze(&text), None)
+        let layout = layout::analyze(&text);
+        // A drawing page whose labels automatic segmentation dropped (short lines above a
+        // large drawing: no sheet or figure label found): read it again in sparse mode
+        // and add the words it finds where there were none.
+        let unlabelled = !layout.evidence.text_page
+            && layout
+                .drawing
+                .as_ref()
+                .is_none_or(|d| d.label.is_none() && d.figures.is_empty());
+        match unlabelled
+            .then(|| engines.recognize_sparse(lang, &image, DPI))
+            .transpose()?
+            .flatten()
+        {
+            Some(mut sparse) => {
+                fixups::ocr(&mut sparse);
+                let merged = ocr::merge_new_words(&text, &sparse);
+                let again = layout::analyze(&merged);
+                // A figure label found: noise can pass for a sheet label (`151/151` from two
+                // reference numerals on a KR sheet).
+                let labelled = again
+                    .drawing
+                    .as_ref()
+                    .is_some_and(|d| !d.figures.is_empty());
+                if labelled {
+                    text = merged;
+                    (again, None)
+                } else {
+                    (layout, None)
+                }
+            }
+            None => (layout, None),
+        }
     };
     layout.evidence.dithered = dithered;
+    layout.evidence.rotated = rotated;
     layout.evidence.hrules = raster::image_rules(&image);
     // Drawing sheets are patent matters (ADR-0041); flowcharts can be in NPL too, where
     // only an obvious one counts (ADR-0042, ADR-0056).
@@ -228,7 +357,9 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         layout.drawing = None;
     }
     if plan.mermaid {
-        layout.flowchart = flowchart_on(plan, &layout, &image, &text, 128);
+        layout.flowcharts = flowchart_on(plan, &layout, &image, &text, 128)
+            .into_iter()
+            .collect();
     }
     let normalized = normalized.map(|image| {
         Box::new(Normalized {
@@ -237,6 +368,24 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         })
     });
     Ok(Page::Ocr(layout, lang, overlay, normalized))
+}
+
+/// Below this orientation confidence, Tesseract's OSD can't tell (a landscape drawing
+/// with an upright header read 0° at 0.88).
+const OSD_SURE: f32 = 2.0;
+
+/// Words a reader can use (at least three letters or digits, one a letter): what a page
+/// read the right way up has more of than one read sideways.
+fn real_words(t: &PageText) -> usize {
+    t.paragraphs
+        .iter()
+        .flat_map(|p| &p.lines)
+        .flat_map(|l| &l.words)
+        .filter(|w| {
+            let alnum = w.text.chars().filter(|c| c.is_alphanumeric()).count();
+            alnum >= 3 && w.text.chars().any(char::is_alphabetic)
+        })
+        .count()
 }
 
 /// A page of non-patent literature with a figure caption: where a flowchart may be.
@@ -294,24 +443,37 @@ pub fn assemble(
         .collect();
     series::repair(&mut words);
 
-    let texts: Vec<(u32, PageText, Option<&Overlay>, Option<&Normalized>)> = pages
+    // Per OCR'd page: number, text layer, overlay, new page image, turn.
+    type PageOut<'a> = (
+        u32,
+        PageText,
+        Option<&'a Overlay>,
+        Option<&'a Normalized>,
+        u32,
+    );
+    let texts: Vec<PageOut> = pages
         .iter()
         .enumerate()
         .filter_map(|(i, p)| match p {
-            Page::Ocr(l, _, o, n) => {
-                Some((i as u32 + 1, l.to_page_text(), o.as_ref(), n.as_deref()))
-            }
+            Page::Ocr(l, _, o, n) => Some((
+                i as u32 + 1,
+                l.to_page_text(),
+                o.as_ref(),
+                n.as_deref(),
+                l.evidence.rotated,
+            )),
             Page::Digital(_) | Page::Extracted(_) => None,
         })
         .collect();
     let layers: Vec<pdfwrite::Layer> = texts
         .iter()
-        .map(|(n, t, o, z)| pdfwrite::Layer {
+        .map(|(n, t, o, z, r)| pdfwrite::Layer {
             page: *n,
             text: t,
             marks: o.map_or(&[][..], |o| &o.marks[..]),
             masks: o.map_or(&[][..], |o| &o.masks[..]),
             page_image: z.map(|z| (&z.image, z.size)),
+            rotate: *r,
         })
         .collect();
     pdfwrite::write(&plan.path, &layers, output_pdf)?;
@@ -365,7 +527,13 @@ pub fn assemble(
         other_languages,
         dithered_pages: count(|l| l.evidence.dithered),
         drawing_sheets: count(|l| l.drawing.is_some()),
-        flowcharts: count(|l| l.flowchart.is_some()),
+        flowcharts: pages
+            .iter()
+            .map(|p| match p {
+                Page::Ocr(l, ..) | Page::Digital(l) => l.flowcharts.len(),
+                Page::Extracted(_) => 0,
+            })
+            .sum(),
         kind: plan.kind,
         kind_evidence: plan.kind_evidence.clone(),
     })

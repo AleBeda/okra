@@ -43,10 +43,8 @@ impl Tesseract {
         // for diacritics, would learn from the pages this engine read before; which pages
         // those are depends on the worker schedule, so the same file gave different text
         // from run to run (`thé` / `the`).
-        // OKRA_TESSERACT_LEARNING=1 turns it back on: a temporary switch to time it on the
-        // owner's Windows PC (0.6.1 was slower there on Latin scans; PROGRESS open items).
-        let learning = std::env::var_os("OKRA_TESSERACT_LEARNING").is_some_and(|v| v == "1");
-        api.set_variable("classify_enable_learning", if learning { "1" } else { "0" })?;
+        // Timed on the owner's Windows PC with learning on and off (0.6.2): no difference.
+        api.set_variable("classify_enable_learning", "0")?;
         // The library defaults to a single text block, which merges columns; the CLI and
         // the benchmark use automatic page segmentation.
         api.set_page_seg_mode(TessPageSegMode::PSM_AUTO)?;
@@ -58,11 +56,17 @@ impl Tesseract {
     /// Orientation and script detection (needs `osd.traineddata`; create with lang "osd"):
     /// (script name, script confidence). Errors when the page has too little text.
     pub fn script(&mut self, image: &GrayImage, dpi: u32) -> Result<(String, f32)> {
+        let (_, _, script, confidence) = self.osd(image, dpi)?;
+        Ok((script, confidence))
+    }
+
+    /// Orientation and script: (orientation degrees, its confidence, script, its
+    /// confidence).
+    pub fn osd(&mut self, image: &GrayImage, dpi: u32) -> Result<(i32, f32, String, f32)> {
         let (w, h) = (image.width() as i32, image.height() as i32);
         self.api.set_image(image.as_raw(), w, h, 1, w)?;
         self.api.set_source_resolution(dpi as i32)?;
-        let (_, _, script, confidence) = self.api.detect_os()?;
-        Ok((script, confidence))
+        Ok(self.api.detect_os()?)
     }
 
     /// Tesseract's raw TSV for `image` (cached by the layout eval harness).
@@ -72,6 +76,18 @@ impl Tesseract {
         self.api.set_source_resolution(dpi as i32)?;
         self.api.recognize()?;
         Ok(self.api.get_tsv_text(0)?)
+    }
+}
+
+impl Tesseract {
+    /// The page read in sparse-text mode (isolated words anywhere, no layout): finds the
+    /// short lines automatic segmentation drops above a large drawing (`5/24`, `FIG. 5`).
+    pub fn recognize_sparse(&mut self, image: &GrayImage, dpi: u32) -> Result<PageText> {
+        self.api
+            .set_page_seg_mode(TessPageSegMode::PSM_SPARSE_TEXT)?;
+        let tsv = self.tsv(image, dpi);
+        self.api.set_page_seg_mode(TessPageSegMode::PSM_AUTO)?;
+        Ok(parse_tsv(&tsv?, image.width(), image.height()))
     }
 }
 

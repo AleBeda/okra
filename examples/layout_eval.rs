@@ -49,7 +49,7 @@ fn load(path: &Path) -> PageLayout {
             page_label: None,
             evidence: Evidence::default(),
             drawing: None,
-            flowchart: None,
+            flowcharts: Vec::new(),
             tables: Vec::new(),
         }
     } else {

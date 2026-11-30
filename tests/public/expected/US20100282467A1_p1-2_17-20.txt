@@ -1,4 +1,4 @@
-<!-- US20100282467A1_p1-2_17-20.pdf as text, by okra 0.6.0. [[page N]] marks where printed page N begins; paragraphs and hyphenated words run on across them. [[drawing sheet N/M]] is a drawing sheet: its figures, its reference signs with the terms the description gives them, and its other words. [[formula (N)]] marks a display formula (numbered N if printed): its line(s) are as read, so symbols, sub- and superscripts, fractions and roots may be missing or wrong; check the PDF. -->
+<!-- US20100282467A1_p1-2_17-20.pdf as text, by okra 0.6.2. [[page N]] marks where printed page N begins; paragraphs and hyphenated words run on across them. [[drawing sheet N/M]] is a drawing sheet: its figures, its reference signs with the terms the description gives them, and its other words. [[formula (N)]] marks a display formula (numbered N if printed): its line(s) are as read, so symbols, sub- and superscripts, fractions and roots may be missing or wrong; check the PDF. -->
 
 [[page 1]] S20100282467A1
 

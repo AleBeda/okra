@@ -186,3 +186,14 @@ Absolute 4-gram scores are held down by the reference's formatting (front page, 
 | skeleton tracing, crossings, line ends only | 0.77 | 0.75 | 0.32 | 0.48 |
 | + line-like OCR words kept in the connector ink | 0.77 | 0.71 | 0.53 | 0.56 |
 | + off-page connector circles dropped | 0.77 | 0.79 | 0.53 | 0.62 |
+
+### Chinese recognizer, tiny vs medium (2026-11-30, ADR-0067)
+Image copies (Ghostscript `-sDEVICE=pdfimage8 -r300`, `tests/derived/cn/`) of the owner's born-digital CN118838502A, CN118885068A, CN119398463B, CN120216453A, OCR'd by `okra process`, scored against `okra process` on the originals (whitespace and markers ignored):
+
+| | char F1 | 6-gram F1 | paragraph numbers | time (4 documents) |
+|---|---|---|---|---|
+| medium | 0.9852 | 0.9576 | 487/488 | 167 s |
+| tiny | 0.9837 | 0.9497 | 488/488 | 25 s |
+
+Gate cnp_b (CN 110262743 B raster copy) with tiny: 0.9988 / 0.9817 / paragraph recall 0.9945 (gate lowered to 0.990).
+

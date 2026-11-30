@@ -3,6 +3,24 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Removed
+- The temporary `OKRA_TESSERACT_LEARNING` switch of 0.6.2 (timed on Windows: learning on or off makes no difference).
+### Added
+- Output directories (keys P, O, T, M; `--pdf-dir`, `--originals-dir`, `--txt-dir`, `--md-dir`): the OCR'd PDF, the originals, X.txt and the Markdown file can each go to a directory of their own, relative to each file's folder or absolute. **Originals now go to an `ORIGINALS` folder next to the file by default** (until 0.6.2: `X.ORIG.pdf` next to the file).
+- Landscape drawing sheets in scans are read the right way up and shown upright in the output PDF (lossless `/Rotate`); landscape figures in born-digital PDFs are read as words instead of single letters.
+- Drawing sheets whose labels Tesseract dropped (`5/24`, `FIG. 5` above a large drawing) are read again for them.
+### Changed
+- The help shows only the current platform's details (keys, folders, the Windows-only notes).
+- `g` is "mermaid charts" (claim trees as well as flowcharts and block diagrams); turning it on while a file is in work now gives that file its claim-tree chart.
+- Pages with text over an image are no longer called "edrex" in the summary when they are drawing sheets.
+- Vector diagrams: fewer false charts (tables, app screens, register diagrams), and in non-patent literature only clear diagrams.
+### Added
+- Flowcharts and block diagrams in born-digital PDFs are read from the drawing itself (boxes, lines, arrowheads, the PDF's own text): exact box texts, whole diagrams, Yes/No branches and loops, outer boxes as groups, plain lines without arrowheads; each chart is titled with its figure (`FIG. 5`). Scans keep the image-based reader.
+- A drawing sheet with several figures is described figure by figure: each figure's reference signs, numerals and words under its own label.
+### Changed
+- Simplified Chinese is read with the PaddleOCR tiny model: 5–7× faster on dense pages (a 60-page pamphlet: 157 s → 22 s on a Mac) for a small loss in accuracy. Traditional Chinese and Japanese stay on the medium model.
+### Fixed
+- Born-digital Chinese publications lost their description (and claims) to false "drawing sheets": the section page numbers in the header (`说明书 1/4 页`) were taken for sheet labels.
 ### Changed
 - Terminal UI: clearing the queue is now `Q` (was `c`), like the other clear commands `L`, `D`, `F`; and destructive commands ask with a plain-language question that only an upper-case `Y` confirms (any other key cancels).
 - The help's overview describes the Markdown file `X.md` on its own line.

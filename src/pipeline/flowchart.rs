@@ -39,7 +39,7 @@ pub struct Node {
     pub shape: Shape,
     pub text: String,
     /// Interior box in pixels: x0, y0, x1, y1 (exclusive).
-    bbox: [u32; 4],
+    pub(crate) bbox: [u32; 4],
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -47,12 +47,19 @@ pub struct Edge {
     pub from: usize,
     pub to: usize,
     pub label: Option<String>,
+    /// An arrow (`-->`); a plain connector without an arrowhead is `---`.
+    pub directed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Flowchart {
     pub nodes: Vec<Node>,
     pub edges: Vec<Edge>,
+    /// Boxes drawn around other boxes (a device and its parts): (the outer box, the boxes
+    /// inside), written as mermaid subgraphs.
+    pub groups: Vec<(usize, Vec<usize>)>,
+    /// Read from the PDF's vector shapes and text (`vflow`), not from an image and OCR.
+    pub exact: bool,
 }
 
 /// Fewest boxes and edges for a flowchart, and the share of boxes that must be connected.
@@ -230,7 +237,12 @@ pub fn detect_at(img: &GrayImage, text: &PageText, ink_level: u8) -> Option<Flow
     (edges.len() >= MIN_EDGES
         && connected as f32 >= MIN_CONNECTED * nodes.len() as f32
         && texted * 2 >= nodes.len())
-    .then_some(Flowchart { nodes, edges })
+    .then_some(Flowchart {
+        nodes,
+        edges,
+        groups: Vec::new(),
+        exact: false,
+    })
 }
 
 /// Spurs shorter than this (pixels) are pruned: arrowhead strokes and noise.
@@ -552,6 +564,7 @@ fn connect(
                         from: f,
                         to: t,
                         label,
+                        directed: true,
                     });
                 }
             }
@@ -643,6 +656,13 @@ impl Flowchart {
         } else {
             format!(", boxes {}", doubts.join(", "))
         };
+        if self.exact {
+            return format!(
+                "okra: flowchart read from the PDF's drawing ({} boxes, {} connectors{doubts}); box texts are the PDF's, connectors are joined from line pieces and may be wrong; check the drawing",
+                self.nodes.len(),
+                self.edges.len()
+            );
+        }
         format!(
             "okra: uncertain machine reading of a flowchart drawing ({} boxes, {} arrows{doubts}); box texts are OCR, arrows may be missing or wrong, loops back are usually missing; check the drawing",
             self.nodes.len(),
@@ -655,24 +675,61 @@ impl Flowchart {
         let mut out = String::from("flowchart TD\n");
         out += &format!("    %% {}\n", self.caveat());
         let quote = |t: &str| t.replace('"', "#quot;");
-        for n in &self.nodes {
-            let t = if n.text.is_empty() {
+        let label = |n: &Node| {
+            if n.text.is_empty() {
                 n.id.clone()
             } else {
                 quote(&n.text)
-            };
+            }
+        };
+        let line = |n: &Node, indent: &str| {
+            let t = label(n);
             let shape = match n.shape {
                 Shape::Rect => format!("[\"{t}\"]"),
                 Shape::Diamond => format!("{{\"{t}\"}}"),
                 Shape::Rounded => format!("([\"{t}\"])"),
             };
-            out += &format!("    {}{shape}\n", n.id);
+            format!("{indent}{}{shape}\n", n.id)
+        };
+        // Outer boxes are subgraphs holding their boxes (nested ones inside theirs).
+        let outer: Vec<usize> = self.groups.iter().map(|g| g.0).collect();
+        let grouped: Vec<usize> = self.groups.iter().flat_map(|g| g.1.clone()).collect();
+        fn group(
+            f: &Flowchart,
+            g: usize,
+            depth: usize,
+            out: &mut String,
+            line: &dyn Fn(&Node, &str) -> String,
+            label: &dyn Fn(&Node) -> String,
+        ) {
+            let indent = "    ".repeat(depth);
+            let (_, members) = &f.groups[g];
+            let n = &f.nodes[f.groups[g].0];
+            *out += &format!("{indent}subgraph {}[\"{}\"]\n", n.id, label(n));
+            for &m in members {
+                match f.groups.iter().position(|h| h.0 == m) {
+                    Some(h) => group(f, h, depth + 1, out, line, label),
+                    None => *out += &line(&f.nodes[m], &"    ".repeat(depth + 1)),
+                }
+            }
+            *out += &format!("{indent}end\n");
+        }
+        for (g, (o, _)) in self.groups.iter().enumerate() {
+            if !grouped.contains(o) {
+                group(self, g, 1, &mut out, &line, &label);
+            }
+        }
+        for (k, n) in self.nodes.iter().enumerate() {
+            if !outer.contains(&k) && !grouped.contains(&k) {
+                out += &line(n, "    ");
+            }
         }
         for e in &self.edges {
             let (a, b) = (&self.nodes[e.from].id, &self.nodes[e.to].id);
+            let arrow = if e.directed { "-->" } else { "---" };
             match &e.label {
-                Some(l) => out += &format!("    {a} -->|{}| {b}\n", quote(l)),
-                None => out += &format!("    {a} --> {b}\n"),
+                Some(l) => out += &format!("    {a} {arrow}|{}| {b}\n", quote(l)),
+                None => out += &format!("    {a} {arrow} {b}\n"),
             }
         }
         out

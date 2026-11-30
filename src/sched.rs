@@ -538,11 +538,12 @@ fn prepare(shared: &Shared, item: Item, engines: &mut Engines) {
         Ok(Check::Go(hash)) => hash,
         Ok(Check::Skip(skip)) => return finished(shared, item.file, &path, Outcome::Skipped(skip)),
         Ok(Check::SwapIn { hash, aside }) => {
-            let outcome = job::swap_and_record(&path, &hash, &aside, &shared.state())
-                .unwrap_or_else(|e| Outcome::Failed {
-                    error: format!("state database: {e:#}"),
-                    attempts: MAX_ATTEMPTS,
-                });
+            let outcome =
+                job::swap_and_record(&path, &hash, &aside, &shared.state(), &shared.opts().dirs)
+                    .unwrap_or_else(|e| Outcome::Failed {
+                        error: format!("state database: {e:#}"),
+                        attempts: MAX_ATTEMPTS,
+                    });
             return finished(shared, item.file, &path, outcome);
         }
         Err(e) => {
@@ -684,7 +685,17 @@ fn finish(shared: &Shared, item: Item) {
     let (Some(plan), Some(hash), Some(pages)) = (plan, hash, pages) else {
         return;
     };
-    let result = job::finish(&plan, pages, &hash, &shared.opts());
+    // The mermaid switch as it is now, not when the file was started (owner: `g` turned on
+    // while a file was in work gave no claim-tree chart); the pages' charts stay as read.
+    let opts = shared.opts();
+    let plan = if plan.mermaid == opts.mermaid {
+        plan
+    } else {
+        let mut p = (*plan).clone();
+        p.mermaid = opts.mermaid;
+        Arc::new(p)
+    };
+    let result = job::finish(&plan, pages, &hash, &opts);
     shared.render.close(&path);
     let recorded = job::record(
         &path,

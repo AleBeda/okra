@@ -57,12 +57,25 @@ struct Cli {
     /// File name of the Markdown output.
     #[arg(long, help_heading = "Terminal UI options")]
     md_name: Option<MdName>,
-    /// Flowcharts on drawing sheets as mermaid in the text files (best effort).
+    /// Mermaid charts in the text files: claim trees, flowcharts and block diagrams.
     #[arg(long, help_heading = "Terminal UI options")]
     mermaid: bool,
     /// Leave scanned pages as they are (no straightening, cropping, resizing).
     #[arg(long, help_heading = "Terminal UI options")]
     no_deskew: bool,
+    /// Directory for the OCR'd PDF [default: the input file's folder]; relative paths are
+    /// relative to each input file's folder (as for the next three).
+    #[arg(long, value_name = "DIR", help_heading = "Terminal UI options")]
+    pdf_dir: Option<String>,
+    /// Directory for the originals, X.ORIG.pdf [default: ORIGINALS].
+    #[arg(long, value_name = "DIR", help_heading = "Terminal UI options")]
+    originals_dir: Option<String>,
+    /// Directory for X.txt [default: the input file's folder].
+    #[arg(long, value_name = "DIR", help_heading = "Terminal UI options")]
+    txt_dir: Option<String>,
+    /// Directory for the Markdown file [default: the input file's folder].
+    #[arg(long, value_name = "DIR", help_heading = "Terminal UI options")]
+    md_dir: Option<String>,
     /// Settings file [default: okra/settings.toml in the user's config directory].
     #[arg(long, help_heading = "Terminal UI options")]
     settings: Option<PathBuf>,
@@ -119,12 +132,25 @@ enum Command {
         /// Worker threads (cores) [default: all; at most the machine's].
         #[arg(long)]
         cores: Option<usize>,
-        /// Flowcharts on drawing sheets as mermaid in the text files (best effort).
+        /// Mermaid charts in the text files: claim trees, flowcharts and block diagrams.
         #[arg(long)]
         mermaid: bool,
         /// Leave scanned pages as they are (no straightening, cropping, resizing).
         #[arg(long)]
         no_deskew: bool,
+        /// Directory for the OCR'd PDF [default: the input file's folder]; relative paths are
+        /// relative to each input file's folder (as for the next three).
+        #[arg(long, value_name = "DIR")]
+        pdf_dir: Option<String>,
+        /// Directory for the originals, X.ORIG.pdf [default: ORIGINALS].
+        #[arg(long, value_name = "DIR")]
+        originals_dir: Option<String>,
+        /// Directory for X.txt [default: the input file's folder].
+        #[arg(long, value_name = "DIR")]
+        txt_dir: Option<String>,
+        /// Directory for the Markdown file [default: the input file's folder].
+        #[arg(long, value_name = "DIR")]
+        md_dir: Option<String>,
         /// No progress bars (the messages stay); off anyway when stderr is not a terminal.
         #[arg(long)]
         no_progress: bool,
@@ -136,7 +162,7 @@ enum Command {
     /// (quote it so the shell leaves it alone): ~ for the home folder, foo* (names
     /// beginning with foo), foo/* (one level under foo), foo/*/* (two levels), foo/** (every
     /// folder inside foo, at any depth, but not foo itself), foo/**/ (the same, and foo
-    /// itself; a trailing / or \ matters only after **: for a plain folder, foo and foo/
+    /// itself; a trailing separator matters only after **: for a plain folder, foo and foo/
     /// are the same); new matching folders are picked up within 30 seconds. Runs until
     /// interrupted (Ctrl-C).
     Watch {
@@ -166,12 +192,25 @@ enum Command {
         /// Worker threads (cores) [default: all; at most the machine's].
         #[arg(long)]
         cores: Option<usize>,
-        /// Flowcharts on drawing sheets as mermaid in the text files (best effort).
+        /// Mermaid charts in the text files: claim trees, flowcharts and block diagrams.
         #[arg(long)]
         mermaid: bool,
         /// Leave scanned pages as they are (no straightening, cropping, resizing).
         #[arg(long)]
         no_deskew: bool,
+        /// Directory for the OCR'd PDF [default: the input file's folder]; relative paths are
+        /// relative to each input file's folder (as for the next three).
+        #[arg(long, value_name = "DIR")]
+        pdf_dir: Option<String>,
+        /// Directory for the originals, X.ORIG.pdf [default: ORIGINALS].
+        #[arg(long, value_name = "DIR")]
+        originals_dir: Option<String>,
+        /// Directory for X.txt [default: the input file's folder].
+        #[arg(long, value_name = "DIR")]
+        txt_dir: Option<String>,
+        /// Directory for the Markdown file [default: the input file's folder].
+        #[arg(long, value_name = "DIR")]
+        md_dir: Option<String>,
         /// No progress bars (the messages stay); off anyway when stderr is not a terminal.
         #[arg(long)]
         no_progress: bool,
@@ -283,6 +322,16 @@ fn main() -> Result<()> {
             if let Some(m) = cli.md_name {
                 session.md_name = m;
             }
+            for (arg, field) in [
+                (&cli.pdf_dir, &mut session.pdf_dir),
+                (&cli.originals_dir, &mut session.orig_dir),
+                (&cli.txt_dir, &mut session.txt_dir),
+                (&cli.md_dir, &mut session.md_dir),
+            ] {
+                if let Some(d) = arg {
+                    *field = d.clone();
+                }
+            }
             let (sched, events) = scheduler(
                 cli.tessdata,
                 cli.models,
@@ -305,8 +354,20 @@ fn main() -> Result<()> {
             cores: n,
             mermaid,
             no_deskew,
+            pdf_dir,
+            originals_dir,
+            txt_dir,
+            md_dir,
             no_progress,
         }) => {
+            let outputs = job::Dirs {
+                pdf: pdf_dir.or(cli.pdf_dir.clone()).unwrap_or_default(),
+                orig: originals_dir
+                    .or(cli.originals_dir.clone())
+                    .unwrap_or_else(|| job::ORIGINALS.into()),
+                txt: txt_dir.or(cli.txt_dir.clone()).unwrap_or_default(),
+                md: md_dir.or(cli.md_dir.clone()).unwrap_or_default(),
+            };
             let language = lang_of(lang)?;
             let (txt, md) = text_outputs(text, md_name);
             let (tessdata, models) = (tessdata.or(cli.tessdata), models.or(cli.models));
@@ -342,6 +403,7 @@ fn main() -> Result<()> {
                         retry: Retry::default(),
                         mermaid,
                         deskew: !no_deskew,
+                        dirs: outputs,
                     };
                     let (sched, events) =
                         scheduler(tessdata, models, state, opts, cores(n), render)?;
@@ -393,8 +455,20 @@ fn main() -> Result<()> {
             cores: n,
             mermaid,
             no_deskew,
+            pdf_dir,
+            originals_dir,
+            txt_dir,
+            md_dir,
             no_progress,
         }) => {
+            let outputs = job::Dirs {
+                pdf: pdf_dir.or(cli.pdf_dir.clone()).unwrap_or_default(),
+                orig: originals_dir
+                    .or(cli.originals_dir.clone())
+                    .unwrap_or_else(|| job::ORIGINALS.into()),
+                txt: txt_dir.or(cli.txt_dir.clone()).unwrap_or_default(),
+                md: md_dir.or(cli.md_dir.clone()).unwrap_or_default(),
+            };
             let (txt, md) = text_outputs(text, md_name);
             let (tessdata, models) = (tessdata.or(cli.tessdata), models.or(cli.models));
             let (state, n) = (state.or(cli.state), n.or(cli.cores));
@@ -406,6 +480,7 @@ fn main() -> Result<()> {
                 retry: Retry::default(),
                 mermaid,
                 deskew: !no_deskew,
+                dirs: outputs,
             };
             let (sched, events) =
                 scheduler(tessdata, models, state, opts, cores(n), Render::start()?)?;
@@ -638,7 +713,7 @@ fn report(summary: &Summary, seconds: Option<f32>, bars: &Bars) {
     ));
     if summary.overlay_pages > 0 {
         bars.println(&format!(
-            "  edrex: {} pages are scans with a text overlay (edits merged, ADR-0037)",
+            "  {} pages with text drawn over an image (an edrex file's edits, a drawing's labels): merged with the OCR",
             summary.overlay_pages
         ));
     }

@@ -24,7 +24,7 @@ pub struct Settings {
     pub split: f32,
     /// Terminal UI: height of the log pane, rows (the horizontal divider).
     pub log_height: u16,
-    /// Flowcharts on drawing sheets as mermaid in the text files (ADR-0042).
+    /// Mermaid charts in the text files: claim trees, flowcharts (ADR-0042, ADR-0068).
     pub mermaid: bool,
     /// Scanned pages straightened, cleaned and laid out on a standard sheet (ADR-0059).
     pub deskew: bool,
@@ -32,6 +32,12 @@ pub struct Settings {
     /// start; 0 = none saved yet (ADR-0044).
     pub window_cols: u16,
     pub window_rows: u16,
+    /// Where the outputs go (ADR-0069): `""` is the input file's folder, a relative path is
+    /// relative to it.
+    pub pdf_dir: String,
+    pub orig_dir: String,
+    pub txt_dir: String,
+    pub md_dir: String,
 }
 
 impl Default for Settings {
@@ -49,6 +55,10 @@ impl Default for Settings {
             deskew: true,
             window_cols: 0,
             window_rows: 0,
+            pdf_dir: String::new(),
+            orig_dir: crate::job::ORIGINALS.into(),
+            txt_dir: String::new(),
+            md_dir: String::new(),
         }
     }
 }
@@ -136,6 +146,10 @@ mod tests {
             deskew: true,
             window_cols: 120,
             window_rows: 40,
+            pdf_dir: "/out".into(),
+            orig_dir: "ORIGINALS".into(),
+            txt_dir: "text".into(),
+            md_dir: String::new(),
         };
         s.save(&p).unwrap();
         assert_eq!(Settings::load(&p).unwrap(), s);

@@ -90,7 +90,7 @@ fn scan_is_replaced_with_backup_and_skipped_afterwards() {
 
     let o = okra(&dir, &[x.to_str().unwrap()]);
     assert!(o.status.success(), "{}", stderr(&o));
-    let orig = dir.join("X.ORIG.pdf");
+    let orig = dir.join("ORIGINALS").join("X.ORIG.pdf");
     let (b, after) = (fs::metadata(&orig).unwrap(), fs::metadata(&x).unwrap());
     assert_eq!(fs::read(&orig).unwrap(), original);
     assert_eq!(b.modified().unwrap(), before.modified().unwrap());
@@ -112,7 +112,7 @@ fn scan_is_replaced_with_backup_and_skipped_afterwards() {
         "{}",
         stderr(&o)
     );
-    assert!(!dir.join("X.ORIG.2.pdf").exists());
+    assert!(!dir.join("ORIGINALS").join("X.ORIG.2.pdf").exists());
 
     // The original under another name: same content, known as done.
     let y = dir.join("Y.pdf");
@@ -147,7 +147,7 @@ fn broken_file_fails_twice_and_stays_untouched() {
     assert!(!o.status.success());
     assert!(stderr(&o).contains("after 2 attempts"), "{}", stderr(&o));
     assert_eq!(fs::read(&bad).unwrap(), b"not a pdf at all");
-    assert!(!dir.join("bad.ORIG.pdf").exists() && !dir.join("bad.txt").exists());
+    assert!(!dir.join("ORIGINALS").exists() && !dir.join("bad.txt").exists());
     assert!(temp_files(&dir).is_empty());
     // Same content again: left alone until it changes.
     let o = okra(&dir, &[bad.to_str().unwrap()]);
@@ -199,12 +199,54 @@ fn born_digital_file_is_left_as_is() {
     let o = okra(&dir, &[x.to_str().unwrap()]);
     assert!(o.status.success(), "{}", stderr(&o));
     assert_eq!(fs::read(&x).unwrap(), original);
-    assert!(!dir.join("D.ORIG.pdf").exists());
+    assert!(!dir.join("ORIGINALS").join("D.ORIG.pdf").exists());
     let txt = fs::read_to_string(dir.join("D.txt")).unwrap();
     assert!(
         txt.contains("[0001] The present invention relates to a mobile terminal."),
         "{txt}"
     );
     assert!(temp_files(&dir).is_empty());
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn outputs_go_to_their_directories_and_the_original_to_the_originals() {
+    if !runtime_present() {
+        eprintln!("skipped: runtime files missing (run scripts/fetch-runtime.sh)");
+        return;
+    }
+    let dir = temp_dir("dests");
+    let x = dir.join("X.pdf");
+    fs::copy("tests/data/sample.pdf", &x).unwrap();
+    age(&x);
+    let original = fs::read(&x).unwrap();
+    let keep = dir.join("keep");
+    let o = okra(
+        &dir,
+        &[
+            x.to_str().unwrap(),
+            "--pdf-dir",
+            "out",
+            "--originals-dir",
+            keep.to_str().unwrap(),
+            "--txt-dir",
+            "text",
+        ],
+    );
+    assert!(o.status.success(), "{}", stderr(&o));
+    // The input is gone from its folder: OCR'd in out/, the original in keep/.
+    assert!(!x.exists());
+    let out = dir.join("out").join("X.pdf");
+    assert!(has_marker(&out));
+    assert_eq!(fs::read(keep.join("X.ORIG.pdf")).unwrap(), original);
+    assert!(dir.join("text").join("X.txt").exists());
+    assert!(!dir.join("X.txt").exists() && !dir.join("ORIGINALS").exists());
+    // The output is okra's: skipped if it turns up again.
+    let o = okra(&dir, &[out.to_str().unwrap()]);
+    assert!(
+        o.status.success() && stderr(&o).contains("already has okra's text layer"),
+        "{}",
+        stderr(&o)
+    );
     let _ = fs::remove_dir_all(&dir);
 }

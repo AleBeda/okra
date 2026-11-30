@@ -373,7 +373,7 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                     markers: std::mem::take(&mut pending),
                     raw: false,
                 });
-                if let Some(m) = &layout.flowchart {
+                for m in &layout.flowcharts {
                     out.push(Paragraph {
                         text: format!("```mermaid\n{}```", m),
                         markers: Vec::new(),
@@ -689,7 +689,7 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                 }
                 // A flowchart on a page that is not a drawing sheet (NPL): after the
                 // paragraph open at the end of the page, like a footnote.
-                if let Some(m) = &layout.flowchart {
+                for m in &layout.flowcharts {
                     notes.push((
                         out.len() + usize::from(!cur.is_empty()),
                         Paragraph {
@@ -861,6 +861,39 @@ fn place(prev: &str, first: &str, m: &str) -> String {
 /// A drawing sheet in one line (ADR-0041): `FIG. 2, FIG. 3. Reference signs: 10 body;
 /// 12 first detection unit. Other numerals: 15. Words: Prior Art`.
 fn describe(s: &crate::pipeline::layout::drawings::Sheet) -> String {
+    // Several figures: each with its own reference signs, numerals and words.
+    if !s.parts.is_empty() {
+        return s
+            .parts
+            .iter()
+            .map(|p| {
+                let mut out = vec![p.figure.clone()];
+                let signs: Vec<String> = s
+                    .legend
+                    .iter()
+                    .filter(|(n, _)| p.numerals.contains(n))
+                    .map(|(n, t)| format!("{n} {t}"))
+                    .collect();
+                if !signs.is_empty() {
+                    out.push(format!("Reference signs: {}", signs.join("; ")));
+                }
+                let other: Vec<&str> = p
+                    .numerals
+                    .iter()
+                    .filter(|n| !s.legend.iter().any(|(m, _)| m == *n))
+                    .map(String::as_str)
+                    .collect();
+                if !other.is_empty() {
+                    out.push(format!("Other numerals: {}", other.join(", ")));
+                }
+                if !p.words.is_empty() {
+                    out.push(format!("Words: {}", p.words.join(" ")));
+                }
+                out.join(". ")
+            })
+            .collect::<Vec<_>>()
+            .join(". ");
+    }
     let mut parts = Vec::new();
     if !s.figures.is_empty() {
         parts.push(s.figures.join(", "));
@@ -957,7 +990,7 @@ pub(crate) mod tests {
             page_label: page_label.map(|n| PageNumber::Printed(n.into())),
             evidence: Evidence::default(),
             drawing: None,
-            flowchart: None,
+            flowcharts: Vec::new(),
             tables: Vec::new(),
         }
     }

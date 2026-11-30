@@ -85,6 +85,39 @@ pub struct PageText {
     pub paragraphs: Vec<Paragraph>,
 }
 
+/// `base` with the words of `extra` that overlap none of its words added as a paragraph
+/// of their own (a second reading of the page that found what the first missed).
+pub fn merge_new_words(base: &PageText, extra: &PageText) -> PageText {
+    let old: Vec<&Word> = base
+        .paragraphs
+        .iter()
+        .flat_map(|p| &p.lines)
+        .flat_map(|l| &l.words)
+        .collect();
+    let overlaps = |w: &Word| {
+        old.iter().any(|o| {
+            let x = (w.x1.min(o.x1) - w.x0.max(o.x0)).max(0.0);
+            let y = (w.y1.min(o.y1) - w.y0.max(o.y0)).max(0.0);
+            x * y > 0.3 * ((w.x1 - w.x0) * (w.y1 - w.y0)).max(1.0)
+        })
+    };
+    let mut out = base.clone();
+    for p in &extra.paragraphs {
+        let lines: Vec<Line> = p
+            .lines
+            .iter()
+            .map(|l| Line {
+                words: l.words.iter().filter(|w| !overlaps(w)).cloned().collect(),
+            })
+            .filter(|l| !l.words.is_empty())
+            .collect();
+        if !lines.is_empty() {
+            out.paragraphs.push(Paragraph { lines });
+        }
+    }
+    out
+}
+
 pub trait OcrEngine {
     fn recognize(&mut self, image: &GrayImage, dpi: u32) -> anyhow::Result<PageText>;
 }

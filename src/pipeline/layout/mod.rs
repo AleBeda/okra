@@ -54,6 +54,9 @@ pub struct Evidence {
     pub figure_line: bool,
     /// The scan was dithered and thickened before OCR (ADR-0038).
     pub dithered: bool,
+    /// Clockwise degrees the scan was turned to read it upright (a landscape drawing
+    /// sheet, ADR-0020): the output page gets that `/Rotate`.
+    pub rotated: u32,
     /// Horizontal rules at least half the page wide: their y (pixels, top down). A rule
     /// recurring near the top or bottom separates a running header or footer (forms).
     pub hrules: Vec<f32>,
@@ -77,7 +80,9 @@ pub struct PageLayout {
     /// A drawing sheet: what the text files say instead of its words (ADR-0041).
     pub drawing: Option<drawings::Sheet>,
     /// The flowchart on the page as mermaid, if asked for and found (ADR-0042).
-    pub flowchart: Option<String>,
+    /// Flowcharts and block diagrams as mermaid sources, each titled with its figure if
+    /// known (ADR-0042, ADR-0068).
+    pub flowcharts: Vec<String>,
     /// Ruled tables of a born-digital page (`pipeline::tables`).
     pub tables: Vec<crate::pipeline::tables::Table>,
 }
@@ -193,11 +198,19 @@ fn describe_drawings(pages: &mut [Option<&mut PageLayout>]) {
         let header_label = |i: usize| {
             ((i > 0 && sheet(&pages[i - 1])) || pages.get(i + 1).is_some_and(&sheet))
                 && pages[i].as_ref().is_some_and(|l| {
-                    // Not a text part's page (`CLAIMS (30.01.2026) 4 → 1/48`).
+                    // Not a text part's page (`CLAIMS (30.01.2026) 4 → 1/48`), nor a CN
+                    // text section's (`说 明 书 4/4 页`: a page of the description; only
+                    // `说明书附图 1/1 页` is the drawings').
+                    let header: String = l
+                        .header
+                        .iter()
+                        .flat_map(|h| &h.words)
+                        .map(|w| w.text.as_str())
+                        .collect();
                     let part =
                         l.header.iter().flat_map(|h| &h.words).any(|w| {
                             matches!(w.text.as_str(), "CLAIMS" | "DESCRIPTION" | "ABSTRACT")
-                        });
+                        }) || (header.contains('页') && !header.contains("附图"));
                     !part
                         && l.header.iter().flat_map(|h| &h.words).any(|w| {
                             // n ≤ m, m a sheet count: not `WO 2024/238178`.
@@ -326,6 +339,21 @@ fn describe_drawings(pages: &mut [Option<&mut PageLayout>]) {
         }
         s.numerals.retain(|n| !recurring(n));
         s.words.retain(|w| !recurring(w));
+        // The figures' lists get the same cleaning (running headers, the page number,
+        // words the description doesn't use).
+        let page = match &l.page_label {
+            Some(pages::PageNumber::Printed(p)) => Some(p.clone()),
+            _ => None,
+        };
+        for part in &mut s.parts {
+            part.numerals
+                .retain(|n| !recurring(n) && Some(n) != page.as_ref());
+            part.words.retain(|w| !recurring(w));
+            if !vocabulary.is_empty() {
+                part.words
+                    .retain(|w| vocabulary.contains(&w.to_lowercase()));
+            }
+        }
         s.legend = s
             .numerals
             .iter()
@@ -851,7 +879,7 @@ pub fn analyze(page: &PageText) -> PageLayout {
         page_label: None,
         evidence: ev,
         drawing: None,
-        flowchart: None,
+        flowcharts: Vec::new(),
         tables: Vec::new(),
     };
     let lines: Vec<Line> = all_lines().cloned().collect();
@@ -998,7 +1026,7 @@ pub fn analyze(page: &PageText) -> PageLayout {
         page_label,
         evidence: ev,
         drawing: None,
-        flowchart: None,
+        flowcharts: Vec::new(),
         tables: Vec::new(),
     }
 }
