@@ -215,6 +215,25 @@ enum Command {
         #[arg(long)]
         no_progress: bool,
     },
+    /// Stitch several text or Markdown files into one collection file, for upload limits.
+    ///
+    /// For LLM tools that accept only a few files: the collection starts with a warning that
+    /// it is a composite and an index of its documents with the line each begins on; every
+    /// document stands between its own BEGIN and END lines naming it. A folder gives its
+    /// .md, .md.txt, _md.txt and .txt files; patterns (*.md.txt) work on Windows too. The
+    /// output can be .md or .md.txt (for tools that refuse .md uploads); with --max-size it
+    /// is split into parts (collection-1.md, collection-2.md, …), each complete in itself.
+    Stitch {
+        /// The files, folders or patterns to stitch, in this order.
+        #[arg(required = true, value_name = "FILE")]
+        inputs: Vec<PathBuf>,
+        /// The collection file.
+        #[arg(short, long, default_value = "collection.md")]
+        output: PathBuf,
+        /// Largest part, e.g. 2MB or 500KB: split the collection into parts no bigger.
+        #[arg(long, value_name = "SIZE")]
+        max_size: Option<String>,
+    },
     /// Forget files in the state database, so failed and dismissed ones are retried.
     ///
     /// FILE... forgets those files (as originals or as okra's output); --all forgets every
@@ -419,6 +438,11 @@ fn main() -> Result<()> {
                 }
             }
         }
+        Some(Command::Stitch {
+            inputs,
+            output,
+            max_size,
+        }) => stitch(&inputs, &output, max_size.as_deref())?,
         Some(Command::Forget { files, all, state }) => {
             let state = State::open(&state_path(state.or(cli.state))?)?;
             if all {
@@ -517,6 +541,74 @@ fn main() -> Result<()> {
                 }
                 std::thread::sleep(Duration::from_millis(500));
             }
+        }
+    }
+    Ok(())
+}
+
+/// `okra stitch` (ADR-0070): the documents read, skipped if they are collections already,
+/// stitched into one collection or into parts.
+fn stitch(inputs: &[PathBuf], output: &Path, max_size: Option<&str>) -> Result<()> {
+    use okra::stitch::{self, Doc};
+    let max = match max_size {
+        Some(s) => Some(stitch::parse_size(s).with_context(|| format!("bad --max-size {s}"))?),
+        None => None,
+    };
+    let mut paths = Vec::new();
+    let mut texts = Vec::new();
+    for p in stitch::expand(inputs) {
+        let bytes = std::fs::read(&p).with_context(|| format!("cannot read {}", p.display()))?;
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        if text.starts_with(stitch::MARK) {
+            eprintln!("skipped  {} (a collection already)", p.display());
+            continue;
+        }
+        paths.push(p);
+        texts.push(text);
+    }
+    if paths.is_empty() {
+        bail!("no files to stitch");
+    }
+    let docs: Vec<Doc> = stitch::names(&paths)
+        .into_iter()
+        .zip(texts)
+        .map(|(name, text)| Doc { name, text })
+        .collect();
+    let parts = stitch::parts(&docs, max);
+    let date = chrono::Local::now().format("%Y-%m-%d").to_string();
+    let m = parts.len();
+    for (k, part) in parts.iter().enumerate() {
+        let target = if m == 1 {
+            output.to_path_buf()
+        } else {
+            stitch::part_path(output, k + 1)
+        };
+        if paths.iter().any(|p| p == &target) {
+            bail!("{} is one of the files to stitch", target.display());
+        }
+        let elsewhere: Vec<String> = parts
+            .iter()
+            .enumerate()
+            .filter(|(j, _)| *j != k)
+            .flat_map(|(j, p)| {
+                p.iter()
+                    .map(move |d| format!("{} (part {})", d.name, j + 1))
+            })
+            .collect();
+        let text = stitch::collection(part, (m > 1).then_some((k + 1, m)), &elsewhere, &date);
+        if let Some(dir) = target.parent().filter(|d| !d.as_os_str().is_empty()) {
+            std::fs::create_dir_all(dir)?;
+        }
+        std::fs::write(&target, &text)
+            .with_context(|| format!("cannot write {}", target.display()))?;
+        println!(
+            "{}: {} document(s), {:.1} KB",
+            target.display(),
+            part.len(),
+            text.len() as f64 / 1000.0
+        );
+        if max.is_some_and(|x| text.len() > x) {
+            eprintln!("  (larger than --max-size: one document alone is bigger)");
         }
     }
     Ok(())

@@ -12,6 +12,7 @@ Start
                     (DIR may be a pattern, quoted: "~/inbox/*", "D:/patents/**")
                     ("D:/patents/**" = every folder inside D:/patents, not the
                     folder itself; "D:/patents/**/" = those and D:/patents too)
+  Several text files in one, for upload limits:     okra stitch FOLDER -o all.md.txt
   Forget processed files (retry failures):          okra forget --all
   Help:                                             okra --help, or ? in the UI
 

@@ -173,6 +173,8 @@ macro_rules! help_commands {
   okra process FILE -o OUT [OPTIONS]   one file, written to OUT instead (no backup,
                                        no state database)
   okra watch DIR... [OPTIONS]          watch folders without the UI (patterns: quote)
+  okra stitch FILE... [-o OUT]         several text files in one collection, for
+                                       upload limits (.md or .md.txt; --max-size)
   okra forget FILE...                  forget these files: checked again when seen
   okra forget --all                    forget every processed, failed and dismissed
                                        file (files okra converted stay skipped: to

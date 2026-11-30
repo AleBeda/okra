@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- `okra stitch FILE|FOLDER|PATTERN... [-o OUT] [--max-size SIZE]`: several text or Markdown files in one collection file, for LLM tools that accept only a few uploads: a warning that it is a composite, an index with the line each document begins on, every document between BEGIN and END lines naming it. `.md.txt` works for input and output (for tools that refuse `.md`); `--max-size` splits it into parts.
 
 ## [0.7.0] — 2026-11-30
 ### Removed

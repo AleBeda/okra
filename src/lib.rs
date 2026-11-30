@@ -13,6 +13,7 @@ pub mod lineedit;
 pub mod pipeline;
 pub mod sched;
 pub mod state;
+pub mod stitch;
 pub mod tui;
 pub mod version;
 pub mod watch;
