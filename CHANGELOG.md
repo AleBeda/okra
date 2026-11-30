@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- Terminal UI: Shift+wheel (or a sideways wheel or trackpad swipe) and ←/→ pan the focused pane sideways for long lines; Tab moves the focus and shows that pane's left edge again. okra now captures the mouse for this: to select text with the mouse, hold Shift (Windows Terminal) or ⌥ (macOS).
 ### Fixed
 - A monitored-directory pattern ending in a separator, `dir/**/` (Windows: `dir\**\`), keeps it when added in the terminal UI, so it watches `dir` itself as well as every folder inside it (`dir/**` watches only the folders inside). The terminal UI used to strip the trailing separator. The help (`okra --help`, `okra watch --help`, `?` in the UI, the README) explains the difference: a trailing separator matters only after `**`.
 

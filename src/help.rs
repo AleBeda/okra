@@ -48,6 +48,8 @@ macro_rules! help_notes {
 - The terminal UI asks for a readable window (110×34) and remembers the size it
   had at quit. Windows Terminal ignores such requests: set 'Launch size' in its
   profile settings instead.
+- The mouse wheel scrolls the pane with the focus, Shift+wheel pans it. To select
+  text with the mouse, hold Shift (Windows Terminal) or ⌥ (macOS) while dragging.
 - Monitored directories can be patterns: ~ for the home folder (also on Windows),
   / or \\ as separators, foo* (names beginning with foo), foo/* (one level
   under foo), foo/*/* (two levels), foo/** (every folder inside foo, at any
@@ -100,7 +102,11 @@ pub const KEYS: &[(Option<&str>, &str)] = &[
     (Some("Tab"), "next pane: Directories, Queue, Log"),
     (
         Some("↑↓ PgUp PgDn Home End"),
-        "scroll the pane (Directories: select)",
+        "scroll the pane (Directories: select); the mouse wheel too",
+    ),
+    (
+        Some("← → ⇧+wheel"),
+        "pan the pane sideways for long lines (Tab: back to the left edge)",
     ),
     (Some("p"), "pause / resume"),
     (Some("+ -"), "more / fewer cores"),

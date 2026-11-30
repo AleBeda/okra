@@ -15,7 +15,9 @@ use crate::state::LogEntry;
 use crate::version::LONG_VERSION;
 use crate::watch::{self, Watcher};
 use anyhow::Result;
-use crossterm::event::{self, Event as Term, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use crossterm::event::{
+    self, Event as Term, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEventKind,
+};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Margin, Rect};
 use ratatui::style::{Color, Modifier, Style};
@@ -64,6 +66,9 @@ pub struct View {
     /// First queue file and first log entry shown (scrolling).
     pub queue_top: usize,
     pub log_top: usize,
+    /// Columns the focused pane is panned to the right (Shift+wheel, ←/→); 0 again when the
+    /// focus moves (Tab).
+    pub pan: usize,
     /// Add-directory prompt: subdirectories matching what was typed (after Tab).
     pub completions: Vec<String>,
     /// Directories each entry stands for (ADR-0039), by entry.
@@ -123,12 +128,26 @@ pub fn run(
         cols: 0,
         queue_top: 0,
         log_top: 0,
+        pan: 0,
         completions: Vec::new(),
         dir_counts,
     };
     request_window_size(&saved);
     let mut terminal = ratatui::init();
-    let _ = crossterm::execute!(std::io::stdout(), event::EnableBracketedPaste);
+    // Mouse capture: Shift+wheel (or a sideways wheel) pans a pane, which terminals don't
+    // turn into keys as they do the plain wheel; selecting text then needs Shift (Windows
+    // Terminal) or ⌥ (macOS). Released on a panic too, or the terminal would be left
+    // sending mouse codes.
+    let _ = crossterm::execute!(
+        std::io::stdout(),
+        event::EnableBracketedPaste,
+        event::EnableMouseCapture
+    );
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let _ = crossterm::execute!(std::io::stdout(), event::DisableMouseCapture);
+        previous(info);
+    }));
     let mut last_resolve = Instant::now();
     let mut last_poll = Instant::now() - Duration::from_secs(1);
     let result = (|| -> Result<()> {
@@ -173,6 +192,19 @@ pub fn run(
                     }
                     continue;
                 }
+                Term::Mouse(m) => {
+                    match wheel(m.kind, m.modifiers.contains(KeyModifiers::SHIFT)) {
+                        // The plain wheel scrolls as ↑/↓ do (the focused pane, the help).
+                        Some(Wheel::Lines(code)) => {
+                            for _ in 0..WHEEL_LINES {
+                                handle(KeyEvent::from(code), &mut view, sched);
+                            }
+                        }
+                        Some(Wheel::Pan(by)) if view.prompt.is_none() => pan(&mut view, by),
+                        _ => {}
+                    }
+                    continue;
+                }
                 _ => continue,
             };
             {
@@ -202,7 +234,11 @@ pub fn run(
     // Remember the window size for the next start (ADR-0044), in the settings file as it
     // is now (the loop saved the UI's changes to it).
     let size = terminal.size().ok();
-    let _ = crossterm::execute!(std::io::stdout(), event::DisableBracketedPaste);
+    let _ = crossterm::execute!(
+        std::io::stdout(),
+        event::DisableBracketedPaste,
+        event::DisableMouseCapture
+    );
     ratatui::restore();
     if let (Some(size), Some(p)) = (size, settings_path)
         && let Ok(mut on_disk) = Settings::load(p)
@@ -521,13 +557,9 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
     let n = v.settings.dirs.len();
     match key.code {
         KeyCode::Char('q') => return false,
-        KeyCode::Tab => {
-            v.focus = match v.focus {
-                Focus::Dirs => Focus::Queue,
-                Focus::Queue => Focus::Log,
-                Focus::Log => Focus::Dirs,
-            }
-        }
+        KeyCode::Tab => next_pane(v),
+        KeyCode::Left => pan(v, -PAN_KEY),
+        KeyCode::Right => pan(v, PAN_KEY),
         KeyCode::Char('p') => {
             v.paused = !v.paused;
             sched.set_cap(if v.paused {
@@ -860,6 +892,8 @@ pub fn draw(f: &mut Frame, v: &View) {
         Constraint::Fill(1),
     ])
     .areas(middle);
+    // Only the focused pane is panned.
+    let pan_of = |f: Focus| if v.focus == f { v.pan } else { 0 };
     let focused = |f: Focus| {
         if v.focus == f {
             Style::new().fg(Color::Cyan)
@@ -872,15 +906,7 @@ pub fn draw(f: &mut Frame, v: &View) {
         .dirs
         .iter()
         .enumerate()
-        .map(|(i, d)| {
-            let n = v.dir_counts.get(i).copied().unwrap_or(0);
-            let matches = if dirspec::has_wildcard(&d.to_string_lossy()) {
-                format!("  → {n} dir{}", if n == 1 { "" } else { "s" })
-            } else {
-                String::new()
-            };
-            ListItem::new(format!("{} {}{matches}", i + 1, d.display()))
-        })
+        .map(|(i, _)| ListItem::new(panned(&dir_item(v, i), pan_of(Focus::Dirs))))
         .collect();
     let mut list_state =
         ListState::default().with_selected((!dirs.is_empty()).then_some(v.selected));
@@ -921,14 +947,12 @@ pub fn draw(f: &mut Frame, v: &View) {
         .skip(log_top)
         .take(shown)
         .map(|e| {
-            let file = e
-                .path
-                .as_deref()
-                .map(|p| name(Path::new(p)))
-                .unwrap_or_default();
+            let (event, rest) = log_text(e);
+            let by = pan_of(Focus::Log);
+            let skip = by.min(event.chars().count());
             Line::from(vec![
-                Span::styled(format!("{:<9}", e.event), Style::new().fg(Color::Yellow)),
-                Span::raw(format!("{file}  {}", e.detail)),
+                Span::styled(panned(&event, skip), Style::new().fg(Color::Yellow)),
+                Span::raw(panned(&rest, by - skip)),
             ])
         })
         .collect();
@@ -962,8 +986,8 @@ pub fn draw(f: &mut Frame, v: &View) {
         Some(Prompt::Help(_)) => ("Esc close · ↑↓/PgUp/PgDn/Home/End scroll".into(), true),
         None if !v.message.is_empty() => (v.message.clone(), false),
         None => (match v.focus {
-            Focus::Dirs => "? help · a add · o browse · e edit · x remove · K/J move · D clear dirs · c clear queue · L clear log · F forget · p pause · r resize · Tab pane · q quit",
-            Focus::Queue | Focus::Log => "? help · ↑↓/PgUp/PgDn/Home/End scroll · c clear queue · L clear log · F forget · a add dir · p pause · r resize · Tab pane · q quit",
+            Focus::Dirs => "? help · a add · o browse · e edit · x remove · K/J move · ←→ pan · D clear dirs · c clear queue · L clear log · F forget · p pause · r resize · Tab pane · q quit",
+            Focus::Queue | Focus::Log => "? help · ↑↓/PgUp/PgDn/Home/End scroll · ←→/⇧wheel pan · c clear queue · L clear log · F forget · a add dir · p pause · r resize · Tab pane · q quit",
         }.into(), true),
     };
     // The directory prompt takes the first line; its hints the second.
@@ -1148,6 +1172,106 @@ fn draw_help(f: &mut Frame, top: usize) {
     scrollbar(f, popup, top, shown, len);
 }
 
+/// Lines one wheel notch scrolls.
+const WHEEL_LINES: usize = 3;
+/// Columns one wheel notch pans, and one ←/→ press.
+const PAN_WHEEL: isize = 4;
+const PAN_KEY: isize = 8;
+
+enum Wheel {
+    /// Scroll as this key does (↑ or ↓).
+    Lines(KeyCode),
+    /// Pan by this many columns (negative: back to the left).
+    Pan(isize),
+}
+
+/// What a mouse event does: the wheel scrolls, Shift+wheel or a sideways wheel (trackpad)
+/// pans. Terminals send Shift+wheel either way, so both are taken.
+fn wheel(kind: MouseEventKind, shift: bool) -> Option<Wheel> {
+    match kind {
+        MouseEventKind::ScrollUp if shift => Some(Wheel::Pan(-PAN_WHEEL)),
+        MouseEventKind::ScrollDown if shift => Some(Wheel::Pan(PAN_WHEEL)),
+        MouseEventKind::ScrollUp => Some(Wheel::Lines(KeyCode::Up)),
+        MouseEventKind::ScrollDown => Some(Wheel::Lines(KeyCode::Down)),
+        MouseEventKind::ScrollLeft => Some(Wheel::Pan(-PAN_WHEEL)),
+        MouseEventKind::ScrollRight => Some(Wheel::Pan(PAN_WHEEL)),
+        _ => None,
+    }
+}
+
+/// Tab: the next pane gets the focus, and the pane leaving it shows its left edge again.
+fn next_pane(v: &mut View) {
+    v.focus = match v.focus {
+        Focus::Dirs => Focus::Queue,
+        Focus::Queue => Focus::Log,
+        Focus::Log => Focus::Dirs,
+    };
+    v.pan = 0;
+}
+
+/// Pans the focused pane by `by` columns, no further than its widest line needs.
+fn pan(v: &mut View, by: isize) {
+    let dirs = dirs_width(v.settings.split, v.cols);
+    let (texts, width): (Vec<String>, u16) = match v.focus {
+        Focus::Dirs => (
+            (0..v.settings.dirs.len()).map(|i| dir_item(v, i)).collect(),
+            dirs,
+        ),
+        Focus::Queue => (
+            v.status.files.iter().map(queue_label).collect(),
+            v.cols.saturating_sub(dirs),
+        ),
+        Focus::Log => (
+            v.log
+                .iter()
+                .map(|e| {
+                    let (a, b) = log_text(e);
+                    a + &b
+                })
+                .collect(),
+            v.cols,
+        ),
+    };
+    let widest = texts.iter().map(|t| t.chars().count()).max().unwrap_or(0);
+    let max = widest.saturating_sub(width.saturating_sub(2) as usize);
+    v.pan = v.pan.saturating_add_signed(by).min(max);
+}
+
+/// `text` without its first `by` characters (a panned pane).
+fn panned(text: &str, by: usize) -> String {
+    text.chars().skip(by).collect()
+}
+
+/// A Directories line: number, entry, and how many directories a pattern matches.
+fn dir_item(v: &View, i: usize) -> String {
+    let d = &v.settings.dirs[i];
+    let n = v.dir_counts.get(i).copied().unwrap_or(0);
+    let matches = if dirspec::has_wildcard(&d.to_string_lossy()) {
+        format!("  → {n} dir{}", if n == 1 { "" } else { "s" })
+    } else {
+        String::new()
+    };
+    format!("{} {}{matches}", i + 1, d.display())
+}
+
+/// A queue row's label.
+fn queue_label(file: &crate::sched::FileStatus) -> String {
+    match file.pages {
+        Some(p) if p > 0 => format!("{} {}/{p}", name(&file.path), file.done),
+        _ => format!("{} (waiting)", name(&file.path)),
+    }
+}
+
+/// A log line: the event (padded, shown coloured) and the rest.
+fn log_text(e: &LogEntry) -> (String, String) {
+    let file = e
+        .path
+        .as_deref()
+        .map(|p| name(Path::new(p)))
+        .unwrap_or_default();
+    (format!("{:<9}", e.event), format!("{file}  {}", e.detail))
+}
+
 fn draw_queue(f: &mut Frame, v: &View, area: Rect, border: Style) {
     let len = v.status.files.len();
     let shown = area.height.saturating_sub(2) as usize;
@@ -1172,13 +1296,12 @@ fn draw_queue(f: &mut Frame, v: &View, area: Rect, border: Style) {
             height: 1,
             ..inner
         };
-        let (ratio, label) = match file.pages {
-            Some(p) if p > 0 => (
-                file.done as f64 / p as f64,
-                format!("{} {}/{p}", name(&file.path), file.done),
-            ),
-            _ => (0.0, format!("{} (waiting)", name(&file.path))),
+        let ratio = match file.pages {
+            Some(p) if p > 0 => file.done as f64 / p as f64,
+            _ => 0.0,
         };
+        let by = if v.focus == Focus::Queue { v.pan } else { 0 };
+        let label = panned(&queue_label(file), by);
         f.render_widget(
             Paragraph::new(progress_line(&label, ratio, row.width as usize)),
             row,
@@ -1244,9 +1367,87 @@ mod tests {
             cols: 120,
             queue_top: 0,
             log_top: 0,
+            pan: 0,
             completions: Vec::new(),
             dir_counts: vec![1, 1],
         }
+    }
+
+    fn screen_text(v: &View) -> String {
+        let mut t = Terminal::new(TestBackend::new(v.cols, v.rows)).unwrap();
+        t.draw(|f| draw(f, v)).unwrap();
+        t.backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|c| c.symbol())
+            .collect()
+    }
+
+    #[test]
+    fn wheel_scrolls_and_shift_wheel_pans() {
+        let lines = |w: Option<Wheel>| match w {
+            Some(Wheel::Lines(k)) => Some(k),
+            _ => None,
+        };
+        let by = |w: Option<Wheel>| match w {
+            Some(Wheel::Pan(n)) => Some(n),
+            _ => None,
+        };
+        assert_eq!(
+            lines(wheel(MouseEventKind::ScrollDown, false)),
+            Some(KeyCode::Down)
+        );
+        assert_eq!(
+            lines(wheel(MouseEventKind::ScrollUp, false)),
+            Some(KeyCode::Up)
+        );
+        // Shift+wheel arrives as a wheel event with Shift, or as a sideways one.
+        assert_eq!(by(wheel(MouseEventKind::ScrollDown, true)), Some(PAN_WHEEL));
+        assert_eq!(by(wheel(MouseEventKind::ScrollUp, true)), Some(-PAN_WHEEL));
+        assert_eq!(
+            by(wheel(MouseEventKind::ScrollRight, false)),
+            Some(PAN_WHEEL)
+        );
+        assert_eq!(
+            by(wheel(MouseEventKind::ScrollLeft, false)),
+            Some(-PAN_WHEEL)
+        );
+        assert!(wheel(MouseEventKind::Moved, false).is_none());
+    }
+
+    #[test]
+    fn panning_shifts_the_focused_pane_only_and_tab_resets_it() {
+        let mut v = view();
+        let long = format!("/data/{}/end", "x".repeat(120));
+        v.settings.dirs.push(long.clone().into());
+        v.dir_counts.push(1);
+        // Never past the widest line, never below 0.
+        for _ in 0..100 {
+            pan(&mut v, PAN_KEY);
+        }
+        let width = dirs_width(v.settings.split, v.cols) as usize - 2;
+        assert_eq!(v.pan, dir_item(&v, 2).chars().count() - width);
+        assert!(screen_text(&v).contains("xxx/end"));
+        assert!(
+            !screen_text(&v).contains("/data/inbox"),
+            "the Directories pane is panned"
+        );
+        assert!(
+            screen_text(&v).contains("US123.pdf 4/10"),
+            "the queue is not"
+        );
+        for _ in 0..100 {
+            pan(&mut v, -PAN_KEY);
+        }
+        assert_eq!(v.pan, 0);
+        pan(&mut v, PAN_KEY);
+        assert!(v.pan > 0);
+        next_pane(&mut v);
+        assert_eq!((v.focus, v.pan), (Focus::Queue, 0));
+        // A pane whose lines all fit doesn't pan.
+        pan(&mut v, PAN_KEY);
+        assert_eq!(v.pan, 0);
     }
 
     #[test]

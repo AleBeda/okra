@@ -471,3 +471,9 @@ Step 2 of the drawing work (ADR-0041). Pure Rust, no model (a multimodal model i
 - **Measured** (KR_101444091_B1, 56 pages, M3 Max, 14 workers): 14 engines 30.3 s / 14.1 GB; 7: 31.0 s / 8.4 GB; **4: 33.6 s / 5.8 GB**; 2: 38.7 s / 4.1 GB; 1: 57.5 s / 3.1 GB. Same text in every case. 4 trades 11 % time for 59 % less memory.
 - **Not done:** sharing one session for concurrent runs (each run still needs its own activations); disabling the CPU arena (not exposed by oar-ocr 0.11); choosing the count from the machine's free memory (4 fits 8 GB machines; revisit if needed).
 
+## ADR-0066 — TUI: mouse capture for horizontal panning · Accepted · 2026-11-30 (owner)
+- **Request (owner):** Shift+wheel pans the focused pane sideways (long paths, log lines); when Tab moves the focus away, that pane shows its left edge again.
+- **Constraint:** without mouse capture, terminals turn the plain wheel into ↑/↓ keys in a full-screen program (which is why vertical scrolling already worked) but send nothing for a sideways scroll. So okra captures the mouse (crossterm `EnableMouseCapture`; released at exit and in the panic hook).
+- **Decision (owner chose it over keys only, or a capture toggle):** the wheel scrolls the focused pane as ↑/↓ do (3 lines a notch, through the same key handler, so the Directories selection, the help overlay and the dialogs behave as before); Shift+wheel, which terminals send either as a wheel event with Shift or as a sideways one, and a sideways wheel or trackpad swipe pan by 4 columns; ←/→ pan by 8. Panning stops where the pane's widest line fits; Tab resets it to 0. One pan value for the focused pane only.
+- **Cost:** selecting text with the mouse now needs Shift (Windows Terminal) or ⌥ (most macOS terminals); the help says so.
+
