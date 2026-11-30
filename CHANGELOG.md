@@ -3,6 +3,9 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Changed
+- Terminal UI: clearing the queue is now `Q` (was `c`), like the other clear commands `L`, `D`, `F`; and destructive commands ask with a plain-language question that only an upper-case `Y` confirms (any other key cancels).
+- The help's overview describes the Markdown file `X.md` on its own line.
 ### Added
 - Terminal UI: Shift+wheel (or a sideways wheel or trackpad swipe) and ←/→ pan the focused pane sideways for long lines; Tab moves the focus and shows that pane's left edge again. okra now captures the mouse for this: to select text with the mouse, hold Shift (Windows Terminal) or ⌥ (macOS).
 ### Fixed

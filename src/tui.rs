@@ -54,7 +54,7 @@ pub struct View {
     pub selected: usize,
     /// Pages done this session (global progress).
     pub pages_done: usize,
-    /// Text being typed (adding a directory) or a question awaiting y/n.
+    /// Text being typed (adding a directory) or a question awaiting Y (any other key: no).
     pub prompt: Option<Prompt>,
     pub message: String,
     /// The state DB was cleared: the watcher hands its files again.
@@ -533,7 +533,8 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
             return true;
         }
         Some(Prompt::Confirm(action)) => {
-            if key.code == KeyCode::Char('y') {
+            // Destructive: only an upper-case Y confirms (owner), any other key cancels.
+            if key.code == KeyCode::Char('Y') {
                 match action {
                     Action::ClearQueue => {
                         let n = sched.clear().len();
@@ -574,7 +575,7 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
         KeyCode::Char('-') => {
             v.settings.cores = v.settings.effective_cores().saturating_sub(1).max(1)
         }
-        KeyCode::Char('c') => v.prompt = Some(Prompt::Confirm(Action::ClearQueue)),
+        KeyCode::Char('Q') => v.prompt = Some(Prompt::Confirm(Action::ClearQueue)),
         KeyCode::Char('L') => v.prompt = Some(Prompt::Confirm(Action::ClearLog)),
         KeyCode::Char('D') => v.prompt = Some(Prompt::Confirm(Action::ClearDirs)),
         KeyCode::Char('F') => v.prompt = Some(Prompt::Confirm(Action::ForgetFiles)),
@@ -981,13 +982,12 @@ pub fn draw(f: &mut Frame, v: &View) {
             (hints, true)
         }
         Some(Prompt::Resize) => ("resize: ←/→ vertical divider · ↑/↓ horizontal divider · Esc done".into(), false),
-        Some(Prompt::Confirm(Action::ForgetFiles)) => ("forget all done, failed and dismissed files? They are checked again; converted files stay skipped · y/n".into(), false),
-        Some(Prompt::Confirm(a)) => (format!("{a:?}? y/n"), false),
+        Some(Prompt::Confirm(a)) => (format!("{} · Y confirms, any other key cancels", confirm_text(*a)), false),
         Some(Prompt::Help(_)) => ("Esc close · ↑↓/PgUp/PgDn/Home/End scroll".into(), true),
         None if !v.message.is_empty() => (v.message.clone(), false),
         None => (match v.focus {
-            Focus::Dirs => "? help · a add · o browse · e edit · x remove · K/J move · ←→ pan · D clear dirs · c clear queue · L clear log · F forget · p pause · r resize · Tab pane · q quit",
-            Focus::Queue | Focus::Log => "? help · ↑↓/PgUp/PgDn/Home/End scroll · ←→/⇧wheel pan · c clear queue · L clear log · F forget · a add dir · p pause · r resize · Tab pane · q quit",
+            Focus::Dirs => "? help · a add · o browse · e edit · x remove · K/J move · ←→ pan · D clear dirs · Q clear queue · L clear log · F forget · p pause · r resize · Tab pane · q quit",
+            Focus::Queue | Focus::Log => "? help · ↑↓/PgUp/PgDn/Home/End scroll · ←→/⇧wheel pan · Q clear queue · L clear log · F forget · a add dir · p pause · r resize · Tab pane · q quit",
         }.into(), true),
     };
     // The directory prompt takes the first line; its hints the second.
@@ -1170,6 +1170,18 @@ fn draw_help(f: &mut Frame, top: usize) {
         popup,
     );
     scrollbar(f, popup, top, shown, len);
+}
+
+/// The question asked before a destructive action.
+fn confirm_text(a: Action) -> &'static str {
+    match a {
+        Action::ClearQueue => "clear the queue? Queued files are dismissed",
+        Action::ClearLog => "clear the log?",
+        Action::ClearDirs => "remove all monitored directories?",
+        Action::ForgetFiles => {
+            "forget all done, failed and dismissed files? They are checked again; converted files stay skipped"
+        }
+    }
 }
 
 /// Lines one wheel notch scrolls.

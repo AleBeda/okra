@@ -13,7 +13,10 @@ For each X.pdf:
   X.ORIG.pdf  the original, an exact copy (times, permissions, attributes)
   X.txt       the text in reading order: paragraphs joined, line numbers, running
               headers and footers removed, [[page N]] / [[col. N]] where printed
-              pages and columns begin (and/or X.md: Markdown, a setting)
+              pages and columns begin, claims, drawing sheets, tables tagged
+  X.md        the same as Markdown: headings, tables and code formatted, the
+              [[markers]] in backticks; easier to read and to give to an LLM
+              (X.txt and X.md are settings: either, both or none)
 
 Languages: English, German, French (Tesseract); Chinese, Japanese, Korean
 (PaddleOCR). The language is detected per document from the file name, the
@@ -48,6 +51,8 @@ macro_rules! help_notes {
 - The terminal UI asks for a readable window (110×34) and remembers the size it
   had at quit. Windows Terminal ignores such requests: set 'Launch size' in its
   profile settings instead.
+- Q (clear the queue), L (clear the log), D (clear the directories) and F
+  (forget) ask first: only an upper-case Y confirms, any other key cancels.
 - The mouse wheel scrolls the pane with the focus, Shift+wheel pans it. To select
   text with the mouse, hold Shift (Windows Terminal) or ⌥ (macOS) while dragging.
 - Monitored directories can be patterns: ~ for the home folder (also on Windows),
@@ -130,7 +135,10 @@ pub const KEYS: &[(Option<&str>, &str)] = &[
         Some("o"),
         "add a directory chosen in the system's folder browser",
     ),
-    (Some("c"), "clear the queue (queued files are dismissed)"),
+    (
+        Some("Q"),
+        "clear the queue (queued files are dismissed; Y confirms)",
+    ),
     (Some("L"), "clear the log"),
     (Some("F"), "forget processed, failed and dismissed files"),
     (Some("r"), "resize mode: arrows move the dividers, Esc done"),
@@ -162,7 +170,7 @@ mod tests {
     #[test]
     fn guide_mentions_every_key_and_command() {
         for k in [
-            "?", "Tab", "p", "l", "t", "m", "n", "g", "a", "c", "L", "F", "r", "q", "x", "D",
+            "?", "Tab", "p", "l", "t", "m", "n", "g", "a", "Q", "L", "F", "r", "q", "x", "D",
         ] {
             assert!(KEYS.iter().any(|(key, _)| *key == Some(k)), "{k}");
         }
