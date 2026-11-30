@@ -43,7 +43,10 @@ impl Tesseract {
         // for diacritics, would learn from the pages this engine read before; which pages
         // those are depends on the worker schedule, so the same file gave different text
         // from run to run (`thé` / `the`).
-        api.set_variable("classify_enable_learning", "0")?;
+        // OKRA_TESSERACT_LEARNING=1 turns it back on: a temporary switch to time it on the
+        // owner's Windows PC (0.6.1 was slower there on Latin scans; PROGRESS open items).
+        let learning = std::env::var_os("OKRA_TESSERACT_LEARNING").is_some_and(|v| v == "1");
+        api.set_variable("classify_enable_learning", if learning { "1" } else { "0" })?;
         // The library defaults to a single text block, which merges columns; the CLI and
         // the benchmark use automatic page segmentation.
         api.set_page_seg_mode(TessPageSegMode::PSM_AUTO)?;

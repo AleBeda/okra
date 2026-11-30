@@ -676,7 +676,10 @@ fn process_to(
     let mut plan = pipeline::plan(render, input, engines, language)?;
     plan.mermaid = mermaid;
     plan.deskew = deskew;
+    let planned = start.elapsed();
     let total = plan.info.pages();
+    // Time per page, summed over the workers: in the OCR engines, and in all.
+    let page_times = std::sync::Mutex::new((Duration::ZERO, Duration::ZERO));
     bars.queued();
     bars.started(total);
     let bars = &bars;
@@ -694,12 +697,18 @@ fn process_to(
                     engines.models.clone(),
                     paddle.clone(),
                 );
+                let mut busy = Duration::ZERO;
                 loop {
                     let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     if i >= total {
+                        let mut t = page_times.lock().unwrap();
+                        t.0 += engines.ocr_time;
+                        t.1 += busy;
                         break;
                     }
+                    let page_start = Instant::now();
                     let page = pipeline::page(render, &plan, i, &mut engines);
+                    busy += page_start.elapsed();
                     results.lock().unwrap()[i] = Some(page);
                     bars.page(
                         &name,
@@ -717,10 +726,21 @@ fn process_to(
         .enumerate()
         .map(|(i, r)| r.unwrap_or_else(|| bail!("page {} not processed", i + 1)))
         .collect::<Result<Vec<_>>>()?;
+    let paged = start.elapsed();
     let summary = pipeline::assemble(&plan, pages, output, txt.as_deref(), md.as_deref())?;
     render.close(input);
     bars.clear();
     report(&summary, Some(start.elapsed().as_secs_f32()), bars);
+    let (ocr, busy) = page_times.into_inner().unwrap();
+    bars.println(&format!(
+        "  time: planning {:.1} s, pages {:.1} s ({threads} workers; summed over them: OCR {:.1} s, \
+         the rest {:.1} s), writing {:.1} s",
+        planned.as_secs_f32(),
+        (paged - planned).as_secs_f32(),
+        ocr.as_secs_f32(),
+        busy.saturating_sub(ocr).as_secs_f32(),
+        (start.elapsed() - paged).as_secs_f32()
+    ));
     let written: Vec<String> = [Some(output), txt.as_deref(), md.as_deref()]
         .into_iter()
         .flatten()

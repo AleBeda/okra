@@ -95,6 +95,8 @@ pub struct Engines {
     tesseract: HashMap<Lang, Tesseract>,
     paddle: Arc<PaddlePool>,
     osd: Option<Tesseract>,
+    /// Time spent in OCR engines (Tesseract or Paddle) by this thread.
+    pub ocr_time: std::time::Duration,
 }
 
 impl Engines {
@@ -112,20 +114,25 @@ impl Engines {
             tesseract: HashMap::new(),
             paddle,
             osd: None,
+            ocr_time: std::time::Duration::ZERO,
         }
     }
 
     /// The text of `image` in `lang`: Tesseract (this thread's, created on first use) for
     /// Latin scripts, a shared PaddleOCR engine for CJK.
     pub fn recognize(&mut self, lang: Lang, image: &GrayImage, dpi: u32) -> Result<PageText> {
-        if !lang.is_latin() {
-            return self.paddle.recognize(lang, image, dpi);
-        }
-        if !self.tesseract.contains_key(&lang) {
-            let t = Tesseract::new(&self.tessdata, lang.code())?;
-            self.tesseract.insert(lang, t);
-        }
-        self.tesseract.get_mut(&lang).unwrap().recognize(image, dpi)
+        let start = std::time::Instant::now();
+        let text = if lang.is_latin() {
+            if !self.tesseract.contains_key(&lang) {
+                let t = Tesseract::new(&self.tessdata, lang.code())?;
+                self.tesseract.insert(lang, t);
+            }
+            self.tesseract.get_mut(&lang).unwrap().recognize(image, dpi)
+        } else {
+            self.paddle.recognize(lang, image, dpi)
+        };
+        self.ocr_time += start.elapsed();
+        text
     }
 
     /// Script of the page image with its confidence; `None` if OSD can't tell (too little
