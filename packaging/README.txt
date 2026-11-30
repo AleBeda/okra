@@ -10,6 +10,8 @@ Start
   OCR files in place:                               okra process FILE.pdf ...
   Watch folders without the UI:                     okra watch DIR ...
                     (DIR may be a pattern, quoted: "~/inbox/*", "D:/patents/**")
+                    ("D:/patents/**" = every folder inside D:/patents, not the
+                    folder itself; "D:/patents/**/" = those and D:/patents too)
   Forget processed files (retry failures):          okra forget --all
   Help:                                             okra --help, or ? in the UI
 

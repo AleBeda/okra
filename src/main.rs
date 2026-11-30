@@ -37,7 +37,8 @@ use std::time::{Duration, Instant};
 struct Cli {
     #[command(subcommand)]
     command: Option<Command>,
-    /// Monitored directory or pattern (~, foo*, foo/*, foo/**; quote it),
+    /// Monitored directory or pattern (~, foo*, foo/*, foo/** inside foo, foo/**/ foo too;
+    /// quote it),
     /// repeat for more (highest priority first).
     /// --dir, --cores, --lang, --text and --md-name override the saved settings for this
     /// session only. Except --dir and --settings, these options also work before a command
@@ -133,11 +134,14 @@ enum Command {
     /// Top level only, as `process` does. The first directory has priority: the next one
     /// gets workers only when the ones before it have no work. A DIR can be a pattern
     /// (quote it so the shell leaves it alone): ~ for the home folder, foo* (names
-    /// beginning with foo), foo/* (one level under foo), foo/*/* (two levels), foo/** (any
-    /// depth inside foo), foo/**/ (foo as well); new matching folders are picked up within
-    /// 30 seconds. Runs until interrupted (Ctrl-C).
+    /// beginning with foo), foo/* (one level under foo), foo/*/* (two levels), foo/** (every
+    /// folder inside foo, at any depth, but not foo itself), foo/**/ (the same, and foo
+    /// itself; a trailing / or \ matters only after **: for a plain folder, foo and foo/
+    /// are the same); new matching folders are picked up within 30 seconds. Runs until
+    /// interrupted (Ctrl-C).
     Watch {
-        /// Directories or patterns to watch (~, foo*, foo/*, foo/**; quote patterns),
+        /// Directories or patterns to watch (~, foo*, foo/*, foo/** inside foo, foo/**/ foo
+        /// too; quote patterns),
         /// highest priority first.
         #[arg(required = true, value_name = "DIR")]
         dirs: Vec<PathBuf>,

@@ -4,7 +4,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 ### Fixed
-- A monitored-directory pattern ending in a separator, `dir/**/` (Windows: `dir\**\`), keeps it when added in the terminal UI, so it watches `dir` itself as well as every folder inside it (`dir/**` watches only the folders inside). The terminal UI used to strip the trailing separator.
+- A monitored-directory pattern ending in a separator, `dir/**/` (Windows: `dir\**\`), keeps it when added in the terminal UI, so it watches `dir` itself as well as every folder inside it (`dir/**` watches only the folders inside). The terminal UI used to strip the trailing separator. The help (`okra --help`, `okra watch --help`, `?` in the UI, the README) explains the difference: a trailing separator matters only after `**`.
 
 ## [0.6.2] — 2026-11-30
 ### Added

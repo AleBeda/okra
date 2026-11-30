@@ -50,8 +50,10 @@ macro_rules! help_notes {
   profile settings instead.
 - Monitored directories can be patterns: ~ for the home folder (also on Windows),
   / or \\ as separators, foo* (names beginning with foo), foo/* (one level
-  under foo), foo/*/* (two levels), foo/** (any depth inside foo), foo/**/
-  (foo as well). New folders that match are picked up within 30 seconds.
+  under foo), foo/*/* (two levels), foo/** (every folder inside foo, at any
+  depth, but not foo itself), foo/**/ (the same, and foo itself). A trailing /
+  or \\ matters only after **: for a plain folder, foo and foo/ are the same.
+  New folders that match are picked up within 30 seconds.
 - Settings: okra/settings.toml in the config folder (macOS ~/Library/Application
   Support, Windows %APPDATA%). State: okra/state.sqlite in the local data folder
   (macOS ~/Library/Application Support, Windows %LOCALAPPDATA%), with okra.log next to
@@ -116,7 +118,7 @@ pub const KEYS: &[(Option<&str>, &str)] = &[
     ),
     (
         Some("a"),
-        "add a directory or pattern (Tab completes; ~ = home, foo* · foo/* · foo/**)",
+        "add a directory or pattern (Tab completes; ~ = home, foo* · foo/* · foo/** inside foo · foo/**/ foo too)",
     ),
     (
         Some("o"),
