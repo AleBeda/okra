@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Fixed
+- A monitored-directory pattern ending in a separator, `dir/**/` (Windows: `dir\**\`), keeps it when added in the terminal UI, so it watches `dir` itself as well as every folder inside it (`dir/**` watches only the folders inside). The terminal UI used to strip the trailing separator.
 
 ## [0.6.2] — 2026-11-30
 ### Added

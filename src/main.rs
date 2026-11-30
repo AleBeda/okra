@@ -134,8 +134,8 @@ enum Command {
     /// gets workers only when the ones before it have no work. A DIR can be a pattern
     /// (quote it so the shell leaves it alone): ~ for the home folder, foo* (names
     /// beginning with foo), foo/* (one level under foo), foo/*/* (two levels), foo/** (any
-    /// depth inside foo); new matching folders are picked up within 30 seconds. Runs until
-    /// interrupted (Ctrl-C).
+    /// depth inside foo), foo/**/ (foo as well); new matching folders are picked up within
+    /// 30 seconds. Runs until interrupted (Ctrl-C).
     Watch {
         /// Directories or patterns to watch (~, foo*, foo/*, foo/**; quote patterns),
         /// highest priority first.

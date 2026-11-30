@@ -3,7 +3,8 @@
 //! Windows), and wildcards: `*` and `?` within a name (`…/foo*`: directories whose name
 //! begins with `foo`; `…/foo/*`: one level under `foo`; `…/foo/*/*`: two levels), `**`
 //! for any depth (`…/foo/**`: every directory inside `foo`, at any depth, as in
-//! `.gitignore`). Also Tab completion for the add-directory prompt.
+//! `.gitignore`; `…/foo/**/`: `foo` itself as well). Also Tab completion for the
+//! add-directory prompt.
 
 use std::path::{Path, PathBuf};
 
@@ -297,6 +298,16 @@ mod tests {
         assert_eq!(r("foo/*"), ["foo/a", "foo/b"]);
         assert_eq!(r("foo/*/*"), ["foo/a/x", "foo/a/y"]);
         assert_eq!(r("foo/**"), ["foo/a", "foo/a/x", "foo/a/y", "foo/b"]);
+        assert_eq!(
+            r("foo/**/"),
+            ["foo", "foo/a", "foo/a/x", "foo/a/y", "foo/b"]
+        );
+        if cfg!(windows) {
+            assert_eq!(
+                r("foo\\**\\"),
+                ["foo", "foo/a", "foo/a/x", "foo/a/y", "foo/b"]
+            );
+        }
         assert_eq!(r("*"), ["foo", "foobar", "other"]); // no hidden
         assert_eq!(r("**/c"), ["foobar/c"]);
         assert_eq!(r("fo?bar"), ["foobar"]);

@@ -417,11 +417,27 @@ fn clipboard_set(text: &str, v: &mut View) {
 
 /// The entry for a directory or pattern typed in the add-directory prompt (ADR-0039),
 /// kept as typed (`~`, wildcards); an error message if it isn't a new entry, or names no
-/// existing directory and has no wildcard.
+/// existing directory and has no wildcard. A trailing separator is dropped from a plain
+/// directory but kept in a pattern, where it counts: `dir/**/` is `dir` and every
+/// directory inside it, `dir/**` only those inside.
 fn add_dir(text: &str, entries: &[PathBuf]) -> Result<PathBuf, String> {
-    let spec = text.trim().trim_end_matches(['/', '\\']);
+    let spec = text.trim();
+    let spec = if dirspec::has_wildcard(spec) {
+        spec
+    } else {
+        spec.trim_end_matches(['/', '\\'])
+    };
     let entry = PathBuf::from(spec);
-    if spec.is_empty() || entries.contains(&entry) {
+    // Patterns compared as written (`Path` equality ignores a trailing separator, which
+    // matters in a pattern); directories as paths (`dir` and `dir/` are the same).
+    let same = |e: &PathBuf| {
+        if dirspec::has_wildcard(spec) {
+            e.as_os_str() == entry.as_os_str()
+        } else {
+            *e == entry
+        }
+    };
+    if spec.is_empty() || entries.iter().any(same) {
         return Err(format!("not a new directory: {spec}"));
     }
     if !dirspec::has_wildcard(spec) && !dirspec::resolve(spec).iter().all(|d| d.is_dir()) {
@@ -1414,6 +1430,18 @@ mod tests {
         // Patterns are kept even if nothing matches yet; ~ is kept unexpanded.
         assert_eq!(add_dir("~/inbox*", &[]), Ok(PathBuf::from("~/inbox*")));
         assert_eq!(add_dir("~", &[]), Ok(PathBuf::from("~")));
+        // A trailing separator: dropped from a directory, kept in a pattern.
+        assert_eq!(add_dir(&format!("{typed}/"), &[]), Ok(dir.clone()));
+        let star = PathBuf::from("~/in/**");
+        assert_eq!(add_dir("~/in/**/", &[]), Ok(PathBuf::from("~/in/**/")));
+        assert_eq!(
+            add_dir("~/in/**/", std::slice::from_ref(&star)),
+            Ok(PathBuf::from("~/in/**/"))
+        );
+        assert_eq!(
+            add_dir("~/in/**/", &[PathBuf::from("~/in/**/")]),
+            Err("not a new directory: ~/in/**/".into())
+        );
     }
 
     #[test]
