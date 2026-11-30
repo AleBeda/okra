@@ -29,8 +29,6 @@ file are OCR'd in parallel on the cores allowed."
     };
 }
 
-/// Behaviour worth knowing.
-#[macro_export]
 /// The parts of the notes that differ by platform (owner: Windows help without macOS
 /// details and the reverse).
 #[cfg(windows)]
@@ -123,6 +121,7 @@ macro_rules! help_os_patterns {
     };
 }
 
+/// Behaviour worth knowing.
 #[macro_export]
 macro_rules! help_notes {
     () => {
