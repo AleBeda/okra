@@ -7,30 +7,25 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - `okra stitch FILE|FOLDER|PATTERN... [-o OUT] [--max-size SIZE]`: several text or Markdown files in one collection file, for LLM tools that accept only a few uploads: a warning that it is a composite, an index with the line each document begins on, every document between BEGIN and END lines naming it. `.md.txt` works for input and output (for tools that refuse `.md`); `--max-size` splits it into parts.
 
 ## [0.7.0] — 2026-11-30
-### Removed
-- The temporary `OKRA_TESSERACT_LEARNING` switch of 0.6.2 (timed on Windows: learning on or off makes no difference).
 ### Added
 - Output directories (keys P, O, T, M; `--pdf-dir`, `--originals-dir`, `--txt-dir`, `--md-dir`): the OCR'd PDF, the originals, X.txt and the Markdown file can each go to a directory of their own, relative to each file's folder or absolute. **Originals now go to an `ORIGINALS` folder next to the file by default** (until 0.6.2: `X.ORIG.pdf` next to the file).
 - Landscape drawing sheets in scans are read the right way up and shown upright in the output PDF (lossless `/Rotate`); landscape figures in born-digital PDFs are read as words instead of single letters.
 - Drawing sheets whose labels Tesseract dropped (`5/24`, `FIG. 5` above a large drawing) are read again for them.
+- Flowcharts and block diagrams in born-digital PDFs are read from the drawing itself (boxes, lines, arrowheads, the PDF's own text): exact box texts, whole diagrams, Yes/No branches and loops, outer boxes as groups, plain lines without arrowheads; each chart is titled with its figure (`FIG. 5`). Scans keep the image-based reader.
+- A drawing sheet with several figures is described figure by figure: each figure's reference signs, numerals and words under its own label.
+- Terminal UI: Shift+wheel (or a sideways wheel or trackpad swipe) and ←/→ pan the focused pane sideways for long lines; Tab moves the focus and shows that pane's left edge again. okra now captures the mouse for this: to select text with the mouse, hold Shift (Windows Terminal) or ⌥ (macOS).
 ### Changed
 - The help shows only the current platform's details (keys, folders, the Windows-only notes).
 - `g` is "mermaid charts" (claim trees as well as flowcharts and block diagrams); turning it on while a file is in work now gives that file its claim-tree chart.
 - Pages with text over an image are no longer called "edrex" in the summary when they are drawing sheets.
 - Vector diagrams: fewer false charts (tables, app screens, register diagrams), and in non-patent literature only clear diagrams.
-### Added
-- Flowcharts and block diagrams in born-digital PDFs are read from the drawing itself (boxes, lines, arrowheads, the PDF's own text): exact box texts, whole diagrams, Yes/No branches and loops, outer boxes as groups, plain lines without arrowheads; each chart is titled with its figure (`FIG. 5`). Scans keep the image-based reader.
-- A drawing sheet with several figures is described figure by figure: each figure's reference signs, numerals and words under its own label.
-### Changed
 - Simplified Chinese is read with the PaddleOCR tiny model: 5–7× faster on dense pages (a 60-page pamphlet: 157 s → 22 s on a Mac) for a small loss in accuracy. Traditional Chinese and Japanese stay on the medium model.
-### Fixed
-- Born-digital Chinese publications lost their description (and claims) to false "drawing sheets": the section page numbers in the header (`说明书 1/4 页`) were taken for sheet labels.
-### Changed
 - Terminal UI: clearing the queue is now `Q` (was `c`), like the other clear commands `L`, `D`, `F`; and destructive commands ask with a plain-language question that only an upper-case `Y` confirms (any other key cancels).
 - The help's overview describes the Markdown file `X.md` on its own line.
-### Added
-- Terminal UI: Shift+wheel (or a sideways wheel or trackpad swipe) and ←/→ pan the focused pane sideways for long lines; Tab moves the focus and shows that pane's left edge again. okra now captures the mouse for this: to select text with the mouse, hold Shift (Windows Terminal) or ⌥ (macOS).
+### Removed
+- The temporary `OKRA_TESSERACT_LEARNING` switch of 0.6.2 (timed on Windows: learning on or off makes no difference).
 ### Fixed
+- Born-digital Chinese publications lost their description (and claims) to false "drawing sheets": the section page numbers in the header (`说明书 1/4 页`) were taken for sheet labels.
 - A monitored-directory pattern ending in a separator, `dir/**/` (Windows: `dir\**\`), keeps it when added in the terminal UI, so it watches `dir` itself as well as every folder inside it (`dir/**` watches only the folders inside). The terminal UI used to strip the trailing separator. The help (`okra --help`, `okra watch --help`, `?` in the UI, the README) explains the difference: a trailing separator matters only after `**`.
 
 ## [0.6.2] — 2026-11-30
@@ -42,13 +37,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - Planning a scanned file no longer asks pdfium for a text index on pages without text.
 
 ## [0.6.1] — 2026-11-29
+### Added
+- A PDF open in another program when okra saves it (Acrobat on Windows) no longer fails and gets OCR'd all over again: `X.pdf` stays unchanged and the result is saved as `X.OKRA.pdf` (text files as usual). Once `X.pdf` is closed, okra puts the result in its place and keeps the original as `X.ORIG.pdf` — in watched folders by itself (checked every 30 s), with `okra process` when run again — without OCR.
 ### Changed
 - Faster: planning a file no longer takes minutes on born-digital pages with thousands of small text objects (one KR publication: 143 s → 4 s); the whole test corpus runs about 25 % faster.
 - Repeatable: the same scan now always gives the same text (Tesseract's adaptive learning across pages is off; it made a few words differ from run to run). Quality unchanged.
-
-### Added
-- A PDF open in another program when okra saves it (Acrobat on Windows) no longer fails and gets OCR'd all over again: `X.pdf` stays unchanged and the result is saved as `X.OKRA.pdf` (text files as usual). Once `X.pdf` is closed, okra puts the result in its place and keeps the original as `X.ORIG.pdf` — in watched folders by itself (checked every 30 s), with `okra process` when run again — without OCR.
-
 ### Fixed
 - French publications: claims labelled `[Revendication N]` in the margin are now tagged `[[claim N]]` one by one (before: no claims found, all claim texts in one paragraph).
 - A claim number that OCR read with a comma (`4, The system …`) no longer drops that claim from the claim tags.
@@ -56,41 +49,25 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - Options written before the command (`okra --text md --mermaid process X.pdf`) were silently ignored: `process` wrote only `X.txt`, plain text, no mermaid. They now apply to `process` and `watch` (and `--state` to `forget`); an option given after the command wins. `--dir` and `--settings` before a command are an error (they belong to the terminal UI).
 
 ## [0.6.0] — 2026-11-29
-### Added (command line and Windows)
+### Added
 - `okra --help` and `okra -h` give the exact syntax of every command, including `okra forget FILE...` and `okra forget --all`; the terminal UI's options are listed under their own heading (no more `Terminal UI:` on every line); `forget`, `process` and `watch` describe their arguments.
 - A skipped file is reported with the reason and what to do: processed before (`okra forget FILE` to process it again, for other text outputs say), already has okra's text layer (copy X.ORIG.pdf to a new name), dismissed, failed twice.
 - `okra process` and `okra watch` show progress bars in place (current file and total, with ETA); `--no-progress` turns them off (off anyway when output is not a terminal).
 - Windows: the folder browser is the modern Explorer folder picker (was the old tree dialog).
-### Added
 - Deskew (setting, on by default; `--no-deskew`, key `w`): scanned pages are straightened, dark borders and shadows cropped, and laid out on US Letter (US documents) or A4, with the running header at the same height on every page; OCR and the text layer use the straightened page.
+- With `--mermaid`, flowcharts in papers and other non-patent literature too, when the diagram reads clearly (also when the figure is an embedded image).
+- okra tells patents from non-patent literature (file name, else page 1) and runs only the processing that applies: no claim or drawing-sheet tags in papers and standards, no heading or footnote tags in patents. The log file records the kind and why.
+- Non-patent literature: the EPO's stamp (`XP-002464573`, `downloaded by EPO on …`) is tagged `[[epo stamp]]`.
+- Tables with drawn cell borders, and journal-style tables with only horizontal rules (born-digital PDFs), are written as tables (Markdown pipe tables, readable in the .txt too) between `[[table]]` and `[[end table]]`, instead of as scrambled cell fragments; a table running on to the next page is one table.
+- Standards: tables of contents are tagged `[[contents]]` (their entries are no longer taken for section headings), and bitstream syntax tables (`for (…) {`, `avatarCount 16 uimsbf`) are kept as code with their columns.
 ### Fixed
 - Running headers and footers of several lines set off by a horizontal rule (forms, legal and administrative documents) are no longer repeated in the text on every page.
 - A few false code blocks (a lone brace in a book, contents entries in a datasheet).
 - edrex files: paragraphs are no longer split at every line on double-spaced pages; claims headed `Claims 1. …` are tagged.
 - German utility models set in a monospace font: the claims are no longer taken for program code.
 - Drawing sheets: an almost empty text page is no longer taken for a drawing sheet, and sheets OCR can't read (rotated) are recognised by their label or position (edrex: all sheets now numbered).
-### Added
-- With `--mermaid`, flowcharts in papers and other non-patent literature too, when the diagram reads clearly (also when the figure is an embedded image).
-- okra tells patents from non-patent literature (file name, else page 1) and runs only the processing that applies: no claim or drawing-sheet tags in papers and standards, no heading or footnote tags in patents. The log file records the kind and why.
-- Non-patent literature: the EPO's stamp (`XP-002464573`, `downloaded by EPO on …`) is tagged `[[epo stamp]]`.
-- Tables with drawn cell borders, and journal-style tables with only horizontal rules (born-digital PDFs), are written as tables (Markdown pipe tables, readable in the .txt too) between `[[table]]` and `[[end table]]`, instead of as scrambled cell fragments; a table running on to the next page is one table.
-- Standards: tables of contents are tagged `[[contents]]` (their entries are no longer taken for section headings), and bitstream syntax tables (`for (…) {`, `avatarCount 16 uimsbf`) are kept as code with their columns.
 
 ## [0.5.0] — 2026-11-29
-### Changed (project)
-- First public release: feedback link in the help screen, `okra --help` and the READMEs; issue templates for bug reports and suggestions.
-### Fixed
-- Born-digital PDFs made with TeX: accented letters are whole again (`Télécom`, `Université`, `San Martín` instead of `Tel´ ecom`, `Universite ´`, `Mart ´ın`).
-- Scientific papers: running headers and footers (`VOLUME 9, 2021 75189`, author/title lines) are no longer in the text, and printed page numbers at the page corners (also 5-digit, `6 of 18`) are used for the page markers. Chinese patent raster copies: the running header is removed too.
-- Born-digital PDFs with hidden text (figures embedded as whole cropped pages) no longer get that text duplicated in the output.
-- Windows: no more "Number of remaining pixels = 0" flooding the terminal (Tesseract's image library was built in its debug configuration; now always optimised, and its messages are silenced).
-- edrex files: in the output PDF the edits are now selected and copied in the place where they belong, together with the surrounding text.
-
-### Changed
-- Text files: the explanation at the top lists only the markers the file uses (no claim notes in a paper, no bibliography notes in a patent); the note on backticks only in Markdown.
-- Terminal UI: in resize mode, ←/→ move the vertical divider by one column (was 5% of the window width).
-- Terminal UI: file names in the queue are left-aligned over their progress bars.
-
 ### Added
 - Program code set in a monospace font (such as the XML schemas in ISO standards) is kept as written, with its line breaks and indentation, between `[[code]]` and `[[end code]]` (a fenced block in Markdown).
 - A plain-text log file, `okra.log`, next to the state database: per file the folder it was found in, when it was detected, started and finished, pages OCR'd or born-digital, dithering, language and the files written.
@@ -106,37 +83,37 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - Optional, best effort: flowcharts on drawing sheets as mermaid diagrams in the text files (`--mermaid`, or `g` in the terminal UI). Boxes and their texts are found reliably, most arrows in clean charts; each diagram carries a comment saying it is an uncertain machine reading.
 - Drawing sheets are tagged `[[drawing sheet 3/7]]` in the text files and described in one line: their figures, a legend of the reference signs on them with the terms the description gives them (`12 first detection unit`), and their labels, instead of OCR fragments. Born-digital publications get their drawing sheets OCR'd for this.
 - The log and `okra process` show, per file, the processing time and the time since it was queued (`12 s (since queued 1 min 05 s)`), and note edrex files.
+### Changed
+- First public release: feedback link in the help screen, `okra --help` and the READMEs; issue templates for bug reports and suggestions.
+- Text files: the explanation at the top lists only the markers the file uses (no claim notes in a paper, no bibliography notes in a patent); the note on backticks only in Markdown.
+- Terminal UI: in resize mode, ←/→ move the vertical divider by one column (was 5% of the window width).
+- Terminal UI: file names in the queue are left-aligned over their progress bars.
+### Fixed
+- Born-digital PDFs made with TeX: accented letters are whole again (`Télécom`, `Université`, `San Martín` instead of `Tel´ ecom`, `Universite ´`, `Mart ´ın`).
+- Scientific papers: running headers and footers (`VOLUME 9, 2021 75189`, author/title lines) are no longer in the text, and printed page numbers at the page corners (also 5-digit, `6 of 18`) are used for the page markers. Chinese patent raster copies: the running header is removed too.
+- Born-digital PDFs with hidden text (figures embedded as whole cropped pages) no longer get that text duplicated in the output.
+- Windows: no more "Number of remaining pixels = 0" flooding the terminal (Tesseract's image library was built in its debug configuration; now always optimised, and its messages are silenced).
+- edrex files: in the output PDF the edits are now selected and copied in the place where they belong, together with the surrounding text.
 
 ## [0.4.0] — 2026-11-27
 ### Added
 - Monitored directories can be patterns: `~` for the home folder (also on Windows), `foo*` (folders beginning with foo), `foo/*` (one level under foo), `foo/*/*` (two levels), `foo/**` (any depth inside foo). New matching folders are picked up within 30 seconds. Works in the terminal UI, `--dir` and `okra watch` (quote patterns on the command line).
 - Terminal UI: Tab completes the path in the add-directory prompt and lists the matching folders; patterns show how many folders they match.
 - Forward slashes work as path separators on Windows.
-
 ### Fixed
 - The number of cores is capped at what the machine has (setting, `+` key, `--cores`).
 
 ## [0.3.0] — 2026-11-27
+### Added
+- Terminal UI: `?` opens a help screen (what okra does, keys, commands, things to know). `okra --help` shows the same overview and notes; `okra -h` a short summary.
+### Changed
+- Terminal UI: keys are highlighted. The settings have their own pane showing each key and value (`l` language, `t` txt, `m` md, `n` Markdown name, `+/-` cores), and these keys work from any pane; Tab cycles Directories, Queue and Log.
 ### Fixed
 - EP "edrex" files (scans with a text header and the applicant's edits as text) are OCR'd again instead of being taken for born-digital files. Each edit is merged into the scanned line where it belongs; the purple-blue edit marks (bars, crosses) stay visible but are left out of the text files and okra's text layer, and can't be selected or copied. Running headers that vary (`*AMENDED*`, `CLAIMS`), page numbers in odd places and double-spaced paragraphs are handled better on all scans.
 - `okra process FILE -o OUT` uses all cores (pages in parallel), like in-place processing.
 - Dithered scans (thin type full of white pinholes, common at the EPO) are detected per page and their ink is thickened before OCR: on a test pamphlet word accuracy rose from 87% to 96.5% and all paragraph numbers are read correctly. Clean scans are unchanged.
 
-### Added
-- Terminal UI: `?` opens a help screen (what okra does, keys, commands, things to know). `okra --help` shows the same overview and notes; `okra -h` a short summary.
-
-### Changed
-- Terminal UI: keys are highlighted. The settings have their own pane showing each key and value (`l` language, `t` txt, `m` md, `n` Markdown name, `+/-` cores), and these keys work from any pane; Tab cycles Directories, Queue and Log.
-
 ## [0.2.0] — 2026-11-26
-### Changed
-- `.txt` and Markdown: page and column breaks are inline markers `[[page N]]`, `[[cover page N]]`, `[[col. N]]` where the page or column begins (in backticks in Markdown), the same for every break. A paragraph that runs over a page break now stays whole, like one over a column break, and a word split across the break is rejoined with the marker after it. No more form feeds or `## Page N` / `### Column N` headings. Both files start with a one-line `<!-- … -->` comment that explains the markers (hidden when Markdown is rendered).
-
-### Fixed
-- Text output: a hyphen at a line end is kept when the document writes that word with a hyphen elsewhere (`discontiguously-arranged`, `prior-art`), instead of gluing the parts together.
-- OCR: claim steps read as `¢)` are written `c)`, and a closing quote read as `™` after an opening `“` is written `”`.
-- Text layer: search and selection highlights now cover whole words in Chrome/Edge (the space after each word is positioned separately).
-
 ### Added
 - Portable downloads: `okra-<version>-macos-arm64.zip` and `okra-<version>-windows-x64.zip` with everything needed (OCR models, pdfium, on Windows the Visual C++ runtime), a README and the third-party license notices. No installation or admin rights.
 - Terminal UI: the key help is shorter and wraps onto a second line on narrow terminals; if it still doesn't fit, it ends with `…`.
@@ -153,6 +130,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - Project renamed from `ocrauto` to `okra`.
 - `--text txt,md|none` chooses the text outputs (default `txt`); the Markdown file (`## Page N` headings, escaped markup) is named by `--md-name md|md.txt|_md.txt`.
 - `okra process FILE [-o OUT] [-l LANG]` (now `-l auto|eng|deu|fra|jpn|kor|chi_sim|chi_tra`): OCRs a PDF with Tesseract and writes a searchable PDF (invisible text layer in reading order, pages unchanged) and a `.txt`. Old invisible OCR layers are replaced; pages with visible text (born-digital) are not OCR'd, their text is extracted.
+### Changed
+- `.txt` and Markdown: page and column breaks are inline markers `[[page N]]`, `[[cover page N]]`, `[[col. N]]` where the page or column begins (in backticks in Markdown), the same for every break. A paragraph that runs over a page break now stays whole, like one over a column break, and a word split across the break is rejoined with the marker after it. No more form feeds or `## Page N` / `### Column N` headings. Both files start with a one-line `<!-- … -->` comment that explains the markers (hidden when Markdown is rendered).
+### Fixed
+- Text output: a hyphen at a line end is kept when the document writes that word with a hyphen elsewhere (`discontiguously-arranged`, `prior-art`), instead of gluing the parts together.
+- OCR: claim steps read as `¢)` are written `c)`, and a closing quote read as `™` after an opening `“` is written `”`.
+- Text layer: search and selection highlights now cover whole words in Chrome/Edge (the space after each word is positioned separately).
 
 ## [0.1.0] — 2026-11-25
 ### Added
