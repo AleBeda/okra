@@ -3,6 +3,10 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- `docs/PERFORMANCE.md`: measured accuracy per language on scans of known text, robustness to skew, low resolution, specks, distortion, JPEG and fax-like scans (chart and table), claim detection and speed; linked from the README.
+### Fixed
+- README: originals go to an `ORIGINALS` folder (since 0.7.0), not next to the file.
 
 ## [0.7.1] — 2026-12-01
 ### Added

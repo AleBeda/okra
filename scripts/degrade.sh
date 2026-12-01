@@ -9,6 +9,7 @@
 #
 # Usage: scripts/degrade.sh            all samples
 #        ONLY=kor scripts/degrade.sh   one language
+#        ARTEFACT=noise scripts/degrade.sh   one artefact
 set -uo pipefail
 cd "$(dirname "$0")/.."
 cargo build -q --release
@@ -18,25 +19,36 @@ EVAL=target/release/examples/ocr_eval
 OUT=tests/derived/degrade/$(date +%Y%m%d-%H%M%S)
 mkdir -p "$OUT"
 
-# language, publication, first page, last page (description pages).
+# language, pages: PDF:first-last, several joined with + (description pages).
 SAMPLES="
-eng tests/corpus/ep/EP1058924B1.pdf 3 12
-deu tests/corpus/de/DE102023124586A1.pdf 3 12
-chi_sim tests/corpus/hk/HK40068085A.pdf 5 14
-jpn tests/corpus/jp/JP7698797B2.pdf 3 12
-kor tests/corpus/kr/KR20250078468A.pdf 6 15
+eng tests/corpus/ep/EP1058924B1.pdf:3-12
+deu tests/corpus/de/DE102023124586A1.pdf:3-12
+fra tests/corpus/fr/EP_4024803_A1.pdf:6-9+tests/corpus/fr/EP_4024803_A1.pdf:12-12+tests/corpus/fr/EP_4024803_A1.pdf:19-19
+chi_sim tests/corpus/hk/HK40068085A.pdf:5-14
+jpn tests/corpus/jp/JP7698797B2.pdf:3-12
+kor tests/corpus/kr/KR20250078468A.pdf:6-15
 "
 # artefact, level, render dpi, ImageMagick operations on each 300-dpi (or lower) page.
+# Noise (owner): single black pixels at random, one speck per N characters of a typical
+# patent page (5,000 characters), at the variant's resolution (`noise150`, `noise120`:
+# the same specks are larger next to the characters).
 VARIANTS="
 clean|0|300|
-skew|1|300|-background white -rotate 1
-skew|2|300|-background white -rotate 2
-skew|4|300|-background white -rotate 4
+skew|1|300|-background white -rotate 1 FIT
+skew|2|300|-background white -rotate 2 FIT
+skew|4|300|-background white -rotate 4 FIT
 dpi|200|200|
 dpi|150|150|
 dpi|120|120|
-noise|1|300|-attenuate 0.15 +noise Impulse -threshold 55%
-noise|2|300|-attenuate 0.35 +noise Impulse -threshold 55%
+noise|20|300|PEPPER 20
+noise|5|300|PEPPER 5
+noise|1|300|PEPPER 1
+noise150|20|150|PEPPER 20
+noise150|5|150|PEPPER 5
+noise150|1|150|PEPPER 1
+noise120|20|120|PEPPER 20
+noise120|5|120|PEPPER 5
+noise120|1|120|PEPPER 1
 distortion|1|300|-background white -wave 4x1400 -distort Barrel 0,0,0.015,1
 distortion|2|300|-background white -wave 9x1100 -distort Barrel 0,0,0.03,1
 fax|200|200|-threshold 60% -type bilevel
@@ -44,22 +56,42 @@ jpeg|30|300|-quality 30
 jpeg|15|300|-quality 15
 "
 printf 'lang\tartefact\tlevel\tsecs\tcer\tprecision\trecall\tf1\tparanum\n' > "$OUT/scores.tsv"
-echo "$SAMPLES" | while read -r lang pdf first last; do
+echo "$SAMPLES" | while read -r lang spec; do
   [[ -z $lang ]] && continue
   [[ -n ${ONLY:-} && $lang != "$ONLY" ]] && continue
   d="$OUT/$lang"; mkdir -p "$d/pages"
-  pdfseparate -f "$first" -l "$last" "$pdf" "$d/pages/p-%03d.pdf"
-  pdfunite "$d"/pages/p-*.pdf "$d/original.pdf"
+  k=0
+  for part in ${spec//+/ }; do
+    pdf=${part%:*} range=${part##*:}
+    k=$((k + 1))
+    pdfseparate -f "${range%-*}" -l "${range#*-}" "$pdf" "$d/pages/s$k-p-%03d.pdf"
+  done
+  pdfunite "$d"/pages/s*-p-*.pdf "$d/original.pdf"
   "$OKRA" process "$d/original.pdf" --text txt -o "$d/ref.pdf" </dev/null >/dev/null 2>"$d/ref.err"
   case $lang in chi_sim|chi_tra|jpn|kor) cjk=--cjk;; *) cjk=;; esac
   echo "$VARIANTS" | while IFS='|' read -r art level dpi ops; do
     [[ -z $art ]] && continue
+    [[ -n ${ARTEFACT:-} && $art != "$ARTEFACT" ]] && continue
     v="$d/$art-$level"; mkdir -p "$v"
     pdftoppm -r "$dpi" -gray -png "$d/original.pdf" "$v/p"
     ext=png; [[ $art == jpeg ]] && ext=jpg
     for img in "$v"/p-*.png; do
-      # shellcheck disable=SC2086
-      magick "$img" $ops "${img%.png}.v.$ext"
+      if [[ $ops == PEPPER* ]]; then
+        read -r w h < <(magick identify -format "%w %h" "$img")
+        python3 -I scripts/pepper.py "$w" "$h" "${ops#PEPPER }" "${img%.png}.mask.pbm"
+        magick "$img" "${img%.png}.mask.pbm" -compose Multiply -composite "${img%.png}.v.$ext"
+      else
+        # Back to the page's size: a skewed or curled scan keeps its paper size (ImageMagick
+        # enlarges the canvas to fit rotated corners and waves). Skew (FIT): the turned page
+        # is scaled into the paper, as when a sheet lies crooked on a larger scanner glass;
+        # cropping would cut off its margins and corners.
+        read -r w h < <(magick identify -format "%w %h" "$img")
+        fit=""
+        if [[ $ops == *FIT ]]; then ops=${ops% FIT}; fit="-resize ${w}x${h}"; fi
+        # shellcheck disable=SC2086
+        # +repage: rotate and wave leave a page offset that shifts the image in the PDF.
+        magick "$img" $ops +repage $fit +repage -gravity center -background white -extent "${w}x${h}" +repage "${img%.png}.v.$ext"
+      fi
     done
     magick "$v"/p-*.v.$ext -density "$dpi" -units PixelsPerInch "$v/image.pdf"
     t0=$(date +%s)

@@ -1,11 +1,15 @@
 # okra
 
-Automatic batch OCR for PDF files (mainly patent publications) that appear in monitored directories. Each processed `X.pdf` becomes a searchable PDF with the same name. A metadata-identical backup `X.ORIG.pdf` and a plain-text `X.txt` (reading order, paragraph numbers kept, line numbers removed) are written next to it.
+Automatic batch OCR for PDF files (mainly patent publications) that appear in monitored directories. Each processed `X.pdf` becomes a searchable PDF with the same name. A metadata-identical backup `X.ORIG.pdf` goes to an `ORIGINALS` folder next to it (configurable), and a plain-text `X.txt` (reading order, paragraph numbers kept, line numbers removed) is written next to it.
 
 Status: **early development**. See `docs/PROGRESS.md`.
 
 - Platforms: macOS 26, Windows 11 (user mode)
 - Languages: English (default), German, French, Japanese, Korean, Chinese (Simplified and Traditional)
+
+## Performance
+
+On scans of known text, okra reads 92–100% of the words correctly depending on language and document (Chinese, Korean and German at the top); skew up to 4°, scans down to 120 dpi, JPEG and fax-like scans hardly change that, and all 651 claims of 25 hand-counted documents are found. Charts, tables and speed: [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 
 ## Install
 
@@ -13,7 +17,7 @@ Download `okra-<version>-macos-arm64.zip` or `okra-<version>-windows-x64.zip` fr
 
 ```
 okra                          # terminal UI: watch folders, progress, settings
-okra process X.pdf ...        # OCR in place: X.pdf + X.ORIG.pdf + X.txt
+okra process X.pdf ...        # OCR in place: X.pdf + ORIGINALS/X.ORIG.pdf + X.txt
 okra watch DIR ...            # watch folders without the UI
 okra forget --all             # retry failed and dismissed files
 ```
