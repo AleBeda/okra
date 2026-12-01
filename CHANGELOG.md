@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.7.3] — 2026-12-01
 ### Added
 - Figure labels on drawing sheets are tags (`[[FIG. 3]]`, `[[FIG. 6AA]]`), as printed (`4d`, `3Q2`), so a figure can be found apart from the description's mentions of it; an annotation printed with the label stays with it (`[[FIG. 3]] (Prior Art)`).
 - Flowcharts: each box shows its printed number (`300: CHOOSE …`).
