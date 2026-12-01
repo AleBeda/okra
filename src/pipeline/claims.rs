@@ -131,6 +131,10 @@ fn opener(text: &str) -> Option<String> {
 /// (`[Revendication 3]`, `【請求項3】`, `[청구항 3]`), not just a number.
 fn word_label(text: &str) -> bool {
     let t = text.trim_start();
+    // Also the CJK label words without their opening bracket (OCR lost it: `請求項8】`).
+    if t.starts_with("請求項") || t.starts_with("청구항") {
+        return true;
+    }
     let Some(rest) = t.strip_prefix(['[', '【']) else {
         return false;
     };
@@ -380,6 +384,14 @@ pub fn leading_number(text: &str) -> Option<u32> {
             return digits(t[i + label.len()..].trim_start()).map(|(n, _)| n);
         }
     }
+    // `請求項8】如請求項7之設備`: OCR lost the opening bracket (TW scans); the closing one
+    // right after the number keeps out references (`如請求項7之`).
+    if let Some(rest) = t.strip_prefix("請求項")
+        && let Some((n, len)) = digits(rest)
+        && rest[len..].starts_with('】')
+    {
+        return Some(n);
+    }
     // The claims heading glued on by OCR (`Claims 1. A mobile robot`).
     let t = [
         "Claims",
@@ -516,6 +528,8 @@ mod tests {
             Some(1)
         );
         assert_eq!(leading_number("CLAIMS: 1. A method"), Some(1));
+        assert_eq!(leading_number("請求項8】如請求項7之設備"), Some(8));
+        assert_eq!(leading_number("請求項7之設備"), None);
         assert_eq!(leading_number("[Revendication 3] Matériau selon"), Some(3));
         // `[1]` numbers paragraphs in KR WO publications: not a claim number.
         assert_eq!(leading_number("[12] A method according to claim 1"), None);

@@ -449,8 +449,10 @@ pub fn continues_page(prev: &[Line], next: &[Line]) -> bool {
         return false;
     }
     // A claim starts a paragraph (HK40075306B: the claims page is not the end of the CN
-    // front page, whose last line `CN 115148217 B` reaches the right edge).
-    if crate::pipeline::claims::leading_number(&next[0].text()).is_some() {
+    // front page, whose last line `CN 115148217 B` reaches the right edge), also after a
+    // heading in the same block (KR: `명 세 서 청구범위 청구항 1`).
+    let block: String = next.iter().map(Line::text).collect::<Vec<_>>().join(" ");
+    if crate::pipeline::claims::leading_number(&block).is_some() {
         return false;
     }
     let Some(last) = prev.last().and_then(|l| l.words.last()) else {

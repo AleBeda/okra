@@ -428,8 +428,27 @@ fn join_pages(pages: &mut [Option<&mut PageLayout>]) -> usize {
         let (Some(prev), Some(next)) = (&before[i - 1], &mut after[0]) else {
             continue;
         };
-        // Drawing sheets and other non-text pages never continue or get continued.
-        if !(prev.evidence.text_page && next.evidence.text_page) {
+        // Drawing sheets and other non-text pages never continue or get continued; a
+        // short page that is no drawing sheet (a description's last page) may continue the
+        // text page before (CN_110262743_B: `不同功能。` ends [0365]).
+        if !(prev.evidence.text_page
+            && (next.evidence.text_page
+                || (next.drawing.is_none() && next.evidence.number_splits > 0)))
+        {
+            continue;
+        }
+        // The page's first paragraph: its first block and the blocks continuing it. One
+        // that starts with a claim never continues the page before (KR: `명 세 서` `청구범위`
+        // `청구항 1` as blocks of their own above the claim's text).
+        let opening: Vec<String> = next
+            .body
+            .iter()
+            .enumerate()
+            .take_while(|(k, b)| *k == 0 || b.continues)
+            .take(4)
+            .flat_map(|(_, b)| b.lines.iter().map(Line::text))
+            .collect();
+        if crate::pipeline::claims::leading_number(&opening.join(" ")).is_some() {
             continue;
         }
         let (Some(last), Some(first)) = (prev.body.last(), next.body.first_mut()) else {
@@ -693,6 +712,11 @@ fn running_lines(pages: &mut [Option<&mut PageLayout>]) {
                 .filter(|c| c.2 >= (1.0 - RUNNING_BAND) * h);
             top.map(|c| (c.0, c.1, true))
                 .chain(bottom.map(|c| (c.0, c.1, false)))
+                // A claim label is no running line, though `청구항 ##` recurs at the top
+                // of claims pages (KR).
+                .filter(|&(b, i, _)| {
+                    crate::pipeline::claims::leading_number(&l.body[b].lines[i].text()).is_none()
+                })
                 .map(|(b, i, t)| (b, i, t, running::key(&l.body[b].lines[i].text())))
                 .filter(|(.., k)| {
                     k.chars().filter(|c| c.is_alphabetic()).count() >= 3
@@ -887,10 +911,25 @@ pub fn analyze(page: &PageText) -> PageLayout {
     let lines: Vec<Line> = all_lines().cloned().collect();
     ev.figure_line = drawings::has_figure_line(&lines);
     if !ev.text_page {
-        return PageLayout {
-            drawing: drawings::sheet(&lines),
-            ..passthrough(ev)
-        };
+        let drawing = drawings::sheet(&lines);
+        let mut out = passthrough(ev);
+        // A short page that is no drawing sheet (the last page of the claims, a few lines)
+        // is still split at claim and paragraph numbers (TW: `風格。` `【請求項39】…` in
+        // one OCR paragraph).
+        if drawing.is_none() {
+            let blocks: Vec<Vec<Line>> = out.body.iter().map(|b| b.lines.clone()).collect();
+            let (blocks, splits) = paragraphs::split_at_numbers(blocks);
+            out.evidence.number_splits = splits;
+            out.body = blocks
+                .into_iter()
+                .map(|lines| Block {
+                    lines,
+                    continues: false,
+                    column_label: None,
+                })
+                .collect();
+        }
+        return PageLayout { drawing, ..out };
     }
     if drawings::is_sheet_page(&lines) {
         return PageLayout {
@@ -952,7 +991,18 @@ pub fn analyze(page: &PageText) -> PageLayout {
         .collect();
     let line_gap = median(line_gaps).map_or(0.0, |g| g.max(0.0));
     let join_gap = (1.5 * normal_gap.max(line_gap)).max(0.3 * line_height);
-    let (hi, fi) = margins::find(&lines, w, h, min_gap);
+    let (mut hi, mut fi) = margins::find(&lines, w, h, min_gap);
+    // A claim label is never page furniture: the header (top down) stops above one, the
+    // footer (bottom up) below one (KR: `청구항 12` `제1항에 있어서,` under the running header,
+    // `청구항 22` above the page number).
+    for side in [&mut hi, &mut fi] {
+        if let Some(k) = side
+            .iter()
+            .position(|&i| crate::pipeline::claims::leading_number(&lines[i].text()).is_some())
+        {
+            side.truncate(k);
+        }
+    }
     let header: Vec<&Line> = hi.iter().map(|&i| &lines[i]).collect();
     let footer: Vec<&Line> = fi.iter().map(|&i| &lines[i]).collect();
     let page_label =
