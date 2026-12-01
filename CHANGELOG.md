@@ -4,6 +4,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 ### Added
+- Terminal UI: while it starts, okra shows `okra <version>: starting` with a dot every half second and names any step that takes longer than a moment (reading the log, watching the folders…). `OKRA_STARTUP_TIMES=1 okra` prints how long each step took, to find out what makes a start slow.
 - `docs/PERFORMANCE.md`: measured accuracy per language on scans of known text, robustness to skew, low resolution, specks, distortion, JPEG and fax-like scans (chart and table), claim detection and speed; linked from the README.
 ### Fixed
 - README: originals go to an `ORIGINALS` folder (since 0.7.0), not next to the file.

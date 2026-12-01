@@ -12,6 +12,7 @@ pub mod job;
 pub mod lineedit;
 pub mod pipeline;
 pub mod sched;
+pub mod startup;
 pub mod state;
 pub mod stitch;
 pub mod tui;

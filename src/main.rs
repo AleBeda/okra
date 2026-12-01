@@ -309,6 +309,8 @@ fn main() -> Result<()> {
     };
     match cli.command {
         None => {
+            let progress = okra::startup::Progress::start(okra::version::VERSION);
+            progress.step("reading the settings");
             let path = cli
                 .settings
                 .clone()
@@ -351,15 +353,18 @@ fn main() -> Result<()> {
                     *field = d.clone();
                 }
             }
+            progress.step("loading the PDF engine");
+            let render = Render::start()?;
+            progress.step("opening okra's state");
             let (sched, events) = scheduler(
                 cli.tessdata,
                 cli.models,
                 cli.state,
                 tui::options(&session),
                 session.effective_cores(),
-                Render::start()?,
+                render,
             )?;
-            tui::run(&sched, &events, session, saved, path.as_deref())?;
+            tui::run(&sched, &events, session, saved, path.as_deref(), progress)?;
         }
         Some(Command::Process {
             input,
