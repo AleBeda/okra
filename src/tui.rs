@@ -142,16 +142,12 @@ pub fn run(
     settings_path: Option<&Path>,
     progress: crate::startup::Progress,
 ) -> Result<()> {
-    progress.step("finding the folders");
     let mut resolved = dirspec::resolve_all(&session.dirs);
     for (d, _) in &resolved {
         fsops::clean_temps(d, STALE_TEMP);
     }
-    progress.step("watching the folders");
     let mut watcher = Watcher::new(resolved.clone(), watch::SETTLE);
-    progress.step("counting files");
     let dir_counts = counts(&resolved, session.dirs.len());
-    progress.step("reading the log");
     let log = sched.log(LOG_ENTRIES);
     let mut view = View {
         settings: session,
