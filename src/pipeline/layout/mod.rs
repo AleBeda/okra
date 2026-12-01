@@ -306,11 +306,17 @@ fn describe_drawings(pages: &mut [Option<&mut PageLayout>]) {
         })
         .collect();
     let mut labels: Vec<Option<(u32, u32)>> = Vec::new();
-    // On how many sheets each word and numeral occurs (running headers recur).
+    // On how many sheets each word and numeral occurs (running headers recur): upright
+    // sheets only, as a turned sheet's header becomes a sideways strip OCR misses.
     let mut counts: HashMap<String, usize> = HashMap::new();
+    let mut upright = 0;
     for l in pages.iter().flatten() {
         if let Some(s) = &l.drawing {
             labels.push(s.label);
+            if l.evidence.rotated != 0 {
+                continue;
+            }
+            upright += 1;
             let mut items: Vec<&String> = s.words.iter().chain(&s.numerals).collect();
             items.sort();
             items.dedup();
@@ -326,7 +332,7 @@ fn describe_drawings(pages: &mut [Option<&mut PageLayout>]) {
         let n = sheets as u32;
         labels = (1..=n).map(|k| Some((k, n))).collect();
     }
-    let recurring = |w: &String| sheets >= 3 && counts.get(w).copied().unwrap_or(0) * 2 > sheets;
+    let recurring = |w: &String| upright >= 3 && counts.get(w).copied().unwrap_or(0) * 2 > upright;
     let mut labels = labels.into_iter();
     for l in pages.iter_mut().flatten() {
         let Some(s) = l.drawing.as_mut() else {

@@ -9,11 +9,25 @@ use std::path::{Path, PathBuf};
 /// Lets the user pick a folder, starting at `start` if it is one. `Ok(None)` if cancelled.
 #[cfg(windows)]
 pub fn pick_folder(start: Option<&Path>) -> Result<Option<PathBuf>> {
+    // The terminal window okra runs in, focused again when the dialog closes: after a
+    // cancel (Esc) Windows otherwise activates another window (owner).
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn GetForegroundWindow() -> *mut std::ffi::c_void;
+        fn SetForegroundWindow(hwnd: *mut std::ffi::c_void) -> i32;
+    }
+    // SAFETY: plain Win32 calls without pointers to our memory; a null handle is skipped.
+    let terminal = unsafe { GetForegroundWindow() };
     let mut dialog = rfd::FileDialog::new().set_title("okra: folder to monitor");
     if let Some(p) = start.filter(|p| p.is_dir()) {
         dialog = dialog.set_directory(p);
     }
-    Ok(dialog.pick_folder())
+    let picked = dialog.pick_folder();
+    if !terminal.is_null() {
+        // SAFETY: as above; the handle came from GetForegroundWindow.
+        unsafe { SetForegroundWindow(terminal) };
+    }
+    Ok(picked)
 }
 
 /// Lets the user pick a folder, starting at `start` if it is one. `Ok(None)` if cancelled.

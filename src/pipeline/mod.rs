@@ -279,10 +279,17 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
             real_words(&text)
         );
     }
+    // Also a drawing sheet whose sideways text OCR read as many garbage lines (a screenshot
+    // turned on the sheet passes for a text page) when OSD is sure it is turned
+    // (US8676707 sheets 24, 27: 270° at confidence 4–5).
+    let upright = layout::analyze(&text);
+    let sure_sideways = osd.is_some_and(|o| (o.2 == 90 || o.2 == 270) && o.3 >= OSD_SURE)
+        && upright.drawing.is_some();
     if kind == PageKind::Scan
         && plan.kind.patent()
-        && osd.is_none_or(|o| o.2 == 90 || o.2 == 270 || o.3 < OSD_SURE)
-        && !layout::analyze(&text).evidence.text_page
+        && ((osd.is_none_or(|o| o.2 == 90 || o.2 == 270 || o.3 < OSD_SURE)
+            && !upright.evidence.text_page)
+            || sure_sideways)
     {
         let base = real_words(&text);
         let mut best: Option<(u32, image::GrayImage, PageText, usize)> = None;
@@ -303,10 +310,12 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         // the upright reading lacks (more "words" alone can be noise read sideways:
         // US6049854 sheet 8; and noise can pass for a sheet label `138/151`: KR B1).
         let labels = |t: &PageText| layout::analyze(t).drawing.map_or(0, |d| d.figures.len());
+        // When OSD is sure, a turn that reads more words with a figure label line (`FIG.
+        // 24` over a sideways screenshot, which reads as a text page: no sheet, no labels).
         if let Some((turn, img, t, n)) = best
             && n >= 3
-            && 2 * n >= 3 * base.max(1)
-            && labels(&t) > labels(&text)
+            && ((2 * n >= 3 * base.max(1) && labels(&t) > labels(&text))
+                || (sure_sideways && n > base && layout::analyze(&t).evidence.figure_line))
         {
             (image, text, rotated) = (img, t, turn);
         }
