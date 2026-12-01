@@ -238,4 +238,5 @@
 - 2026-12-01: Startup progress simplified (owner, after measuring on the ThinkPad: "loading the PDF engine" 1.1 s on the first run, then all steps ~0 s; the ~6 s pass before okra runs, likely Windows Defender scanning the program): only `okra <version>: starting` and the dots; step names and `OKRA_STARTUP_TIMES` removed.
 - 2026-12-01: 0.7.3 content (ADR-0076): figure tags and the figure-letter repair, chart box words/numbers/number and word repairs, small-formula repairs and `pipeline/repair/`; showcase edits on the local branch `showcase-review` until the owner approves. Owner's Windows measurement: `okra --version` 6.3 s (Defender scanning the executable; no exclusion possible, local drive) → ONNX Runtime as a DLL loaded on demand next.
 - 2026-12-01: **0.7.3** (owner): figure tags, chart box numbers and words, small-formula repairs, simpler startup line.
+- 2026-12-01: `.github/workflows/spike-packaging.yml` removed (owner): the packaging spike is long superseded by the release workflow, and it ran on every tag push; `spikes/packaging/` kept as the record.
 
