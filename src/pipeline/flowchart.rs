@@ -191,8 +191,8 @@ pub fn detect_at(img: &GrayImage, text: &PageText, ink_level: u8) -> Option<Flow
         ];
         clear(&mut rest, w, h, grow(&b, 2, w, h));
     }
-    let edges = connect(&rest, w, h, &nodes, &words, &used);
-    let mut edges = edges;
+    let mut edges = connect(&rest, w, h, &nodes, &words, &used);
+    edges.extend(floating_arrows(&rest, w, h, &nodes, &edges));
     edges.sort_by_key(|e| (e.from, e.to));
     edges.dedup_by_key(|e| (e.from, e.to));
     // Boxes with neither text nor edges (circled connector letters, stray loops) go.
@@ -249,6 +249,112 @@ pub fn detect_at(img: &GrayImage, text: &PageText, ink_level: u8) -> Option<Flow
 const SPUR: usize = 22;
 /// How near a line end must come to a box to connect to it, pixels.
 const ATTACH: u32 = OUTLINE + TOUCH + 8;
+
+/// A floating arrow's ends may lie this far from the boxes it joins, pixels (300 dpi).
+const FLOAT_GAP: u32 = 110;
+
+/// Arrows drawn in the gap between two boxes without touching either (USPTO drawings: a
+/// column of boxes with a short `↓` between each pair, Fig. 9 of US8676707), which the line
+/// tracer drops as too short: a small, thin piece of connector ink with an arrowhead lying
+/// between a box above and one below it (or left and right), within both boxes' span, joins
+/// them in the arrowhead's direction. Only for pairs not joined already.
+fn floating_arrows(rest: &[bool], w: u32, h: u32, nodes: &[Node], have: &[Edge]) -> Vec<Edge> {
+    let mut out: Vec<Edge> = Vec::new();
+    let joined = |a: usize, b: usize, out: &[Edge]| {
+        have.iter()
+            .chain(out)
+            .any(|e| (e.from == a && e.to == b) || (e.from == b && e.to == a))
+    };
+    for comp in components(rest, w, h, true) {
+        if comp.len() < 20 {
+            continue;
+        }
+        let x0 = comp.iter().map(|p| p.0).min().unwrap();
+        let x1 = comp.iter().map(|p| p.0).max().unwrap() + 1;
+        let y0 = comp.iter().map(|p| p.1).min().unwrap();
+        let y1 = comp.iter().map(|p| p.1).max().unwrap() + 1;
+        let (cw, ch) = (x1 - x0, y1 - y0);
+        // At least twice as long as wide (an arrow with its head: 21 × 63 px).
+        let vertical = (25..=400).contains(&ch) && cw * 2 <= ch;
+        let horizontal = (25..=400).contains(&cw) && ch * 2 <= cw;
+        if !vertical && !horizontal {
+            continue;
+        }
+        let (cx, cy) = ((x0 + x1) / 2, (y0 + y1) / 2);
+        // The nearest box on each side, within the gap and across the arrow's line.
+        let nearest = |before: bool| -> Option<usize> {
+            nodes
+                .iter()
+                .enumerate()
+                .filter(|(_, n)| {
+                    let b = n.bbox;
+                    if vertical {
+                        (b[0]..b[2]).contains(&cx)
+                            && if before {
+                                b[3] <= y0 + 4 && y0 - b[3].min(y0) <= FLOAT_GAP
+                            } else {
+                                b[1] + 4 >= y1 && b[1].max(y1) - y1 <= FLOAT_GAP
+                            }
+                    } else {
+                        (b[1]..b[3]).contains(&cy)
+                            && if before {
+                                b[2] <= x0 + 4 && x0 - b[2].min(x0) <= FLOAT_GAP
+                            } else {
+                                b[0] + 4 >= x1 && b[0].max(x1) - x1 <= FLOAT_GAP
+                            }
+                    }
+                })
+                .min_by_key(|(_, n)| {
+                    let b = n.bbox;
+                    match (vertical, before) {
+                        (true, true) => y0.saturating_sub(b[3]),
+                        (true, false) => b[1].saturating_sub(y1),
+                        (false, true) => x0.saturating_sub(b[2]),
+                        (false, false) => b[0].saturating_sub(x1),
+                    }
+                })
+                .map(|(k, _)| k)
+        };
+        let (Some(a), Some(b)) = (nearest(true), nearest(false)) else {
+            continue;
+        };
+        if a == b || joined(a, b, &out) {
+            continue;
+        }
+        // The arrowhead: the end third with the wider spread of ink.
+        let spread = |lo: u32, hi: u32| -> u32 {
+            let pts = comp.iter().filter(|p| {
+                let v = if vertical { p.1 } else { p.0 };
+                (lo..hi).contains(&v)
+            });
+            let (mut mn, mut mx) = (u32::MAX, 0);
+            for p in pts {
+                let v = if vertical { p.0 } else { p.1 };
+                mn = mn.min(v);
+                mx = mx.max(v);
+            }
+            mx.saturating_sub(mn)
+        };
+        let (lo, hi) = if vertical { (y0, y1) } else { (x0, x1) };
+        let third = (hi - lo) / 3;
+        let (start, end) = (spread(lo, lo + third), spread(hi - third, hi));
+        // An arrowhead is required: one end at least 8 px wide and twice as wide as the
+        // other (a plain line between a screenshot's panels has none: DE102023124586A1).
+        let (head, tail) = (start.max(end), start.min(end));
+        if head < 8 || head < 2 * tail.max(2) {
+            continue;
+        }
+        let backwards = start > end;
+        let (from, to) = if backwards { (b, a) } else { (a, b) };
+        out.push(Edge {
+            from,
+            to,
+            label: None,
+            directed: true,
+        });
+    }
+    out
+}
 
 /// Which side of a box a line meets.
 #[derive(Debug, Clone, Copy, PartialEq)]
