@@ -45,7 +45,17 @@ const HEADING_REACH: usize = 3;
 
 /// The claim sets: each a list of (paragraph index, claim number) of its claim starts.
 pub fn claim_sets(texts: &[&str]) -> Vec<Vec<(usize, u32)>> {
-    let numbers: Vec<Option<u32>> = texts.iter().map(|t| leading_number(t)).collect();
+    let mut numbers: Vec<Option<u32>> = texts.iter().map(|t| leading_number(t)).collect();
+    // Claim 1 whose number OCR lost, keeping its full stop (`. An optical see-through …`),
+    // when the next numbered paragraph is claim 2 (EP13817261 CLMSABEX).
+    for i in 0..texts.len() {
+        if numbers[i].is_none()
+            && texts[i].trim_start().starts_with(". ")
+            && numbers[i + 1..].iter().flatten().next() == Some(&2)
+        {
+            numbers[i] = Some(1);
+        }
+    }
     let mut sets = Vec::new();
     let mut i = 0;
     while i < texts.len() {
@@ -75,7 +85,24 @@ pub fn claim_sets(texts: &[&str]) -> Vec<Vec<(usize, u32)>> {
                     run.push((j, expected))
                 }
                 Some(1) => break,
-                Some(n) if (expected..=expected + MISSING).contains(&n) => run.push((j, n)),
+                Some(n) if (expected..=expected + MISSING).contains(&n) => {
+                    // A gap (`28.` … `31.`): unnumbered paragraphs in it that start with a
+                    // capital after a finished claim and refer back (owner) fill it, if there
+                    // are exactly as many as missing numbers (`There system of claim 27`).
+                    let from = run.last().unwrap().0 + 1;
+                    let fill: Vec<usize> = (from..j)
+                        .filter(|&k| {
+                            numbers[k].is_none()
+                                && texts[k - 1].trim_end().ends_with(['.', '。'])
+                                && texts[k].chars().next().is_some_and(char::is_uppercase)
+                                && refers_back(texts[k])
+                        })
+                        .collect();
+                    if n > expected && fill.len() == (n - expected) as usize {
+                        run.extend(fill.into_iter().zip(expected..));
+                    }
+                    run.push((j, n))
+                }
                 None if comma_number(texts[j]) == Some(expected) => run.push((j, expected)),
                 // The number lost entirely (owner): after a finished claim, a paragraph that
                 // opens like the run's dependent claims (`The display … of claim 21`) and
@@ -490,6 +517,33 @@ mod tests {
         ];
         assert_eq!(claim_starts(&texts)[4], Some(4));
         assert_eq!(claim_starts(&texts)[5], Some(5));
+    }
+
+    #[test]
+    fn unnumbered_claims_that_fill_a_gap_exactly() {
+        let texts = [
+            "Claims",
+            "1. A display comprising a lens.",
+            "2. The display of claim 1, wherein the lens is curved.",
+            "There system of claim 2, where the lens is flat.",
+            "There system of claim 2, where the lens is thin.",
+            "5. The display of claim 4, wherein the lens is glass.",
+        ];
+        assert_eq!(
+            claim_starts(&texts),
+            [None, Some(1), Some(2), Some(3), Some(4), Some(5)]
+        );
+    }
+
+    #[test]
+    fn claim_one_without_its_number() {
+        let texts = [
+            ". An optical display comprising a lens.",
+            "a. a microdisplay;",
+            "2. The display of claim 1, wherein the lens is curved.",
+            "3. The display of claim 2, wherein the lens is flat.",
+        ];
+        assert_eq!(claim_starts(&texts), [Some(1), None, Some(2), Some(3)]);
     }
 
     #[test]
