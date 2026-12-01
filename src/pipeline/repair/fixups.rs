@@ -13,6 +13,22 @@ use std::collections::HashMap;
 pub fn ocr(page: &mut PageText) -> usize {
     let mut changed = 0;
     for line in page.paragraphs.iter_mut().flat_map(|p| p.lines.iter_mut()) {
+        // Small-formula repairs (`log,(4` → `log₂(4`): `formula_fixes`.
+        let mut i = 0;
+        while i < line.words.len() {
+            let next = line.words.get(i + 1).map(|w| w.text.clone());
+            if let Some((fixed, joined)) =
+                super::formulas::log_word(&line.words[i].text, next.as_deref())
+            {
+                line.words[i].text = fixed;
+                if joined {
+                    let gone = line.words.remove(i + 1);
+                    line.words[i].x1 = line.words[i].x1.max(gone.x1);
+                }
+                changed += 1;
+            }
+            i += 1;
+        }
         let mut open = false;
         for w in &mut line.words {
             let mut text = match w.text.as_str() {
@@ -243,5 +259,66 @@ mod tests {
         // Not in a language that writes compounds joined.
         assert!(!keep_hyphen(&c, "time", "varying", false));
         assert!(!c.contains_key("embodi"));
+    }
+}
+
+/// Whether `a` and `b` differ by one inserted, deleted or replaced character.
+fn one_edit(a: &str, b: &str) -> bool {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let (s, l) = if a.len() <= b.len() {
+        (&a, &b)
+    } else {
+        (&b, &a)
+    };
+    if l.len() - s.len() > 1 || a == b {
+        return false;
+    }
+    let p = s.iter().zip(l.iter()).take_while(|(x, y)| x == y).count();
+    if s.len() == l.len() {
+        s[p + 1..] == l[p + 1..]
+    } else {
+        s[p..] == l[p + 1..]
+    }
+}
+
+/// A word OCR garbled by one letter, repaired from the same page (owner: consistency): a
+/// word of five or more letters seen once on the page, with exactly one word one letter
+/// away that the page has at least twice (`POQINTS` beside two `POINTS`: US8867847
+/// FIG. 3). `counts`: the page's words and how often each occurs.
+pub fn page_word(word: &str, counts: &HashMap<String, usize>) -> Option<String> {
+    let core = word.trim_matches(|c: char| !c.is_alphanumeric());
+    if core.chars().count() < 5
+        || !core.chars().all(char::is_alphabetic)
+        || counts.get(core).copied().unwrap_or(0) > 1
+    {
+        return None;
+    }
+    let mut near = counts
+        .iter()
+        .filter(|(w, n)| **n >= 2 && w.chars().all(char::is_alphabetic) && one_edit(core, w));
+    let (best, _) = near.next()?;
+    if near.next().is_some() {
+        return None;
+    }
+    Some(word.replacen(core, best, 1))
+}
+
+#[cfg(test)]
+mod page_word_tests {
+    use super::*;
+
+    #[test]
+    fn a_garbled_word_from_the_page() {
+        let counts: HashMap<String, usize> =
+            [("POINTS", 3), ("POQINTS", 1), ("BOUNDARY", 3), ("MODEL", 3)]
+                .iter()
+                .map(|(w, n)| (w.to_string(), *n))
+                .collect();
+        assert_eq!(page_word("POQINTS", &counts), Some("POINTS".into()));
+        assert_eq!(page_word("POINTS", &counts), None);
+        assert_eq!(page_word("MODE", &counts), None);
+        assert!(
+            one_edit("POQINTS", "POINTS") && one_edit("MODEL", "MODAL") && !one_edit("AB", "BA")
+        );
     }
 }

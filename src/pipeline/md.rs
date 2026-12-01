@@ -58,6 +58,26 @@ impl MdName {
 /// Escapes inline markup characters, and (`line_start`) line starts that would make a
 /// heading, quote, list item or rule.
 fn escape(line: &str, line_start: bool) -> String {
+    let out = escape_markup(line, line_start);
+    // Figure tags in drawing-sheet lines (`[[FIG. 3]]`) in backticks like the other tags.
+    if !out.contains("[[FIG. ") {
+        return out;
+    }
+    let mut res = String::with_capacity(out.len() + 8);
+    let mut rest = out.as_str();
+    while let Some(i) = rest.find("[[FIG. ") {
+        let Some(j) = rest[i..].find("]]") else { break };
+        res.push_str(&rest[..i]);
+        res.push('`');
+        res.push_str(&rest[i..i + j + 2]);
+        res.push('`');
+        rest = &rest[i + j + 2..];
+    }
+    res.push_str(rest);
+    res
+}
+
+fn escape_markup(line: &str, line_start: bool) -> String {
     let mut out = String::with_capacity(line.len());
     for c in line.chars() {
         if matches!(c, '\\' | '*' | '_' | '`' | '<' | '|') {
@@ -81,6 +101,14 @@ fn escape(line: &str, line_start: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn figure_tags_in_backticks() {
+        assert_eq!(
+            escape("[[FIG. 3]] (Prior Art). Words: a_b", false),
+            "`[[FIG. 3]]` (Prior Art). Words: a\\_b"
+        );
+    }
     use crate::pipeline::txt::tests::{block, layout, line};
 
     #[test]

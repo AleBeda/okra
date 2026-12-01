@@ -4,7 +4,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 ### Added
+- Figure labels on drawing sheets are tags (`[[FIG. 3]]`, `[[FIG. 6AA]]`), as printed (`4d`, `3Q2`), so a figure can be found apart from the description's mentions of it; an annotation printed with the label stays with it (`[[FIG. 3]] (Prior Art)`).
+- Flowcharts: each box shows its printed number (`300: CHOOSE …`).
 - `docs/SHOWCASE.md`: real examples of the Markdown output (page and column markers, claims and the claim tree, formulas, drawing sheets, flowcharts as Mermaid), each with a snippet of the original page; linked from the README.
+### Changed
+- Terminal UI: the start shows only `okra <version>: starting` and the dots (no step names); `OKRA_STARTUP_TIMES` is gone.
+### Fixed
+- Flowcharts in scans: box texts keep their short words (`to`, `of`, `and`, `for`) and their word order; a box number OCR misread is repaired from the chart's sequence (`390` → `320`), and a word garbled by one letter from the same word elsewhere on the page (`POQINTS` → `POINTS`).
+- Figure labels whose letters OCR read as digits are repaired from the document's other labels (Apple's `FIG. 6AA` read as `644`); labels with up to three letters or digits after the number are read (`3Q2`).
+- Logarithms whose small base OCR lost: `log,(4 GB/256 KB)` → `log₂(4 GB/256 KB)` (base 2, e or 10 by what OCR made of it).
 
 ## [0.7.2] — 2026-12-01
 ### Added

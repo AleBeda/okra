@@ -40,6 +40,11 @@ pub struct Node {
     pub text: String,
     /// Interior box in pixels: x0, y0, x1, y1 (exclusive).
     pub(crate) bbox: [u32; 4],
+    /// Text by the white vote alone (image reader; the vector reader: any text): what the
+    /// chart's acceptance looks at, before the position rule completed the wording.
+    pub(crate) voted: bool,
+    /// The box's number as printed beside it (`300`, `S310`), shown in the chart (owner).
+    pub(crate) number: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -83,7 +88,7 @@ pub fn obvious(f: &Flowchart) -> bool {
     n >= 4
         && f.edges.len() + 2 >= n
         && 4 * linked.iter().filter(|&&l| l).count() >= 3 * n
-        && f.nodes.iter().all(|nd| !nd.text.trim().is_empty())
+        && f.nodes.iter().all(|nd| nd.voted)
 }
 
 /// The flowchart on a scanned page, if there is one.
@@ -123,8 +128,59 @@ pub fn detect_at(img: &GrayImage, text: &PageText, ink_level: u8) -> Option<Flow
         let (k, v) = votes.iter().enumerate().max_by_key(|(_, v)| **v)?;
         (*v > 0 && *v * 2 >= white).then_some(k)
     };
-    let owners: Vec<Option<usize>> = words.iter().map(|wd| owner(wd)).collect();
-    let mut used: Vec<bool> = owners.iter().map(Option::is_some).collect();
+    // First by position: a word whose centre lies inside a box belongs to it (the smallest
+    // such box); the white vote loses short, dense words (`TO`, `OF`) whose letters fill
+    // most of their own box (US8867847 Fig. 19).
+    let inside = |wd: &Word| -> Option<usize> {
+        let (cx, cy) = (
+            ((wd.x0 + wd.x1) / 2.0) as u32,
+            ((wd.y0 + wd.y1) / 2.0) as u32,
+        );
+        regions
+            .iter()
+            .enumerate()
+            .filter(|(_, (b, _))| (b[0]..b[2]).contains(&cx) && (b[1]..b[3]).contains(&cy))
+            .min_by_key(|(_, (b, _))| (b[2] - b[0]) as u64 * (b[3] - b[1]) as u64)
+            .map(|(k, _)| k)
+    };
+    let vote: Vec<Option<usize>> = words.iter().map(|wd| owner(wd)).collect();
+    let owners: Vec<Option<usize>> = words
+        .iter()
+        .zip(&vote)
+        .map(|(wd, v)| inside(wd).or(*v))
+        .collect();
+    // Which boxes have text by the white vote alone: the chart is accepted or rejected on
+    // that, as before; the position rule only completes the wording (with it, a memory map's
+    // regions had text and passed for a chart: US5913228 FIG. 4).
+    // The box texts by the white vote, cleaned and ordered as before: the chart is accepted
+    // or rejected on these, exactly as before the position rule (which only completes the
+    // wording shown).
+    let vote_text: Vec<String> = (0..regions.len())
+        .map(|k| {
+            let mut mine: Vec<&Word> = words
+                .iter()
+                .zip(&vote)
+                .filter(|(_, v)| **v == Some(k))
+                .map(|(wd, _)| *wd)
+                .collect();
+            mine.sort_by(|a, b| {
+                let row = |wd: &Word| (wd.y0 / 20.0) as i32;
+                row(a).cmp(&row(b)).then(a.x0.total_cmp(&b.x0))
+            });
+            let text: Vec<&str> = mine.iter().map(|wd| wd.text.as_str()).collect();
+            box_text(&text)
+        })
+        .collect();
+    let voted: Vec<bool> = vote_text
+        .iter()
+        .map(|t| t.chars().any(char::is_alphanumeric))
+        .collect();
+    let mut used: Vec<bool> = vote.iter().map(Option::is_some).collect();
+    // Letters and digits each box has by the white vote (the off-page-connector test).
+    let vote_chars: Vec<usize> = vote_text
+        .iter()
+        .map(|t| t.chars().filter(|c| c.is_alphanumeric()).count())
+        .collect();
     let mut nodes: Vec<Node> = regions
         .iter()
         .enumerate()
@@ -135,16 +191,29 @@ pub fn detect_at(img: &GrayImage, text: &PageText, ink_level: u8) -> Option<Flow
                 .filter(|(_, o)| **o == Some(k))
                 .map(|(wd, _)| *wd)
                 .collect();
-            mine.sort_by(|a, b| {
-                let row = |wd: &Word| (wd.y0 / 20.0) as i32;
-                row(a).cmp(&row(b)).then(a.x0.total_cmp(&b.x0))
-            });
+            // Lines by vertical overlap, then left to right (fixed bands split a line whose
+            // words sit a few pixels apart: `SCAN STEP FINE`).
+            mine.sort_by(|a, b| a.y0.total_cmp(&b.y0));
+            let mut lines: Vec<Vec<&Word>> = Vec::new();
+            for wd in mine {
+                let mid = (wd.y0 + wd.y1) / 2.0;
+                match lines.last_mut() {
+                    Some(l) if l.iter().any(|o| (o.y0..o.y1).contains(&mid)) => l.push(wd),
+                    _ => lines.push(vec![wd]),
+                }
+            }
+            for l in &mut lines {
+                l.sort_by(|a, b| a.x0.total_cmp(&b.x0));
+            }
+            let mine: Vec<&Word> = lines.into_iter().flatten().collect();
             let text: Vec<&str> = mine.iter().map(|wd| wd.text.as_str()).collect();
             Node {
                 id: String::new(),
                 shape: *shape,
                 text: box_text(&text),
                 bbox: *bbox,
+                voted: !vote_text[k].trim().is_empty(),
+                number: None,
             }
         })
         .collect();
@@ -158,10 +227,35 @@ pub fn detect_at(img: &GrayImage, text: &PageText, ink_level: u8) -> Option<Flow
             near.min_by(|a, b| distance(&n.bbox, a.1).total_cmp(&distance(&n.bbox, b.1)))
         {
             used[i] = true;
-            n.id = format!("n{}", wd.text.trim_matches(|c: char| !c.is_alphanumeric()));
+            let number = wd
+                .text
+                .trim_matches(|c: char| !c.is_alphanumeric())
+                .to_string();
+            n.id = format!("n{number}");
+            n.number = Some(number);
         } else {
             n.id = format!("b{}", k + 1);
         }
+    }
+    repair_step_numbers(&mut nodes);
+    // A word garbled by one letter, repaired from the page's other words (`POQINTS`).
+    let mut counts: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    for wd in &words {
+        let core = wd.text.trim_matches(|c: char| !c.is_alphanumeric());
+        if !core.is_empty() {
+            *counts.entry(core.to_string()).or_default() += 1;
+        }
+    }
+    for n in nodes.iter_mut() {
+        let fixed: Vec<String> = n
+            .text
+            .split(' ')
+            .map(|w| {
+                crate::pipeline::repair::fixups::page_word(w, &counts)
+                    .unwrap_or_else(|| w.to_string())
+            })
+            .collect();
+        n.text = fixed.join(" ");
     }
     // Ids must be unique.
     for k in 0..nodes.len() {
@@ -198,16 +292,15 @@ pub fn detect_at(img: &GrayImage, text: &PageText, ink_level: u8) -> Option<Flow
     // Boxes with neither text nor edges (circled connector letters, stray loops) go.
     // Off-page connectors (a small circle with one letter: `A`, `B`) are no steps: they go
     // with their arrows.
-    let connector = |n: &Node| {
+    let connector = |k: usize| {
+        let n = &nodes[k];
         let (bw, bh) = (
             (n.bbox[2] - n.bbox[0]) as f32,
             (n.bbox[3] - n.bbox[1]) as f32,
         );
-        n.shape == Shape::Rounded
-            && bw < 1.4 * bh
-            && n.text.chars().filter(|c| c.is_alphanumeric()).count() < 2
+        n.shape == Shape::Rounded && bw < 1.4 * bh && vote_chars[k] < 2
     };
-    edges.retain(|e| !connector(&nodes[e.from]) && !connector(&nodes[e.to]));
+    edges.retain(|e| !connector(e.from) && !connector(e.to));
     // Cells of a table or grid drawn on the same sheet (a NAME/TYPE/NOTES table above the
     // chart, a dot grid beside it: US8867847 Fig. 26–28) are no steps: without arrows they
     // go, or they would sink the chart's share of connected boxes.
@@ -216,11 +309,7 @@ pub fn detect_at(img: &GrayImage, text: &PageText, ink_level: u8) -> Option<Flow
     edges.retain(|e| !(cells[e.from] && cells[e.to]));
     let has_edge = |k: usize| edges.iter().any(|e| e.from == k || e.to == k);
     let keep: Vec<bool> = (0..nodes.len())
-        .map(|k| {
-            !connector(&nodes[k])
-                && !(cells[k] && !has_edge(k))
-                && (nodes[k].text.chars().any(char::is_alphanumeric) || has_edge(k))
-        })
+        .map(|k| !connector(k) && !(cells[k] && !has_edge(k)) && (voted[k] || has_edge(k)))
         .collect();
     let mut index = vec![0; nodes.len()];
     let mut kept = 0;
@@ -240,7 +329,9 @@ pub fn detect_at(img: &GrayImage, text: &PageText, ink_level: u8) -> Option<Flow
     let connected = (0..nodes.len())
         .filter(|&k| edges.iter().any(|e| e.from == k || e.to == k))
         .count();
-    let texted = nodes.iter().filter(|n| !n.text.is_empty()).count();
+    let texted = (0..vote_text.len())
+        .filter(|&k| keep[k] && !vote_text[k].is_empty())
+        .count();
     (edges.len() >= MIN_EDGES
         && connected as f32 >= MIN_CONNECTED * nodes.len() as f32
         && texted * 2 >= nodes.len())
@@ -282,6 +373,50 @@ fn grid_cell(nodes: &[Node], k: usize) -> bool {
         }
     }
     sides.iter().filter(|&&s| s).count() >= 2
+}
+
+/// Box numbers OCR misread (`390` for an italic `320`), repaired from the chart's own
+/// sequence (owner: consistency): top to bottom, the numbers of a column of boxes step
+/// evenly (300, 310, 320 …); a number off the step whose neighbours are two steps apart is
+/// the one between them.
+fn repair_step_numbers(nodes: &mut [Node]) {
+    let mut order: Vec<usize> = (0..nodes.len())
+        .filter(|&k| {
+            nodes[k]
+                .number
+                .as_deref()
+                .is_some_and(|n| n.parse::<u32>().is_ok())
+        })
+        .collect();
+    if order.len() < 4 {
+        return;
+    }
+    order.sort_by_key(|&k| nodes[k].bbox[1]);
+    let value =
+        |k: usize, nodes: &[Node]| nodes[k].number.as_deref().unwrap().parse::<i64>().unwrap();
+    // The common step between neighbours.
+    let mut steps: Vec<i64> = order
+        .windows(2)
+        .map(|w| value(w[1], nodes) - value(w[0], nodes))
+        .collect();
+    steps.sort_unstable();
+    let step = steps[steps.len() / 2];
+    if step <= 0 {
+        return;
+    }
+    for i in 1..order.len() - 1 {
+        let (a, b, c) = (
+            value(order[i - 1], nodes),
+            value(order[i], nodes),
+            value(order[i + 1], nodes),
+        );
+        if c - a == 2 * step && b - a != step {
+            let fixed = (a + step).to_string();
+            let n = &mut nodes[order[i]];
+            n.id = format!("n{fixed}");
+            n.number = Some(fixed);
+        }
+    }
 }
 
 /// A floating arrow's ends may lie this far from the boxes it joins, pixels (300 dpi).
@@ -815,12 +950,12 @@ impl Flowchart {
         let mut out = String::from("flowchart TD\n");
         out += &format!("    %% {}\n", self.caveat());
         let quote = |t: &str| t.replace('"', "#quot;");
-        let label = |n: &Node| {
-            if n.text.is_empty() {
-                n.id.clone()
-            } else {
-                quote(&n.text)
-            }
+        // The printed box number first (`300: CHOOSE …`), as the drawing labels the box.
+        let label = |n: &Node| match (&n.number, n.text.is_empty()) {
+            (Some(k), true) => k.clone(),
+            (Some(k), false) => format!("{k}: {}", quote(&n.text)),
+            (None, true) => n.id.clone(),
+            (None, false) => quote(&n.text),
         };
         let line = |n: &Node, indent: &str| {
             let t = label(n);
@@ -1134,6 +1269,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_misread_box_number_fits_the_sequence() {
+        let node = |n: &str, y: u32| Node {
+            id: format!("n{n}"),
+            shape: Shape::Rect,
+            text: "step".into(),
+            bbox: [0, y, 10, y + 5],
+            voted: true,
+            number: Some(n.into()),
+        };
+        let mut nodes = vec![
+            node("300", 0),
+            node("310", 10),
+            node("390", 20),
+            node("330", 30),
+            node("340", 40),
+        ];
+        repair_step_numbers(&mut nodes);
+        assert_eq!(nodes[2].number.as_deref(), Some("320"));
+        assert_eq!(nodes[2].id, "n320");
+        assert_eq!(nodes[1].number.as_deref(), Some("310"));
+    }
+
+    #[test]
     fn box_corners_are_not_text() {
         assert_eq!(box_text(&["L", "J", "Train", "model"]), "Train model");
         assert_eq!(
@@ -1221,7 +1379,7 @@ mod tests {
             "{m}"
         );
         assert!(
-            m.contains("n802[\"Start\"]") && m.contains("n802 --> n804"),
+            m.contains("n802[\"802: Start\"]") && m.contains("n802 --> n804"),
             "{m}"
         );
     }

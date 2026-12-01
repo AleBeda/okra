@@ -563,6 +563,8 @@ pub fn detect(paths: &[VPath], words: &[Word]) -> Vec<(Option<String>, Flowchart
                 Node {
                     id: format!("n{}", k + 1),
                     shape: boxes[i].2,
+                    voted: !text.trim().is_empty(),
+                    number: None,
                     text,
                     bbox: [bx[0] as u32, bx[1] as u32, bx[2] as u32, bx[3] as u32],
                 }

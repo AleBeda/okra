@@ -16,7 +16,8 @@
 use crate::eval::dehyphenate_keeping;
 use crate::pipeline::kind::Kind;
 use crate::pipeline::layout::{PageLayout, digital::cjk, pages::PageNumber};
-use crate::pipeline::{claims, code, fixups, footnotes, formulas, sections, tables};
+use crate::pipeline::repair::fixups;
+use crate::pipeline::{claims, code, footnotes, formulas, sections, tables};
 use crate::version::VERSION;
 
 /// A page for the text writers: laid out (OCR'd or born-digital), or raw extracted text.
@@ -63,8 +64,8 @@ pub fn declaration(source: &str, paragraphs: &[Paragraph], markdown: bool) -> St
     say("; paragraphs and hyphenated words run on across them.");
     if used(|m| matches!(m, Marker::Page(p) if p.starts_with("drawing"))) {
         say(
-            "[[drawing sheet N/M]] is a drawing sheet: its figures, its reference signs with \
-             the terms the description gives them, and its other words.",
+            "[[drawing sheet N/M]] is a drawing sheet: its figures ([[FIG. N]]), its reference \
+             signs with the terms the description gives them, and its other words.",
         );
     }
     if used(|m| matches!(m, Marker::Claim(_))) {
@@ -867,7 +868,9 @@ fn describe(s: &crate::pipeline::layout::drawings::Sheet) -> String {
             .parts
             .iter()
             .map(|p| {
-                let mut out = vec![p.figure.clone()];
+                let (note, words) = annotation(&p.words);
+                let mut out = vec![format!("{}{note}", tag(&p.figure))];
+                let p = crate::pipeline::layout::drawings::Part { words, ..p.clone() };
                 let signs: Vec<String> = s
                     .legend
                     .iter()
@@ -895,8 +898,10 @@ fn describe(s: &crate::pipeline::layout::drawings::Sheet) -> String {
             .join(". ");
     }
     let mut parts = Vec::new();
+    let (note, words) = annotation(&s.words);
     if !s.figures.is_empty() {
-        parts.push(s.figures.join(", "));
+        let tags: Vec<String> = s.figures.iter().map(|f| tag(f)).collect();
+        parts.push(format!("{}{note}", tags.join(" ")));
     }
     if !s.legend.is_empty() {
         let signs: Vec<String> = s.legend.iter().map(|(n, t)| format!("{n} {t}")).collect();
@@ -911,10 +916,45 @@ fn describe(s: &crate::pipeline::layout::drawings::Sheet) -> String {
     if !other.is_empty() {
         parts.push(format!("Other numerals: {}", other.join(", ")));
     }
-    if !s.words.is_empty() {
-        parts.push(format!("Words: {}", s.words.join(" ")));
+    if !words.is_empty() {
+        parts.push(format!("Words: {}", words.join(" ")));
     }
     parts.join(". ")
+}
+
+/// A figure label as a tag (owner): `FIG. 3A` → `[[FIG. 3A]]`, searchable apart from the
+/// description's "as shown in FIG. 3A".
+fn tag(figure: &str) -> String {
+    format!("[[{figure}]]")
+}
+
+/// A figure's annotation printed with its label (`(Prior Art)`, `PRIOR ART`, `Related Art`,
+/// `Conventional Art`), out of the sheet's words: ` (Prior Art)` and the words left.
+fn annotation(words: &[String]) -> (String, Vec<String>) {
+    for (i, pair) in words.windows(2).enumerate() {
+        let a = pair[0].trim_matches(|c: char| !c.is_alphanumeric());
+        let b = pair[1].trim_matches(|c: char| !c.is_alphanumeric());
+        if b.eq_ignore_ascii_case("art")
+            && ["prior", "related", "conventional"]
+                .iter()
+                .any(|k| a.eq_ignore_ascii_case(k))
+        {
+            let title = |w: &str| {
+                let mut c = w.chars();
+                c.next()
+                    .map(|f| f.to_uppercase().collect::<String>() + &c.as_str().to_lowercase())
+                    .unwrap_or_default()
+            };
+            let rest = words
+                .iter()
+                .enumerate()
+                .filter(|(k, _)| *k != i && *k != i + 1)
+                .map(|(_, w)| w.clone())
+                .collect();
+            return (format!(" ({} {})", title(a), title(b)), rest);
+        }
+    }
+    (String::new(), words.to_vec())
 }
 
 /// Joins a paragraph's lines with line breaks, except between two CJK characters, which
@@ -952,6 +992,18 @@ pub fn render(pages: &[PageContent], source: &str, opts: &Options) -> String {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    #[test]
+    fn prior_art_goes_with_the_figure_tag() {
+        let words: Vec<String> = ["Memory", "ROM", "Prior", "Art"]
+            .iter()
+            .map(|w| w.to_string())
+            .collect();
+        let (note, rest) = super::annotation(&words);
+        assert_eq!(note, " (Prior Art)");
+        assert_eq!(rest, ["Memory", "ROM"]);
+        assert_eq!(super::tag("FIG. 3A"), "[[FIG. 3A]]");
+    }
     use crate::pipeline::layout::{Block, Evidence};
     use crate::pipeline::ocr::{Line, Word};
 

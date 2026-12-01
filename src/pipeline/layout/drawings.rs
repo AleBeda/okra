@@ -251,15 +251,87 @@ fn figure(tokens: &[&str]) -> Option<(String, usize)> {
         .strip_prefix("FIGS")
         .or_else(|| upper.strip_prefix("FIG"))?;
     let rest = rest.trim_start_matches(['.', ' ']);
+    // The number as printed: digits, then up to three letters and digits starting with a
+    // letter (`3A`, `4d`, Apple's `3Q2`), case kept (owner).
     let number = |t: &str| -> Option<String> {
         let t = t.trim_end_matches(['.', ',', ':', ')']);
         let digits = t.chars().take_while(char::is_ascii_digit).count();
-        (digits > 0 && digits <= 3 && t.len() - digits <= 1).then(|| t.to_uppercase())
+        let suffix = &t[digits..];
+        let ok = (1..=3).contains(&digits)
+            && suffix.chars().count() <= 3
+            && suffix.chars().all(|c| c.is_ascii_alphanumeric())
+            && suffix
+                .chars()
+                .next()
+                .is_none_or(|c| c.is_ascii_alphabetic());
+        ok.then(|| t.to_string())
     };
     if !rest.is_empty() {
         return number(rest).map(|n| (format!("FIG. {n}"), 1));
     }
     number(tokens.get(1)?).map(|n| (format!("FIG. {n}"), 2))
+}
+
+/// Figure labels whose letters OCR read as digits (`A` as `4`, `B` as `8`: Apple's italic
+/// `FIG. 6AA` came out as `FIG. 644`), repaired from the document's other labels (owner):
+/// when more than half the labels have a small base number (≤ 20), a label with a larger one that starts
+/// with a base the document uses with letter suffixes (`6B`, `6C` …) has the digits after
+/// that base read as letters. Returns the repaired label for each input.
+pub fn repair_figure_letters(labels: &[String]) -> Vec<String> {
+    let split = |l: &str| -> Option<(String, String)> {
+        let n = l.strip_prefix("FIG. ")?;
+        let d = n.chars().take_while(char::is_ascii_digit).count();
+        Some((n[..d].to_string(), n[d..].to_string()))
+    };
+    let parts: Vec<Option<(String, String)>> = labels.iter().map(|l| split(l)).collect();
+    let bases: Vec<u32> = parts
+        .iter()
+        .flatten()
+        .filter_map(|(b, _)| b.parse().ok())
+        .collect();
+    let small = bases.iter().filter(|&&b| b <= 20).count();
+    // Bases the document uses with a letter (`6B`): the anchors of the repair.
+    let lettered: std::collections::HashSet<String> = parts
+        .iter()
+        .flatten()
+        .filter(|(b, s)| !s.is_empty() && b.parse::<u32>().is_ok_and(|n| n <= 20))
+        .map(|(b, _)| b.clone())
+        .collect();
+    labels
+        .iter()
+        .zip(&parts)
+        .map(|(l, p)| {
+            let Some((b, s)) = p else { return l.clone() };
+            if bases.len() < 4
+                || small * 2 <= bases.len()
+                || b.parse::<u32>().is_ok_and(|n| n <= 20)
+            {
+                return l.clone();
+            }
+            // The longest prefix of the digits that is a lettered base, the rest as letters.
+            for cut in (1..b.len()).rev() {
+                let (base, extra) = b.split_at(cut);
+                if !lettered.contains(base) {
+                    continue;
+                }
+                let letters: Option<String> = extra
+                    .chars()
+                    .map(|c| match c {
+                        '4' => Some('A'),
+                        '8' => Some('B'),
+                        _ => None,
+                    })
+                    .collect();
+                if let Some(letters) = letters {
+                    let suffix = format!("{letters}{s}");
+                    if suffix.chars().count() <= 3 {
+                        return format!("FIG. {base}{suffix}");
+                    }
+                }
+            }
+            l.clone()
+        })
+        .collect()
 }
 
 /// Words that end a reference-sign term when reading back from its numeral.
@@ -579,6 +651,39 @@ pub fn fill_labels(labels: &mut [Option<(u32, u32)>]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn figure_letters_read_as_digits() {
+        let labels: Vec<String> = [
+            "2", "64", "6B", "6C", "6Z", "644", "648", "64D", "7D", "8B", "94", "9B",
+        ]
+        .iter()
+        .map(|n| format!("FIG. {n}"))
+        .collect();
+        let fixed = repair_figure_letters(&labels);
+        let want: Vec<String> = [
+            "2", "6A", "6B", "6C", "6Z", "6AA", "6AB", "6AD", "7D", "8B", "9A", "9B",
+        ]
+        .iter()
+        .map(|n| format!("FIG. {n}"))
+        .collect();
+        assert_eq!(fixed, want);
+        // A document that really has large figure numbers keeps them.
+        let big: Vec<String> = ["12", "24", "44", "45", "46"]
+            .iter()
+            .map(|n| format!("FIG. {n}"))
+            .collect();
+        assert_eq!(repair_figure_letters(&big), big);
+    }
+
+    #[test]
+    fn figure_numbers_as_printed() {
+        assert_eq!(figure(&["FIG.", "3Q2"]), Some(("FIG. 3Q2".into(), 2)));
+        assert_eq!(figure(&["Fig.", "4d"]), Some(("FIG. 4d".into(), 2)));
+        assert_eq!(figure(&["FIG.12B1"]), Some(("FIG. 12B1".into(), 1)));
+        assert_eq!(figure(&["FIG.", "3abcd"]), None);
+        assert_eq!(figure(&["FIG.", "3-5"]), None);
+    }
 
     #[test]
     fn paper_captions() {

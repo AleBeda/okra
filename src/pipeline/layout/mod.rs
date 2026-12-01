@@ -176,6 +176,41 @@ pub fn reconcile(pages: &mut [Option<&mut PageLayout>]) -> Reconciled {
 /// `drawing sheet n/m`, and its reference numerals matched to the terms the text pages give
 /// them. Words that recur on most sheets (a running header) are dropped from their words.
 fn describe_drawings(pages: &mut [Option<&mut PageLayout>]) {
+    // Figure letters OCR read as digits (`644` for `6AA`), from the document's labels.
+    let labels: Vec<String> = pages
+        .iter()
+        .flatten()
+        .filter_map(|l| l.drawing.as_ref())
+        .flat_map(|s| {
+            s.figures
+                .iter()
+                .cloned()
+                .chain(s.parts.iter().map(|p| p.figure.clone()))
+        })
+        .collect();
+    let fixed = drawings::repair_figure_letters(&labels);
+    let map: HashMap<String, String> = labels
+        .into_iter()
+        .zip(fixed)
+        .filter(|(a, b)| a != b)
+        .collect();
+    if !map.is_empty() {
+        for s in pages
+            .iter_mut()
+            .flatten()
+            .filter_map(|l| l.drawing.as_mut())
+        {
+            for f in s
+                .figures
+                .iter_mut()
+                .chain(s.parts.iter_mut().map(|p| &mut p.figure))
+            {
+                if let Some(to) = map.get(f) {
+                    *f = to.clone();
+                }
+            }
+        }
+    }
     // Drawing sheets come in runs: a page with a figure-only line next to a sheet is one too
     // (a sheet whose long box labels made it pass for a text page), and so is a page right
     // after a sheet whose printed number is the next sheet's (`19` after 18 sheets: its

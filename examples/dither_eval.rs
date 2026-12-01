@@ -10,12 +10,13 @@
 //! --save writes each method's text as DIR/<method>.txt.
 
 use okra::eval;
+use okra::pipeline::DPI;
 use okra::pipeline::dither::{self, Method};
 use okra::pipeline::layout::{self, PageLayout};
 use okra::pipeline::ocr::{OcrEngine, tesseract::Tesseract};
 use okra::pipeline::render::Render;
+use okra::pipeline::repair::fixups;
 use okra::pipeline::txt::{self, PageContent};
-use okra::pipeline::{DPI, fixups};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
