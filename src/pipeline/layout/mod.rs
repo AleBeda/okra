@@ -401,10 +401,12 @@ fn join_unnumbered(pages: &mut [Option<&mut PageLayout>]) -> usize {
                 seen_number = true;
                 continue;
             }
-            let claim =
-                w.trim_end_matches('.').chars().all(|c| c.is_ascii_digit()) && w.ends_with('.');
             let item = w.starts_with(['(', '[', '【']) || w.ends_with(')');
             let text: String = b.lines.iter().map(Line::text).collect::<Vec<_>>().join(" ");
+            // `3.`, or a CJK claim (`3.根据权利要求2…`, `1 .一种…`).
+            let claim = (w.trim_end_matches('.').chars().all(|c| c.is_ascii_digit())
+                && w.ends_with('.'))
+                || crate::pipeline::claims::leading_number(&text).is_some();
             let heading = b.lines.len() == 1
                 && text.split_whitespace().count() <= 8
                 && !text.trim_end().ends_with(['.', ',', ';', ':']);

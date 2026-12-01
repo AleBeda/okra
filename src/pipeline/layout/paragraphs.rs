@@ -392,7 +392,8 @@ pub fn continuations(
             .last()
             .and_then(|l| l.words.last())
             .is_some_and(|w| w.x1 >= right_edge - 2.0 * line_height);
-        let open = !end.ends_with(['.', '!', '?', ':', ';']) && full;
+        let open =
+            !end.ends_with(['.', '!', '?', ':', ';', '。', '！', '？', '：', '；', '．']) && full;
         let (cp, cn) = (column(prev, page_width), column(next, page_width));
         let column_break = two && cp == Column::Left && cn == Column::Right;
         // On a single-column page a short line lies within the left half without being in
@@ -445,6 +446,11 @@ pub fn continues_page(prev: &[Line], next: &[Line]) -> bool {
     };
     let start = line_start(&next[0]);
     if start == Start::Bracket || is_paragraph_number(&first.text) {
+        return false;
+    }
+    // A claim starts a paragraph (HK40075306B: the claims page is not the end of the CN
+    // front page, whose last line `CN 115148217 B` reaches the right edge).
+    if crate::pipeline::claims::leading_number(&next[0].text()).is_some() {
         return false;
     }
     let Some(last) = prev.last().and_then(|l| l.words.last()) else {

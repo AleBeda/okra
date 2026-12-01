@@ -7,6 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - `okra stitch FILE|FOLDER|PATTERN... [-o OUT] [--max-size SIZE]`: several text or Markdown files in one collection file, for LLM tools that accept only a few uploads: a warning that it is a composite, an index with the line each document begins on, every document between BEGIN and END lines naming it. `.md.txt` works for input and output (for tools that refuse `.md`); `--max-size` splits it into parts.
 ### Fixed
 - Claims in scanned claims documents (EP file: claims, text intended for grant, claims translations; WO pamphlets) are found again: okra re-reads the margin for claim numbers that OCR dropped or misread (`4,`, `44` without its full stop, a number printed without one), and takes a claim whose number is lost as the next one when it opens like the other dependent claims. A list item read as `1.` no longer starts a second claim 1. US front pages keep their codes (`[75] Inventor`), numbered references their numbers.
+- Chinese, Japanese and Korean claims and paragraphs no longer run together: paragraphs ending in `。` (or `！？：；`) count as finished, a claim written without a space after its number (`3.根据…`, `1 .一种…`) starts a new paragraph, and a page that begins with a claim is not joined to the page before (HK publications: the CN front page's publication number was glued to claim 1).
 
 ## [0.7.0] — 2026-11-30
 ### Added
