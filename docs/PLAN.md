@@ -63,6 +63,8 @@ tests/ examples/ docs/ build.rs
 - **9. Hardening [Opus]:** run the regression corpus in CI, check performance, document every layout template. Re-check whether layout templates and a classifier are needed (ADR-0027).
 - **10. Clues made for human readers [Opus]** (owner, 2026-12-01): use what a reader sees at a glance. (a) Horizontal rules as hard boundaries (header above the rule, body below, footnotes; nothing joins across one): vector paths in born-digital PDFs, long thin dark runs in scans. (b) First-line indentation and equal indents across claims/paragraphs as paragraph starts (CN/HK claims: the number at the indent, continuation lines further left). (c) Font-size and typeface changes as boundaries in scans. (d) For pages where the rest fails, "ink without words": dilate the ink (run-length smoothing) and cut the page into blocks along white channels (XY-cut); re-read with OCR only the ink blobs where no words were found, keeping plausible tokens and inserting them by position. It would generalise the margin pass (ADR-0071) and the sparse re-read of drawing sheets (ADR-0057). Each step judged on the corpus and the owner's claim counts (`tests/derived/claims.tsv`).
 
+- **11. Linux [Opus]** (owner, 2026-12-01, next minor release): x86_64 portable `.tar.gz` built on Ubuntu 22.04; CI and release matrix; Linux help text and paths; experimental until a user has tried the terminal UI on a desktop; aarch64 on request.
+
 Progress tracking: docs/PROGRESS.md holds a checklist per phase with dated entries and a "next step" line. Every session reads CLAUDE.md, then PROGRESS.md, and updates both before it ends. ADRs go in DECISIONS.md.
 
 ## Verification (Phase 0)

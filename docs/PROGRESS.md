@@ -1,7 +1,7 @@
 # Progress
 
 **Current phase:** 9 — Hardening and non-patent literature (0.7.0 released 2026-11-30). Public since 2026-11-29 (github.com/AleBeda/okra); 0.5.0 released.
-**Next step:** (2026-12-01, owner's supplement) 1. weakest image-copy scores: JP7605548B1 (F1 0.92), EP1725046B1 (0.95); 3. flowcharts in the supplement (owner's approximate counts in `tests/derived/charts.tsv`; US20090037333A1/US8676707 pair as a consistency check); then speed; 2. PLAN item 10 (and the claim-number column learned across pages, owner, if a document needs it); 3. earlier leftovers: vertical CJK, Korean line joins, Edge highlights, `log₂(`, NPL captions/rule-less tables/LaTeX.
+**Next step:** (2026-12-01) **Next minor release (0.8.0): Linux** (owner): x86_64, built on Ubuntu 22.04 (glibc 2.35: Ubuntu 22.04+, Debian 12+, Fedora 36+, RHEL 9+), one portable `.tar.gz` like the zips; release and CI matrix entries, `bundle.sh` Linux branch (libpdfium.so, onnxruntime, found next to the binary), help text for Linux, XDG paths checked, `zenity` folder picker with typed paths as fallback; CLI and public set tested in CI, TUI untested on a desktop: "experimental" in the notes; aarch64 later on request. Then: 1. weakest image-copy scores: JP7605548B1 (F1 0.92), EP1725046B1 (0.95); 3. flowcharts in the supplement (owner's approximate counts in `tests/derived/charts.tsv`; US20090037333A1/US8676707 pair as a consistency check); then speed; 2. PLAN item 10 (and the claim-number column learned across pages, owner, if a document needs it); 3. earlier leftovers: vertical CJK, Korean line joins, Edge highlights, `log₂(`, NPL captions/rule-less tables/LaTeX.
 
 ## Phase checklist
 - [x] 0. Scaffold (repo, docs, CI, version/build-time)
@@ -234,4 +234,5 @@
 - 2026-12-01: ADR-0075: turn trial for sure-sideways drawing sheets (dithered WO sheet 3, US20090037333A1 FIG. 23A/C, US8676707 sheet 27), recurring sheet words counted on upright sheets; Windows folder picker gives the focus back after Esc (owner; to check on Windows). Next: US8867847 charts, US8676707 Fig. 17/23A, then (set aside by the owner) the weakest image-copy scores.
 - 2026-12-01: Flowcharts: table and grid cells set aside (ADR-0074); US8867847 13 → 20 charts of the owner's ~21; US8676707 16 of ~17–20. Baseline accepted.
 - 2026-12-01: **0.7.2** (owner): flowcharts in scans (floating arrows, empty boxes re-read, table/grid cells; ADR-0074), sideways drawing sheets turned (ADR-0075), TUI startup progress, `docs/PERFORMANCE.md`, Windows folder picker focus. Owner to check on the ThinkPad: Esc in the folder browser, and `OKRA_STARTUP_TIMES=1 okra`.
+- 2026-12-01: `docs/SHOWCASE.md` (owner): page/column markers, claims and claim tree, formula tag, drawing sheet, two flowcharts as Mermaid, from US5913228 (owner's) and US8676707 (public, owner's supplement), with crops in `docs/showcase/`, a disclaimer and the sample's hit rates. Linux planned for 0.8.0 (PLAN item 11).
 

@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- `docs/SHOWCASE.md`: real examples of the Markdown output (page and column markers, claims and the claim tree, formulas, drawing sheets, flowcharts as Mermaid), each with a snippet of the original page; linked from the README.
 
 ## [0.7.2] — 2026-12-01
 ### Added
