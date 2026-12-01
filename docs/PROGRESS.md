@@ -1,7 +1,7 @@
 # Progress
 
 **Current phase:** 9 — Hardening and non-patent literature (0.7.0 released 2026-11-30). Public since 2026-11-29 (github.com/AleBeda/okra); 0.5.0 released.
-**Next step:** (2026-12-01, owner's supplement) 1. step 3 of the supplement plan: measured accuracy on the born-digital DE/HK/JP/KR/EP B1 by image copies; then drawings and speed; 2. PLAN item 10 (and the claim-number column learned across pages, owner, if a document needs it); 3. earlier leftovers: vertical CJK, Korean line joins, Edge highlights, `log₂(`, NPL captions/rule-less tables/LaTeX.
+**Next step:** (2026-12-01, owner's supplement) 1. owner's heuristics: script from the middle band of a description page (+ simplified/traditional Chinese by characters), claim openings as evidence inside claim runs (ADR-0072 open); 2. degradation series and per-language sensitivity analysis on a 10-page sample per language, `docs/PERFORMANCE.md` with SVG charts, results only (owner); 3. weakest image-copy scores: JP7605548B1 (F1 0.92), EP1725046B1 (0.95); then drawings and speed; 2. PLAN item 10 (and the claim-number column learned across pages, owner, if a document needs it); 3. earlier leftovers: vertical CJK, Korean line joins, Edge highlights, `log₂(`, NPL captions/rule-less tables/LaTeX.
 
 ## Phase checklist
 - [x] 0. Scaffold (repo, docs, CI, version/build-time)
@@ -224,4 +224,5 @@
 - 2026-12-01: CJK claims and paragraphs (ADR-0071, CJK bullet): `。` etc. as sentence ends, CJK claim starts in the document-level join, a claim never continues the page before. HK40075306B 0 → 17/17, HK40068085A → 20/20; baseline accepted.
 - 2026-12-01: KR/TW claims (ADR-0071, KR/TW bullet): claim labels never header/footer/running lines, opening paragraph tested for page joins, `請求項N】`, short last claims pages split. All 25 documents with owner's counts: 23 exact (CLMSTRAN-FR and EP14896903 A1 became exact with the short-page split).
 - 2026-12-01: Claim 1 with only its full stop (`. An optical…`, followed by claim 2) and gaps filled by unnumbered capital-start paragraphs that refer back, only when they fill the gap exactly (owner's capital-letter clue; `There system of claim 27`). **All 25 documents with the owner's claim counts exact.**
+- 2026-12-01: Step 3, image-copy accuracy (ADR-0072): 13 born-digital publications, F1 DE 0.98–0.99, EP B1 0.95–0.98, HK 0.97–1.0, JP 0.92–0.97, KR 0.98–0.99 after fixing the script vote (KR read as English), sheet counts with a leading zero and CJK short lines (JP text pages as sheets), bracketless paragraph numbers. Baseline accepted.
 

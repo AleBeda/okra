@@ -20,6 +20,11 @@ pub fn ocr(page: &mut PageText) -> usize {
                 "(¢)" => "(c)".to_string(),
                 t => t.to_string(),
             };
+            // `0001]`: a paragraph number whose opening bracket OCR dropped (KR scans).
+            let digits = text.chars().take_while(char::is_ascii_digit).count();
+            if (4..=5).contains(&digits) && text[digits..].starts_with(']') {
+                text.insert(0, '[');
+            }
             let mut fixed = String::with_capacity(text.len());
             for c in text.chars() {
                 match c {
@@ -122,6 +127,36 @@ fn trim(w: &str) -> &str {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_paragraph_number_gets_its_opening_bracket_back() {
+        let mut p = crate::pipeline::ocr::PageText {
+            width: 100,
+            height: 100,
+            paragraphs: vec![crate::pipeline::ocr::Paragraph {
+                lines: vec![crate::pipeline::ocr::Line {
+                    words: ["0001]", "본", "12345]x", "2024]"]
+                        .iter()
+                        .map(|t| crate::pipeline::ocr::Word {
+                            text: t.to_string(),
+                            x0: 0.0,
+                            y0: 0.0,
+                            x1: 1.0,
+                            y1: 1.0,
+                            style: Default::default(),
+                        })
+                        .collect(),
+                }],
+            }],
+        };
+        super::ocr(&mut p);
+        let t: Vec<&str> = p.paragraphs[0].lines[0]
+            .words
+            .iter()
+            .map(|w| w.text.as_str())
+            .collect();
+        assert_eq!(t, ["[0001]", "본", "[12345]x", "[2024]"]);
+    }
+
     use super::*;
     use crate::pipeline::ocr::{Line, Paragraph, Word};
 

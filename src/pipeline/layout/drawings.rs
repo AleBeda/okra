@@ -218,6 +218,8 @@ fn sheet_label_any(tokens: &[&str]) -> Option<(u32, u32, std::ops::Range<usize>)
             && let (Some(n), Some(m)) = (number(a), number(b))
             && valid(n, m)
             && a.chars().all(|c| c.is_ascii_digit())
+            // No sheet count written with a leading zero: `G06N 3/08` is a patent class.
+            && !trim(b).starts_with('0')
         {
             return Some((n, m, i..i + 1));
         }
@@ -500,9 +502,19 @@ pub fn is_sheet_page(lines: &[Line]) -> bool {
 /// Whether a page's lines are short like a sheet's labels (median words per line at most
 /// `LABEL_WORDS`), not a text page's.
 pub fn short_lines(lines: &[Line]) -> bool {
+    // CJK lines have few spaces: a "word" there is about three characters (a JP text
+    // line read by OCR is one word, and is no label line).
     let mut counts: Vec<usize> = lines
         .iter()
-        .map(|l| l.words.len())
+        .map(|l| {
+            let cjk = l
+                .words
+                .iter()
+                .flat_map(|w| w.text.chars())
+                .filter(|&c| super::digital::cjk(c))
+                .count();
+            l.words.len().max(cjk / 3)
+        })
         .filter(|&n| n > 0)
         .collect();
     counts.sort_unstable();

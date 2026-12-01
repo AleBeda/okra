@@ -766,6 +766,23 @@ pub fn detect_language(
             .script(&image, DPI)
             .filter(|(_, c)| *c >= lang::MIN_OSD_CONFIDENCE)
             .map(|(s, _)| s);
+        // Unsure on that page: the script most of up to five scanned pages agree on, each
+        // reading however unsure (KR scans: Hangul on every page at 0.03–0.38).
+        if inp.body_script.is_none() {
+            let mut votes: Vec<lang::Script> = Vec::new();
+            for i in (1..info.pages())
+                .filter(|&i| info.kinds[i] != PageKind::Digital)
+                .take(5)
+            {
+                if let Some((s, _)) = engines.script(&render.image(path, i)?, DPI) {
+                    votes.push(s);
+                }
+            }
+            inp.body_script = votes
+                .iter()
+                .copied()
+                .find(|s| 3 * votes.iter().filter(|v| *v == s).count() >= 2 * votes.len().max(3));
+        }
         sample = if inp.body_script == Some(lang::Script::Latin) {
             plain(&engines.recognize(Lang::Eng, &image, DPI)?)
         } else {
