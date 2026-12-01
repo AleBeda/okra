@@ -208,11 +208,18 @@ pub fn detect_at(img: &GrayImage, text: &PageText, ink_level: u8) -> Option<Flow
             && n.text.chars().filter(|c| c.is_alphanumeric()).count() < 2
     };
     edges.retain(|e| !connector(&nodes[e.from]) && !connector(&nodes[e.to]));
+    // Cells of a table or grid drawn on the same sheet (a NAME/TYPE/NOTES table above the
+    // chart, a dot grid beside it: US8867847 Fig. 26–28) are no steps: without arrows they
+    // go, or they would sink the chart's share of connected boxes.
+    // An "arrow" between two cells is a table rule (EP13817261 A2 Table 8).
+    let cells: Vec<bool> = (0..nodes.len()).map(|k| grid_cell(&nodes, k)).collect();
+    edges.retain(|e| !(cells[e.from] && cells[e.to]));
+    let has_edge = |k: usize| edges.iter().any(|e| e.from == k || e.to == k);
     let keep: Vec<bool> = (0..nodes.len())
         .map(|k| {
             !connector(&nodes[k])
-                && (nodes[k].text.chars().any(char::is_alphanumeric)
-                    || edges.iter().any(|e| e.from == k || e.to == k))
+                && !(cells[k] && !has_edge(k))
+                && (nodes[k].text.chars().any(char::is_alphanumeric) || has_edge(k))
         })
         .collect();
     let mut index = vec![0; nodes.len()];
@@ -249,6 +256,33 @@ pub fn detect_at(img: &GrayImage, text: &PageText, ink_level: u8) -> Option<Flow
 const SPUR: usize = 22;
 /// How near a line end must come to a box to connect to it, pixels.
 const ATTACH: u32 = OUTLINE + TOUCH + 8;
+
+/// How close (pixels) the boxes of a table or grid sit to their neighbours.
+const CELL_GAP: u32 = 16;
+
+/// Whether box `k` is a cell of a table or grid: boxes directly beside it (within
+/// `CELL_GAP`, overlapping it along that side) on at least two of its four sides.
+fn grid_cell(nodes: &[Node], k: usize) -> bool {
+    let b = nodes[k].bbox;
+    let near = |a: u32, c: u32| a.abs_diff(c) <= CELL_GAP;
+    let overlap = |a0: u32, a1: u32, c0: u32, c1: u32| a0.max(c0) < a1.min(c1);
+    let mut sides = [false; 4];
+    for (j, n) in nodes.iter().enumerate() {
+        if j == k {
+            continue;
+        }
+        let o = n.bbox;
+        if overlap(b[1], b[3], o[1], o[3]) {
+            sides[0] |= near(o[2], b[0]);
+            sides[1] |= near(o[0], b[2]);
+        }
+        if overlap(b[0], b[2], o[0], o[2]) {
+            sides[2] |= near(o[3], b[1]);
+            sides[3] |= near(o[1], b[3]);
+        }
+    }
+    sides.iter().filter(|&&s| s).count() >= 2
+}
 
 /// A floating arrow's ends may lie this far from the boxes it joins, pixels (300 dpi).
 const FLOAT_GAP: u32 = 110;

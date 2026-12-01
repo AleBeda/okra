@@ -232,4 +232,5 @@
 - 2026-12-01: Flowcharts (ADR-0074): floating arrows between boxes, arrowhead required; US8676707 13 → 16 charts; language test for chart texts tried and withdrawn. Baseline accepted. Next: diamond texts, landscape sheets not turned, US8867847.
 - 2026-12-01: Flowcharts: empty boxes of image charts re-read on their own (ADR-0074, diamonds masked); empty boxes 283 → 111 over the corpus. Baseline accepted. Next: landscape sheets not turned, US8867847.
 - 2026-12-01: ADR-0075: turn trial for sure-sideways drawing sheets (dithered WO sheet 3, US20090037333A1 FIG. 23A/C, US8676707 sheet 27), recurring sheet words counted on upright sheets; Windows folder picker gives the focus back after Esc (owner; to check on Windows). Next: US8867847 charts, US8676707 Fig. 17/23A, then (set aside by the owner) the weakest image-copy scores.
+- 2026-12-01: Flowcharts: table and grid cells set aside (ADR-0074); US8867847 13 → 20 charts of the owner's ~21; US8676707 16 of ~17–20. Baseline accepted.
 

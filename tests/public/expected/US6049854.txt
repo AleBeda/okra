@@ -55,12 +55,11 @@ VIRTUAL 1-08 VISIBLE | 324 | VISIBLE 208 VIRTUAL MEMORY PAGE PHYSICAL | } PHYSIC
 
 ```mermaid
 flowchart TD
-    %% okra: uncertain machine reading of a flowchart drawing (9 boxes, 4 arrows, boxes 3 without an arrow); box texts are OCR, arrows may be missing or wrong, loops back are usually missing; check the drawing
+    %% okra: uncertain machine reading of a flowchart drawing (8 boxes, 4 arrows, boxes 2 without an arrow); box texts are OCR, arrows may be missing or wrong, loops back are usually missing; check the drawing
     b1["$0-C 20€"]
     n11["AHOWIW TYNLYIA S0-¢ dYW"]
     b3["39¥d 18YL S0¢ STT JLE"]
     n1143["y0i9AHd squaay TI8ISIA 30vdS S0 T3"]
-    b11["Bz"]
     n80["Waisaud ssayoay TIEISIA 30VdS s"]
     n90["18VL S0l 33V"]
     b19["S0-1 0o€"]
@@ -75,13 +74,11 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    %% okra: uncertain machine reading of a flowchart drawing (10 boxes, 4 arrows, boxes 4 without an arrow); box texts are OCR, arrows may be missing or wrong, loops back are usually missing; check the drawing
+    %% okra: uncertain machine reading of a flowchart drawing (8 boxes, 4 arrows, boxes 2 without an arrow); box texts are OCR, arrows may be missing or wrong, loops back are usually missing; check the drawing
     b1["$0-Z 20¢"]
     n11["TVNLHIA AHOWINW S0-¢ dVI"]
     b3["S0-¢ 39vd T18vL ale"]
     b4["TYJISAHd Ss3daav F19ISIA S0-¢C 33vdS 8LE"]
-    b11["BYZE _"]
-    b12(["(1743"])
     b16["TVIISAHd Ss3yaay J19ISIA 3IvdS SO-L 80¢g"]
     b17["gyl S0-1 39vd 90¢"]
     b18["TVNLYHIA AHOW3W dVIN S0°1 v0€"]
