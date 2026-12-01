@@ -761,20 +761,33 @@ pub fn detect_language(
         sample = render.text(path, body)?;
         inp.body_script = lang::script_of_text(&sample);
     } else {
-        let image = render.image(path, body)?;
+        // The middle band of a page in the middle of the document (owner): description,
+        // without header, footer and their Latin text.
+        let band = |image: &image::GrayImage| {
+            let (w, h) = image.dimensions();
+            image::imageops::crop_imm(image, 0, h / 4, w, h / 2).to_image()
+        };
+        let n = info.pages();
+        let mid = if n >= 4 && info.kinds[n / 2] != PageKind::Digital {
+            n / 2
+        } else {
+            body
+        };
+        let image = band(&render.image(path, mid)?);
         inp.body_script = engines
             .script(&image, DPI)
             .filter(|(_, c)| *c >= lang::MIN_OSD_CONFIDENCE)
             .map(|(s, _)| s);
-        // Unsure on that page: the script most of up to five scanned pages agree on, each
-        // reading however unsure (KR scans: Hangul on every page at 0.03–0.38).
+        // Unsure on that page: the script most of up to five scanned pages around the
+        // middle agree on, each reading however unsure (KR scans: Hangul at 0.03–0.38).
         if inp.body_script.is_none() {
             let mut votes: Vec<lang::Script> = Vec::new();
-            for i in (1..info.pages())
+            let around = (0..n).map(|k| (n / 2 + k) % n).filter(|&i| i > 0);
+            for i in around
                 .filter(|&i| info.kinds[i] != PageKind::Digital)
                 .take(5)
             {
-                if let Some((s, _)) = engines.script(&render.image(path, i)?, DPI) {
+                if let Some((s, _)) = engines.script(&band(&render.image(path, i)?), DPI) {
                     votes.push(s);
                 }
             }
@@ -783,10 +796,11 @@ pub fn detect_language(
                 .copied()
                 .find(|s| 3 * votes.iter().filter(|v| *v == s).count() >= 2 * votes.len().max(3));
         }
-        sample = if inp.body_script == Some(lang::Script::Latin) {
-            plain(&engines.recognize(Lang::Eng, &image, DPI)?)
-        } else {
-            String::new()
+        sample = match inp.body_script {
+            Some(lang::Script::Latin) => plain(&engines.recognize(Lang::Eng, &image, DPI)?),
+            // Traditional or simplified: the full Chinese model reads both.
+            Some(lang::Script::Han) => plain(&engines.recognize(Lang::ChiTra, &image, DPI)?),
+            _ => String::new(),
         };
     }
     inp.sample = Some(&sample);

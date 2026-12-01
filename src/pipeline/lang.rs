@@ -238,6 +238,71 @@ pub struct Decision {
 /// office found in page-1 text is only a hint, because file-wrapper documents cite other
 /// offices on page 1 (an English search report citing `JP2017/025880`): it only chooses
 /// Traditional over Simplified Han (TW).
+/// Common characters written differently in traditional and simplified Chinese.
+const TRAD_SIMP: &[(char, char)] = &[
+    ('這', '这'),
+    ('個', '个'),
+    ('們', '们'),
+    ('說', '说'),
+    ('時', '时'),
+    ('發', '发'),
+    ('會', '会'),
+    ('對', '对'),
+    ('現', '现'),
+    ('為', '为'),
+    ('與', '与'),
+    ('實', '实'),
+    ('經', '经'),
+    ('動', '动'),
+    ('種', '种'),
+    ('將', '将'),
+    ('進', '进'),
+    ('過', '过'),
+    ('還', '还'),
+    ('從', '从'),
+    ('關', '关'),
+    ('應', '应'),
+    ('開', '开'),
+    ('長', '长'),
+    ('機', '机'),
+    ('電', '电'),
+    ('處', '处'),
+    ('數', '数'),
+    ('據', '据'),
+    ('號', '号'),
+    ('圖', '图'),
+    ('層', '层'),
+    ('該', '该'),
+    ('裝', '装'),
+    ('體', '体'),
+    ('單', '单'),
+    ('區', '区'),
+    ('線', '线'),
+];
+
+/// Whether a Chinese text is written in traditional characters (`Some(true)`), simplified
+/// (`Some(false)`), or can't tell: at least 3 telling characters, and twice as many of
+/// one kind as of the other.
+pub fn traditional(text: &str) -> Option<bool> {
+    let (mut t, mut s) = (0usize, 0usize);
+    for c in text.chars() {
+        for &(tr, si) in TRAD_SIMP {
+            if c == tr {
+                t += 1;
+            } else if c == si {
+                s += 1;
+            }
+        }
+    }
+    if t >= 3 && t >= 2 * s {
+        Some(true)
+    } else if s >= 3 && s >= 2 * t {
+        Some(false)
+    } else {
+        None
+    }
+}
+
 pub fn decide(input: &Input) -> Decision {
     let mut ev = Vec::new();
     let file_office = office_from_filename(input.filename);
@@ -259,8 +324,23 @@ pub fn decide(input: &Input) -> Decision {
     let lang = match script {
         Some(Script::Hangul) => Some(Lang::Kor),
         Some(Script::Japanese) => Some(Lang::Jpn),
-        Some(Script::Han) if hint == Some("TW") => Some(Lang::ChiTra),
-        Some(Script::Han) => Some(Lang::ChiSim),
+        Some(Script::Han) => {
+            // The characters decide where they can (HK, TW and CN text without an office
+            // in the file name); else the office hint.
+            let trad = input.sample.and_then(traditional);
+            if let Some(t) = trad {
+                ev.push(format!(
+                    "{} characters",
+                    if t { "traditional" } else { "simplified" }
+                ));
+            }
+            match trad {
+                Some(true) => Some(Lang::ChiTra),
+                Some(false) => Some(Lang::ChiSim),
+                None if hint == Some("TW") => Some(Lang::ChiTra),
+                None => Some(Lang::ChiSim),
+            }
+        }
         Some(Script::Latin) | Some(Script::Other) | None => {
             let stat = input.sample.and_then(latin_language);
             if let Some(l) = stat {
@@ -305,6 +385,13 @@ pub fn page_language(doc: Lang, page: usize, page_script: Option<(Script, f32)>)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn traditional_or_simplified_by_characters() {
+        assert_eq!(traditional("這個裝置的電路層與資料處理單元"), Some(true));
+        assert_eq!(traditional("这个装置的电路层与数据处理单元"), Some(false));
+        assert_eq!(traditional("方法和系统"), None);
+    }
 
     #[test]
     fn offices_from_file_names() {
