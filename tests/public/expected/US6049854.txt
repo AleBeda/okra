@@ -1,4 +1,4 @@
-<!-- US6049854.pdf as text, by okra 0.7.0. [[page N]] marks where printed page N begins and [[col. N]] where printed column N begins; paragraphs and hyphenated words run on across them. [[drawing sheet N/M]] is a drawing sheet: its figures, its reference signs with the terms the description gives them, and its other words. [[claim N]] marks where claim N begins. [[claim tree]] before a claim set gives its dependencies (`1 ← 2, 3` means claims 2 and 3 refer back to claim 1; a claim never right of an arrow is independent). [[formula (N)]] marks a display formula (numbered N if printed): its line(s) are as read, so symbols, sub- and superscripts, fractions and roots may be missing or wrong; check the PDF. -->
+<!-- US6049854.pdf as text, by okra 0.7.1. [[page N]] marks where printed page N begins and [[col. N]] where printed column N begins; paragraphs and hyphenated words run on across them. [[drawing sheet N/M]] is a drawing sheet: its figures, its reference signs with the terms the description gives them, and its other words. [[claim N]] marks where claim N begins. [[claim tree]] before a claim set gives its dependencies (`1 ← 2, 3` means claims 2 and 3 refer back to claim 1; a claim never right of an arrow is independent). [[formula (N)]] marks a display formula (numbered N if printed): its line(s) are as read, so symbols, sub- and superscripts, fractions and roots may be missing or wrong; check the PDF. -->
 
 [[page 1]] AR DM YA US006049854A
 
@@ -102,16 +102,16 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    %% okra: uncertain machine reading of a flowchart drawing (14 boxes, 16 arrows, boxes 2 without an arrow, 7 without readable text); box texts are OCR, arrows may be missing or wrong, loops back are usually missing; check the drawing
+    %% okra: uncertain machine reading of a flowchart drawing (14 boxes, 16 arrows, boxes 2 without an arrow, 4 without readable text); box texts are OCR, arrows may be missing or wrong, loops back are usually missing; check the drawing
     n28["2827 ...20"]
     b2["b2"]
     n29["BASE ADDRESS orrsng[12"]
-    b8["b8"]
+    b8["20"]
     b12(["b12"])
     b13(["b13"])
     b14(["b14"])
-    n3(["n3"])
-    n1(["n1"])
+    n3(["N0 1)/"])
+    n1(["N0 1)/"])
     n608(["1/"])
     n610(["ﬂ 1/"])
     b19["28"]

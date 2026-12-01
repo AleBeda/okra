@@ -221,10 +221,17 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
             {
                 let image = render.image(path, index)?;
                 let read = engines.recognize(plan.language.lang, &image, DPI)?;
-                layout.flowcharts =
-                    flowchart_on(plan, &layout, &image, &read, flowchart::INK_RENDERED)
-                        .into_iter()
-                        .collect();
+                layout.flowcharts = flowchart_on(
+                    plan,
+                    &layout,
+                    &image,
+                    &read,
+                    flowchart::INK_RENDERED,
+                    engines,
+                    plan.language.lang,
+                )?
+                .into_iter()
+                .collect();
             }
             Page::Digital(layout)
         } else {
@@ -368,7 +375,7 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         layout.drawing = None;
     }
     if plan.mermaid {
-        layout.flowcharts = flowchart_on(plan, &layout, &image, &text, 128)
+        layout.flowcharts = flowchart_on(plan, &layout, &image, &text, 128, engines, lang)?
             .into_iter()
             .collect();
     }
@@ -591,14 +598,63 @@ fn flowchart_on(
     image: &image::GrayImage,
     text: &PageText,
     ink: u8,
-) -> Option<String> {
+    engines: &mut Engines,
+    lang: Lang,
+) -> Result<Option<String>> {
     let patent = plan.kind.patent() && (layout.drawing.is_some() || layout.evidence.figure_line);
     let npl = plan.kind.npl() && npl_figure(layout);
     if !patent && !npl {
-        return None;
+        return Ok(None);
     }
-    let f = flowchart::detect_at(image, text, ink)?;
-    (patent || flowchart::obvious(&f)).then(|| f.to_mermaid())
+    let Some(mut f) = flowchart::detect_at(image, text, ink) else {
+        return Ok(None);
+    };
+    if !(patent || flowchart::obvious(&f)) {
+        return Ok(None);
+    }
+    // Boxes the page's OCR left empty (text inside a diamond: Tesseract's page segmentation
+    // skips it on a drawing sheet, US8676707 Fig. 2) are read again on their own.
+    for n in f.nodes.iter_mut().filter(|n| n.text.trim().is_empty()) {
+        let [x0, y0, x1, y1] = n.bbox;
+        let (w, h) = (x1.saturating_sub(x0), y1.saturating_sub(y0));
+        let (cx0, cy0, cw, ch) = (x0 + 4, y0 + 4, w.saturating_sub(8), h.saturating_sub(8));
+        if cw < 20 || ch < 15 || cx0 + cw > image.width() || cy0 + ch > image.height() {
+            continue;
+        }
+        let mut crop = image::imageops::crop_imm(image, cx0, cy0, cw, ch).to_image();
+        // A diamond: everything outside a slightly smaller diamond whitened, so its slanted
+        // sides are not read as `/`, `\`, `l`.
+        if n.shape == flowchart::Shape::Diamond {
+            let (hw, hh) = (cw as f32 / 2.0, ch as f32 / 2.0);
+            for (x, y, p) in crop.enumerate_pixels_mut() {
+                let d = (x as f32 - hw).abs() / hw + (y as f32 - hh).abs() / hh;
+                if d > 0.86 {
+                    *p = image::Luma([255]);
+                }
+            }
+        }
+        let read = if lang.is_latin() {
+            engines.recognize_block(lang, &crop, DPI)?
+        } else {
+            Some(engines.recognize(lang, &crop, DPI)?)
+        };
+        if let Some(read) = read {
+            // Debris of the box's edges: punctuation-only tokens, quotes and underscores at a
+            // token's ends; ligatures split.
+            let t = plain(&read)
+                .replace('ﬁ', "fi")
+                .replace('ﬂ', "fl")
+                .split_whitespace()
+                .map(|w| w.trim_matches(|c: char| "'‘’\"“”_|`".contains(c)))
+                .filter(|w| w.chars().any(char::is_alphanumeric))
+                .collect::<Vec<_>>()
+                .join(" ");
+            if t.chars().filter(|c| c.is_alphanumeric()).count() >= 2 {
+                n.text = t;
+            }
+        }
+    }
+    Ok(Some(f.to_mermaid()))
 }
 
 /// Stage 3: the document-level pass (ADR-0017/0019/0027), the PDF with its text layer and

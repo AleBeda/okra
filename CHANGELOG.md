@@ -7,7 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - Terminal UI: while it starts, okra shows `okra <version>: starting` with a dot every half second and names any step that takes longer than a moment (reading the log, watching the folders…). `OKRA_STARTUP_TIMES=1 okra` prints how long each step took, to find out what makes a start slow.
 - `docs/PERFORMANCE.md`: measured accuracy per language on scans of known text, robustness to skew, low resolution, specks, distortion, JPEG and fax-like scans (chart and table), claim detection and speed; linked from the README.
 ### Fixed
-- Flowcharts in scanned drawings: short arrows drawn between two boxes without touching them (common in US drawings) are read, so charts made of a column of boxes are found with their arrows.
+- Flowcharts in scanned drawings: short arrows drawn between two boxes without touching them (common in US drawings) are read, so charts made of a column of boxes are found with their arrows. Boxes whose text the page's OCR skipped, mostly the questions in decision diamonds, are read again on their own.
 - README: originals go to an `ORIGINALS` folder (since 0.7.0), not next to the file.
 
 ## [0.7.1] — 2026-12-01
