@@ -43,6 +43,9 @@ fn main() -> anyhow::Result<()> {
         );
     }
     println!("turned {}°", layout.evidence.rotated);
+    let removed: Vec<String> = layout.removed.iter().map(|l| l.text()).collect();
+    println!("removed: {removed:?}");
+    println!("line-number bands: {}", layout.evidence.line_numbers.len());
     let e = &layout.evidence;
     println!(
         "header={:?} footer={:?} cont={}",

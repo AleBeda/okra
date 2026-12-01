@@ -160,6 +160,30 @@ impl Engines {
         Ok(Some(text))
     }
 
+    /// A margin strip read as one block (Tesseract, Latin scripts); `None` for CJK.
+    pub fn recognize_block(
+        &mut self,
+        lang: Lang,
+        image: &GrayImage,
+        dpi: u32,
+    ) -> Result<Option<PageText>> {
+        if !lang.is_latin() {
+            return Ok(None);
+        }
+        let start = std::time::Instant::now();
+        if !self.tesseract.contains_key(&lang) {
+            let t = Tesseract::new(&self.tessdata, lang.code())?;
+            self.tesseract.insert(lang, t);
+        }
+        let text = self
+            .tesseract
+            .get_mut(&lang)
+            .unwrap()
+            .recognize_block(image, dpi)?;
+        self.ocr_time += start.elapsed();
+        Ok(Some(text))
+    }
+
     /// Script of the page image with its confidence; `None` if OSD can't tell (too little
     /// text, e.g. a drawing sheet) or `osd.traineddata` is missing.
     pub fn script(&mut self, image: &GrayImage, dpi: u32) -> Option<(Script, f32)> {

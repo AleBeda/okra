@@ -26,8 +26,28 @@ fn lone_number(line: &Line) -> Option<&Word> {
 /// `join_claim_labels`).
 fn lone_label(line: &Line) -> Option<&Word> {
     match &line.words[..] {
-        [w] if is_claim_label(&w.text) => Some(w),
+        [w] if is_claim_label(&w.text) || is_claim_number(&w.text) => Some(w),
         _ => lone_number(line),
+    }
+}
+
+/// A number of 1–3 digits without a leading zero.
+fn is_bare_number(t: &str) -> bool {
+    (1..=3).contains(&t.len()) && t.chars().all(|c| c.is_ascii_digit()) && !t.starts_with('0')
+}
+
+/// A claim number alone in the margin (`1.`, `12.`; OCR reads `1.` as `l.` or `I.`), as
+/// the claims documents of an EP file print them. The full stop keeps out gutter line
+/// numbers (`5`, `10`) and page numbers.
+fn is_claim_number(t: &str) -> bool {
+    match t.strip_suffix('.') {
+        Some("l" | "I") => true,
+        Some(n) => {
+            (1..=3).contains(&n.len())
+                && n.chars().all(|c| c.is_ascii_digit())
+                && !n.starts_with('0')
+        }
+        None => false,
     }
 }
 
@@ -54,23 +74,57 @@ fn join_claim_labels(blocks: &mut [Block]) {
 /// number of numbers moved.
 pub fn attach_hanging(mut blocks: Vec<Block>) -> (Vec<Block>, usize) {
     join_claim_labels(&mut blocks);
+    // A bare number (`36`, printed without its full stop) hangs when it is aligned with
+    // the page's claim numbers `N.` (EP13817261 CLMS: `35.`, `36`, `37.`).
+    let label_xs: Vec<f32> = blocks
+        .iter()
+        .flatten()
+        .filter_map(|l| match &l.words[..] {
+            [w] if is_claim_number(&w.text) => Some(w.x0),
+            _ => None,
+        })
+        .collect();
+    let lone = |l: &Line| -> Option<Word> {
+        lone_label(l).cloned().or_else(|| match &l.words[..] {
+            [w] if is_bare_number(&w.text)
+                && label_xs.iter().any(|&x| (x - w.x0).abs() < w.y1 - w.y0) =>
+            {
+                Some(w.clone())
+            }
+            _ => None,
+        })
+    };
+    // Where the page's text lines begin (see the claim-number rule below).
+    let text_left = blocks
+        .iter()
+        .flatten()
+        .filter(|l| l.words.len() >= 2 && lone(l).is_none())
+        .map(|l| l.words[0].x0)
+        .fold(f32::MAX, f32::min);
     // (block, line) of each lone number, and of its target line.
     let mut moves: Vec<((usize, usize), (usize, usize))> = Vec::new();
     for (bi, b) in blocks.iter().enumerate() {
         for (li, l) in b.iter().enumerate() {
-            let Some(n) = lone_label(l) else { continue };
+            let Some(n) = lone(l) else { continue };
             let h = n.y1 - n.y0;
+
             let target = blocks
                 .iter()
                 .enumerate()
                 .flat_map(|(tb, b)| b.iter().enumerate().map(move |(tl, l)| (tb, tl, l)))
-                .filter(|&(_, _, l)| lone_label(l).is_none() && !l.words.is_empty())
+                .filter(|&(_, _, l)| lone(l).is_none() && !l.words.is_empty())
                 .filter(|&(_, _, l)| {
                     let (y0, y1) = (l.words[0].y0, l.words[0].y1);
                     let overlap = n.y1.min(y1) - n.y0.max(y0);
                     l.words[0].x0 > n.x1 && overlap >= 0.5 * h
                 })
                 .min_by(|a, b| a.2.words[0].x0.total_cmp(&b.2.words[0].x0));
+            // A claim number `N.` hangs in the margin (left of where text lines begin) or at
+            // a first-line indent with its text right after it; a word `100.` wrapped alone
+            // at the end of a left column is a column gap away from the right column's line.
+            let target = target.filter(|&(_, _, l)| {
+                !is_claim_number(&n.text) || n.x1 <= text_left + h || l.words[0].x0 - n.x1 < h
+            });
             if let Some((tb, tl, _)) = target {
                 moves.push(((bi, li), (tb, tl)));
             }
@@ -84,7 +138,10 @@ pub fn attach_hanging(mut blocks: Vec<Block>) -> (Vec<Block>, usize) {
     // Prepend each number to its target line, and mark the target as a block start.
     let mut starts = std::collections::HashSet::new();
     for &((bi, li), (tb, tl)) in &moves {
-        let w = blocks[bi][li].words[0].clone();
+        let mut w = blocks[bi][li].words[0].clone();
+        if matches!(w.text.as_str(), "l." | "I.") {
+            w.text = "1.".into();
+        }
         blocks[tb][tl].words.insert(0, w);
         starts.insert((tb, tl));
     }

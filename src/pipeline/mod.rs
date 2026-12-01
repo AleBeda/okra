@@ -304,6 +304,17 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
             (image, text, rotated) = (img, t, turn);
         }
     }
+    // Numbers in the margin left of the text (claim numbers `2.`, `[0012]`): automatic
+    // segmentation often drops these isolated tokens; on text pages (not drawing sheets,
+    // whose numerals it would add to) read the strip again and attach what looks like a
+    // label (ADR-0071).
+    let pre = layout::analyze(&text);
+    if pre.evidence.text_page
+        && pre.drawing.is_none()
+        && let Some(extra) = margin_labels(engines, lang, &image, &text)?
+    {
+        text = attach_labels(&text, &extra);
+    }
     let (mut layout, overlay) = if kind == PageKind::Overlay {
         // The scan's OCR and the PDF's own text (header, edits), merged line by line.
         let (glyphs, w, h) = render.glyphs(path, index)?;
@@ -368,6 +379,183 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         })
     });
     Ok(Page::Ocr(layout, lang, overlay, normalized))
+}
+
+/// The labels in the strip left of a text page's body (claim numbers, paragraph numbers),
+/// read in sparse mode; `None` for non-Latin pages, pages without a body, or a strip too
+/// narrow to hold a number.
+fn margin_labels(
+    engines: &mut Engines,
+    lang: Lang,
+    image: &image::GrayImage,
+    text: &PageText,
+) -> Result<Option<PageText>> {
+    if !lang.is_latin() {
+        return Ok(None);
+    }
+    // The body's left edge: where lines of several words begin.
+    let lines = || {
+        text.paragraphs
+            .iter()
+            .flat_map(|p| &p.lines)
+            .filter(|l| l.words.len() >= 4)
+    };
+    let mut starts: Vec<f32> = lines().map(|l| l.words[0].x0).collect();
+    let mut heights: Vec<f32> = lines()
+        .flat_map(|l| &l.words)
+        .map(|w| w.y1 - w.y0)
+        .collect();
+    if starts.len() < 5 {
+        return Ok(None);
+    }
+    starts.sort_by(f32::total_cmp);
+    let left = starts[starts.len() / 10];
+    if left < 120.0 {
+        return Ok(None);
+    }
+    heights.sort_by(f32::total_cmp);
+    let h = heights[heights.len() / 2];
+    // The strip reaches a few characters past the edge: a claim number at the edge itself
+    // (`44.` before indented text) is dropped by automatic segmentation too (EP13817261 A2,
+    // the last claim of a page). Only tokens starting within a character of the edge count.
+    let right = (left + 3.0 * h).min(image.width() as f32);
+    let strip = image::imageops::crop_imm(image, 0, 0, right as u32, image.height()).to_image();
+    let Some(read) = engines.recognize_block(lang, &strip, DPI)? else {
+        return Ok(None);
+    };
+    let paragraphs: Vec<ocr::Paragraph> = read
+        .paragraphs
+        .into_iter()
+        .flat_map(|p| p.lines)
+        .filter_map(|l| {
+            let words: Vec<ocr::Word> = l
+                .words
+                .into_iter()
+                .filter(|w| w.x0 < left + h)
+                .map(|mut w| {
+                    // `4,`: a claim number's full stop read as a comma.
+                    if let Some(n) = w.text.strip_suffix(',')
+                        && bare_number(n)
+                    {
+                        w.text = format!("{n}.");
+                    }
+                    if matches!(w.text.as_str(), "l." | "I.") {
+                        w.text = "1.".into();
+                    }
+                    w
+                })
+                .filter(|w| margin_label(&w.text) || bare_number(&w.text))
+                .collect();
+            (!words.is_empty()).then(|| ocr::Paragraph {
+                lines: vec![ocr::Line { words }],
+            })
+        })
+        .collect();
+    // A bare number (`36`, printed without its full stop) only aligned with labels: the
+    // same column holds `35.` and `37.`; gutter line numbers (`5`, `10`) stand apart.
+    let label_xs: Vec<f32> = paragraphs
+        .iter()
+        .flat_map(|p| &p.lines)
+        .flat_map(|l| &l.words)
+        .filter(|w| margin_label(&w.text))
+        .map(|w| w.x0)
+        .collect();
+    let paragraphs: Vec<ocr::Paragraph> = paragraphs
+        .into_iter()
+        .filter(|p| {
+            p.lines
+                .iter()
+                .flat_map(|l| &l.words)
+                .all(|w| margin_label(&w.text) || label_xs.iter().any(|&x| (x - w.x0).abs() < h))
+        })
+        .collect();
+    Ok((!paragraphs.is_empty()).then(|| PageText {
+        paragraphs,
+        ..text.clone()
+    }))
+}
+
+/// `base` with each label of `extra` put at the front of the text line beside it (to its
+/// right, overlapping it by half its height). Alone on its line a label could pass for
+/// page furniture (`6.` beside a page's last line went to the footer: EP13817261 HWA), and
+/// a label beside no text line is noise (`9.` on a cover page): it is dropped.
+fn attach_labels(base: &PageText, extra: &PageText) -> PageText {
+    let labels: Vec<&ocr::Word> = extra
+        .paragraphs
+        .iter()
+        .flat_map(|p| &p.lines)
+        .flat_map(|l| &l.words)
+        .collect();
+    let overlaps =
+        |o: &ocr::Word, w: &ocr::Word| o.x0 < w.x1 && w.x0 < o.x1 && o.y0 < w.y1 && w.y0 < o.y1;
+    let mut out = base.clone();
+    // A label the first reading got without its punctuation (`44` for `44.`, read as a
+    // page number later), or only its punctuation (`.` of `5.`), gives way to the label.
+    for p in &mut out.paragraphs {
+        for l in &mut p.lines {
+            l.words.retain(|o| {
+                !labels.iter().any(|w| {
+                    let digits = w.text.trim_matches(|c: char| !c.is_ascii_digit());
+                    w.text != o.text
+                        && (digits == o.text || !o.text.chars().any(char::is_alphanumeric))
+                        && overlaps(o, w)
+                })
+            });
+        }
+        p.lines.retain(|l| !l.words.is_empty());
+    }
+    out.paragraphs.retain(|p| !p.lines.is_empty());
+    for w in labels {
+        if out
+            .paragraphs
+            .iter()
+            .flat_map(|p| &p.lines)
+            .flat_map(|l| &l.words)
+            .any(|o| overlaps(o, w))
+        {
+            continue;
+        }
+        let h = w.y1 - w.y0;
+        let beside = out
+            .paragraphs
+            .iter_mut()
+            .flat_map(|q| q.lines.iter_mut())
+            .filter(|l| {
+                l.words
+                    .first()
+                    .is_some_and(|f| f.x0 > w.x1 && f.y1.min(w.y1) - f.y0.max(w.y0) >= 0.5 * h)
+            })
+            .min_by(|a, b| a.words[0].x0.total_cmp(&b.words[0].x0));
+        if let Some(l) = beside {
+            l.words.insert(0, w.clone());
+        }
+    }
+    out
+}
+
+/// A number of 1–3 digits without a leading zero.
+fn bare_number(t: &str) -> bool {
+    (1..=3).contains(&t.len()) && t.chars().all(|c| c.is_ascii_digit()) && !t.starts_with('0')
+}
+
+/// A token that labels the text beside it: `2.`, `l.` (OCR for `1.`), `[2]`, `[0012]`,
+/// `【0001】`. Not `(19)`: INID codes on front pages became page numbers.
+fn margin_label(t: &str) -> bool {
+    let digits = |s: &str, n: std::ops::RangeInclusive<usize>| {
+        n.contains(&s.chars().count())
+            && s.chars()
+                .all(|c| c.is_ascii_digit() || ('０'..='９').contains(&c))
+    };
+    match t.strip_suffix('.') {
+        Some("l" | "I") => return true,
+        Some(n) if digits(n, 1..=3) => return true,
+        _ => {}
+    }
+    [('[', ']'), ('【', '】')].iter().any(|&(a, b)| {
+        t.strip_prefix(a)
+            .and_then(|r| r.strip_suffix(b))
+            .is_some_and(|n| digits(n, 1..=5))
+    })
 }
 
 /// Below this orientation confidence, Tesseract's OSD can't tell (a landscape drawing

@@ -53,15 +53,48 @@ pub fn claim_sets(texts: &[&str]) -> Vec<Vec<(usize, u32)>> {
             i += 1;
             continue;
         }
-        // Follow the run from this "1".
+        // Follow the run from this "1". A document labels its claims one way: in a run of
+        // word labels (`[Revendication 1]`, `【請求項1】`) a bare `1.` is something else (a
+        // list item `c.` read as `1.`: FR3132576), neither a claim nor a new set.
+        let worded = word_label(texts[i]);
         let mut run = vec![(i, 1u32)];
         let mut j = i + 1;
         while j < texts.len() {
             let expected = run.last().unwrap().1 + 1;
+            if worded && numbers[j].is_some() && !word_label(texts[j]) {
+                j += 1;
+                continue;
+            }
             match numbers[j] {
+                // OCR dropped a digit (`11.` read as `1.`): a dependent claim continues the run.
+                Some(n)
+                    if dropped_digit(expected, n)
+                        && refers_back(texts[j])
+                        && !word_label(texts[j]) =>
+                {
+                    run.push((j, expected))
+                }
                 Some(1) => break,
                 Some(n) if (expected..=expected + MISSING).contains(&n) => run.push((j, n)),
                 None if comma_number(texts[j]) == Some(expected) => run.push((j, expected)),
+                // The number lost entirely (owner): after a finished claim, a paragraph that
+                // opens like the run's dependent claims (`The display … of claim 21`) and
+                // refers back is the next claim.
+                None if texts[j - 1].trim_end().ends_with(['.', '。'])
+                    && refers_back(texts[j])
+                    && opener(texts[j]).is_some_and(|o| {
+                        run.iter()
+                            .filter(|&&(k, _)| opener(texts[k]).as_ref() == Some(&o))
+                            .count()
+                            >= 2
+                    }) =>
+                {
+                    run.push((j, expected))
+                }
+                // OCR lost the whole number and kept its full stop (`. The display of claim 1`).
+                None if texts[j].starts_with(". ") && refers_back(texts[j]) => {
+                    run.push((j, expected))
+                }
                 _ => {}
             }
             j += 1;
@@ -82,6 +115,43 @@ pub fn claim_sets(texts: &[&str]) -> Vec<Vec<(usize, u32)>> {
         }
     }
     sets
+}
+
+/// The first two words of a claim's text after its number (`The display` of `12. The
+/// display (300) of claim 1`), starting with a capital: how dependent claims open.
+fn opener(text: &str) -> Option<String> {
+    let t = text.trim_start();
+    let t = t.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.' || c == ',' || c == ' ');
+    let words: Vec<&str> = t.split_whitespace().take(2).collect();
+    (words.len() == 2 && words[0].chars().next()?.is_uppercase())
+        .then(|| format!("{} {}", words[0], words[1].trim_end_matches(',')))
+}
+
+/// Whether a paragraph starts with a bracketed claim label holding a word
+/// (`[Revendication 3]`, `【請求項3】`, `[청구항 3]`), not just a number.
+fn word_label(text: &str) -> bool {
+    let t = text.trim_start();
+    let Some(rest) = t.strip_prefix(['[', '【']) else {
+        return false;
+    };
+    let inner: String = rest
+        .chars()
+        .take_while(|&c| c != ']' && c != '】')
+        .collect();
+    inner.chars().any(char::is_alphabetic)
+}
+
+/// Whether `read` is `expected` with one digit left out (`1` for 11, `3` for 35).
+fn dropped_digit(expected: u32, read: u32) -> bool {
+    let e = expected.to_string();
+    let r = read.to_string();
+    e.len() == r.len() + 1 && (0..e.len()).any(|i| format!("{}{}", &e[..i], &e[i + 1..]) == r)
+}
+
+/// Whether a claim refers to another claim (a dependent claim, never a new set's claim 1).
+fn refers_back(text: &str) -> bool {
+    let t = text.to_lowercase();
+    REFERENCES.iter().any(|r| t.contains(r))
 }
 
 /// For each paragraph, the number of the claim it starts, if it does.
@@ -332,16 +402,19 @@ pub fn leading_number(text: &str) -> Option<u32> {
     (next.is_alphabetic() || next == '(' || next == '[').then_some(n)
 }
 
-/// `4, The image display system …`: a claim number OCR read with a comma for the full stop.
-/// Taken only as the next claim of a run (`claim_sets`), and only before a capital letter,
-/// so a list like `4, 5 and 6` is not.
+/// `4, The image display system …`: a claim number OCR read with a comma for the full stop,
+/// or printed without one (`36 The display`, EP13817261 CLMS). Taken only as the next claim
+/// of a run (`claim_sets`), and only before a capital letter, so a list like `4, 5 and 6`
+/// is not.
 fn comma_number(text: &str) -> Option<u32> {
     let t = text.trim_start();
     let n = t.chars().take_while(char::is_ascii_digit).count();
     if !(1..=3).contains(&n) {
         return None;
     }
-    let rest = t[n..].strip_prefix(", ")?;
+    let rest = t[n..]
+        .strip_prefix(", ")
+        .or_else(|| t[n..].strip_prefix(' '))?;
     rest.chars()
         .next()?
         .is_uppercase()
@@ -379,6 +452,64 @@ mod tests {
     }
 
     #[test]
+    fn a_bare_number_inside_worded_claims_is_not_a_claim() {
+        let texts = [
+            "Revendications",
+            "[Revendication 1] Verre comprenant : a. une lentille,",
+            "1. un élément de guidage (20) d'un faisceau lumineux,",
+            "[Revendication 2] Verre selon la revendication 1, dans lequel",
+            "[Revendication 3] Verre selon la revendication 2, dans lequel",
+        ];
+        assert_eq!(
+            claim_starts(&texts),
+            [None, Some(1), None, Some(2), Some(3)]
+        );
+    }
+
+    #[test]
+    fn an_unnumbered_claim_that_opens_like_the_others() {
+        let texts = [
+            "Claims",
+            "1. A display comprising a lens.",
+            "2. The display of claim 1, wherein the lens is curved.",
+            "3. The display of claim 2, wherein the lens is flat.",
+            "The display of claim 3, wherein the lens is glass.",
+            "5. The display of claim 4, wherein the lens is thin.",
+        ];
+        assert_eq!(claim_starts(&texts)[4], Some(4));
+        assert_eq!(claim_starts(&texts)[5], Some(5));
+    }
+
+    #[test]
+    fn a_dropped_digit_continues_a_run() {
+        let texts = [
+            "Claims",
+            "1. A display comprising a lens.",
+            "2. The display of claim 1, wherein the lens is curved.",
+            "3. The display of claim 1, wherein the lens is flat.",
+            "4. The display of claim 1, wherein the lens is glass.",
+            "5. The display of claim 1, wherein the lens is plastic.",
+            "6. The display of claim 1, wherein the lens is red.",
+            "7. The display of claim 1, wherein the lens is blue.",
+            "8. The display of claim 1, wherein the lens is green.",
+            "9. The display of claim 1, wherein the lens is thin.",
+            "10. The display of claim 1, wherein the lens is thick.",
+            "1. The display of claim 9, wherein the lens is coated.",
+            "12. The display of claim 10, wherein the lens is tinted.",
+            ". The display of claim 12, wherein the tint is grey.",
+            "14. The display of claim 13, wherein the grey is dark.",
+        ];
+        let starts = claim_starts(&texts);
+        assert_eq!(starts[11], Some(11));
+        assert_eq!(starts[12], Some(12));
+        assert_eq!(starts[13], Some(13));
+        assert_eq!(starts[14], Some(14));
+        assert!(dropped_digit(35, 3) && dropped_digit(35, 5) && !dropped_digit(35, 4));
+        assert_eq!(comma_number("36 The display of claim 1"), Some(36));
+        assert_eq!(comma_number("36 the display"), None);
+    }
+
+    #[test]
     fn numbers() {
         assert_eq!(
             leading_number("Claims 1. A mobile robot (100), comprising:"),
@@ -386,6 +517,8 @@ mod tests {
         );
         assert_eq!(leading_number("CLAIMS: 1. A method"), Some(1));
         assert_eq!(leading_number("[Revendication 3] Matériau selon"), Some(3));
+        // `[1]` numbers paragraphs in KR WO publications: not a claim number.
+        assert_eq!(leading_number("[12] A method according to claim 1"), None);
         assert_eq!(leading_number("[0003] Matériau selon"), None);
         assert_eq!(
             leading_number("1. A wireless keyboard (1), comprising:"),

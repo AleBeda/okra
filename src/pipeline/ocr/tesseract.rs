@@ -83,8 +83,22 @@ impl Tesseract {
     /// The page read in sparse-text mode (isolated words anywhere, no layout): finds the
     /// short lines automatic segmentation drops above a large drawing (`5/24`, `FIG. 5`).
     pub fn recognize_sparse(&mut self, image: &GrayImage, dpi: u32) -> Result<PageText> {
-        self.api
-            .set_page_seg_mode(TessPageSegMode::PSM_SPARSE_TEXT)?;
+        self.recognize_as(image, dpi, TessPageSegMode::PSM_SPARSE_TEXT)
+    }
+
+    /// The image read as one block of text: a margin strip of numbers (`2.` `3.` …), in
+    /// which sparse mode finds nothing (ADR-0071).
+    pub fn recognize_block(&mut self, image: &GrayImage, dpi: u32) -> Result<PageText> {
+        self.recognize_as(image, dpi, TessPageSegMode::PSM_SINGLE_BLOCK)
+    }
+
+    fn recognize_as(
+        &mut self,
+        image: &GrayImage,
+        dpi: u32,
+        mode: TessPageSegMode,
+    ) -> Result<PageText> {
+        self.api.set_page_seg_mode(mode)?;
         let tsv = self.tsv(image, dpi);
         self.api.set_page_seg_mode(TessPageSegMode::PSM_AUTO)?;
         Ok(parse_tsv(&tsv?, image.width(), image.height()))
