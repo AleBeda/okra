@@ -1,6 +1,6 @@
 [package]
 name = "okra"
-version = "0.7.1"
+version = "0.7.2"
 edition = "2024"
 description = "Batch OCR for PDF files (patent publications) appearing in monitored directories"
 license = "MIT"
