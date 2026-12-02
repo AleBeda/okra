@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.7.5] — 2026-12-02
 ### Added
 - `docs/MANUAL.md`: the user manual, from installation to the command line and the settings, log and state files, with screens of the terminal UI (made by `examples/manual_screens.rs` from okra's own drawing code).
 
