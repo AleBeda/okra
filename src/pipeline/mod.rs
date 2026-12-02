@@ -332,6 +332,9 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
     {
         text = attach_labels(&text, &extra);
     }
+    // Subscripts of chemical formulas that OCR garbled (`Ci-Cs` → `C₁-C₆`), read again
+    // glyph by glyph (PLAN item 12).
+    formula_subscripts(engines, lang, &image, &mut text)?;
     let (mut layout, overlay) = if kind == PageKind::Overlay {
         // The scan's OCR and the PDF's own text (header, edits), merged line by line.
         let (glyphs, w, h) = render.glyphs(path, index)?;
@@ -401,6 +404,60 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
 /// The labels in the strip left of a text page's body (claim numbers, paragraph numbers),
 /// read in sparse mode; `None` for non-Latin pages, pages without a body, or a strip too
 /// narrow to hold a number.
+/// Puts back the subscripts of formula words OCR garbled: each lowered small glyph of a
+/// candidate word read alone as a digit (`repair::subscripts`). Returns the words changed.
+fn formula_subscripts(
+    engines: &mut Engines,
+    lang: Lang,
+    image: &image::GrayImage,
+    text: &mut PageText,
+) -> Result<usize> {
+    use repair::subscripts;
+    if !lang.is_latin() {
+        return Ok(0);
+    }
+    let mut changed = 0;
+    for word in text
+        .paragraphs
+        .iter_mut()
+        .flat_map(|p| &mut p.lines)
+        .flat_map(|l| &mut l.words)
+        .filter(|w| subscripts::candidate(&w.text))
+    {
+        let (x, y) = (word.x0.max(0.0) as u32, word.y0.max(0.0) as u32);
+        if x >= image.width() || y >= image.height() {
+            continue;
+        }
+        let w = ((word.x1 - word.x0) as u32 + 1).min(image.width() - x);
+        let h = ((word.y1 - word.y0) as u32 + 1).min(image.height() - y);
+        let crop = image::imageops::crop_imm(image, x, y, w, h).to_image();
+        let mut numbers = Vec::new();
+        'groups: for group in subscripts::lowered_groups(&crop) {
+            let mut number = String::new();
+            for &glyph in &group {
+                let mut reads = Vec::new();
+                for k in subscripts::SCALES {
+                    let img = subscripts::glyph_image(&crop, glyph, k);
+                    reads.push(engines.digit(lang, &img, DPI)?);
+                }
+                match subscripts::accept(&reads) {
+                    Some(d) => number.push(d),
+                    None => {
+                        numbers.clear();
+                        break 'groups;
+                    }
+                }
+            }
+            numbers.push(number);
+        }
+        if let Some(fixed) = subscripts::rewrite(&word.text, &numbers) {
+            word.text = fixed;
+            changed += 1;
+        }
+    }
+    Ok(changed)
+}
+
 fn margin_labels(
     engines: &mut Engines,
     lang: Lang,

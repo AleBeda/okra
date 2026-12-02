@@ -184,6 +184,27 @@ impl Engines {
         Ok(Some(text))
     }
 
+    /// One glyph read as a digit, with its confidence (Tesseract, Latin scripts; `None`
+    /// for CJK or no digit).
+    pub fn digit(
+        &mut self,
+        lang: Lang,
+        image: &GrayImage,
+        dpi: u32,
+    ) -> Result<Option<(char, f32)>> {
+        if !lang.is_latin() {
+            return Ok(None);
+        }
+        let start = std::time::Instant::now();
+        if !self.tesseract.contains_key(&lang) {
+            let t = Tesseract::new(&self.tessdata, lang.code())?;
+            self.tesseract.insert(lang, t);
+        }
+        let d = self.tesseract.get_mut(&lang).unwrap().digit(image, dpi)?;
+        self.ocr_time += start.elapsed();
+        Ok(d)
+    }
+
     /// Script of the page image with its confidence; `None` if OSD can't tell (too little
     /// text, e.g. a drawing sheet) or `osd.traineddata` is missing.
     pub fn script(&mut self, image: &GrayImage, dpi: u32) -> Option<(Script, f32)> {

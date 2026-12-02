@@ -240,4 +240,5 @@
 - 2026-12-01: **0.7.3** (owner): figure tags, chart box numbers and words, small-formula repairs, simpler startup line.
 - 2026-12-01: `.github/workflows/spike-packaging.yml` removed (owner): the packaging spike is long superseded by the release workflow, and it ran on every tag push; `spikes/packaging/` kept as the record.
 - 2026-12-02: Folder chooser (owner): on macOS the `choose folder` dialog is activated (it opened behind the terminal); Esc in the chooser closes the folder prompt too (owner: a cancel means no folder at all). Needs the owner's check on the Mac and Windows.
+- 2026-12-02: **Chemical formula subscripts** (ADR-0077, PLAN 12): `repair::subscripts` reads the subscripts of garbled formula words glyph by glyph; 427 words corrected in the 6 chemistry patents, no other file changed, no wrong digit found on the page images. Trial tool `examples/chem_subscripts.rs`. Next for chemistry: superscripts, `S(O)₂`, PaddleOCR under `--chem` (owner); structure recognition only after the owner decides on a model download.
 

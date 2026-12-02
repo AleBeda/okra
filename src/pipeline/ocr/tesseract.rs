@@ -92,6 +92,29 @@ impl Tesseract {
         self.recognize_as(image, dpi, TessPageSegMode::PSM_SINGLE_BLOCK)
     }
 
+    /// One glyph read as a digit (single-character mode, digits only), with Tesseract's
+    /// confidence (0–100): a subscript cut out of a formula word, which OCR of the whole
+    /// word turns into a letter or a mark (`C₁-C₃` read as `Ci-Cs`). Two digits read
+    /// together come out right but with confidences of 0–46, useless for checking.
+    /// `None` if Tesseract finds no digit.
+    pub fn digit(&mut self, image: &GrayImage, dpi: u32) -> Result<Option<(char, f32)>> {
+        self.api
+            .set_page_seg_mode(TessPageSegMode::PSM_SINGLE_CHAR)?;
+        self.api
+            .set_variable("tessedit_char_whitelist", "0123456789")?;
+        let tsv = self.tsv(image, dpi);
+        self.api.set_variable("tessedit_char_whitelist", "")?;
+        self.api.set_page_seg_mode(TessPageSegMode::PSM_AUTO)?;
+        Ok(tsv?.lines().find_map(|row| {
+            let f: Vec<&str> = row.split('\t').collect();
+            let mut text = f.get(11)?.trim().chars();
+            let (d, None) = (text.next()?, text.next()) else {
+                return None;
+            };
+            (f[0] == "5" && d.is_ascii_digit()).then(|| (d, f[10].parse().unwrap_or(0.0)))
+        }))
+    }
+
     fn recognize_as(
         &mut self,
         image: &GrayImage,
