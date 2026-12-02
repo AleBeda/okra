@@ -4,9 +4,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 ### Fixed
-- A scanned PDF okra converted is recognised as such even after another program saved it with compressed object streams (okra's marker is then read from the PDF's document information), so it is never OCR'd again.
+- A PDF okra converted is recognised as such even after Acrobat saved it with comments: when Acrobat drops okra's marker (files with XMP metadata, such as PDF/A) okra recognises its own text layer, and a marker moved into compressed object streams is read from the PDF. Such files are no longer OCR'd again.
 - Flowcharts: arrowheads are recognised by their shape (the usual triangle and open styles), so more arrows point the right way.
 - Flowcharts: sheets of mirrored or garbled text are no longer written as charts.
+- Flowcharts: arrowheads a chart's generic head shapes fit only loosely are found by the shape of the chart's own heads.
+- Block diagrams with two arrows side by side between boxes (a request and its response) are recognised as charts.
 
 ## [0.7.5] — 2026-12-02
 ### Added

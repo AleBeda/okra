@@ -76,6 +76,10 @@ pub struct Flowchart {
 const MIN_NODES: usize = 3;
 const MIN_EDGES: usize = 2;
 const MIN_CONNECTED: f32 = 0.6;
+/// A region between two boxes, at most this far from each (pixels), and shorter than both by
+/// at least `WEDGE_INSET` at either end, is the white between two parallel arrows.
+const WEDGE_GAP: u32 = 16;
+const WEDGE_INSET: u32 = 10;
 
 /// Whether a flowchart is clear enough for non-patent literature (owner: mermaid there only
 /// for a clear diagram): at least four boxes, each with text, three quarters of them
@@ -818,6 +822,9 @@ fn connect(
     // For the arrowhead diagnostic (`OKRA_DEBUG_ARROWS`): where each line end is, its side
     // and box, and whether the spur rule sees a head.
     let mut diag: Vec<Diag> = Vec::new();
+    // Each contact's probe for a head, and the heads the generic kernels matched.
+    let mut probes: Vec<arrowheads::Probe> = Vec::new();
+    let mut found: Vec<arrowheads::Match> = Vec::new();
     for id in 0..points.len() {
         let live: Vec<usize> = (0..segs.len())
             .filter(|&k| alive[k] && (segs[k].0 == id || segs[k].1 == id))
@@ -845,24 +852,21 @@ fn connect(
         let spur_head = spurs[id] >= 2 || (path.len() < 2 * SPUR && spurs[back] >= 2);
         // Or a head matched on the ink by template (owner: the few styles drawing programs
         // use), pointing at the box: filled heads thin to no spurs (US8676707 Fig. 3).
-        let template = arrowheads::find(
-            ink,
-            wu,
-            hu,
-            arrowheads::Probe {
-                end: (x, y),
-                dir: match side {
-                    Side::Top => arrowheads::Dir::Down,
-                    Side::Bottom => arrowheads::Dir::Up,
-                    Side::Left => arrowheads::Dir::Right,
-                    Side::Right => arrowheads::Dir::Left,
-                },
-                line: line_width(ink, wu, hu, (x, y), side),
-                reach: 22,
-                across: 4,
+        let probe = arrowheads::Probe {
+            end: (x, y),
+            dir: match side {
+                Side::Top => arrowheads::Dir::Down,
+                Side::Bottom => arrowheads::Dir::Up,
+                Side::Left => arrowheads::Dir::Right,
+                Side::Right => arrowheads::Dir::Left,
             },
-        );
+            line: line_width(ink, wu, hu, (x, y), side),
+            reach: 22,
+            across: 4,
+        };
+        let template = arrowheads::find(ink, wu, hu, probe);
         let toward = template.is_some();
+        probes.push(probe);
         contacts.push((
             net,
             Contact {
@@ -872,7 +876,37 @@ fn connect(
                 solid: toward,
             },
         ));
-        diag.push((x, y, side, node, spur_head, template));
+        diag.push((
+            x,
+            y,
+            side,
+            node,
+            spur_head,
+            template.as_ref().map(|m| (m.score, m.style)),
+            None,
+        ));
+        found.extend(template);
+    }
+    // The sheet's own head, learned from the heads matched well, looked for again at the
+    // line ends without one (small filled heads the generic kernels fit loosely).
+    if let Some(learned) = arrowheads::learn(ink, wu, hu, &found) {
+        for (i, (_, c)) in contacts.iter_mut().enumerate() {
+            // Its tip may lie farther ahead than the generic kernels look: their shortest
+            // head fits a line end inside the learned one's body.
+            let probe = arrowheads::Probe {
+                reach: probes[i].reach + learned.h as i64 / 2,
+                ..probes[i]
+            };
+            if c.solid {
+                continue;
+            }
+            let score = arrowheads::score_learned(ink, wu, hu, probe, &learned);
+            diag[i].6 = Some(score);
+            if score >= arrowheads::ACCEPT_LEARNED {
+                c.head = true;
+                c.solid = true;
+            }
+        }
     }
     if let Some(out) = std::env::var_os("OKRA_DEBUG_ARROWS") {
         save_contact_sheet(ink, wu, hu, &diag, nodes, &out);
@@ -1176,7 +1210,7 @@ fn line_width(ink: &[bool], w: usize, h: usize, end: (u32, u32), side: Side) -> 
 }
 
 /// One line end at a box, for the arrowhead diagnostic: where, side, box, the spur rule's
-/// verdict and the template match (score, style).
+/// verdict, the template match (score, style) and the sheet's learned head's score.
 type Diag = (
     u32,
     u32,
@@ -1184,10 +1218,12 @@ type Diag = (
     usize,
     bool,
     Option<(f32, arrowheads::Style)>,
+    Option<f32>,
 );
 
 /// Arrowhead diagnostic: a sheet of 80 × 80 px crops of the ink around each line end at a
-/// box, ten to a row, framed blue where the spur rule finds a head, grey where not; written
+/// box, ten to a row, framed green where a template matches, orange where the sheet's learned
+/// head does, blue where only the spur rule finds a head, grey where none; written
 /// as PNG to `out`, with a text file beside it listing each crop's side and box.
 fn save_contact_sheet(
     ink: &[bool],
@@ -1203,12 +1239,13 @@ fn save_contact_sheet(
     let mut img =
         image::RgbImage::from_pixel(cols * (C + 4), rows * (C + 4), image::Rgb([255, 255, 255]));
     let mut notes = String::new();
-    for (k, &(x, y, side, node, head, template)) in diag.iter().enumerate() {
+    for (k, &(x, y, side, node, head, template, learned)) in diag.iter().enumerate() {
         let toward = template.is_some();
         let (ox, oy) = ((k as u32 % cols) * (C + 4), (k as u32 / cols) * (C + 4));
-        let frame = match (head, toward) {
-            (_, true) => image::Rgb([30, 170, 60]),
-            (true, false) => image::Rgb([40, 90, 230]),
+        let frame = match (head, toward, learned >= Some(arrowheads::ACCEPT_LEARNED)) {
+            (_, true, _) => image::Rgb([30, 170, 60]),
+            (_, _, true) => image::Rgb([240, 140, 20]),
+            (true, false, _) => image::Rgb([40, 90, 230]),
             _ => image::Rgb([170, 170, 170]),
         };
         for i in 0..C + 4 {
@@ -1240,10 +1277,11 @@ fn save_contact_sheet(
         // The line end itself: a red dot.
         img.put_pixel(ox + 2 + C / 2, oy + 2 + C / 2, image::Rgb([230, 30, 30]));
         notes.push_str(&format!(
-            "{k}: {} {side:?}{}{}\n",
+            "{k}: {} {side:?}{}{}{}\n",
             nodes[node].id,
             if head { " spur-head" } else { "" },
-            template.map_or(String::new(), |(sc, st)| format!(" head {st:?} {sc:.2}"))
+            template.map_or(String::new(), |(sc, st)| format!(" head {st:?} {sc:.2}")),
+            learned.map_or(String::new(), |sc| format!(" learned {sc:.2}"))
         ));
     }
     let _ = img.save(out);
@@ -1438,12 +1476,31 @@ fn boxes(ink: &[bool], w: u32, h: u32, max_overlap: f32) -> (Vec<([u32; 4], Shap
             ((x1 - x0) * (y1 - y0)) as f32 / area(a).min(area(b))
         }
     };
+    // The white between two parallel arrows joining two boxes (a request and its response) is
+    // closed by the boxes' sides: a region wedged between two boxes, touching each, and
+    // shorter than both across the arrows, is no box (US12008727 Fig. 3).
+    let between = |b: &[u32; 4]| {
+        let wedged = |lo: usize, hi: usize| {
+            let (a0, a1, c0, c1) = (lo, lo + 2, hi, hi + 2);
+            let touches = |far: u32, near: u32| far <= near && near - far <= WEDGE_GAP;
+            let shorter =
+                |c: &[u32; 4]| c[c0] + WEDGE_INSET <= b[c0] && b[c1] + WEDGE_INSET <= c[c1];
+            found
+                .iter()
+                .any(|(c, _)| touches(c[a1], b[a0]) && shorter(c))
+                && found
+                    .iter()
+                    .any(|(c, _)| touches(b[a1], c[a0]) && shorter(c))
+        };
+        // Side by side (arrows across), or one above the other (arrows down).
+        wedged(0, 1) || wedged(1, 0)
+    };
     let mut keep: Vec<usize> = Vec::new();
     for (i, (b, _)) in found.iter().enumerate() {
         let worse = found.iter().enumerate().any(|(j, (c, _))| {
             j != i && (contains(b, c) || (overlap(b, c) > max_overlap && area(c) < area(b)))
         });
-        if !worse {
+        if !worse && !between(b) {
             keep.push(i);
         }
     }

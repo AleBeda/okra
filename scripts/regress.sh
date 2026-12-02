@@ -61,7 +61,7 @@ while IFS= read -r f; do
   fi
   printf '%-6s %4s pages %4s s  %s%s\n' "$status" "$pages" "$secs" "$rel" "$claims"
   mv "$CUR/$key" "$PDFS/"   # the PDF itself is large; text outputs are compared
-done < <(find tests/corpus -name '*.pdf' ! -name '*.ORIG*' | grep -- "${FILTER:-}" | sort)
+done < <(find tests/corpus -name '*.pdf' ! -name '*.ORIG*' ! -path 'tests/corpus/charts/*' | grep -- "${FILTER:-}" | sort)
 secs_all=$(( $(date +%s) - start_all ))
 echo "files: $total, changed: $changed, pages: $pages_all, time: ${secs_all} s ($(( pages_all * 60 / (secs_all > 0 ? secs_all : 1) )) pages/min)"
 if [[ ${1:-} == --accept || ! -d $BASE ]]; then

@@ -199,10 +199,14 @@ fn rotate(k: &Kernel, dir: Dir) -> Kernel {
     }
 }
 
-/// How well kernel `k` placed with its tip at (`tx`, `ty`) agrees with the page: the lowest
-/// of the shares of its head ink, shaft ink and white cells that agree.
+/// How well kernel `k` placed with its tip at (`tx`, `ty`) agrees with the page.
 fn score(ink: &[bool], w: usize, h: usize, k: &Kernel, tx: i64, ty: i64) -> f32 {
-    let (x0, y0) = (tx - k.tip.0 as i64, ty - k.tip.1 as i64);
+    agreement(k, |dx, dy| inked(ink, w, h, (tx + dx, ty + dy)))
+}
+
+/// The lowest of the shares of kernel `k`'s head ink, shaft ink and white cells that agree
+/// with the page; `page(dx, dy)` is the page's ink at that offset from the tip.
+fn agreement(k: &Kernel, page: impl Fn(i64, i64) -> bool) -> f32 {
     // (agree, total) for head ink, shaft ink, white.
     let mut tally = [(0usize, 0usize); 3];
     for ky in 0..k.h {
@@ -214,14 +218,8 @@ fn score(ink: &[bool], w: usize, h: usize, k: &Kernel, tx: i64, ty: i64) -> f32 
                 -1 => 2,
                 _ => continue,
             };
-            let (x, y) = (x0 + kx as i64, y0 + ky as i64);
-            let page = x >= 0
-                && y >= 0
-                && (x as usize) < w
-                && (y as usize) < h
-                && ink[y as usize * w + x as usize];
             tally[slot].1 += 1;
-            if page == (c > 0) {
+            if page(kx as i64 - k.tip.0 as i64, ky as i64 - k.tip.1 as i64) == (c > 0) {
                 tally[slot].0 += 1;
             }
         }
@@ -244,40 +242,151 @@ pub struct Probe {
     pub across: i64,
 }
 
+/// A head found: its score and style, where its tip is, the direction it points and the
+/// kernel that matched (pointing down).
+#[derive(Debug, Clone)]
+pub struct Match {
+    pub score: f32,
+    pub style: Style,
+    pub tip: (i64, i64),
+    pub dir: Dir,
+    kernel: Kernel,
+}
+
 /// The best head for `probe`: its tip searched from 4 px behind the line's end to `reach`
-/// px ahead of it and `across` px to either side. Returns the score and the style; `None`
-/// if no kernel scores at least `ACCEPT`.
-pub fn find(ink: &[bool], w: usize, h: usize, probe: Probe) -> Option<(f32, Style)> {
-    let Probe {
-        end,
-        dir,
-        line,
-        reach,
-        across,
-    } = probe;
-    let (ux, uy) = match dir {
+/// px ahead of it and `across` px to either side. `None` if no kernel scores at least
+/// `ACCEPT`.
+pub fn find(ink: &[bool], w: usize, h: usize, probe: Probe) -> Option<Match> {
+    let mut best: Option<(f32, usize, (i64, i64))> = None;
+    let turned = kernels(probe.line, probe.dir);
+    for (i, k) in turned.iter().enumerate() {
+        for tip in tips(probe) {
+            let s = score(ink, w, h, k, tip.0, tip.1);
+            if best.is_none_or(|(b, _, _)| s > b) {
+                best = Some((s, i, tip));
+            }
+        }
+    }
+    let (score, i, tip) = best.filter(|(s, _, _)| *s >= ACCEPT)?;
+    let kernel = kernels(probe.line, Dir::Down).swap_remove(i);
+    Some(Match {
+        score,
+        style: kernel.style,
+        tip,
+        dir: probe.dir,
+        kernel,
+    })
+}
+
+/// The tip positions to try for `probe`.
+fn tips(probe: Probe) -> impl Iterator<Item = (i64, i64)> {
+    let (ux, uy) = unit(probe.dir);
+    let (nx, ny) = (-uy, ux);
+    let (ex, ey) = (probe.end.0 as i64, probe.end.1 as i64);
+    (-4..=probe.reach).flat_map(move |t| {
+        (-probe.across..=probe.across).map(move |o| (ex + ux * t + nx * o, ey + uy * t + ny * o))
+    })
+}
+
+fn unit(dir: Dir) -> (i64, i64) {
+    match dir {
         Dir::Down => (0, 1),
         Dir::Up => (0, -1),
         Dir::Right => (1, 0),
         Dir::Left => (-1, 0),
+    }
+}
+
+/// The page pixel for cell offset (`dx` across, `dy` along) from the tip of a kernel made
+/// pointing down, turned to point `dir`.
+fn turn(dir: Dir, tip: (i64, i64), dx: i64, dy: i64) -> (i64, i64) {
+    let (ox, oy) = match dir {
+        Dir::Down => (dx, dy),
+        Dir::Up => (-dx, -dy),
+        Dir::Right => (dy, dx),
+        Dir::Left => (-dy, -dx),
     };
-    let (nx, ny) = (-uy, ux);
-    let mut best: Option<(f32, Style)> = None;
-    for k in kernels(line, dir) {
-        for t in -4..=reach {
-            for o in -across..=across {
-                let (tx, ty) = (
-                    end.0 as i64 + ux * t + nx * o,
-                    end.1 as i64 + uy * t + ny * o,
-                );
-                let s = score(ink, w, h, &k, tx, ty);
-                if best.is_none_or(|(b, _)| s > b) {
-                    best = Some((s, k.style));
-                }
-            }
+    (tip.0 + ox, tip.1 + oy)
+}
+
+fn inked(ink: &[bool], w: usize, h: usize, (x, y): (i64, i64)) -> bool {
+    x >= 0 && y >= 0 && (x as usize) < w && (y as usize) < h && ink[y as usize * w + x as usize]
+}
+
+/// A head matched at least this well is a sample of the sheet's own head.
+pub const LEARN: f32 = 0.9;
+/// Samples needed to learn a sheet's head.
+const MIN_SAMPLES: usize = 2;
+/// Cells added on each side of the matched kernel, and behind it, for the learned one: a
+/// head matched loosely may be bigger than its kernel.
+const PAD: usize = 3;
+/// A learned cell is ink where at least this share of the samples has ink, white where at
+/// most `1 - INK_SHARE` has.
+const INK_SHARE: f32 = 0.8;
+/// Share of a learned kernel's head ink, shaft ink and white cells that must each agree.
+pub const ACCEPT_LEARNED: f32 = 0.9;
+
+/// The sheet's own head (owner: a chart uses one head style throughout), learned from the
+/// heads the generic kernels matched well: their ink, turned to point down, cell by cell.
+/// Cells beyond the tip don't matter (the box's outline, or a gap before it). `None` with
+/// fewer than two good samples, or when they don't agree on a head.
+pub fn learn(ink: &[bool], w: usize, h: usize, found: &[Match]) -> Option<Kernel> {
+    let sure: Vec<&Match> = found.iter().filter(|m| m.score >= LEARN).collect();
+    // The most common kernel size among them: one style, one size on a sheet.
+    let size = |m: &Match| (m.kernel.w, m.kernel.h);
+    let base = sure
+        .iter()
+        .max_by_key(|m| sure.iter().filter(|n| size(n) == size(m)).count())?;
+    let samples: Vec<&&Match> = sure.iter().filter(|m| size(m) == size(base)).collect();
+    if samples.len() < MIN_SAMPLES {
+        return None;
+    }
+    let k = &base.kernel;
+    let (kw, kh) = (k.w + 2 * PAD, k.tip.1 + PAD + 1);
+    let tip = (k.tip.0 + PAD, k.tip.1 + PAD);
+    let mut cells = vec![0i8; kw * kh];
+    for ky in 0..kh {
+        for kx in 0..kw {
+            let (dx, dy) = (kx as i64 - tip.0 as i64, ky as i64 - tip.1 as i64);
+            let share = samples
+                .iter()
+                .filter(|m| inked(ink, w, h, turn(m.dir, m.tip, dx, dy)))
+                .count() as f32
+                / samples.len() as f32;
+            // The generic kernel's shaft cell, if this is one.
+            let shaft = kx >= PAD
+                && ky >= PAD
+                && kx - PAD < k.w
+                && k.cells[(ky - PAD) * k.w + kx - PAD] == 1;
+            cells[ky * kw + kx] = if share >= INK_SHARE {
+                if shaft { 1 } else { 2 }
+            } else if share <= 1.0 - INK_SHARE {
+                -1
+            } else {
+                0
+            };
         }
     }
-    best.filter(|(s, _)| *s >= ACCEPT)
+    // A head: more ink than the shaft, and white beside it.
+    let count = |v: i8| cells.iter().filter(|&&c| c == v).count();
+    if count(2) < 6 || count(-1) < 6 {
+        return None;
+    }
+    Some(Kernel {
+        w: kw,
+        h: kh,
+        cells,
+        tip,
+        style: k.style,
+    })
+}
+
+/// The learned head `k` (pointing down) for `probe`: its best score (a head if at least
+/// `ACCEPT_LEARNED`).
+pub fn score_learned(ink: &[bool], w: usize, h: usize, probe: Probe, k: &Kernel) -> f32 {
+    tips(probe)
+        .map(|tip| agreement(k, |dx, dy| inked(ink, w, h, turn(probe.dir, tip, dx, dy))))
+        .fold(0.0, f32::max)
 }
 
 #[cfg(test)]
@@ -341,7 +450,7 @@ mod tests {
     #[test]
     fn a_plain_line_end_has_no_head() {
         let (ink, w, h) = shaft(3, 10);
-        assert_eq!(find(&ink, w, h, probe((40, 58), Dir::Down)), None);
+        assert!(find(&ink, w, h, probe((40, 58), Dir::Down)).is_none());
     }
 
     #[test]
@@ -349,7 +458,7 @@ mod tests {
         let (mut ink, w, h) = shaft(3, 10);
         let k = &kernels(3, Dir::Down)[1];
         stamp(&mut ink, w, k, 40, 70);
-        assert_eq!(find(&ink, w, h, probe((40, 58), Dir::Up)), None);
+        assert!(find(&ink, w, h, probe((40, 58), Dir::Up)).is_none());
     }
 
     #[test]
@@ -363,6 +472,37 @@ mod tests {
                 ink[(40 + d) * w + 65 - d - t] = true;
             }
         }
-        assert_eq!(find(&ink, w, h, probe((40, 66), Dir::Down)), None);
+        assert!(find(&ink, w, h, probe((40, 66), Dir::Down)).is_none());
+    }
+
+    #[test]
+    fn the_sheets_own_head_is_learned_and_found_again() {
+        // Four lines down to y = 60, at x = 30, 80, 130, 180; heads on all but x = 130.
+        let (w, h) = (210, 90);
+        let mut ink = vec![false; w * h];
+        let k = &kernels(3, Dir::Down)[2];
+        for x0 in [30usize, 80, 130, 180] {
+            for y in 10..60 {
+                for x in x0 - 1..x0 + 2 {
+                    ink[y * w + x] = true;
+                }
+            }
+            if x0 != 130 {
+                stamp(&mut ink, w, k, x0, 70);
+            }
+        }
+        let found: Vec<Match> = [30u32, 80]
+            .iter()
+            .filter_map(|&x| find(&ink, w, h, probe((x, 58), Dir::Down)))
+            .collect();
+        let learned = learn(&ink, w, h, &found).expect("a head learned from two samples");
+        let reach = |x: u32| Probe {
+            reach: 40,
+            ..probe((x, 58), Dir::Down)
+        };
+        assert!(score_learned(&ink, w, h, reach(180), &learned) >= ACCEPT_LEARNED);
+        assert!(score_learned(&ink, w, h, reach(130), &learned) < ACCEPT_LEARNED);
+        // Nor one sample alone.
+        assert!(learn(&ink, w, h, &found[..1]).is_none());
     }
 }

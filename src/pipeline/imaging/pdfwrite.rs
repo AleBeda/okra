@@ -163,15 +163,19 @@ pub fn has_marker(path: &Path) -> std::io::Result<bool> {
     Ok(marked(&std::fs::read(path)?))
 }
 
-/// True if the PDF in `bytes` carries okra's marker. okra writes the Info dictionary
-/// uncompressed, so the key usually appears literally; but another program saving the file
-/// (Acrobat, after comments were added) may move the Info dictionary into a compressed
-/// object stream, where only reading the PDF finds it. Files without object streams are not
-/// parsed: there the literal search is enough.
+/// True if the PDF in `bytes` is okra's output: it carries okra's marker, or okra's text
+/// layer. okra writes the Info dictionary uncompressed, so the key usually appears
+/// literally. But another program saving the file may drop it: Acrobat rewrites the Info
+/// dictionary from the XMP metadata when the file has any (a PDF/A original, partly
+/// scanned: EP4290319B1 saved with a comment lost the key and was OCR'd again). The text
+/// layer's font, `/OkraGlyphless`, stays in the pages' resources. Either may also be moved
+/// into a compressed object stream, where only reading the PDF finds it. Files without
+/// object streams are not parsed: there the literal search is enough.
 pub fn marked(bytes: &[u8]) -> bool {
     let contains = |needle: &[u8]| bytes.windows(needle.len()).any(|w| w == needle);
     let key = [b"/".as_slice(), MARKER].concat();
-    if contains(&key) {
+    let font = [b"/", FONT_NAME.as_bytes()].concat();
+    if contains(&key) || contains(&font) {
         return true;
     }
     if !contains(b"/ObjStm") {
@@ -186,6 +190,10 @@ pub fn marked(bytes: &[u8]) -> bool {
         _ => None,
     };
     info.is_some_and(|d| d.has(MARKER))
+        || doc.get_pages().values().any(|&page| {
+            doc.get_page_fonts(page)
+                .is_ok_and(|fonts| fonts.contains_key(FONT_NAME.as_bytes()))
+        })
 }
 
 fn add_font(doc: &mut Document) -> ObjectId {
@@ -521,12 +529,25 @@ mod tests {
     /// A one-page PDF with okra's marker, saved plainly or with compressed object streams
     /// (as another program may save it again).
     fn marked_pdf(object_streams: bool) -> Vec<u8> {
+        okra_pdf(object_streams, true)
+    }
+
+    /// A one-page PDF, with okra's marker or without it (dropped by another program), and
+    /// okra's text-layer font in the page's resources when the marker is missing.
+    fn okra_pdf(object_streams: bool, marker: bool) -> Vec<u8> {
         let mut doc = Document::with_version("1.5");
         let pages_id = doc.new_object_id();
+        let font = doc.add_object(dictionary! { "Type" => "Font", "Subtype" => "Type0" });
+        let resources = if marker {
+            dictionary! {}
+        } else {
+            dictionary! { "Font" => dictionary! { FONT_NAME => font } }
+        };
         let page_id = doc.add_object(dictionary! {
             "Type" => "Page",
             "Parent" => pages_id,
             "MediaBox" => vec![0.into(), 0.into(), 595.into(), 842.into()],
+            "Resources" => resources,
         });
         doc.objects.insert(
             pages_id,
@@ -536,7 +557,9 @@ mod tests {
         );
         let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
         doc.trailer.set("Root", catalog);
-        add_marker(&mut doc).unwrap();
+        if marker {
+            add_marker(&mut doc).unwrap();
+        }
         let mut out = Vec::new();
         let options = lopdf::SaveOptions::builder()
             .use_object_streams(object_streams)
@@ -559,6 +582,20 @@ mod tests {
         );
         assert!(marked(&packed), "found by reading the PDF");
         assert!(!marked(b"%PDF-1.4 no marker /ObjStm"));
+    }
+
+    #[test]
+    fn okras_text_layer_is_recognised_when_the_marker_was_dropped() {
+        // Acrobat rewrites the Info dictionary from the XMP metadata on saving a file that
+        // has any, dropping okra's key; the text layer's font stays.
+        assert!(marked(&okra_pdf(false, false)));
+        let packed = okra_pdf(true, false);
+        let font = [b"/", FONT_NAME.as_bytes()].concat();
+        assert!(
+            !packed.windows(font.len()).any(|w| w == font.as_slice()),
+            "the font name is hidden in the object stream"
+        );
+        assert!(marked(&packed), "found by reading the pages");
     }
 
     fn apply(m: [f32; 6], x: f32, y: f32) -> (f32, f32) {
