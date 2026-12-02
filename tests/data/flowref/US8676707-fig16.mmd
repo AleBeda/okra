@@ -1,0 +1,22 @@
+flowchart TD
+    n1602["1602: submitting user authentication information and the master account number for entry into a database"]
+    n1604["1604: determining whether the user is a valid user"]
+    n1606["1606: registering the user if a valid user"]
+    n1608["1608: obtaining by registered users a software package to enable communication with a remote access device support server"]
+    n1610["1610: using the software package to initiate communication"]
+    n1612["1612: authenticating the user"]
+    n1614["1614: requesting a limited use number"]
+    n1616["1616: specifying any additional transaction limitations"]
+    n1618["1618: obtaining an available limited use number by central processing station"]
+    n1620["1620: entering the limited use number and the specified limitations into database"]
+    n1622["1622: transmitting the limited use number to the user"]
+    n1602 --> n1604
+    n1604 --> n1606
+    n1606 --> n1608
+    n1608 --> n1610
+    n1610 --> n1612
+    n1612 --> n1614
+    n1614 --> n1616
+    n1616 --> n1618
+    n1618 --> n1620
+    n1620 --> n1622

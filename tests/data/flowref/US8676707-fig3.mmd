@@ -1,0 +1,29 @@
+flowchart TD
+    start(["START"])
+    n302["302: Generate Database of Available Credit Card Numbers"]
+    n304["304: Select Master Credit Card Number"]
+    n306{"306: Is the Credit Card Number the Same As Another Credit Card Number?"}
+    n308["308: Select Additional Credit Card Numbers"]
+    n310{"310: Are the Credit Card Numbers the Same As Another Credit Card Number?"}
+    n312["312: Add Additional Credit Card Numbers To Issued, But Not Valid List"]
+    n314{"314: Was Receipt Confirmed?"}
+    n316["316: Add an Issued, But Not Valid Number To Issued and Valid List"]
+    n318{"318: Deactivate Issued and Valid Number?"}
+    n320["320: Add Issued and Valid Number To Issued and Invalid List"]
+    n322["322: Add an Issued, But Not Valid Number To Issued and Valid List"]
+    start --> n302
+    n302 --> n304
+    n304 --> n306
+    n306 -->|Yes| n304
+    n306 -->|No| n308
+    n308 --> n310
+    n310 -->|Yes| n308
+    n310 -->|No| n312
+    n312 --> n314
+    n314 -->|No| n314
+    n314 -->|Yes| n316
+    n316 --> n318
+    n318 -->|No| n318
+    n318 -->|Yes| n320
+    n320 --> n322
+    n322 --> n308

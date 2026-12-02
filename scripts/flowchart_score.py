@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""Scores okra's Mermaid charts against the hand-made references in tests/data/flowref/
+(owner's goal: > 95 % correct flow diagrams). Reads okra's Markdown output, finds each
+reference's chart after its figure tag (`[[FIG. 2]]`) on the drawing sheet, and reports per
+chart and in total:
+  boxes   reference boxes found (matched by their words, one to one)
+  extra   boxes okra wrote that match no reference box
+  number  matched boxes with the printed number right
+  text    matched boxes whose text is exactly as printed (case, spaces and punctuation aside)
+  arrows  precision / recall of arrows between matched boxes (direction counts)
+  labels  reference arrow labels (Yes/No …) found on the matched arrow
+  right   the chart is entirely right (all of the above)
+
+Usage: scripts/flowchart_score.py [OUTPUT_DIR] [-v]
+  OUTPUT_DIR: okra's .md files named as by scripts/regress.sh (default
+  tests/derived/regress/baseline).
+"""
+import pathlib
+import re
+import sys
+
+REFS = pathlib.Path("tests/data/flowref")
+# reference file prefix -> okra output name (as scripts/regress.sh names it)
+OUTPUT = {
+    "US5913228": "us_US5913228.md",
+    "EP3614251A1": "gt_EP3614251A1.md",
+    "US8676707": "us_US8676707.md",
+    "US8867847": "us_US8867847.md",
+}
+NODE = re.compile(r'^\s*([A-Za-z_][\w]*)\s*[\[\(\{>]+[/\\]?"(.*)"[/\\]?[\]\)\}]+\s*$')
+EDGE = re.compile(r'^\s*([A-Za-z_]\w*)\s*(-->|---|-\.->)\s*(?:\|([^|]*)\|\s*)?([A-Za-z_]\w*)\s*$')
+
+
+def parse(src):
+    nodes, edges = {}, []
+    for line in src.splitlines():
+        if line.strip().startswith("%%"):
+            continue
+        m = EDGE.match(line)
+        if m:
+            edges.append((m.group(1), m.group(4), (m.group(3) or "").strip(), m.group(2) != "---"))
+            continue
+        m = NODE.match(line)
+        if m:
+            label = m.group(2).replace('\\"', '"').replace("#quot;", '"')
+            num = None
+            mm = re.match(r"^([A-Za-z]?\d+[A-Za-z]?)(?::\s*(.*))?$", label)
+            if mm:
+                num, label = mm.group(1), mm.group(2) or ""
+            nodes[m.group(1)] = (num, label)
+    return nodes, edges
+
+
+def words(t):
+    return re.findall(r"[a-z0-9]+", t.lower())
+
+
+def sheets():
+    """Reference stem -> drawing sheet number, from the README table (`9 (sheet 8)`)."""
+    out = {}
+    for line in (REFS / "README.md").read_text().splitlines():
+        m = re.match(r"\|\s*(\S+)\.mmd\s*\|.*\(sheet (\d+)", line)
+        if m:
+            out[m.group(1)] = int(m.group(2))
+    return out
+
+
+def chart_in(md, fig, sheet=None):
+    """The mermaid block of drawing sheet `sheet` (if known), else of the sheet that carries
+    `[[FIG. fig]]`. `None` if neither is found."""
+    if sheet:
+        m = re.search(r"\[\[drawing sheet %d/\d+\]\]" % sheet, md)
+        i, tag = (m.start(), m.group(0)) if m else (-1, "")
+    else:
+        tag = f"[[FIG. {fig}]]"
+        i = md.find(tag)
+    if i < 0:
+        return None
+    end = md.find("[[drawing sheet", i + len(tag))
+    block = md[i : end if end > 0 else len(md)]
+    m = re.search(r"```mermaid\n(.*?)```", block, re.S)
+    return m.group(1) if m else ""
+
+
+def match(ref, out):
+    """One-to-one node matching by word Jaccard (>= 0.34), best pairs first."""
+    pairs = []
+    for r, (_, rt) in ref.items():
+        rw = set(words(rt))
+        for o, (_, ot) in out.items():
+            ow = set(words(ot))
+            if rw and ow:
+                j = len(rw & ow) / len(rw | ow)
+                if j >= 0.34:
+                    pairs.append((j, r, o))
+    m, used = {}, set()
+    for j, r, o in sorted(pairs, reverse=True):
+        if r not in m and o not in used:
+            m[r] = o
+            used.add(o)
+    return m
+
+
+def score(ref_src, out_src):
+    rn, re_ = parse(ref_src)
+    on, oe = parse(out_src or "")
+    m = match(rn, on)
+    s = {"boxes": (len(m), len(rn)), "extra": len(on) - len(m)}
+    numbered = [r for r in m if rn[r][0]]
+    s["number"] = (sum(1 for r in numbered if on[m[r]][0] == rn[r][0]), len(numbered))
+    s["text"] = (sum(1 for r in m if words(on[m[r]][1]) == words(rn[r][1])), len(m))
+    inv = {o: r for r, o in m.items()}
+    ref_e = {(a, b): lab for a, b, lab, _ in re_}
+    out_e = {}
+    for a, b, lab, _ in oe:
+        if a in inv and b in inv:
+            out_e[(inv[a], inv[b])] = lab
+    hit = set(ref_e) & set(out_e)
+    s["arrows"] = (len(hit), len(out_e), len(ref_e))
+    labelled = [e for e, lab in ref_e.items() if lab]
+    s["labels"] = (sum(1 for e in labelled if e in out_e and out_e[e].lower() == ref_e[e].lower()), len(labelled))
+    s["right"] = (
+        s["boxes"][0] == s["boxes"][1]
+        and s["extra"] == 0
+        and s["number"][0] == s["number"][1]
+        and s["text"][0] == s["text"][1]
+        and len(hit) == len(ref_e) == len(oe)
+        and s["labels"][0] == s["labels"][1]
+    )
+    return s, rn, on, m
+
+
+def pct(a, b):
+    return f"{100 * a / b:5.1f}%" if b else "   — "
+
+
+def main():
+    args = [a for a in sys.argv[1:] if not a.startswith("-")]
+    verbose = "-v" in sys.argv
+    out_dir = pathlib.Path(args[0] if args else "tests/derived/regress/baseline")
+    tot = {"boxes": [0, 0], "extra": 0, "number": [0, 0], "text": [0, 0], "arrows": [0, 0, 0], "labels": [0, 0], "right": [0, 0]}
+    print(f"{'chart':24} {'boxes':>7} {'extra':>5} {'number':>7} {'text':>7} {'arrow P':>8} {'arrow R':>8} {'labels':>7}  right")
+    sheet_of = sheets()
+    for ref in sorted(REFS.glob("*.mmd")):
+        doc, fig = ref.stem.rsplit("-fig", 1)
+        md = (out_dir / OUTPUT[doc]).read_text()
+        out = chart_in(md, fig.upper(), sheet_of.get(ref.stem))
+        s, rn, on, m = score(ref.read_text(), out)
+        a = s["arrows"]
+        print(
+            f"{ref.stem:24} {s['boxes'][0]:>3}/{s['boxes'][1]:<3} {s['extra']:>5} {pct(*s['number']):>7} {pct(*s['text']):>7}"
+            f" {pct(a[0], a[1]):>8} {pct(a[0], a[2]):>8} {pct(*s['labels']):>7}  {'yes' if s['right'] else 'no'}"
+            + ("" if out else "   (no chart)" if out is not None else "   (sheet not found)")
+        )
+        if verbose:
+            for r, (num, t) in rn.items():
+                o = m.get(r)
+                got = f"{on[o][0]}: {on[o][1]}" if o else "—"
+                if not o or on[o][0] != num or words(on[o][1]) != words(t):
+                    print(f"      {num}: {t}\n   -> {got}")
+        for k in ("boxes", "number", "text", "labels"):
+            tot[k][0] += s[k][0]
+            tot[k][1] += s[k][1]
+        tot["extra"] += s["extra"]
+        for i in range(3):
+            tot["arrows"][i] += a[i]
+        tot["right"][0] += s["right"]
+        tot["right"][1] += 1
+    a = tot["arrows"]
+    print(
+        f"{'TOTAL':24} {pct(*tot['boxes']):>7} {tot['extra']:>5} {pct(*tot['number']):>7} {pct(*tot['text']):>7}"
+        f" {pct(a[0], a[1]):>8} {pct(a[0], a[2]):>8} {pct(*tot['labels']):>7}  {tot['right'][0]}/{tot['right'][1]}"
+    )
+
+
+if __name__ == "__main__":
+    main()

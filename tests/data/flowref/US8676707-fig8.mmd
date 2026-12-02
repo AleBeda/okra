@@ -1,0 +1,19 @@
+flowchart TD
+    n802[/"802: Transaction Details"/]
+    n804{"804: Valid Card Number & Within Limitations For Card?"}
+    n806(["806: Deny Authorization"])
+    n808(["808: Authorize"])
+    n810{"810: Limited Use Card or Conventional Card?"}
+    n812["812: Account Settlement And Billing"]
+    n814["814: Complete Limited Use Specific Processing"]
+    n816["816: Determine Associated Account Number"]
+    n818[/"818: Limited Use Number, Associated Account & Transaction Details"/]
+    n802 --> n804
+    n804 -->|No| n806
+    n804 -->|Yes| n808
+    n804 -->|Yes| n810
+    n810 -->|Conventional| n812
+    n810 -->|Limited Use| n814
+    n814 --> n816
+    n816 --> n818
+    n818 --> n812

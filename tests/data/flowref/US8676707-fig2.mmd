@@ -1,0 +1,16 @@
+flowchart TD
+    start(["START"])
+    n202["202: Allocate New Limited-use Card(s)"]
+    n204{"204: Receive Request for More Cards?"}
+    n206{"206: Transaction Occurred With Limited-use Card?"}
+    n208{"208: Deactivate Limited-use Card?"}
+    n210["210: Deactivate Limited-use Card"]
+    start --> n202
+    n202 --> n204
+    n204 -->|Yes| n202
+    n204 -->|No| n206
+    n206 -->|No| n204
+    n206 -->|Yes| n208
+    n208 -->|No| n204
+    n208 -->|Yes| n210
+    n210 --> n202

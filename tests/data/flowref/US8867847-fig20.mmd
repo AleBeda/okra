@@ -1,0 +1,22 @@
+flowchart TD
+    n2000{"2000: IS HIGH - LOW > MAXSTEPSIZE ?"}
+    n2005["2005: SET NUMCOARSESTEPS TO 1"]
+    n2010["2010: SET START TO (LOW + HIGH) / 2"]
+    n2020["2020: SET NUMCOARSESTEPS TO CEILING ((HIGH - LOW) / MAXSTEPSIZE)"]
+    n2025["2025: SET STEPSIZE TO (HIGH - LOW) / NUMCOARSESTEPS"]
+    n2030{"2030: IS CYCLE > 0 AND IS HIGH - LOW >=CYCLE ?"}
+    n2040["2040: SET START TO LOW"]
+    n2050["2050: SET START TO LOW - STEPSIZE / 2"]
+    n2060["2060: ADD 2 TO NUMCOARSESTEPS"]
+    done(["DONE"])
+    n2000 -->|YES| n2020
+    n2000 -->|NO| n2005
+    n2005 --> n2010
+    n2010 --> done
+    n2020 --> n2025
+    n2025 --> n2030
+    n2030 -->|YES| n2040
+    n2030 -->|NO| n2050
+    n2040 --> done
+    n2050 --> n2060
+    n2060 --> done

@@ -1,0 +1,26 @@
+flowchart TD
+    start(["START"])
+    n602["602: Launch Software"]
+    n604["604: Enter PIN"]
+    n606["606: Select a New Limited-Use Number With or Without Additional Constraints"]
+    n608["608: Access Encrypted Numbers"]
+    n610{"610: Is the Number For the Internet?"}
+    n612["612: Insert the Number Into a Web Page"]
+    n614["614: Print Out or Copy the Number From the Screen"]
+    n616["616: Delete From Encrypted Lists"]
+    n618["618: Store Information From Transaction"]
+    n620["620: Download Additional Numbers"]
+    n622["622: Store the Numbers With Computer Specific Information"]
+    start --> n602
+    n602 --> n604
+    n604 --> n606
+    n606 --> n608
+    n608 --> n610
+    n610 -->|Yes| n612
+    n610 -->|No| n614
+    n612 --> n616
+    n614 --> n616
+    n616 --> n618
+    n618 --> n620
+    n620 --> n622
+    n622 --> n606
