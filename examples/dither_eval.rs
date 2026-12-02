@@ -11,10 +11,10 @@
 
 use okra::eval;
 use okra::pipeline::DPI;
-use okra::pipeline::dither::{self, Method};
+use okra::pipeline::imaging::dither::{self, Method};
+use okra::pipeline::imaging::render::Render;
 use okra::pipeline::layout::{self, PageLayout};
 use okra::pipeline::ocr::{OcrEngine, tesseract::Tesseract};
-use okra::pipeline::render::Render;
 use okra::pipeline::repair::fixups;
 use okra::pipeline::txt::{self, PageContent};
 use std::path::{Path, PathBuf};

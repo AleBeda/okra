@@ -1,0 +1,11 @@
+//! Content types found inside the text: tables, display formulas, flowcharts (scanned and
+//! vector), footnotes, code blocks, NPL section headings, symbol series.
+
+pub mod code;
+pub mod flowchart;
+pub mod footnotes;
+pub mod formulas;
+pub mod sections;
+pub mod series;
+pub mod tables;
+pub mod vflow;

@@ -1,7 +1,7 @@
 //! Debug view: page PAGE rendered without its text and editing marks (what okra OCRs on an
 //! overlay page, ADR-0037), saved as PNG (default 100 dpi).
 //! Usage: cargo run --example scan_image -- FILE.pdf PAGE OUT.png [DPI]
-use okra::pipeline::raster;
+use okra::pipeline::imaging::raster;
 
 fn main() -> anyhow::Result<()> {
     let a: Vec<String> = std::env::args().skip(1).collect();

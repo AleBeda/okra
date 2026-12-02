@@ -7,16 +7,15 @@
 //! returns the evidence it used, for logging and tuning.
 
 pub mod digital;
-pub mod drawings;
 pub mod linenum;
 pub mod margins;
 pub mod order;
 pub mod pages;
 pub mod paragraphs;
-pub mod paranum;
 pub mod running;
 
 use crate::pipeline::ocr::{Line, PageText, Paragraph, Word};
+use crate::pipeline::patent::{drawings, paranum};
 use std::collections::HashMap;
 
 /// A text page needs at least this many lines of at least `TEXT_LINE_CHARS` characters
@@ -84,7 +83,7 @@ pub struct PageLayout {
     /// known (ADR-0042, ADR-0068).
     pub flowcharts: Vec<String>,
     /// Ruled tables of a born-digital page (`pipeline::tables`).
-    pub tables: Vec<crate::pipeline::tables::Table>,
+    pub tables: Vec<crate::pipeline::content::tables::Table>,
 }
 
 impl PageLayout {
@@ -447,7 +446,7 @@ fn join_unnumbered(pages: &mut [Option<&mut PageLayout>]) -> usize {
             // `3.`, or a CJK claim (`3.根据权利要求2…`, `1 .一种…`).
             let claim = (w.trim_end_matches('.').chars().all(|c| c.is_ascii_digit())
                 && w.ends_with('.'))
-                || crate::pipeline::claims::leading_number(&text).is_some();
+                || crate::pipeline::patent::claims::leading_number(&text).is_some();
             let heading = b.lines.len() == 1
                 && text.split_whitespace().count() <= 8
                 && !text.trim_end().ends_with(['.', ',', ';', ':']);
@@ -489,7 +488,7 @@ fn join_pages(pages: &mut [Option<&mut PageLayout>]) -> usize {
             .take(4)
             .flat_map(|(_, b)| b.lines.iter().map(Line::text))
             .collect();
-        if crate::pipeline::claims::leading_number(&opening.join(" ")).is_some() {
+        if crate::pipeline::patent::claims::leading_number(&opening.join(" ")).is_some() {
             continue;
         }
         let (Some(last), Some(first)) = (prev.body.last(), next.body.first_mut()) else {
@@ -756,7 +755,8 @@ fn running_lines(pages: &mut [Option<&mut PageLayout>]) {
                 // A claim label is no running line, though `청구항 ##` recurs at the top
                 // of claims pages (KR).
                 .filter(|&(b, i, _)| {
-                    crate::pipeline::claims::leading_number(&l.body[b].lines[i].text()).is_none()
+                    crate::pipeline::patent::claims::leading_number(&l.body[b].lines[i].text())
+                        .is_none()
                 })
                 .map(|(b, i, t)| (b, i, t, running::key(&l.body[b].lines[i].text())))
                 .filter(|(.., k)| {
@@ -1037,10 +1037,9 @@ pub fn analyze(page: &PageText) -> PageLayout {
     // footer (bottom up) below one (KR: `청구항 12` `제1항에 있어서,` under the running header,
     // `청구항 22` above the page number).
     for side in [&mut hi, &mut fi] {
-        if let Some(k) = side
-            .iter()
-            .position(|&i| crate::pipeline::claims::leading_number(&lines[i].text()).is_some())
-        {
+        if let Some(k) = side.iter().position(|&i| {
+            crate::pipeline::patent::claims::leading_number(&lines[i].text()).is_some()
+        }) {
             side.truncate(k);
         }
     }

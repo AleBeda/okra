@@ -583,7 +583,7 @@ pub fn short_lines(lines: &[Line]) -> bool {
                 .words
                 .iter()
                 .flat_map(|w| w.text.chars())
-                .filter(|&c| super::digital::cjk(c))
+                .filter(|&c| crate::pipeline::layout::digital::cjk(c))
                 .count();
             l.words.len().max(cjk / 3)
         })

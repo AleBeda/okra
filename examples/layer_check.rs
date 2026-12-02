@@ -9,7 +9,7 @@
 
 use okra::pipeline::layout;
 use okra::pipeline::ocr::{OcrEngine, PageText, tesseract::Tesseract};
-use okra::pipeline::{DPI, pdfwrite, raster};
+use okra::pipeline::{DPI, imaging::pdfwrite, imaging::raster};
 use std::path::PathBuf;
 
 fn main() -> anyhow::Result<()> {

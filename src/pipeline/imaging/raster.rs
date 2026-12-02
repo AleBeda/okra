@@ -186,8 +186,8 @@ pub fn rules(page: &PdfPage, dpi: u32) -> Result<Vec<[f32; 4]>> {
 
 /// The page's vector drawing as subpaths in pixels at `dpi` (y down), form XObjects
 /// included: the input of the vector flowchart reader (`vflow`, ADR-0068).
-pub fn paths(page: &PdfPage, dpi: u32) -> Result<Vec<crate::pipeline::vflow::VPath>> {
-    use crate::pipeline::vflow::VPath;
+pub fn paths(page: &PdfPage, dpi: u32) -> Result<Vec<crate::pipeline::content::vflow::VPath>> {
+    use crate::pipeline::content::vflow::VPath;
     let config = render_config(page, dpi);
     let mut out = Vec::new();
     // `outer`: the matrices of the forms around the object, innermost first.

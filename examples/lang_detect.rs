@@ -1,7 +1,7 @@
 //! Language decision (ADR-0021) for each PDF given, without OCRing the whole file; with
 //! `--pages`, also each image page's OSD script and resulting page language.
 //! Usage: cargo run --release --example lang_detect -- [--pages] FILE.pdf...
-use okra::pipeline::{DPI, detect_language, engines::Engines, lang, render::Render};
+use okra::pipeline::{DPI, detect_language, engines::Engines, imaging::render::Render, lang};
 use std::path::{Path, PathBuf};
 
 fn main() -> anyhow::Result<()> {
@@ -30,7 +30,7 @@ fn main() -> anyhow::Result<()> {
         );
         if per_page {
             for i in (0..info.pages())
-                .filter(|&i| info.kinds[i] != okra::pipeline::raster::PageKind::Digital)
+                .filter(|&i| info.kinds[i] != okra::pipeline::imaging::raster::PageKind::Digital)
             {
                 let img = render.image(Path::new(f), i)?;
                 let s = engines.script(&img, DPI);

@@ -1,6 +1,6 @@
 //! Per page: pinholes per ink pixel (`dither::pinhole_ratio`, ×1000), to calibrate dither
 //! detection (`docs/DITHERING.md`). Usage: cargo run --release --example dither_probe -- FILE.pdf
-use okra::pipeline::{dither, render::Render};
+use okra::pipeline::{imaging::dither, imaging::render::Render};
 use std::path::Path;
 
 fn main() -> anyhow::Result<()> {

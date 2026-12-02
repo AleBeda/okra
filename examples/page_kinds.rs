@@ -1,7 +1,7 @@
 //! Per page: visible text characters and the largest image's share of the page area, to
 //! tell born-digital pages from scans with a text overlay (ADR-0037).
 //! Usage: cargo run --release --example page_kinds -- FILE.pdf
-use okra::pipeline::raster;
+use okra::pipeline::imaging::raster;
 
 fn main() -> anyhow::Result<()> {
     let path = std::env::args().nth(1).unwrap();

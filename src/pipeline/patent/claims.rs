@@ -393,7 +393,7 @@ pub fn leading_number(text: &str) -> Option<u32> {
     };
     // A hanging label moved to the front (`[Revendication 3] Matériau …`, FR A1).
     if let Some(i) = t.find(']')
-        && crate::pipeline::layout::paranum::is_claim_label(&t[..=i])
+        && crate::pipeline::patent::paranum::is_claim_label(&t[..=i])
     {
         return digits(t[1..i].rsplit(' ').next()?).map(|(n, _)| n);
     }

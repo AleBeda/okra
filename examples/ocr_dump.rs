@@ -10,7 +10,7 @@
 //! Usage: cargo run --release --example ocr_dump -- FILE.pdf OUT_DIR [LANG] [TESSDATA|MODELS] [--digital|--paddle]
 
 use okra::pipeline::ocr::{OcrEngine, PageText, paddle::Paddle, tesseract::Tesseract};
-use okra::pipeline::{DPI, dither, layout::digital, raster};
+use okra::pipeline::{DPI, imaging::dither, imaging::raster, layout::digital};
 use std::path::PathBuf;
 
 fn main() -> anyhow::Result<()> {

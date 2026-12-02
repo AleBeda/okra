@@ -5,14 +5,14 @@
 //! Text is written in reading order (paragraph, line, word), so copy and paste and text
 //! extraction follow the OCR reading order.
 
+use crate::pipeline::imaging::raster::TextMask;
 use crate::pipeline::ocr::PageText;
-use crate::pipeline::raster::TextMask;
 use anyhow::{Context, Result, bail};
 use lopdf::content::Content;
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream, dictionary};
 use std::path::Path;
 
-const GLYPHLESS_TTF: &[u8] = include_bytes!("../../assets/glyphless.ttf");
+const GLYPHLESS_TTF: &[u8] = include_bytes!("../../../assets/glyphless.ttf");
 /// Resource name of our font; unusual enough not to clash with existing fonts.
 const FONT_NAME: &str = "OkraGlyphless";
 /// Glyph advance of the glyphless font, in text space units per 1000 (font /DW).
@@ -253,7 +253,11 @@ fn filter_text(
                 "rg" => {
                     let c: Vec<f32> = op.operands.iter().filter_map(number).collect();
                     state.1 = c.len() == 3
-                        && crate::pipeline::raster::is_mark_rgb(byte(c[0]), byte(c[1]), byte(c[2]));
+                        && crate::pipeline::imaging::raster::is_mark_rgb(
+                            byte(c[0]),
+                            byte(c[1]),
+                            byte(c[2]),
+                        );
                 }
                 "g" | "k" | "sc" | "scn" | "cs" => state.1 = false,
                 "Tj" | "TJ" | "'" | "\"" if all || state.0 == 3 || (marks && state.1) => {

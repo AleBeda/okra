@@ -1,6 +1,6 @@
 # Architecture
 
-Status: `version`, `eval` and the Phase 2 pipeline (`pipeline/{raster,ocr,pdfwrite,txt,md}`) exist; the rest is planned. Update this file as modules land.
+Status: all modules below exist (2026-12-02). Update this file as modules land or move.
 
 Single Cargo package (lib + bin).
 
@@ -14,28 +14,42 @@ src/
   job.rs             one file in place: dedup, temp files, backup, replace, retry (ADR-0029) [done]
   watch.rs           ranked top-level directories, notify + 30 s rescan, stability (ADR-0030) [done]
   sched.rs           page-level priority queue, workers with live cap, events, ETA (ADR-0030) [done]
-  pipeline/
-    mod.rs           process(): render → OCR → text layer + .txt/.md                 [done, Phase 2]
-    raster.rs        pdfium-render → page images (300 dpi); visible-text check; characters with pixel boxes [done]
-    render.rs        render thread owning pdfium and open documents, used by all workers [done]
-    preprocess.rs    (none yet: no image deskew, ADR-0026; layout is skew-aware)
-    layout/          on OCR word boxes, pure functions with evidence (ADR-0027)          [Phase 3 done]
-      mod.rs         analyze(page) → PageLayout; reconcile(pages): page numbers, paragraph-number repair
+  pipeline/          grouped by purpose (ADR-0078); each heuristic family a module of pure functions with tests
+    mod.rs           process(): plan → render → OCR → repairs → layout → reconcile → PDF text layer + .txt/.md
+    engines.rs       engine per language, created on first use; Tesseract OSD (150 dpi)
+    ocr/             trait OcrEngine + PageText (paragraphs/lines/words); tesseract, paddle
+    lang.rs          language detection: ALL language heuristics live here (ADR-0021, ADR-0072)
+    kind.rs          document kind (patent, NPL …), decided once (ADR-0056)
+    txt.rs, md.rs    writers: declaration line, inline [[…]] markers, Markdown escaping (ADR-0024, ADR-0032)
+    imaging/         page images and PDF files
+      raster.rs      pdfium: page kinds (Digital/Scan/Overlay), rendering, glyphs (ADR-0037)
+      render.rs      render thread owning pdfium and open documents, used by all workers
+      deskew.rs      straighten, crop borders, page size (ADR-0059)
+      dither.rs      dithered scans: detection and thickening (ADR-0038)
+      pdfwrite.rs    strip old invisible text, add the text layer, /OkraVersion marker
+    repair/          text repairs after OCR
+      fixups.rs      recurring misreads, line-end hyphen evidence, page-word repair (ADR-0033, ADR-0076)
+      formulas.rs    small-formula repairs (log₂) (ADR-0076)
+      subscripts.rs  chemical-formula subscripts read again from the image (ADR-0077)
+    layout/          general page layout on word boxes, pure functions with evidence (ADR-0027)
+      mod.rs         analyze(page) → PageLayout; reconcile(pages)
       digital.rs     born-digital pages: pdfium characters → words, lines, blocks (ADR-0015)
       linenum.rs     line-number bands (constant pitch, multiples of 5) and removal
-      margins.rs     running headers/footers (digit rule), printed page and column numbers
+      margins.rs     printed page and column numbers
+      running.rs     running headers/footers (ADR-0060)
       pages.rs       document-level page-number offset fill
-      order.rs       reading order for unordered engine lines (Paddle): baselines, columns, blocks
-      paragraphs.rs  hanging/lone paragraph numbers, splits at numbers, continuations
-      paranum.rs     paragraph-number recognition and sequence repair (ADR-0019)
-    ocr/             trait OcrEngine + PageText (paragraphs/lines/words); tesseract, paddle [done]
-    engines.rs       engine per language, created on first use; Tesseract OSD (150 dpi) [done]
-    lang.rs          language detection: ALL language heuristics live here, pure functions (ADR-0021) [done]
-    pdfwrite.rs      strip old invisible text, add text layer in reading order, /OkraVersion marker [done]
-    raster.rs        pdfium: page kinds (Digital/Scan/Overlay), rendering, glyphs, scan-only render (ADR-0037)
-    fixups.rs        post-correction: line-end hyphen evidence, OCR repairs (ADR-0033) [done]
-    txt.rs           .txt writer: declaration line, inline [[page N]]/[[col. N]] markers (ADR-0032) [done]
-    md.rs            Markdown writer: markers in backticks, escaping (ADR-0024, ADR-0032) [done]
+      order.rs       reading order for unordered engine lines (Paddle); overlay merge
+      paragraphs.rs  hanging/lone paragraph numbers, splits, continuations
+    patent/          patent-specific rules
+      claims.rs      claim runs, [[claim N]], the claim tree (ADR-0043)
+      drawings.rs    drawing sheets, figure labels and tags, reference signs (ADR-0076)
+      paranum.rs     paragraph numbers [0012], claim labels, sequence repair (ADR-0019)
+    content/         content types inside the text
+      tables.rs      ruled and open tables (ADR-0055)
+      formulas.rs    [[formula]] tags (ADR-0046, ADR-0051)
+      flowchart.rs   flowcharts from scans as Mermaid (ADR-0042, ADR-0074, ADR-0076)
+      vflow.rs       flowcharts from born-digital vector drawings
+      footnotes.rs, code.rs, sections.rs, series.rs   NPL footnotes, code blocks, headings; symbol series
   fsops.rs           backup clone (macOS clonefile; Windows copy + set times/attrs), atomic replace with retry, stability check [done]
   tui.rs             ratatui UI: dirs, queue bars, global bar + ETA, log, settings, keys (ADR-0031) [done]
 ```

@@ -6,8 +6,8 @@
 //! result looks like a flowchart (enough boxes, mostly connected). Pure functions on the
 //! page image (pixels at the OCR resolution) and the OCR words.
 
-use crate::pipeline::layout::drawings::is_numeral;
 use crate::pipeline::ocr::{PageText, Word};
+use crate::pipeline::patent::drawings::is_numeral;
 use image::GrayImage;
 
 /// Grey value below which a pixel is ink: on scans; and on a born-digital page rendered

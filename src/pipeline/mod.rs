@@ -1,30 +1,21 @@
 //! The per-file OCR pipeline: language → render → OCR → layout → text layer + .txt/.md.
 
-pub mod claims;
-pub mod code;
-pub mod deskew;
-pub mod dither;
+pub mod content;
 pub mod engines;
-pub mod flowchart;
-pub mod footnotes;
-pub mod formulas;
+pub mod imaging;
 pub mod kind;
 pub mod lang;
 pub mod layout;
 pub mod md;
 pub mod ocr;
-pub mod pdfwrite;
-pub mod raster;
-pub mod render;
+pub mod patent;
 pub mod repair;
-pub mod sections;
-pub mod series;
-pub mod tables;
 pub mod txt;
-pub mod vflow;
 
 use anyhow::Result;
+use content::{flowchart, series, tables, vflow};
 use engines::Engines;
+use imaging::{deskew, dither, pdfwrite, raster, render};
 use lang::{Decision, Lang};
 use layout::{PageLayout, digital, order};
 use ocr::PageText;
@@ -653,7 +644,7 @@ fn real_words(t: &PageText) -> usize {
 /// A page of non-patent literature with a figure caption: where a flowchart may be.
 fn npl_figure(layout: &PageLayout) -> bool {
     let lines: Vec<ocr::Line> = layout.body.iter().flat_map(|b| b.lines.clone()).collect();
-    layout::drawings::has_caption(&lines)
+    patent::drawings::has_caption(&lines)
 }
 
 /// The flowchart on a page, as mermaid: on a patent's drawing sheet (or a page with a figure

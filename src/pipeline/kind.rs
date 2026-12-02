@@ -92,7 +92,9 @@ pub fn decide(filename: &str, page1: Option<&str>) -> (Kind, String) {
     let lower = text.to_lowercase();
     let npl = NPL_WORDS.iter().filter(|w| lower.contains(*w)).count();
     // Decisive on their own: the EPO's stamp, a DOI, an ISSN or ISBN.
-    let stamp = text.lines().any(crate::pipeline::sections::epo_stamp);
+    let stamp = text
+        .lines()
+        .any(crate::pipeline::content::sections::epo_stamp);
     let strong = ["downloaded by epo", "doi.org", "doi:", "issn", "isbn"]
         .iter()
         .find(|w| lower.contains(*w));

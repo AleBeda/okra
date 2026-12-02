@@ -1,6 +1,6 @@
 //! Debug view: pdfium's characters on one page that are control characters, generated,
 //! or flagged as hyphens, with their neighbours. Usage: cargo run --example pdf_chars -- FILE.pdf PAGE
-use okra::pipeline::raster;
+use okra::pipeline::imaging::raster;
 
 fn main() -> anyhow::Result<()> {
     let a: Vec<String> = std::env::args().skip(1).collect();

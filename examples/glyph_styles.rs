@@ -1,7 +1,7 @@
 //! Debug view: a born-digital page's lines with their font style (size of the first word,
 //! bold words / words, monospace), as `layout::digital` builds them (NPL headings, ADR-0047).
 //! Usage: cargo run --release --example glyph_styles -- FILE.pdf PAGE
-use okra::pipeline::render::Render;
+use okra::pipeline::imaging::render::Render;
 use std::path::PathBuf;
 fn main() -> anyhow::Result<()> {
     let a: Vec<String> = std::env::args().skip(1).collect();

@@ -13,10 +13,10 @@
 
 use crate::fsops::{self, Retry};
 use crate::pipeline::engines::Engines;
+use crate::pipeline::imaging::render::Render;
 use crate::pipeline::lang::Lang;
 use crate::pipeline::md::MdName;
-use crate::pipeline::render::Render;
-use crate::pipeline::{self, Page, Plan, Summary, pdfwrite};
+use crate::pipeline::{self, Page, Plan, Summary, imaging::pdfwrite};
 use crate::state::{self, State, Status};
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};

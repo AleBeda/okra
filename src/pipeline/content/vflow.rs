@@ -6,7 +6,7 @@
 //! whose label (`FIG. 5`) is nearest. Pure functions on the paths and words, in pixels at the
 //! OCR resolution (`raster::paths`).
 
-use crate::pipeline::flowchart::{Edge, Flowchart, Node, Shape};
+use crate::pipeline::content::flowchart::{Edge, Flowchart, Node, Shape};
 use crate::pipeline::ocr::Word;
 
 /// One subpath of a vector path object, in pixels (y down).

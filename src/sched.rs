@@ -9,8 +9,8 @@
 
 use crate::job::{self, Check, MAX_ATTEMPTS, Outcome};
 use crate::pipeline::engines::{Engines, PaddlePool};
-use crate::pipeline::raster::PageKind;
-use crate::pipeline::render::Render;
+use crate::pipeline::imaging::raster::PageKind;
+use crate::pipeline::imaging::render::Render;
 use crate::pipeline::{self, Page, Plan};
 use crate::state::State;
 use std::cmp::Reverse;

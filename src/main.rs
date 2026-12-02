@@ -6,7 +6,9 @@ use cli_progress::Bars;
 use okra::config::{self, Settings};
 use okra::fsops::Retry;
 use okra::job::{self, Outcome};
-use okra::pipeline::{self, Summary, engines::Engines, lang::Lang, md::MdName, render::Render};
+use okra::pipeline::{
+    self, Summary, engines::Engines, imaging::render::Render, lang::Lang, md::MdName,
+};
 use okra::sched::{Config, Event, FileId, Scheduler};
 use okra::state::State;
 use okra::tui;

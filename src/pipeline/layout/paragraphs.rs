@@ -4,8 +4,8 @@
 //! A block is a list of lines (one OCR paragraph). All functions take blocks in reading
 //! order and return them in reading order.
 
-use super::paranum::{is_claim_label, is_paragraph_number};
 use crate::pipeline::ocr::{Line, Word};
+use crate::pipeline::patent::paranum::{is_claim_label, is_paragraph_number};
 
 pub type Block = Vec<Line>;
 
@@ -210,7 +210,7 @@ pub fn split_at_numbers(blocks: Vec<Block>) -> (Vec<Block>, usize) {
         let mut cur: Block = Vec::new();
         for l in b {
             let claim = cur.last().is_some_and(ended)
-                && crate::pipeline::claims::leading_number(&l.text()).is_some();
+                && crate::pipeline::patent::claims::leading_number(&l.text()).is_some();
             if (starts_item(&l) || claim) && !cur.is_empty() {
                 out.push(std::mem::take(&mut cur));
                 splits += 1;
@@ -452,7 +452,7 @@ pub fn continues_page(prev: &[Line], next: &[Line]) -> bool {
     // front page, whose last line `CN 115148217 B` reaches the right edge), also after a
     // heading in the same block (KR: `명 세 서 청구범위 청구항 1`).
     let block: String = next.iter().map(Line::text).collect::<Vec<_>>().join(" ");
-    if crate::pipeline::claims::leading_number(&block).is_some() {
+    if crate::pipeline::patent::claims::leading_number(&block).is_some() {
         return false;
     }
     let Some(last) = prev.last().and_then(|l| l.words.last()) else {

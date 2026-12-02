@@ -1,6 +1,6 @@
 //! Debug view: a page's objects (type, bounds in points, text, fill colour), form
 //! XObjects expanded. Usage: cargo run --example page_objects -- FILE.pdf PAGE
-use okra::pipeline::raster;
+use okra::pipeline::imaging::raster;
 use pdfium_render::prelude::*;
 
 fn show(o: &PdfPageObject, depth: usize) {

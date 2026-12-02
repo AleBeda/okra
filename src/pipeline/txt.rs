@@ -17,7 +17,10 @@ use crate::eval::dehyphenate_keeping;
 use crate::pipeline::kind::Kind;
 use crate::pipeline::layout::{PageLayout, digital::cjk, pages::PageNumber};
 use crate::pipeline::repair::fixups;
-use crate::pipeline::{claims, code, footnotes, formulas, sections, tables};
+use crate::pipeline::{
+    content::code, content::footnotes, content::formulas, content::sections, content::tables,
+    patent::claims,
+};
 use crate::version::VERSION;
 
 /// A page for the text writers: laid out (OCR'd or born-digital), or raw extracted text.
@@ -861,7 +864,7 @@ fn place(prev: &str, first: &str, m: &str) -> String {
 
 /// A drawing sheet in one line (ADR-0041): `FIG. 2, FIG. 3. Reference signs: 10 body;
 /// 12 first detection unit. Other numerals: 15. Words: Prior Art`.
-fn describe(s: &crate::pipeline::layout::drawings::Sheet) -> String {
+fn describe(s: &crate::pipeline::patent::drawings::Sheet) -> String {
     // Several figures: each with its own reference signs, numerals and words.
     if !s.parts.is_empty() {
         return s
@@ -870,7 +873,7 @@ fn describe(s: &crate::pipeline::layout::drawings::Sheet) -> String {
             .map(|p| {
                 let (note, words) = annotation(&p.words);
                 let mut out = vec![format!("{}{note}", tag(&p.figure))];
-                let p = crate::pipeline::layout::drawings::Part { words, ..p.clone() };
+                let p = crate::pipeline::patent::drawings::Part { words, ..p.clone() };
                 let signs: Vec<String> = s
                     .legend
                     .iter()

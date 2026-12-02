@@ -64,6 +64,22 @@ tests/ examples/ docs/ build.rs
 - **10. Clues made for human readers [Opus]** (owner, 2026-12-01): use what a reader sees at a glance. (a) Horizontal rules as hard boundaries (header above the rule, body below, footnotes; nothing joins across one): vector paths in born-digital PDFs, long thin dark runs in scans. (b) First-line indentation and equal indents across claims/paragraphs as paragraph starts (CN/HK claims: the number at the indent, continuation lines further left). (c) Font-size and typeface changes as boundaries in scans. (d) For pages where the rest fails, "ink without words": dilate the ink (run-length smoothing) and cut the page into blocks along white channels (XY-cut); re-read with OCR only the ink blobs where no words were found, keeping plausible tokens and inserting them by position. It would generalise the margin pass (ADR-0071) and the sparse re-read of drawing sheets (ADR-0057). Each step judged on the corpus and the owner's claim counts (`tests/derived/claims.tsv`).
 
 - **12. Chemical structures [Opus]** (owner, 2026-12-01; after the current work, samples in `tests/corpus/chemistry`): structures drawn in patents written as text with a tag, e.g. `` `[[chemical structure (I)]]` `CC(=O)Oc1ccccc1C(=O)O` ``. Owner's choice: **SMILES** for structures, **CXSMILES** (ChemAxon extended SMILES: R groups, attachment points) for Markush structures; an InChIKey may follow a plain structure, computed from the SMILES. Reading from scans (OCSR): candidates MolScribe and DECIMER (MIT; run through ONNX if their models export), not OSRA (GPL). First step: look at the samples (plain molecules or Markush, drawing style, scan quality), try a model, measure before proposing. Formulas in text: subscripts are read again glyph by glyph (`repair/subscripts.rs`, ADR-0077, done 2026-12-01); next: superscripts (`R¹`), `S(O)₂`, optionally PaddleOCR for formula words under a `--chem` option (owner). Structures: no model download for now (owner, 2026-12-01): first understand the cost — a specialised OCSR network (~100–400 MB, ~0.5–1 GB memory while loaded, ~0.3–3 s per structure), opt-in.
+- **13. User manual [Sonnet]** (owner, 2026-12-02; **at the first opportunity**): `docs/MANUAL.md`, linked from the README, with screenshots taken on macOS (`docs/manual/*.png`). Public page: the owner reviews it locally before it is pushed. Once it exists, showcase sections link to the manual's anchors where useful (e.g. `--mermaid`) (owner). Outline (owner):
+  1. Why okra, which problems it solves.
+  2. Installation.
+  3. First run with the TUI; anatomy of the screen; Tab navigation.
+  4. TUI: watching directories.
+  5. TUI: processing files; progress bars.
+  6. TUI: what runs in parallel and what runs one after the other (including directory priority).
+  7. TUI: number of cores (including fewer than the maximum when the machine is too slow for other work).
+  8. TUI: understanding the log.
+  9. TUI: advanced directory patterns (`dir/**`, `dir/**/` …).
+  10. TUI: `.txt` and `.md` output, the Markdown extension options (when `*.md.txt` is useful).
+  11. TUI: Mermaid and the other advanced options.
+  12. TUI: clearing the log, forget, and the like.
+  13. CLI: the same, much shorter (the concepts are known by then).
+  14. Inspecting and editing the settings, log, caches and database.
+  15. Giving feedback to the developer.
 - **11. Linux [Opus]** (owner, 2026-12-01, next minor release): x86_64 portable `.tar.gz` built on Ubuntu 22.04; CI and release matrix; Linux help text and paths; experimental until a user has tried the terminal UI on a desktop; aarch64 on request.
 
 Progress tracking: docs/PROGRESS.md holds a checklist per phase with dated entries and a "next step" line. Every session reads CLAUDE.md, then PROGRESS.md, and updates both before it ends. ADRs go in DECISIONS.md.

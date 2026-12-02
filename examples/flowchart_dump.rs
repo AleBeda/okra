@@ -1,8 +1,8 @@
 //! Debug view: one page through the flowchart detector (ADR-0042): the boxes found and the
 //! mermaid result. Usage: cargo run --release --example flowchart_dump -- FILE.pdf PAGE [TESSDATA]
+use okra::pipeline::imaging::raster::PageKind;
 use okra::pipeline::ocr::{OcrEngine, tesseract::Tesseract};
-use okra::pipeline::raster::PageKind;
-use okra::pipeline::{DPI, dither, flowchart, render::Render};
+use okra::pipeline::{DPI, content::flowchart, imaging::dither, imaging::render::Render};
 use std::path::{Path, PathBuf};
 
 fn main() -> anyhow::Result<()> {

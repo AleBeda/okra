@@ -3,7 +3,7 @@
 //! Usage: cargo run --release --example vflow_dump -- FILE.pdf FIRST [LAST]
 use okra::pipeline::layout::digital;
 use okra::pipeline::ocr::Word;
-use okra::pipeline::{render::Render, vflow};
+use okra::pipeline::{content::vflow, imaging::render::Render};
 use std::path::Path;
 
 fn main() -> anyhow::Result<()> {

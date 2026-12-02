@@ -2,8 +2,8 @@
 //! open, because pdfium documents can't move between threads. Workers send requests and
 //! wait for the reply; the handle is cheap to clone and can be shared by all workers.
 
-use super::layout::digital::Glyph;
-use super::{DPI, raster, raster::PageKind};
+use crate::pipeline::layout::digital::Glyph;
+use crate::pipeline::{DPI, imaging::raster, imaging::raster::PageKind};
 use anyhow::{Context, Result, anyhow};
 use image::GrayImage;
 use pdfium_render::prelude::{PdfDocument, Pdfium};
@@ -35,7 +35,11 @@ enum Request {
     ScanImage(PathBuf, usize, Reply<GrayImage>),
     Marks(PathBuf, usize, Reply<Vec<[f32; 4]>>),
     Rules(PathBuf, usize, Reply<Vec<[f32; 4]>>),
-    Paths(PathBuf, usize, Reply<Vec<crate::pipeline::vflow::VPath>>),
+    Paths(
+        PathBuf,
+        usize,
+        Reply<Vec<crate::pipeline::content::vflow::VPath>>,
+    ),
     TextMasks(PathBuf, usize, Reply<Vec<raster::TextMask>>),
     Glyphs(PathBuf, usize, Reply<(Vec<Glyph>, u32, u32)>),
     Text(PathBuf, usize, Reply<String>),
@@ -111,7 +115,11 @@ impl Render {
     }
 
     /// The vector drawing of page `index` as subpaths in pixels (`raster::paths`).
-    pub fn paths(&self, path: &Path, index: usize) -> Result<Vec<crate::pipeline::vflow::VPath>> {
+    pub fn paths(
+        &self,
+        path: &Path,
+        index: usize,
+    ) -> Result<Vec<crate::pipeline::content::vflow::VPath>> {
         self.ask(|r| Request::Paths(path.into(), index, r))
     }
 

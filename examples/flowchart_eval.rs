@@ -4,9 +4,9 @@
 //! matched nodes are compared. Prints node recall/precision and arrow precision/recall per
 //! chart and in total.
 //! Usage: cargo run --release --example flowchart_eval [-- TESSDATA] [--show]
+use okra::pipeline::imaging::raster::PageKind;
 use okra::pipeline::ocr::{OcrEngine, tesseract::Tesseract};
-use okra::pipeline::raster::PageKind;
-use okra::pipeline::{DPI, dither, flowchart, render::Render};
+use okra::pipeline::{DPI, content::flowchart, imaging::dither, imaging::render::Render};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 

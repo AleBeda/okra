@@ -1,7 +1,7 @@
 //! Debug view: one page through the real pipeline (kind, OCR or overlay merge, layout):
 //! its body blocks with flags and the layout evidence.
 //! Usage: [DESKEW=1 [SAVE=page.png]] cargo run --example page_layout -- FILE.pdf PAGE [TESSDATA] [MODELS]
-use okra::pipeline::{self, Page, engines::Engines, render::Render};
+use okra::pipeline::{self, Page, engines::Engines, imaging::render::Render};
 use std::path::PathBuf;
 
 fn main() -> anyhow::Result<()> {
@@ -19,7 +19,7 @@ fn main() -> anyhow::Result<()> {
         let img = render.image(&path, index)?;
         println!(
             "skew angle {:.2}°",
-            okra::pipeline::deskew::skew_angle(&img)
+            okra::pipeline::imaging::deskew::skew_angle(&img)
         );
     }
     let layout = match pipeline::page(&render, &plan, index, &mut engines)? {

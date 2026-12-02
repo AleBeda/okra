@@ -8,7 +8,7 @@
 
 use okra::pipeline::ocr::{OcrEngine, paddle::Paddle, tesseract::Tesseract};
 use okra::pipeline::repair::subscripts;
-use okra::pipeline::{DPI, raster};
+use okra::pipeline::{DPI, imaging::raster};
 use std::path::PathBuf;
 
 fn main() -> anyhow::Result<()> {

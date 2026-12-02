@@ -138,7 +138,7 @@ fn main() {
         .flat_map(|l| l.body.iter_mut().flat_map(|b| b.lines.iter_mut()))
         .flat_map(|l| l.words.iter_mut().map(|w| &mut w.text))
         .collect();
-    let fixes = okra::pipeline::series::repair(&mut words);
+    let fixes = okra::pipeline::content::series::repair(&mut words);
     if std::env::var_os("SERIES").is_some() {
         for (was, now) in &fixes {
             eprintln!("series: {was} -> {now}");
