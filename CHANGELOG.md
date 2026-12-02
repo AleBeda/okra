@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Changed
+- `docs/SHOWCASE.md` updated for 0.7.4: chemical formulas, figure tags, chart box numbers, `log₂`, line-number and hyphenation examples.
 
 ## [0.7.4] — 2026-12-02
 ### Fixed

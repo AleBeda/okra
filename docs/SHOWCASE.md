@@ -1,22 +1,12 @@
-# okra — what the Markdown output looks like
+# okra — from scanned page to clean Markdown
 
-Real examples: a snippet of the original page and the Markdown okra wrote for it (okra 0.7.2, `okra --text md --mermaid`). The Markdown is copied from okra's output unchanged; `…` marks where it was shortened.
+okra turns patent PDFs — scanned or born-digital — into searchable PDFs and clean text. The Markdown version keeps what matters for reading and citing a patent: where pages and columns begin, the claims and how they depend on each other, what is on each drawing sheet, and even flowcharts, redrawn as Mermaid charts.
 
-> **Disclaimer.** Patent documents and their scans vary enormously: layouts, languages, typefaces, scan quality. The examples below show typical results on the documents okra was tested on; they are not a guarantee for any other document. Always check important text, claims and charts against the original.
-
-**Approximate hit rates on the test sample** (small; see [PERFORMANCE.md](PERFORMANCE.md)):
-
-| What | Result on the sample |
-|---|---|
-| Claims marked with their number | 651 of 651 claims, in 25 hand-counted documents (scanned and born-digital; English, German, French, Chinese, Korean) |
-| Flowcharts and block diagrams found in scanned drawings | about 34 of about 38, in two hand-checked US patents; 2 false charts (sideways screenshots) |
-| Words read correctly in scans of known text | 92–100 % depending on language and document |
-
----
+Here is what that looks like on real documents: each example shows a piece of the original page, then the Markdown okra wrote for it (okra 0.7.4, `okra --text md --mermaid`).
 
 ## Pages and columns
 
-okra marks where each printed page begins (`[[page N]]`) and, in US patents, each printed column (`[[col. N]]`), so a passage can be cited by column. Line numbers in the gutter between the columns are removed, and paragraphs run on across lines and columns.
+okra marks where each printed page begins (`[[page N]]`) and, in US patents, each printed column (`[[col. N]]`), so a passage can be cited by column. Paragraphs run on across lines, columns and pages.
 
 ![US 5,913,228, page 11: column numbers 1 and 2, the title, line number 5 in the gutter, a formula at the top of column 2](showcase/us5913228-p11-columns.png)
 
@@ -29,9 +19,37 @@ TECHNICAL FIELD
 
 The present claimed invention relates to the field of semiconductor devices. More specifically, the present claimed invention relates to semiconductor cache memory controllers.
 …
-`[[col. 2]]` `[[formula]]` log,(256 MB/256 KB)=10.
+`[[col. 2]]` `[[formula]]` log₂(256 MB/256 KB)=10.
 
 Hence, in the embodiment of Prior Art FIG. 2 the cache tag need only be 10 bits wide for the CPU to reconstruct the 28-bit address necessary to identify a cache line within the 256 MB of cacheable space 204. …
+```
+
+## Line numbers and hyphenation
+
+Line numbers printed in the margin or between the columns (`5`, `10`, `15` …) are recognised as such and left out, and words hyphenated at a line end are joined, so the text reads as continuous prose.
+
+![US 5,913,228, page 11: line numbers 10, 15 and 20 between the columns, hyphenated words](showcase/us5913228-p11-line-numbers.png)
+
+*US 5,913,228, page 11 of the PDF (both columns, upper third).*
+
+```markdown
+BACKGROUND ART
+
+Within most computer systems, a central processing unit (CPU) is connected to cache memory. Cache memory can be quickly accessed by the CPU. As a result, data can be stored in or retrieved from cache memory much faster than the same data could be stored in or retrieved from various other storage media coupled to the CPU. Cache memory is located within a cache memory unit comprised of computer system hardware (e.g., random access memory (RAM), read only memory (ROM), busses, logic components, etc.). Data in a cache memory is organized in “lines”. A cache line is the addressable entity of a cache memory.
+…
+When the cacheable space is discontiguously-arranged throughout the addressable space, the cache tag width cannot be minimized using prior-art methods. A typical prior-art method of caching data within discontiguously-arranged cacheable space requires two steps. First, the total amount of memory locations between, and including, the lowest cacheable address location and the highest cacheable address location is calculated in such a way that the size if this total amount of memory is a power of two and is aligned to a multiple of its size. …
+```
+
+A compound word broken at a line end keeps its hyphen; only a word split into syllables is joined:
+
+![US 5,913,228, page 12: "prior- / art" and "discontiguously- / arranged" broken at line ends, "vir- / tually" split into syllables](showcase/us5913228-p12-compounds.png)
+
+*US 5,913,228, page 12 of the PDF (a paragraph from each column).*
+
+```markdown
+Prior Art FIG. 2 represents a reduced cacheable space with contiguous memory addresses associated with a prior-art method of reconstructing the address of a cache line.
+…
+The general purpose of the present invention is to “virtually” abut the discontiguously-arranged cacheable spaces of FIG. 4 so that a shorter cache tag width can be used to access the cacheable space. “Abutted” image 408 represents the 16 MB of cacheable ROM cache space 402 abutted next to the 112 MB of cacheable RAM cache space 404. The present invention is able to abut the two discontiguously-arranged cacheable spaces of FIG. 4 by using a “tagmask” and “admask” as part of its operation.
 ```
 
 ## Claims
@@ -133,110 +151,98 @@ flowchart BT
 
 ## Formulas
 
-Display formulas are tagged `[[formula]]` rather than transcribed: OCR loses subscripts, superscripts, fraction bars and roots, so the text after the tag is only a search aid (here the subscript ₂ of log₂ became a comma).
+Display formulas are tagged `[[formula]]`, so they are easy to find. OCR tends to lose subscripts, superscripts, fraction bars and roots; okra puts back the common cases, such as the small base of a logarithm, but for anything complex the text after the tag is a search aid rather than a transcription.
 
 ![US 5,913,228, page 11: log₂(4 GB/256 KB)=14.](showcase/us5913228-p11-formula.png)
 
 *US 5,913,228, page 11 of the PDF (column 2).*
 
 ```markdown
-`[[formula]]` log,(4 GB/256 KB)=14.
+`[[formula]]` log₂(4 GB/256 KB)=14.
 ```
+
+## Chemical formulas
+
+In chemistry patents, OCR turns the small subscripts of formulas into letters and commas: `C₁-C₂₀ alkoxy` comes out as `C,-C,, alkoxy`. okra reads each subscript again from the image and writes it back, but only when it is certain of the digit; otherwise the word stays as OCR read it.
+
+![US 2010/0282467 A1, page 23: a list of groups with carbon ranges such as C1-C20 and C5-C24, printed with subscripts](showcase/us20100282467-p23-chemistry.png)
+
+*US 2010/0282467 A1, page 23 of the PDF (column 2).*
+
+```markdown
+… Examples of functional groups here include carboxyl, C₁-C₂₀ alkoxy, C₅-C₂₄ aryloxy, C₂-C₂₀ alkoxycarbonyl, C₅-C₂₄ alkoxycarbonyl, C₂-C₂₄ acyloxy, C₁-C₂₀ alkylthio, C₅-C₂₄ arylthio, C₁-C₂₀ alkylsulfonyl, and C₁-C₂₀ alkylsulfinyl, optionally substituted with one or more moieties selected from C₁-C₁₂ alkyl, C₁-C₁₂ alkoxy, C₅-C₁₄ aryl, …
+```
+
+For comparison, OCR alone: `carboxyl, C,-C,, alkoxy, Cs-C,, aryloxy, C,-C,, alkoxycarbonyl, …`
 
 ## Drawing sheets
 
-Each drawing sheet gets a `[[drawing sheet N/M]]` line with its figure label, the reference signs matched with the terms the description uses for them, the other numerals and the words on the sheet.
+Each drawing sheet gets a `[[drawing sheet N/M]]` line with its figure labels as tags (`[[FIG. 3]]`, so a figure can be found by search), the reference signs matched with the terms the description uses for them, the other numerals and the words on the sheet.
 
 ![US 5,913,228, sheet 3 of 9: FIG. 3 (prior art), memory map with reference signs 300–306](showcase/us5913228-sheet3.png)
 
 *US 5,913,228, drawing sheet 3 of 9 (page 4 of the PDF).*
 
 ```markdown
-`[[drawing sheet 3/9]]` FIG. 3. Reference signs: 302 cacheable rom cache space; 300 addressable space; 301 cache memory; 304 cacheable ram cache space. Other numerals: 16, 306, 240. Words: Memory ROM Space Unused Space RAM Space Prior Art
+`[[drawing sheet 3/9]]` `[[FIG. 3]]` (Prior Art). Reference signs: 302 cacheable rom cache space; 300 addressable space; 301 cache memory; 304 cacheable ram cache space. Other numerals: 16, 306, 240. Words: Memory ROM Space Unused Space RAM Space
 ```
 
 ## Flowcharts as Mermaid
 
-With `--mermaid` (terminal UI: `g`), flowcharts and block diagrams on drawing sheets are written as Mermaid charts after the sheet's line; GitHub and many editors draw them. In scans the box texts are OCR and can contain errors; the boxes and arrows are usually right for simple charts, while large charts often come out partial. Born-digital drawings are read from the PDF's own shapes and text, with exact box texts.
+With `--mermaid` (terminal UI: `g`), flowcharts and block diagrams on drawing sheets are written as Mermaid charts after the sheet's line, and GitHub and many editors draw them. Each box keeps its printed number (`300: …`). On scans the boxes, numbers and arrows of simple charts usually come out right, while box texts are only as good as the scan; labels on arrows such as Yes/No are often missing, and large charts may come out partial. Born-digital drawings are read from the PDF's own shapes and text.
 
-### A column of steps
+![US 8,867,847 B2, FIG. 3: nine steps joined by arrows](showcase/us8867847-fig3.png)
 
-![US 8,676,707 B2, FIG. 9: four boxes joined by arrows](showcase/us8676707-fig9.png)
-
-*US 8,676,707 B2, FIG. 9, drawing sheet 9 of 27 (page 12 of the PDF).*
+*US 8,867,847 B2, FIG. 3, drawing sheet 3 of 34 (page 11 of the PDF).*
 
 ````markdown
 ```mermaid
 flowchart TD
-    %% okra: uncertain machine reading of a flowchart drawing (4 boxes, 3 arrows); box texts are OCR, arrows may be missing or wrong, loops back are usually missing; check the drawing
-    n2["sending limited use credit card oumber activated yet"]
-    n9["receiving acknowledgment of delivery of the limited credit card number yet activated"]
-    b3["communicating between and an issuer to.activate the card"]
-    b4["validating the limited use creditcardto have associated limited properties"]
-    n2 --> n9
-    n9 --> b3
-    b3 --> b4
+    %% okra: uncertain machine reading of a flowchart drawing (9 boxes, 8 arrows); box texts are OCR, arrows may be missing or wrong, loops back are usually missing; check the drawing
+    n300["300: CHOOSE APPROPRIATE GRANULARITY AND STORE IN MODEL"]
+    n310["310: PROCESS TRAINING IMAGE TO OBTAIN BOUNDARY POINTS"]
+    n320["320: CONNECT NEIGHBORING BOUNDARY POINTS THAT HAVE CONSISTENT DIRECTIONS"]
+    n330["330: ORGANIZE CONNECTED BOUNDARY POINTS INTO CHAINS"]
+    n340["340: REMOVE SHORT OR WEAK CHAINS"]
+    n350["350: DIVIDE CHAINS INTO SEGMENTS OF LOW CURVATURE SEPARATED BY CORNERS OF HIGH CURVATURE"]
+    n360["360: DETERMINE PROBE SPACING SO AS TO DISTRIBUTE A PREDETERMINED TARGET NUMBER OF PROBES EVENLY ALONG SEGMENTS, BUT NOT BEYOND A PREDETERMINED MINIMUM AND MAXIMUM SPACING"]
+    n370["370: CREATE PROBES EVENLY SPACED ALONG SEGMENTS AND STORE IN MODEL"]
+    n380["380: DETERMINE PATTERN CONTRAST AND STORE IN MODEL"]
+    n300 --> n310
+    n310 --> n320
+    n320 --> n330
+    n330 --> n340
+    n340 --> n350
+    n350 --> n360
+    n360 --> n370
+    n370 --> n380
 ```
 ````
 
 ```mermaid
 flowchart TD
-    n2["sending limited use credit card oumber activated yet"]
-    n9["receiving acknowledgment of delivery of the limited credit card number yet activated"]
-    b3["communicating between and an issuer to.activate the card"]
-    b4["validating the limited use creditcardto have associated limited properties"]
-    n2 --> n9
-    n9 --> b3
-    b3 --> b4
+    n300["300: CHOOSE APPROPRIATE GRANULARITY AND STORE IN MODEL"]
+    n310["310: PROCESS TRAINING IMAGE TO OBTAIN BOUNDARY POINTS"]
+    n320["320: CONNECT NEIGHBORING BOUNDARY POINTS THAT HAVE CONSISTENT DIRECTIONS"]
+    n330["330: ORGANIZE CONNECTED BOUNDARY POINTS INTO CHAINS"]
+    n340["340: REMOVE SHORT OR WEAK CHAINS"]
+    n350["350: DIVIDE CHAINS INTO SEGMENTS OF LOW CURVATURE SEPARATED BY CORNERS OF HIGH CURVATURE"]
+    n360["360: DETERMINE PROBE SPACING SO AS TO DISTRIBUTE A PREDETERMINED TARGET NUMBER OF PROBES EVENLY ALONG SEGMENTS, BUT NOT BEYOND A PREDETERMINED MINIMUM AND MAXIMUM SPACING"]
+    n370["370: CREATE PROBES EVENLY SPACED ALONG SEGMENTS AND STORE IN MODEL"]
+    n380["380: DETERMINE PATTERN CONTRAST AND STORE IN MODEL"]
+    n300 --> n310
+    n310 --> n320
+    n320 --> n330
+    n330 --> n340
+    n340 --> n350
+    n350 --> n360
+    n360 --> n370
+    n370 --> n380
 ```
 
-*All boxes and arrows found; OCR dropped some short words from the box texts ("to a customer", "not").*
+*All nine boxes, their numbers and the eight arrows found; every box text as printed.*
 
-### Decisions and loops
+---
 
-![US 8,676,707 B2, FIG. 2: a flowchart with three decisions and loops back](showcase/us8676707-fig2.png)
+<sub>**About these examples.** The Markdown above is okra's output, copied unchanged (`…` marks where it was shortened). Patent documents and scans vary enormously, so results on other documents may differ: check important text, claims and charts against the original. For a rough idea, on our own (small) test set okra marked all 651 claims of 25 hand-counted documents, found about 34 of 38 flowcharts and block diagrams in two scanned US patents, and read 92–100 % of the words correctly in scans, depending on language and document. More figures: [PERFORMANCE.md](PERFORMANCE.md).</sub>
 
-*US 8,676,707 B2, FIG. 2, drawing sheet 2 of 27 (page 5 of the PDF).*
-
-````markdown
-```mermaid
-flowchart TD
-    %% okra: uncertain machine reading of a flowchart drawing (6 boxes, 9 arrows); box texts are OCR, arrows may be missing or wrong, loops back are usually missing; check the drawing
-    b1(["a %"])
-    n202["Allocata New Limited-use Card(s)"]
-    n204{"Recelve Request for More Cards?"}
-    b4{"fransaction Qcourred With Limited-use Card”?"}
-    b5{"Deaclivate Limited-use Card?"}
-    n210["Deactivata"]
-    b1 --> n202
-    n202 --> n204
-    n204 -->|Yes| n202
-    n204 --> b4
-    b4 --> n204
-    b4 --> b5
-    b5 --> n204
-    b5 --> n210
-    n210 --> n202
-```
-````
-
-```mermaid
-flowchart TD
-    b1(["a %"])
-    n202["Allocata New Limited-use Card(s)"]
-    n204{"Recelve Request for More Cards?"}
-    b4{"fransaction Qcourred With Limited-use Card”?"}
-    b5{"Deaclivate Limited-use Card?"}
-    n210["Deactivata"]
-    b1 --> n202
-    n202 --> n204
-    n204 -->|Yes| n202
-    n204 --> b4
-    b4 --> n204
-    b4 --> b5
-    b5 --> n204
-    b5 --> n210
-    n210 --> n202
-```
-
-*All six boxes and nine arrows found, including the loops back; the box texts carry OCR errors ("a %" for START, "Allocata" for Allocate), and two "No" labels are missing.*
