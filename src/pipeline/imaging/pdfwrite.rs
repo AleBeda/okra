@@ -158,12 +158,34 @@ fn add_marker(doc: &mut Document) -> Result<()> {
     Ok(())
 }
 
-/// True if `path` is a PDF okra wrote: lopdf writes the Info dictionary uncompressed, so
-/// the marker key appears literally in the file.
+/// True if `path` is a PDF okra wrote (`marked`).
 pub fn has_marker(path: &Path) -> std::io::Result<bool> {
-    let bytes = std::fs::read(path)?;
+    Ok(marked(&std::fs::read(path)?))
+}
+
+/// True if the PDF in `bytes` carries okra's marker. okra writes the Info dictionary
+/// uncompressed, so the key usually appears literally; but another program saving the file
+/// (Acrobat, after comments were added) may move the Info dictionary into a compressed
+/// object stream, where only reading the PDF finds it. Files without object streams are not
+/// parsed: there the literal search is enough.
+pub fn marked(bytes: &[u8]) -> bool {
+    let contains = |needle: &[u8]| bytes.windows(needle.len()).any(|w| w == needle);
     let key = [b"/".as_slice(), MARKER].concat();
-    Ok(bytes.windows(key.len()).any(|w| w == key.as_slice()))
+    if contains(&key) {
+        return true;
+    }
+    if !contains(b"/ObjStm") {
+        return false;
+    }
+    let Ok(doc) = Document::load_mem(bytes) else {
+        return false;
+    };
+    let info = match doc.trailer.get(b"Info") {
+        Ok(Object::Reference(id)) => doc.get_dictionary(*id).ok(),
+        Ok(Object::Dictionary(d)) => Some(d),
+        _ => None,
+    };
+    info.is_some_and(|d| d.has(MARKER))
 }
 
 fn add_font(doc: &mut Document) -> ObjectId {
@@ -495,6 +517,49 @@ mod tests {
     use super::*;
     use crate::pipeline::ocr::{Line, Paragraph, Word};
     use lopdf::content::Operation;
+
+    /// A one-page PDF with okra's marker, saved plainly or with compressed object streams
+    /// (as another program may save it again).
+    fn marked_pdf(object_streams: bool) -> Vec<u8> {
+        let mut doc = Document::with_version("1.5");
+        let pages_id = doc.new_object_id();
+        let page_id = doc.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_id,
+            "MediaBox" => vec![0.into(), 0.into(), 595.into(), 842.into()],
+        });
+        doc.objects.insert(
+            pages_id,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages", "Kids" => vec![page_id.into()], "Count" => 1,
+            }),
+        );
+        let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+        doc.trailer.set("Root", catalog);
+        add_marker(&mut doc).unwrap();
+        let mut out = Vec::new();
+        let options = lopdf::SaveOptions::builder()
+            .use_object_streams(object_streams)
+            .use_xref_streams(object_streams)
+            .compression_level(6)
+            .build();
+        doc.save_with_options(&mut out, options).unwrap();
+        out
+    }
+
+    #[test]
+    fn the_marker_is_found_also_in_a_compressed_object_stream() {
+        let plain = marked_pdf(false);
+        assert!(marked(&plain));
+        let packed = marked_pdf(true);
+        let key = b"/OkraVersion";
+        assert!(
+            !packed.windows(key.len()).any(|w| w == key),
+            "the marker is hidden in the object stream"
+        );
+        assert!(marked(&packed), "found by reading the PDF");
+        assert!(!marked(b"%PDF-1.4 no marker /ObjStm"));
+    }
 
     fn apply(m: [f32; 6], x: f32, y: f32) -> (f32, f32) {
         (m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5])

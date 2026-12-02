@@ -251,4 +251,5 @@
 - 2026-12-02: Born-digital re-saves (ADR-0082, owner's report and DocumentID hint): recognised by incremental save, XMP document ID plus page-text fingerprint; read-only; tested end to end. Waiting for the owner's Acrobat-annotated file to test the real thing, and for a folded chart (references).
 - 2026-12-02: **0.7.5** (owner): born-digital re-saves recognised, chart words/numbers/labels from the description, line mask for charts, arrows oriented by repaired numbers, user manual.
 - 2026-12-02: Arrowheads by template matching (ADR-0083, owner's idea): four styles, calibrated on the diagnostic; references arrows 92.3 / 62.1 %, labels 30.4 %. Next: heads learned from the document; folded chart and Acrobat file from the owner.
+- 2026-12-02: okra's marker read from the PDF's document information when hidden in compressed object streams (ADR-0082 addendum, owner: marker fix first).
 

@@ -4,6 +4,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 ### Fixed
+- A scanned PDF okra converted is recognised as such even after another program saved it with compressed object streams (okra's marker is then read from the PDF's document information), so it is never OCR'd again.
 - Flowcharts: arrowheads are recognised by their shape (the usual triangle and open styles), so more arrows point the right way.
 - Flowcharts: sheets of mirrored or garbled text are no longer written as charts.
 
