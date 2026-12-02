@@ -69,17 +69,6 @@ v — ®
 
 [[drawing sheet 1/9]] [[FIG. 1]] (Prior Art). Other numerals: 100, 102. Words: Memory Total Space
 
-```mermaid
-flowchart TD
-    %% okra: uncertain machine reading of a flowchart drawing (4 boxes, 2 arrows, boxes 1 without an arrow, 1 without readable text); box texts are OCR, arrows may be missing or wrong, loops back are usually missing; check the drawing
-    n128(["128: N 100 Total Cacheable Space N/"])
-    b6(["S~ D"])
-    n102["102: 256 KB Cache"]
-    b8(["b8"])
-    b6 --> n102
-    b8 --> n102
-```
-
 [[drawing sheet 2/9]] [[FIG. 2]] (Prior Art). Other numerals: 200, 206. Words: Memory Non-Cacheable Space Space
 
 [[drawing sheet 3/9]] [[FIG. 3]] (Prior Art). Reference signs: 302 cacheable rom cache space; 300 addressable space; 301 cache memory; 304 cacheable ram cache space. Other numerals: 16, 306, 240. Words: Memory ROM Space Unused Space RAM Space
@@ -126,7 +115,7 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    %% okra: uncertain machine reading of a flowchart drawing (11 boxes, 10 arrows); box texts are OCR, arrows may be missing or wrong, loops back are usually missing; check the drawing
+    %% okra: uncertain machine reading of a flowchart drawing (11 boxes, 11 arrows); box texts are OCR, arrows may be missing or wrong, loops back are usually missing; check the drawing
     n828["828: Extract Desired Index Bits From the Address Signal"]
     n830["830: Use Index Bits to Find Corresponding Tag Bits and Valid Bit Stored in Tag RAM"]
     n832["832: Extract Desired Tag Bits From Address Signal"]
@@ -143,6 +132,7 @@ flowchart TD
     n832 --> n834
     n834 --> n835
     n834 -->|No| n838
+    n835 -->|No| n838
     n835 -->|Yes| b9
     n838 --> n844
     n844 --> n842

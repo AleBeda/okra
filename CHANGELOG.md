@@ -10,6 +10,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - Flowcharts: box words garbled by OCR are repaired from the patent's own description, including its coined words (`Allocata` → `Allocate`, `anthenticating` → `authenticating`, `PERICD` → `PERIOD`); glued words are split (`AdmaskOperation`).
 - Flowcharts: box numbers OCR missed or misread (handwritten, cut, a neighbour's) are taken from the numbers the description cites for the step, checked against the order of the boxes.
 - Flowcharts: `Yes`/`No` labels on arrows out of decisions are found much more often.
+- Flowcharts: decisions packed with bold text are found as boxes, and broken connector lines are joined, so more arrows come out right.
 
 ### Changed
 - `docs/SHOWCASE.md` updated for 0.7.4: chemical formulas, figure tags, chart box numbers, `log₂`, line-number and hyphenation examples.

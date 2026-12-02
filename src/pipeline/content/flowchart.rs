@@ -6,6 +6,7 @@
 //! result looks like a flowchart (enough boxes, mostly connected). Pure functions on the
 //! page image (pixels at the OCR resolution) and the OCR words.
 
+use crate::pipeline::content::lines;
 use crate::pipeline::ocr::{PageText, Word};
 use crate::pipeline::patent::drawings::is_numeral;
 use image::GrayImage;
@@ -118,7 +119,18 @@ pub fn detect_with(
         .iter()
         .flat_map(|p| p.lines.iter().flat_map(|l| l.words.iter()))
         .collect();
-    let (regions, labels) = boxes(&dilate(&ink, w, h), w, h);
+    // The drawing's straight lines, gaps closed and text left out (`lines`).
+    let lined = lines::line_mask(&ink, w as usize, h as usize, lines::Params::default());
+    let (regions, labels) = {
+        let from_ink = boxes(&dilate(&ink, w, h), w, h, 0.1);
+        // Boxes from the straight lines alone: a decision packed with bold text, whose
+        // letters cut its white inside into strips, is one region there (US8676707 Fig. 3);
+        // rounded ends are no straight lines, so both are kept.
+        // Dilated twice: a slanted side is marked only mostly (one-pixel steps between
+        // directions); the inside must not leak through.
+        let from_lines = boxes(&dilate(&dilate(&lined, w, h), w, h), w, h, 0.5);
+        merge_boxes(from_ink, from_lines)
+    };
     if regions.len() < MIN_NODES {
         return None;
     }
@@ -277,7 +289,9 @@ pub fn detect_with(
     }
 
     // Connectors: ink outside the boxes (with their outlines) and the words.
-    let mut rest = ink.clone();
+    // On the ink with the lines' gaps closed (a broken scan line is one connector); the
+    // ink keeps the arrowheads, which the line mask drops.
+    let mut rest: Vec<bool> = ink.iter().zip(&lined).map(|(&a, &b)| a || b).collect();
     for (b, _) in &regions {
         clear(&mut rest, w, h, grow(b, OUTLINE, w, h));
     }
@@ -1193,14 +1207,17 @@ fn box_text(words: &[&str]) -> String {
 pub fn find_boxes(img: &GrayImage) -> Vec<([u32; 4], Shape)> {
     let (w, h) = img.dimensions();
     let ink: Vec<bool> = img.pixels().map(|p| p.0[0] < INK).collect();
-    boxes(&dilate(&ink, w, h), w, h).0
+    boxes(&dilate(&ink, w, h), w, h, 0.1).0
 }
 
 /// Boxes: enclosed white regions large enough, not touching the border, not holding other
 /// boxes (a frame around the whole figure); of two overlapping ones the smaller (a white
 /// area enclosed by connectors spans the boxes around it). With
 /// their shapes, and per pixel the box it belongs to (index + 1, 0 for none).
-fn boxes(ink: &[bool], w: u32, h: u32) -> (Vec<([u32; 4], Shape)>, Vec<u32>) {
+/// `max_overlap`: how much a box's bounding box may overlap a smaller region's before it
+/// gives way to it (0.1 on the ink; 0.5 on the line mask, where a diamond's bounding box
+/// overlaps the white a loop line encloses beside it: US8676707 Fig. 3).
+fn boxes(ink: &[bool], w: u32, h: u32, max_overlap: f32) -> (Vec<([u32; 4], Shape)>, Vec<u32>) {
     let mut found: Vec<([u32; 4], Pixels)> = Vec::new();
     for comp in components(ink, w, h, false) {
         if comp.len() < MIN_BOX_AREA || comp.len() * 3 > (w * h) as usize {
@@ -1233,7 +1250,7 @@ fn boxes(ink: &[bool], w: u32, h: u32) -> (Vec<([u32; 4], Shape)>, Vec<u32>) {
     let mut keep: Vec<usize> = Vec::new();
     for (i, (b, _)) in found.iter().enumerate() {
         let worse = found.iter().enumerate().any(|(j, (c, _))| {
-            j != i && (contains(b, c) || (overlap(b, c) > 0.1 && area(c) < area(b)))
+            j != i && (contains(b, c) || (overlap(b, c) > max_overlap && area(c) < area(b)))
         });
         if !worse {
             keep.push(i);
@@ -1249,6 +1266,68 @@ fn boxes(ink: &[bool], w: u32, h: u32) -> (Vec<([u32; 4], Shape)>, Vec<u32>) {
         }
         out.push((*b, shape(b, comp, w)));
     }
+    (out, labels)
+}
+
+/// Boxes found on the ink, completed by decisions found on its straight lines alone: a line
+/// diamond
+/// that no ink box overlaps is added, and replaces the ink boxes it contains (the strips of
+/// a decision cut by its text); one that partly overlaps an ink box is left out. The label
+/// image (box index + 1 per pixel of its white inside) is rebuilt for the merged list.
+type Found = (Vec<([u32; 4], Shape)>, Vec<u32>);
+fn merge_boxes(ink: Found, lined: Found) -> Found {
+    let (a, la) = ink;
+    let (b, lb) = lined;
+    let inside =
+        |o: &[u32; 4], n: &[u32; 4]| o[0] >= n[0] && o[1] >= n[1] && o[2] <= n[2] && o[3] <= n[3];
+    let overlaps =
+        |o: &[u32; 4], n: &[u32; 4]| o[0] < n[2] && n[0] < o[2] && o[1] < n[3] && n[1] < o[3];
+    let mut drop = vec![false; a.len()];
+    let mut add = Vec::new();
+    for (j, (n, shape)) in b.iter().enumerate() {
+        // Only decisions: the case the line mask is for; white enclosed by loop lines is no
+        // diamond.
+        if *shape != Shape::Diamond {
+            continue;
+        }
+        let partial = a
+            .iter()
+            .any(|(o, _)| overlaps(o, n) && !inside(o, n) && !inside(n, o));
+        let same = a.iter().any(|(o, _)| inside(n, o));
+        if partial || same {
+            continue;
+        }
+        for (i, (o, _)) in a.iter().enumerate() {
+            if inside(o, n) {
+                drop[i] = true;
+            }
+        }
+        add.push(j);
+    }
+    if add.is_empty() {
+        return (a, la);
+    }
+    let mut out = Vec::new();
+    let mut from_a = vec![0u32; a.len() + 1];
+    for (i, r) in a.iter().enumerate() {
+        if !drop[i] {
+            out.push(*r);
+            from_a[i + 1] = out.len() as u32;
+        }
+    }
+    let mut from_b = vec![0u32; b.len() + 1];
+    for &j in &add {
+        out.push(b[j]);
+        from_b[j + 1] = out.len() as u32;
+    }
+    let labels = la
+        .iter()
+        .zip(&lb)
+        .map(|(&x, &y)| match from_b[y as usize] {
+            0 => from_a[x as usize],
+            k => k,
+        })
+        .collect();
     (out, labels)
 }
 

@@ -5,6 +5,7 @@ pub mod code;
 pub mod flowchart;
 pub mod footnotes;
 pub mod formulas;
+pub mod lines;
 pub mod sections;
 pub mod series;
 pub mod tables;

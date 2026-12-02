@@ -20,20 +20,81 @@ pub fn english(word: &str) -> bool {
     SET.get_or_init(|| ENGLISH.lines().collect()).contains(word)
 }
 
-/// A coined word of this patent: used in its description at least twice, not ordinary
-/// English, not a garble or a piece of an English word (`tagmask`, `cplist`).
-fn coined(word: &str, vocab: &HashMap<String, usize>) -> bool {
-    word.len() >= 4
-        && vocab.get(word).is_some_and(|&n| n >= MIN_COUNT)
-        && !english(word)
-        // Not an OCR slip of an English word the description has (`mumber`: number) …
-        && !vocab
-            .keys()
-            .any(|k| !k.contains(' ') && english(k) && slips(word, k) <= 0.5)
-        // … nor a piece of one, left by a line-end hyphen (`mation` of `infor-mation`).
-        && !ENGLISH
-            .lines()
-            .any(|e| e.len() > word.len() + 1 && (e.ends_with(word) || e.starts_with(word)))
+/// Beginnings and endings (four letters or more, short of the whole word) of English words:
+/// a description word that is one is a piece left by a line-end hyphen (`mation` of
+/// `infor-mation`), not a coined word. Built once.
+fn english_piece(word: &str) -> bool {
+    static SET: OnceLock<HashSet<&'static str>> = OnceLock::new();
+    SET.get_or_init(|| {
+        let mut s = HashSet::new();
+        for e in ENGLISH.lines() {
+            for k in 4..e.len().saturating_sub(1) {
+                s.insert(&e[..k]);
+                s.insert(&e[e.len() - k..]);
+            }
+        }
+        s
+    })
+    .contains(word)
+}
+
+/// The coined words of a description: used at least twice, not ordinary English, not an
+/// OCR slip of an English word the description has (`mumber`: number), not a piece of one
+/// (`tagmask`, `cplist`).
+fn coined_words(counts: &HashMap<String, usize>) -> HashSet<String> {
+    let english_words: Vec<&str> = counts
+        .keys()
+        .filter(|k| !k.contains(' ') && english(k))
+        .map(String::as_str)
+        .collect();
+    // Same length, at most two letters apart: the only pairs a look-alike slip can join.
+    let close = |a: &str, b: &str| {
+        a.len() == b.len() && a.bytes().zip(b.bytes()).filter(|(x, y)| x != y).count() <= 2
+    };
+    counts
+        .iter()
+        .filter(|(w, n)| {
+            **n >= MIN_COUNT
+                && w.len() >= 4
+                && !w.contains(' ')
+                && !english(w)
+                && !english_piece(w)
+                && !english_words
+                    .iter()
+                    .any(|e| close(w, e) && slips(w, e) <= 0.5)
+        })
+        .map(|(w, _)| w.clone())
+        .collect()
+}
+
+/// A description's words and word pairs with their counts (as a map), and its coined
+/// words, worked out once when first asked for (changing the counts resets them).
+#[derive(Debug, Clone, Default)]
+pub struct Vocabulary {
+    counts: HashMap<String, usize>,
+    coined: OnceLock<HashSet<String>>,
+}
+
+impl Vocabulary {
+    fn coined(&self, word: &str) -> bool {
+        self.coined
+            .get_or_init(|| coined_words(&self.counts))
+            .contains(word)
+    }
+}
+
+impl std::ops::Deref for Vocabulary {
+    type Target = HashMap<String, usize>;
+    fn deref(&self) -> &Self::Target {
+        &self.counts
+    }
+}
+
+impl std::ops::DerefMut for Vocabulary {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.coined = OnceLock::new();
+        &mut self.counts
+    }
 }
 
 /// How often a replacement must occur in the description.
@@ -67,7 +128,7 @@ const LOOK_ALIKE: &[(&str, &str)] = &[
 
 /// The description's words, lower case, with how often each occurs; also each pair of
 /// neighbouring words (`continue loop`).
-pub fn counts<'a>(texts: impl IntoIterator<Item = &'a str>) -> HashMap<String, usize> {
+pub fn counts<'a>(texts: impl IntoIterator<Item = &'a str>) -> Vocabulary {
     let mut c = HashMap::new();
     for t in texts {
         let words: Vec<String> = t
@@ -83,12 +144,15 @@ pub fn counts<'a>(texts: impl IntoIterator<Item = &'a str>) -> HashMap<String, u
             *c.entry(format!("{} {}", pair[0], pair[1])).or_insert(0) += 1;
         }
     }
-    c
+    Vocabulary {
+        counts: c,
+        coined: OnceLock::new(),
+    }
 }
 
 /// `chart` (Mermaid) with its box labels' words repaired from `vocab`; also how many words
 /// changed.
-pub fn fix_chart(chart: &str, vocab: &HashMap<String, usize>) -> (String, usize) {
+pub fn fix_chart(chart: &str, vocab: &Vocabulary) -> (String, usize) {
     let mut changed = 0;
     let mut out = String::with_capacity(chart.len());
     for line in chart.split_inclusive('\n') {
@@ -112,7 +176,7 @@ pub fn fix_chart(chart: &str, vocab: &HashMap<String, usize>) -> (String, usize)
 }
 
 /// `label` with each word the description lacks replaced where `repair` finds one.
-fn fix_label(label: &str, vocab: &HashMap<String, usize>, changed: &mut usize) -> String {
+fn fix_label(label: &str, vocab: &Vocabulary, changed: &mut usize) -> String {
     let mut out = String::with_capacity(label.len());
     let mut word = String::new();
     let flush = |word: &mut String, out: &mut String, changed: &mut usize| {
@@ -145,7 +209,7 @@ fn fix_label(label: &str, vocab: &HashMap<String, usize>, changed: &mut usize) -
 /// longer part a word of five letters or more seen at least twice, and the two parts side by
 /// side somewhere in the description (`continue loop`; not `valid ating`, nor `step results`
 /// for a program's `STEPRESULTS`).
-pub fn split(word: &str, vocab: &HashMap<String, usize>) -> Option<String> {
+pub fn split(word: &str, vocab: &Vocabulary) -> Option<String> {
     let chars: Vec<char> = word.chars().collect();
     let lower = word.to_lowercase();
     if chars.len() < 10
@@ -182,7 +246,7 @@ pub fn split(word: &str, vocab: &HashMap<String, usize>) -> Option<String> {
 
 /// The replacement for `word`, if the description lacks it and has exactly one word an OCR
 /// slip away, at least `MIN_COUNT` times; in `word`'s case (`PERICD` → `PERIOD`).
-pub fn repair(word: &str, vocab: &HashMap<String, usize>) -> Option<String> {
+pub fn repair(word: &str, vocab: &Vocabulary) -> Option<String> {
     let lower = word.to_lowercase();
     // Latin script only (Korean or Japanese box text is left alone).
     if !lower
@@ -208,7 +272,7 @@ pub fn repair(word: &str, vocab: &HashMap<String, usize>) -> Option<String> {
         }
         // A coined word has no ordinary neighbours to be confused with: its garbles may
         // be repaired more freely (`Admasll` → `Admask`).
-        let free = coined(cand, vocab);
+        let free = vocab.coined(cand);
         let dropped_first = lower.chars().count() == cand.chars().count() + 1
             && lower.chars().skip(1).eq(cand.chars());
         if dropped_first || (!free && !safe_edit(word, &lower, cand)) {
@@ -355,7 +419,7 @@ fn slips(a: &str, b: &str) -> f32 {
 mod tests {
     use super::*;
 
-    fn vocab() -> HashMap<String, usize> {
+    fn vocab() -> Vocabulary {
         counts([
             "the user is authenticated by authenticating the user number; the user number \
              is a number. software package software communication communication period \
