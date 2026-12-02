@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.7.4] — 2026-12-02
 ### Fixed
 - Flowcharts: a box word is no longer changed into its plural or singular because the other form appears on the sheet (`PROBE SPACING` read as `PROBES SPACING`).
 - Folder chooser: on macOS it opens in front of the terminal; Esc in the chooser also closes the folder prompt (no folder added), on macOS and Windows.
