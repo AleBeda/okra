@@ -55,6 +55,10 @@ pub struct Edge {
     pub label: Option<String>,
     /// An arrow (`-->`); a plain connector without an arrowhead is `---`.
     pub directed: bool,
+    /// Direction only by the top rule, between two boxes: written `--->` until the writer,
+    /// with the box numbers repaired, points it from the lower to the higher number
+    /// (`repair::step_numbers::orient`; a column flowing upward: 320 → 322).
+    pub weak: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -311,7 +315,11 @@ pub fn detect_with(
         ];
         clear(&mut rest, w, h, grow(&b, 2, w, h));
     }
-    let mut edges = connect(&rest, w, h, &nodes, &words, &used, arrow_labels);
+    let inks = Inks {
+        rest: &rest,
+        ink: &ink,
+    };
+    let mut edges = connect(inks, w, h, &nodes, &words, &used, arrow_labels);
     edges.extend(floating_arrows(&rest, w, h, &nodes, &edges));
     edges.sort_by_key(|e| (e.from, e.to));
     edges.dedup_by_key(|e| (e.from, e.to));
@@ -546,6 +554,7 @@ fn floating_arrows(rest: &[bool], w: u32, h: u32, nodes: &[Node], have: &[Edge])
             to,
             label: None,
             directed: true,
+            weak: false,
         });
     }
     out
@@ -565,7 +574,11 @@ enum Side {
 struct Contact {
     node: usize,
     side: Side,
+    /// An arrowhead by the spur rule (thinned head).
     head: bool,
+    /// A filled arrowhead measured on the ink (`head_toward_box`): only asked when the other
+    /// rules can't tell the direction.
+    solid: bool,
 }
 
 /// Edges from the connector ink `rest` (ADR-0042): thinned to a skeleton, cut into line
@@ -574,8 +587,15 @@ struct Contact {
 /// connections. Line ends near a box are contacts: a target with an arrowhead or meeting
 /// the box at its top, else a source. In each network of connected lines every source
 /// feeds every target.
+/// The images connectors are read from: `rest`, the ink outside boxes and words with the
+/// lines' gaps closed (traced); `ink`, the page's ink as it is (arrowheads looked at).
+struct Inks<'a> {
+    rest: &'a [bool],
+    ink: &'a [bool],
+}
+
 fn connect(
-    rest: &[bool],
+    inks: Inks,
     w: u32,
     h: u32,
     nodes: &[Node],
@@ -584,6 +604,7 @@ fn connect(
     labels: &[Word],
 ) -> Vec<Edge> {
     let (wu, hu) = (w as usize, h as usize);
+    let Inks { rest, ink } = inks;
     let mut sk = rest.to_vec();
     thin(&mut sk, wu, hu);
     if let Some(out) = std::env::var_os("OKRA_DEBUG_FLOWCHART_IMG") {
@@ -794,6 +815,9 @@ fn connect(
     }
     // Contacts: line ends at boxes.
     let mut contacts: Vec<(usize, Contact)> = Vec::new();
+    // For the arrowhead diagnostic (`OKRA_DEBUG_ARROWS`): where each line end is, its side
+    // and box, and whether the spur rule sees a head.
+    let mut diag: Vec<(u32, u32, Side, usize, bool, bool)> = Vec::new();
     for id in 0..points.len() {
         let live: Vec<usize> = (0..segs.len())
             .filter(|&k| alive[k] && (segs[k].0 == id || segs[k].1 == id))
@@ -818,8 +842,23 @@ fn connect(
         // the line end: look one short segment back too.
         let (a, b, path) = &segs[live[0]];
         let back = if *a == id { *b } else { *a };
-        let head = spurs[id] >= 2 || (path.len() < 2 * SPUR && spurs[back] >= 2);
-        contacts.push((net, Contact { node, side, head }));
+        let spur_head = spurs[id] >= 2 || (path.len() < 2 * SPUR && spurs[back] >= 2);
+        // Or, measured on the ink, a widening between the line's end and its box (filled
+        // heads that thin to no spurs: US8676707 Fig. 3).
+        let toward = head_toward_box(ink, wu, hu, (x, y), side);
+        contacts.push((
+            net,
+            Contact {
+                node,
+                side,
+                head: spur_head,
+                solid: toward,
+            },
+        ));
+        diag.push((x, y, side, node, spur_head, toward));
+    }
+    if let Some(out) = std::env::var_os("OKRA_DEBUG_ARROWS") {
+        save_contact_sheet(ink, wu, hu, &diag, nodes, &out);
     }
     if std::env::var_os("OKRA_DEBUG_FLOWCHART").is_some() {
         for (net, c) in &contacts {
@@ -840,14 +879,30 @@ fn connect(
         let mut cs: Vec<Contact> = Vec::new();
         for (_, c) in contacts.iter().filter(|(n, _)| *n == net) {
             match cs.iter_mut().find(|d| d.node == c.node && d.side == c.side) {
-                Some(d) => d.head |= c.head,
+                Some(d) => {
+                    d.head |= c.head;
+                    d.solid |= c.solid;
+                }
                 None => cs.push(*c),
             }
         }
         // Arrowheads decide where the network has them; else arrows enter at the top (a
         // decision may leave through its top on a loop, so the top rule comes second).
         let heads = cs.iter().any(|c| c.head);
-        let target = |c: &Contact| if heads { c.head } else { c.side == Side::Top };
+        // Without spur heads, the top rule decides when it can (some line ends enter a top,
+        // some don't); when it can't (none or all do), filled heads measured on the ink do.
+        let tops = cs.iter().filter(|c| c.side == Side::Top).count();
+        let solids = cs.iter().any(|c| c.solid);
+        let use_solid = !heads && solids && tops == cs.len();
+        let target = |c: &Contact| {
+            if heads {
+                c.head
+            } else if use_solid {
+                c.solid
+            } else {
+                c.side == Side::Top
+            }
+        };
         let targets: Vec<usize> = cs.iter().filter(|c| target(c)).map(|c| c.node).collect();
         let sources: Vec<usize> = cs.iter().filter(|c| !target(c)).map(|c| c.node).collect();
         let pixels: Vec<(u32, u32)> = segs
@@ -856,6 +911,13 @@ fn connect(
             .filter(|(k, _)| alive[*k] && find(&mut parent, seg_el(*k)) == net)
             .flat_map(|(_, (_, _, p))| p.iter().map(|&i| ((i % wu) as u32, (i / wu) as u32)))
             .collect();
+        // Two boxes, direction by the top rule only: the writer may turn it by the numbers.
+        let weak = !heads && !use_solid && {
+            let mut n: Vec<usize> = cs.iter().map(|c| c.node).collect();
+            n.sort_unstable();
+            n.dedup();
+            n.len() == 2
+        };
         for &f in &sources {
             for &t in &targets {
                 if f != t {
@@ -873,6 +935,7 @@ fn connect(
                         to: t,
                         label,
                         directed: true,
+                        weak,
                     });
                 }
             }
@@ -1034,7 +1097,11 @@ impl Flowchart {
         }
         for e in &self.edges {
             let (a, b) = (&self.nodes[e.from].id, &self.nodes[e.to].id);
-            let arrow = if e.directed { "-->" } else { "---" };
+            let arrow = match (e.directed, e.weak) {
+                (true, true) => "--->",
+                (true, false) => "-->",
+                _ => "---",
+            };
             match &e.label {
                 Some(l) => out += &format!("    {a} {arrow}|{}| {b}\n", quote(l)),
                 None => out += &format!("    {a} {arrow} {b}\n"),
@@ -1057,6 +1124,118 @@ pub fn label_word(t: &str) -> bool {
         .trim_matches(|c: char| !c.is_alphanumeric())
         .to_lowercase();
     matches!(t.as_str(), "yes" | "no" | "y" | "n" | "true" | "false")
+}
+
+/// An arrowhead between a line's end at `end` and the box it meets on `side`: ink thicker
+/// than the line itself (a square 3 px wider than the line's narrowest cross-section, a few
+/// px back, fits in it) within 18 px toward the box, on the line itself (2 px either side:
+/// labels beside the line are off it). A
+/// line, a diamond's corner or a letter stroke is no thicker than the line; a filled head is.
+fn head_toward_box(ink: &[bool], w: usize, h: usize, end: (u32, u32), side: Side) -> bool {
+    let (ux, uy): (i64, i64) = match side {
+        Side::Top => (0, 1),
+        Side::Bottom => (0, -1),
+        Side::Left => (1, 0),
+        Side::Right => (-1, 0),
+    };
+    let (nx, ny) = (-uy, ux);
+    let at = |x: i64, y: i64| {
+        x >= 0 && y >= 0 && (x as usize) < w && (y as usize) < h && ink[y as usize * w + x as usize]
+    };
+    // The line's width: its narrowest cross-section 5–40 px back.
+    let width = |t: i64| -> usize {
+        let (cx, cy) = (end.0 as i64 - ux * t, end.1 as i64 - uy * t);
+        let Some(c) = (-3i64..=3).find(|&o| at(cx + nx * o, cy + ny * o)) else {
+            return 0;
+        };
+        let run = |sign: i64| {
+            (1..=25)
+                .take_while(|&k| at(cx + nx * (c + sign * k), cy + ny * (c + sign * k)))
+                .count()
+        };
+        1 + run(1) + run(-1)
+    };
+    let Some(line) = (5..=40).map(width).filter(|&wd| wd > 0).min() else {
+        return false;
+    };
+    let side_len = line as i64 + 3;
+    let square =
+        |x0: i64, y0: i64| (0..side_len).all(|dy| (0..side_len).all(|dx| at(x0 + dx, y0 + dy)));
+    for t in -4..=18i64 {
+        for o in -2..=2i64 {
+            let (x, y) = (
+                end.0 as i64 + ux * t + nx * o,
+                end.1 as i64 + uy * t + ny * o,
+            );
+            if square(x - side_len / 2, y - side_len / 2) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Arrowhead diagnostic: a sheet of 80 × 80 px crops of the ink around each line end at a
+/// box, ten to a row, framed blue where the spur rule finds a head, grey where not; written
+/// as PNG to `out`, with a text file beside it listing each crop's side and box.
+fn save_contact_sheet(
+    ink: &[bool],
+    w: usize,
+    h: usize,
+    diag: &[(u32, u32, Side, usize, bool, bool)],
+    nodes: &[Node],
+    out: &std::ffi::OsStr,
+) {
+    const C: u32 = 80;
+    let cols = 10u32;
+    let rows = (diag.len() as u32).div_ceil(cols).max(1);
+    let mut img =
+        image::RgbImage::from_pixel(cols * (C + 4), rows * (C + 4), image::Rgb([255, 255, 255]));
+    let mut notes = String::new();
+    for (k, &(x, y, side, node, head, toward)) in diag.iter().enumerate() {
+        let (ox, oy) = ((k as u32 % cols) * (C + 4), (k as u32 / cols) * (C + 4));
+        let frame = match (head, toward) {
+            (_, true) => image::Rgb([230, 40, 40]),
+            (true, false) => image::Rgb([40, 90, 230]),
+            _ => image::Rgb([170, 170, 170]),
+        };
+        for i in 0..C + 4 {
+            for (px, py) in [
+                (ox + i, oy),
+                (ox + i, oy + C + 3),
+                (ox, oy + i),
+                (ox + C + 3, oy + i),
+            ] {
+                img.put_pixel(px, py, frame);
+            }
+        }
+        for dy in 0..C {
+            for dx in 0..C {
+                let (sx, sy) = (
+                    x as i64 + dx as i64 - C as i64 / 2,
+                    y as i64 + dy as i64 - C as i64 / 2,
+                );
+                if sx >= 0
+                    && sy >= 0
+                    && (sx as usize) < w
+                    && (sy as usize) < h
+                    && ink[sy as usize * w + sx as usize]
+                {
+                    img.put_pixel(ox + 2 + dx, oy + 2 + dy, image::Rgb([0, 0, 0]));
+                }
+            }
+        }
+        // The line end itself: a red dot.
+        img.put_pixel(ox + 2 + C / 2, oy + 2 + C / 2, image::Rgb([230, 30, 30]));
+        notes.push_str(&format!(
+            "{k}: {} {side:?}{}{}\n",
+            nodes[node].id,
+            if head { " spur-head" } else { "" },
+            if toward { " head" } else { "" }
+        ));
+    }
+    let _ = img.save(out);
+    let _ = std::fs::write(std::path::Path::new(out).with_extension("txt"), notes);
 }
 
 /// The label of an edge leaving a decision: `Yes`/`No` (or `Y`/`N`) near both the
@@ -1481,8 +1660,10 @@ mod tests {
             m.starts_with("flowchart TD\n    %% okra: uncertain machine reading"),
             "{m}"
         );
+        // `--->`: direction by the top rule only, until the writer orients it by the numbers
+        // (`repair::step_numbers::orient`).
         assert!(
-            m.contains("n802[\"802: Start\"]") && m.contains("n802 --> n804"),
+            m.contains("n802[\"802: Start\"]") && m.contains("n802 ---> n804"),
             "{m}"
         );
     }

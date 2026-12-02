@@ -318,7 +318,9 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
     let cites = crate::pipeline::repair::step_numbers::citations(&description.join(" "));
     let chart = |m: &str, figure: Option<&str>| {
         let m = crate::pipeline::repair::vocabulary::fix_chart(m, &vocab).0;
-        crate::pipeline::repair::step_numbers::fix_chart(&m, &cites, figure).0
+        crate::pipeline::repair::step_numbers::orient(
+            &crate::pipeline::repair::step_numbers::fix_chart(&m, &cites, figure).0,
+        )
     };
     let mut out = Vec::new();
     let mut cur: Vec<String> = Vec::new();

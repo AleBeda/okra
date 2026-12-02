@@ -27,6 +27,8 @@ fn parse(src: &str) -> Chart {
         if line.starts_with("%%") || line.starts_with("flowchart") || line.is_empty() {
             continue;
         }
+        // A weak arrow (`--->`, oriented later by the writer) counts as an arrow.
+        let line = &line.replace("--->", "-->");
         if let Some((a, rest)) = line.split_once("-->") {
             let rest = rest.trim();
             let b = match rest.strip_prefix('|') {

@@ -416,6 +416,7 @@ pub fn detect(paths: &[VPath], words: &[Word]) -> Vec<(Option<String>, Flowchart
         to,
         label,
         directed,
+        weak: false,
     };
     for &root in &roots {
         let touched = &touched_of[&root];

@@ -354,6 +354,12 @@ pub fn fix_chart(chart: &str, cites: &Citations, figure: Option<&str>) -> (Strin
     (rewrite(chart, &boxes), changed)
 }
 
+/// An arrow token: two dashes or more, then `>` (`-->`, `--->`, `-->|Yes|`).
+fn arrow(tok: &str) -> bool {
+    let rest = tok.trim_start_matches('-');
+    tok.len() - rest.len() >= 2 && rest.starts_with('>')
+}
+
 /// The chart's arrows: each box's successors and predecessors.
 struct Links {
     succ: HashMap<usize, Vec<usize>>,
@@ -374,7 +380,7 @@ impl Links {
         for line in chart.lines() {
             let t: Vec<&str> = line.split_whitespace().collect();
             if t.len() >= 3
-                && t[1].starts_with("-->")
+                && arrow(t[1])
                 && let (Some(&x), Some(&y)) = (index.get(t[0]), index.get(t[t.len() - 1]))
             {
                 l.succ.entry(x).or_default().push(y);
@@ -498,6 +504,48 @@ fn fill_chains(
     filled
 }
 
+/// The chart's weak arrows (`--->`: direction by the top rule only) pointed from the lower
+/// to the higher step number when both boxes now carry comparable numbers (as many digits;
+/// a column flowing upward, US8676707 Fig. 3: 320 → 322), and written as plain arrows.
+/// Run after `fix_chart`, so the numbers are the repaired ones.
+pub fn orient(chart: &str) -> String {
+    let numbers: HashMap<String, u32> = parse(chart)
+        .into_iter()
+        .filter_map(|b| Some((b.id, b.number?.parse::<u32>().ok()?)))
+        .collect();
+    let mut out = String::with_capacity(chart.len());
+    for line in chart.split_inclusive('\n') {
+        let t = line.trim_start();
+        let Some(i) = t.find(" --->") else {
+            out.push_str(line);
+            continue;
+        };
+        let indent = &line[..line.len() - t.len()];
+        let a = &t[..i];
+        let rest = &t[i + " --->".len()..];
+        // `|label| b` or ` b`, with the line's end.
+        let (label, b_end) = match rest.strip_prefix('|') {
+            Some(r) => match r.split_once('|') {
+                Some((l, b)) => (Some(l), b),
+                None => (None, rest),
+            },
+            None => (None, rest),
+        };
+        let b = b_end.trim();
+        let newline = if line.ends_with('\n') { "\n" } else { "" };
+        let turn = match (numbers.get(a), numbers.get(b)) {
+            (Some(&p), Some(&q)) => p > q && p.to_string().len() == q.to_string().len(),
+            _ => false,
+        };
+        let (from, to) = if turn { (b, a) } else { (a, b) };
+        match label {
+            Some(l) => out.push_str(&format!("{indent}{from} -->|{l}| {to}{newline}")),
+            None => out.push_str(&format!("{indent}{from} --> {to}{newline}")),
+        }
+    }
+    out
+}
+
 /// `1602` → `16`, `812` → `8`: the hundreds.
 fn family(n: &str) -> String {
     n[..n.len() - 2].to_string()
@@ -610,6 +658,26 @@ mod tests {
         assert!(out.contains("n1604[\"1604: determining whether"), "{out}");
         assert!(out.contains("n1602 --> n1604"), "{out}");
         assert!(n >= 2);
+    }
+
+    #[test]
+    fn weak_arrows_change_nothing_in_the_repair() {
+        let chart = "flowchart TD\n    n16[\"16: submitting user authentication information and the master account number for entry into a database\"]\n    b2[\"determining whether the user is a valid user\"]\n    b3[\"registering the user if a valid user\"]\n    n1608[\"1608: obtaining a software package\"]\n    n16 --> b2\n    b2 --> b3\n    b3 --> n1608\n";
+        let weak = chart.replace(" --> ", " ---> ");
+        let (a, _) = fix_chart(chart, &citations(DESC), None);
+        let (b, _) = fix_chart(&weak, &citations(DESC), None);
+        assert_eq!(a, b.replace(" ---> ", " --> "));
+    }
+
+    #[test]
+    fn weak_arrows_follow_the_numbers() {
+        let chart = "flowchart TD\n    n320[\"320: Add\"]\n    n322[\"322: Add more\"]\n    b1[\"Start\"]\n    n322 ---> n320\n    b1 ---> n320\n    n320 --> n322\n";
+        let out = orient(chart);
+        assert!(
+            out.contains("    n320 --> n322\n    b1 --> n320\n"),
+            "{out}"
+        );
+        assert!(!out.contains("--->"), "{out}");
     }
 
     #[test]

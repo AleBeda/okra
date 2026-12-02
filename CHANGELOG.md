@@ -11,6 +11,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - Flowcharts: box numbers OCR missed or misread (handwritten, cut, a neighbour's) are taken from the numbers the description cites for the step, checked against the order of the boxes.
 - Flowcharts: `Yes`/`No` labels on arrows out of decisions are found much more often.
 - Flowcharts: decisions packed with bold text are found as boxes, and broken connector lines are joined, so more arrows come out right.
+- Flowcharts: arrows between numbered boxes follow the step numbers when the drawing gives no clearer sign (a column that flows upward).
 
 ### Changed
 - `docs/SHOWCASE.md` updated for 0.7.4: chemical formulas, figure tags, chart box numbers, `log₂`, line-number and hyphenation examples.
