@@ -150,6 +150,48 @@ pub fn counts<'a>(texts: impl IntoIterator<Item = &'a str>) -> Vocabulary {
     }
 }
 
+/// Share of a chart's box words a reader can read below which it is no chart but a sheet
+/// of mirrored, upside-down or garbled text read as boxes (corpus, 232 charts: all at 0.50
+/// or below such sheets; the lowest real chart, US8867847 Fig. 31 with its formulas, 0.59).
+const MIN_LEGIBLE: f32 = 0.55;
+
+/// The chart's box texts are legible: at least `MIN_LEGIBLE` of its Latin words (three
+/// letters or more) are ordinary English or in the description. Charts with fewer than
+/// four such words (numbers, Chinese, Japanese, Korean) are not judged.
+pub fn legible(chart: &str, vocab: &Vocabulary) -> bool {
+    let mut words = 0usize;
+    let mut known = 0usize;
+    for line in chart.lines() {
+        let t = line.trim_start();
+        let (Some(i), Some(j)) = (line.find('"'), line.rfind('"')) else {
+            continue;
+        };
+        if j <= i || t.starts_with("%%") || t.contains("-->") || t.contains("---") {
+            continue;
+        }
+        let label = &line[i + 1..j];
+        // Without the box number (`300: …`).
+        let text = label.split_once(": ").map_or(label, |(n, rest)| {
+            if n.chars().any(|c| c.is_ascii_digit()) && !n.contains(' ') {
+                rest
+            } else {
+                label
+            }
+        });
+        for w in text
+            .split(|c: char| !c.is_ascii_alphabetic())
+            .filter(|w| w.len() >= 3)
+        {
+            words += 1;
+            let lw = w.to_lowercase();
+            if english(&lw) || vocab.contains_key(&lw) {
+                known += 1;
+            }
+        }
+    }
+    words < 4 || known as f32 >= MIN_LEGIBLE * words as f32
+}
+
 /// `chart` (Mermaid) with its box labels' words repaired from `vocab`; also how many words
 /// changed.
 pub fn fix_chart(chart: &str, vocab: &Vocabulary) -> (String, usize) {
@@ -508,6 +550,18 @@ mod tests {
             split("specifying", &counts(["speci fying speci fying"])),
             None
         );
+    }
+
+    #[test]
+    fn a_sheet_of_mirrored_text_is_no_chart() {
+        let v = counts(["the cache memory controller"]);
+        let real = "flowchart TD\n    n300[\"300: CHECK THE CACHE MEMORY\"]\n    n310[\"310: SIGNAL A MISS\"]\n";
+        let mirrored =
+            "flowchart TD\n    b1[\"AHOW3IW 3Wv4Hd\"]\n    b2[\"NIVIW AHOW3W HOLvHaS\"]\n";
+        let numbers = "flowchart TD\n    b1[\"A63\"]\n    b2[\"A63\"]\n";
+        assert!(legible(real, &v));
+        assert!(!legible(mirrored, &v));
+        assert!(legible(numbers, &v), "too few words to judge");
     }
 
     #[test]

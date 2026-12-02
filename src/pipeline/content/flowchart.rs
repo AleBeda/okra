@@ -6,7 +6,7 @@
 //! result looks like a flowchart (enough boxes, mostly connected). Pure functions on the
 //! page image (pixels at the OCR resolution) and the OCR words.
 
-use crate::pipeline::content::lines;
+use crate::pipeline::content::{arrowheads, lines};
 use crate::pipeline::ocr::{PageText, Word};
 use crate::pipeline::patent::drawings::is_numeral;
 use image::GrayImage;
@@ -817,7 +817,7 @@ fn connect(
     let mut contacts: Vec<(usize, Contact)> = Vec::new();
     // For the arrowhead diagnostic (`OKRA_DEBUG_ARROWS`): where each line end is, its side
     // and box, and whether the spur rule sees a head.
-    let mut diag: Vec<(u32, u32, Side, usize, bool, bool)> = Vec::new();
+    let mut diag: Vec<Diag> = Vec::new();
     for id in 0..points.len() {
         let live: Vec<usize> = (0..segs.len())
             .filter(|&k| alive[k] && (segs[k].0 == id || segs[k].1 == id))
@@ -843,19 +843,36 @@ fn connect(
         let (a, b, path) = &segs[live[0]];
         let back = if *a == id { *b } else { *a };
         let spur_head = spurs[id] >= 2 || (path.len() < 2 * SPUR && spurs[back] >= 2);
-        // Or, measured on the ink, a widening between the line's end and its box (filled
-        // heads that thin to no spurs: US8676707 Fig. 3).
-        let toward = head_toward_box(ink, wu, hu, (x, y), side);
+        // Or a head matched on the ink by template (owner: the few styles drawing programs
+        // use), pointing at the box: filled heads thin to no spurs (US8676707 Fig. 3).
+        let template = arrowheads::find(
+            ink,
+            wu,
+            hu,
+            arrowheads::Probe {
+                end: (x, y),
+                dir: match side {
+                    Side::Top => arrowheads::Dir::Down,
+                    Side::Bottom => arrowheads::Dir::Up,
+                    Side::Left => arrowheads::Dir::Right,
+                    Side::Right => arrowheads::Dir::Left,
+                },
+                line: line_width(ink, wu, hu, (x, y), side),
+                reach: 22,
+                across: 4,
+            },
+        );
+        let toward = template.is_some();
         contacts.push((
             net,
             Contact {
                 node,
                 side,
-                head: spur_head,
+                head: spur_head || toward,
                 solid: toward,
             },
         ));
-        diag.push((x, y, side, node, spur_head, toward));
+        diag.push((x, y, side, node, spur_head, template));
     }
     if let Some(out) = std::env::var_os("OKRA_DEBUG_ARROWS") {
         save_contact_sheet(ink, wu, hu, &diag, nodes, &out);
@@ -888,7 +905,10 @@ fn connect(
         }
         // Arrowheads decide where the network has them; else arrows enter at the top (a
         // decision may leave through its top on a loop, so the top rule comes second).
-        let heads = cs.iter().any(|c| c.head);
+        // Heads decide where some line ends have one and some don't; heads at every end
+        // leave no source (two arrows meeting, or a false head beside a real one): then the
+        // top rule decides, or the network gives no arrow at all.
+        let heads = cs.iter().any(|c| c.head) && !cs.iter().all(|c| c.head);
         // Without spur heads, the top rule decides when it can (some line ends enter a top,
         // some don't); when it can't (none or all do), filled heads measured on the ink do.
         let tops = cs.iter().filter(|c| c.side == Side::Top).count();
@@ -1126,12 +1146,10 @@ pub fn label_word(t: &str) -> bool {
     matches!(t.as_str(), "yes" | "no" | "y" | "n" | "true" | "false")
 }
 
-/// An arrowhead between a line's end at `end` and the box it meets on `side`: ink thicker
-/// than the line itself (a square 3 px wider than the line's narrowest cross-section, a few
-/// px back, fits in it) within 18 px toward the box, on the line itself (2 px either side:
-/// labels beside the line are off it). A
-/// line, a diamond's corner or a letter stroke is no thicker than the line; a filled head is.
-fn head_toward_box(ink: &[bool], w: usize, h: usize, end: (u32, u32), side: Side) -> bool {
+/// A line's width near its end at `end` (meeting a box on `side`): its narrowest
+/// cross-section 5–40 px back along it (a short connector reaches the box it comes from
+/// within that, which is wide); 3 if none is found.
+fn line_width(ink: &[bool], w: usize, h: usize, end: (u32, u32), side: Side) -> usize {
     let (ux, uy): (i64, i64) = match side {
         Side::Top => (0, 1),
         Side::Bottom => (0, -1),
@@ -1142,7 +1160,6 @@ fn head_toward_box(ink: &[bool], w: usize, h: usize, end: (u32, u32), side: Side
     let at = |x: i64, y: i64| {
         x >= 0 && y >= 0 && (x as usize) < w && (y as usize) < h && ink[y as usize * w + x as usize]
     };
-    // The line's width: its narrowest cross-section 5–40 px back.
     let width = |t: i64| -> usize {
         let (cx, cy) = (end.0 as i64 - ux * t, end.1 as i64 - uy * t);
         let Some(c) = (-3i64..=3).find(|&o| at(cx + nx * o, cy + ny * o)) else {
@@ -1155,25 +1172,19 @@ fn head_toward_box(ink: &[bool], w: usize, h: usize, end: (u32, u32), side: Side
         };
         1 + run(1) + run(-1)
     };
-    let Some(line) = (5..=40).map(width).filter(|&wd| wd > 0).min() else {
-        return false;
-    };
-    let side_len = line as i64 + 3;
-    let square =
-        |x0: i64, y0: i64| (0..side_len).all(|dy| (0..side_len).all(|dx| at(x0 + dx, y0 + dy)));
-    for t in -4..=18i64 {
-        for o in -2..=2i64 {
-            let (x, y) = (
-                end.0 as i64 + ux * t + nx * o,
-                end.1 as i64 + uy * t + ny * o,
-            );
-            if square(x - side_len / 2, y - side_len / 2) {
-                return true;
-            }
-        }
-    }
-    false
+    (5..=40).map(width).filter(|&wd| wd > 0).min().unwrap_or(3)
 }
+
+/// One line end at a box, for the arrowhead diagnostic: where, side, box, the spur rule's
+/// verdict and the template match (score, style).
+type Diag = (
+    u32,
+    u32,
+    Side,
+    usize,
+    bool,
+    Option<(f32, arrowheads::Style)>,
+);
 
 /// Arrowhead diagnostic: a sheet of 80 × 80 px crops of the ink around each line end at a
 /// box, ten to a row, framed blue where the spur rule finds a head, grey where not; written
@@ -1182,7 +1193,7 @@ fn save_contact_sheet(
     ink: &[bool],
     w: usize,
     h: usize,
-    diag: &[(u32, u32, Side, usize, bool, bool)],
+    diag: &[Diag],
     nodes: &[Node],
     out: &std::ffi::OsStr,
 ) {
@@ -1192,10 +1203,11 @@ fn save_contact_sheet(
     let mut img =
         image::RgbImage::from_pixel(cols * (C + 4), rows * (C + 4), image::Rgb([255, 255, 255]));
     let mut notes = String::new();
-    for (k, &(x, y, side, node, head, toward)) in diag.iter().enumerate() {
+    for (k, &(x, y, side, node, head, template)) in diag.iter().enumerate() {
+        let toward = template.is_some();
         let (ox, oy) = ((k as u32 % cols) * (C + 4), (k as u32 / cols) * (C + 4));
         let frame = match (head, toward) {
-            (_, true) => image::Rgb([230, 40, 40]),
+            (_, true) => image::Rgb([30, 170, 60]),
             (true, false) => image::Rgb([40, 90, 230]),
             _ => image::Rgb([170, 170, 170]),
         };
@@ -1231,7 +1243,7 @@ fn save_contact_sheet(
             "{k}: {} {side:?}{}{}\n",
             nodes[node].id,
             if head { " spur-head" } else { "" },
-            if toward { " head" } else { "" }
+            template.map_or(String::new(), |(sc, st)| format!(" head {st:?} {sc:.2}"))
         ));
     }
     let _ = img.save(out);

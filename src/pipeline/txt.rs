@@ -408,7 +408,12 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                     markers: std::mem::take(&mut pending),
                     raw: false,
                 });
-                for m in &layout.flowcharts {
+                // Sheets of mirrored or garbled text read as boxes are no charts.
+                for m in layout
+                    .flowcharts
+                    .iter()
+                    .filter(|m| crate::pipeline::repair::vocabulary::legible(m, &vocab))
+                {
                     out.push(Paragraph {
                         text: format!(
                             "```mermaid\n{}```",
@@ -734,7 +739,11 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                 }
                 // A flowchart on a page that is not a drawing sheet (NPL): after the
                 // paragraph open at the end of the page, like a footnote.
-                for m in &layout.flowcharts {
+                for m in layout
+                    .flowcharts
+                    .iter()
+                    .filter(|m| crate::pipeline::repair::vocabulary::legible(m, &vocab))
+                {
                     notes.push((
                         out.len() + usize::from(!cur.is_empty()),
                         Paragraph {

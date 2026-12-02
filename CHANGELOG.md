@@ -3,6 +3,9 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Fixed
+- Flowcharts: arrowheads are recognised by their shape (the usual triangle and open styles), so more arrows point the right way.
+- Flowcharts: sheets of mirrored or garbled text are no longer written as charts.
 
 ## [0.7.5] — 2026-12-02
 ### Added

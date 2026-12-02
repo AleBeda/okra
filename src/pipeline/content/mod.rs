@@ -1,6 +1,7 @@
 //! Content types found inside the text: tables, display formulas, flowcharts (scanned and
 //! vector), footnotes, code blocks, NPL section headings, symbol series.
 
+pub mod arrowheads;
 pub mod code;
 pub mod flowchart;
 pub mod footnotes;
