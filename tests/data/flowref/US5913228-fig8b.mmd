@@ -1,15 +1,15 @@
 flowchart TD
-    n828["Extract Desired Index Bits From the Address Signal"]
-    n830["Use Index Bits to Find Corresponding Tag Bits and Valid Bit Stored in Tag RAM"]
-    n832["Extract Desired Tag Bits From Address Signal"]
-    n834{"Are the Tag Bits From Address Signal the Same as Tag Bits Stored in Tag RAM?"}
-    n835{"Is Valid Bit = 1?"}
-    n836["Signal a Hit"]
-    n838["Signal a Miss"]
-    n840{"Are the Hit Signal and Cacheable Signal Asserted?"}
-    n842["Send Qualified Miss to Cache Controller Logic"]
-    n844["Send Qualified Hit to Cache Controller Logic"]
-    n846(["Start"])
+    n828["828: Extract Desired Index Bits From the Address Signal"]
+    n830["830: Use Index Bits to Find Corresponding Tag Bits and Valid Bit Stored in Tag RAM"]
+    n832["832: Extract Desired Tag Bits From Address Signal"]
+    n834{"834: Are the Tag Bits From Address Signal the Same as Tag Bits Stored in Tag RAM?"}
+    n835{"835: Is Valid Bit = 1?"}
+    n836["836: Signal a Hit"]
+    n838["838: Signal a Miss"]
+    n840{"840: Are the Hit Signal and Cacheable Signal Asserted?"}
+    n842["842: Send Qualified Miss to Cache Controller Logic"]
+    n844["844: Send Qualified Hit to Cache Controller Logic"]
+    n846(["846: Start"])
     n828 --> n830
     n830 --> n832
     n832 --> n834

@@ -76,6 +76,8 @@ cp LICENSE "$b/LICENSE.txt"
   cat packaging/licenses/tessdata_best-LICENSE.txt
   section "PaddleOCR models PP-OCRv6 medium and tiny, Korean PP-OCRv5 mobile (Apache-2.0), via oar-ocr"
   cat packaging/licenses/paddleocr-LICENSE.txt
+  section "SCOWL / English Speller Database word list (size 60), embedded in the binary"
+  cat packaging/licenses/scowl-LICENSE.txt
 } > "$b/THIRD-PARTY-NOTICES.txt"
 
 rm -rf "${work:?}"

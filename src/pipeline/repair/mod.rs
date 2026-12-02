@@ -8,4 +8,6 @@
 
 pub mod fixups;
 pub mod formulas;
+pub mod step_numbers;
 pub mod subscripts;
+pub mod vocabulary;

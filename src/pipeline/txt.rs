@@ -291,6 +291,35 @@ impl Default for Options {
 
 pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
     let (mermaid, npl) = (opts.mermaid, opts.kind.npl());
+    // Box words of the charts repaired from the description (`repair::vocabulary`): the
+    // words of the text pages, not of the drawing sheets (their garbled words would vote
+    // for themselves).
+    let description: Vec<String> = if mermaid {
+        pages
+            .iter()
+            .filter_map(|p| match p {
+                PageContent::Layout(l) if l.drawing.is_none() => Some(
+                    l.body
+                        .iter()
+                        .flat_map(|b| &b.lines)
+                        .map(|ln| ln.text())
+                        .collect::<Vec<_>>()
+                        .join(" "),
+                ),
+                PageContent::Extracted(t) => Some(t.to_string()),
+                _ => None,
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let vocab = crate::pipeline::repair::vocabulary::counts(description.iter().map(String::as_str));
+    // Box numbers checked against the numbers the description cites (`repair::step_numbers`).
+    let cites = crate::pipeline::repair::step_numbers::citations(&description.join(" "));
+    let chart = |m: &str, figure: Option<&str>| {
+        let m = crate::pipeline::repair::vocabulary::fix_chart(m, &vocab).0;
+        crate::pipeline::repair::step_numbers::fix_chart(&m, &cites, figure).0
+    };
     let mut out = Vec::new();
     let mut cur: Vec<String> = Vec::new();
     let mut markers: Vec<Marker> = Vec::new();
@@ -379,7 +408,17 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                 });
                 for m in &layout.flowcharts {
                     out.push(Paragraph {
-                        text: format!("```mermaid\n{}```", m),
+                        text: format!(
+                            "```mermaid\n{}```",
+                            chart(
+                                m,
+                                layout
+                                    .drawing
+                                    .as_ref()
+                                    .and_then(|d| d.figures.first())
+                                    .map(String::as_str)
+                            )
+                        ),
                         markers: Vec::new(),
                         raw: true,
                     });
@@ -697,7 +736,7 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                     notes.push((
                         out.len() + usize::from(!cur.is_empty()),
                         Paragraph {
-                            text: format!("```mermaid\n{m}```"),
+                            text: format!("```mermaid\n{}```", chart(m, None)),
                             markers: Vec::new(),
                             raw: true,
                         },

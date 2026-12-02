@@ -99,6 +99,18 @@ pub fn detect(img: &GrayImage, text: &PageText) -> Option<Flowchart> {
 /// The flowchart on a page, with pixels darker than `ink` as ink (`INK_RENDERED` for a
 /// born-digital page rendered from its vectors).
 pub fn detect_at(img: &GrayImage, text: &PageText, ink_level: u8) -> Option<Flowchart> {
+    detect_with(img, text, ink_level, &[])
+}
+
+/// As `detect_at`, with arrow labels (`Yes`, `No`) found by another reading of the page:
+/// used only to label arrows out of decisions, never as box text or connector ink (a stray
+/// `N` read by the sparse pass on a Korean sheet would otherwise land in a box).
+pub fn detect_with(
+    img: &GrayImage,
+    text: &PageText,
+    ink_level: u8,
+    arrow_labels: &[Word],
+) -> Option<Flowchart> {
     let (w, h) = img.dimensions();
     let ink: Vec<bool> = img.pixels().map(|p| p.0[0] < ink_level).collect();
     let words: Vec<&Word> = text
@@ -285,7 +297,7 @@ pub fn detect_at(img: &GrayImage, text: &PageText, ink_level: u8) -> Option<Flow
         ];
         clear(&mut rest, w, h, grow(&b, 2, w, h));
     }
-    let mut edges = connect(&rest, w, h, &nodes, &words, &used);
+    let mut edges = connect(&rest, w, h, &nodes, &words, &used, arrow_labels);
     edges.extend(floating_arrows(&rest, w, h, &nodes, &edges));
     edges.sort_by_key(|e| (e.from, e.to));
     edges.dedup_by_key(|e| (e.from, e.to));
@@ -555,6 +567,7 @@ fn connect(
     nodes: &[Node],
     words: &[&Word],
     used: &[bool],
+    labels: &[Word],
 ) -> Vec<Edge> {
     let (wu, hu) = (w as usize, h as usize);
     let mut sk = rest.to_vec();
@@ -833,7 +846,13 @@ fn connect(
             for &t in &targets {
                 if f != t {
                     let label = (nodes[f].shape == Shape::Diamond)
-                        .then(|| edge_label(words, used, &pixels, &nodes[f].bbox))
+                        .then(|| {
+                            edge_label(words, used, &pixels, &nodes[f].bbox).or_else(|| {
+                                let extra: Vec<&Word> = labels.iter().collect();
+                                let free = vec![false; extra.len()];
+                                edge_label(&extra, &free, &pixels, &nodes[f].bbox)
+                            })
+                        })
                         .flatten();
                     edges.push(Edge {
                         from: f,
@@ -1018,6 +1037,14 @@ fn step_label(t: &str) -> bool {
         || (t.len() >= 3 && t.starts_with(['S', 's']) && t[1..].chars().all(|c| c.is_ascii_digit()))
 }
 
+/// A word that labels an arrow out of a decision: `Yes`, `No`, `Y`, `N`, `True`, `False`.
+pub fn label_word(t: &str) -> bool {
+    let t = t
+        .trim_matches(|c: char| !c.is_alphanumeric())
+        .to_lowercase();
+    matches!(t.as_str(), "yes" | "no" | "y" | "n" | "true" | "false")
+}
+
 /// The label of an edge leaving a decision: `Yes`/`No` (or `Y`/`N`) near both the
 /// connector and the decision box.
 fn edge_label(
@@ -1040,10 +1067,7 @@ fn edge_label(
                 .text
                 .trim_matches(|c: char| !c.is_alphanumeric())
                 .to_lowercase();
-            !used[*i]
-                && matches!(t.as_str(), "yes" | "no" | "y" | "n" | "true" | "false")
-                && distance(source, wd) < 150.0
-                && to_comp(wd) < 45.0
+            !used[*i] && label_word(&t) && distance(source, wd) < 150.0 && to_comp(wd) < 45.0
         })
         .min_by(|a, b| to_comp(a.1).total_cmp(&to_comp(b.1)))
         .map(|(_, wd)| {

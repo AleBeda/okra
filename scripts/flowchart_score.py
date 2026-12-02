@@ -3,7 +3,7 @@
 (owner's goal: > 95 % correct flow diagrams). Reads okra's Markdown output, finds each
 reference's chart after its figure tag (`[[FIG. 2]]`) on the drawing sheet, and reports per
 chart and in total:
-  boxes   reference boxes found (matched by their words, one to one)
+  boxes   reference boxes found (matched by words and printed number, one to one)
   extra   boxes okra wrote that match no reference box
   number  matched boxes with the printed number right
   text    matched boxes whose text is exactly as printed (case, spaces and punctuation aside)
@@ -83,16 +83,19 @@ def chart_in(md, fig, sheet=None):
 
 
 def match(ref, out):
-    """One-to-one node matching by word Jaccard (>= 0.34), best pairs first."""
+    """One-to-one node matching, best pairs first, by word Jaccard plus 0.3 when both carry
+    the same printed number; a pair needs 0.34. (Words alone hid arrows to boxes whose text
+    OCR garbled; the number alone moved a wrongly numbered box onto another box.)"""
     pairs = []
-    for r, (_, rt) in ref.items():
+    for r, (rn, rt) in ref.items():
         rw = set(words(rt))
-        for o, (_, ot) in out.items():
+        for o, (on, ot) in out.items():
             ow = set(words(ot))
-            if rw and ow:
-                j = len(rw & ow) / len(rw | ow)
-                if j >= 0.34:
-                    pairs.append((j, r, o))
+            j = len(rw & ow) / len(rw | ow) if rw and ow else 0.0
+            if rn and rn == on:
+                j += 0.3
+            if j >= 0.34:
+                pairs.append((j, r, o))
     m, used = {}, set()
     for j, r, o in sorted(pairs, reverse=True):
         if r not in m and o not in used:

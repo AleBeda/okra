@@ -1,17 +1,17 @@
 flowchart TD
-    n802(["Start"])
-    n804["Receive Address Signal From System Bus"]
-    n806["Extract Desired Bits for Admask Operation"]
-    n808["Extract Desired Bits for Tagmask Operation"]
-    n814["Invert Received Desired Bits for Admask Operation"]
-    n810["Mask Out Undesired Bits with Admask"]
-    n812["Mask Out Undesired Bits with Tagmask"]
-    n816["Mask Out Undesired Bits with Admask"]
-    n818{"Are the Bit Values of the Tagmask the Same as the Desired Bits of Step 812?"}
-    n820{"Are the Bit Values of the Admask the Same as the Desired Inverted Bits of Step 816?"}
-    n822{"Are the Bit Values of the Admask the Same as the Desired Bits of Step 810?"}
-    n824["Signal Non-Cacheable to Cache Controller Logic"]
-    n826["Signal Cacheable to Cache Controller Logic"]
+    n802(["802: Start"])
+    n804["804: Receive Address Signal From System Bus"]
+    n806["806: Extract Desired Bits for Admask Operation"]
+    n808["808: Extract Desired Bits for Tagmask Operation"]
+    n814["814: Invert Received Desired Bits for Admask Operation"]
+    n810["810: Mask Out Undesired Bits with Admask"]
+    n812["812: Mask Out Undesired Bits with Tagmask"]
+    n816["816: Mask Out Undesired Bits with Admask"]
+    n818{"818: Are the Bit Values of the Tagmask the Same as the Desired Bits of Step 812?"}
+    n820{"820: Are the Bit Values of the Admask the Same as the Desired Inverted Bits of Step 816?"}
+    n822{"822: Are the Bit Values of the Admask the Same as the Desired Bits of Step 810?"}
+    n824["824: Signal Non-Cacheable to Cache Controller Logic"]
+    n826["826: Signal Cacheable to Cache Controller Logic"]
     n802 --> n804
     n804 --> n806
     n804 --> n808

@@ -9,3 +9,4 @@
 /spikes/*/target/
 /spikes/*/bundle/
 /dist/
+__pycache__/

@@ -664,7 +664,22 @@ fn flowchart_on(
     if !patent && !npl {
         return Ok(None);
     }
-    let Some(mut f) = flowchart::detect_at(image, text, ink) else {
+    // Arrow labels (`Yes`, `No`): small isolated words the page's automatic segmentation
+    // drops; sparse mode finds them (US8676707 sheet 2: 1 of 6 found, then 6 of 6). They
+    // only label arrows: never box text.
+    let labels: Vec<ocr::Word> = engines
+        .recognize_sparse(lang, image, DPI)?
+        .map(|sparse| {
+            sparse
+                .paragraphs
+                .into_iter()
+                .flat_map(|p| p.lines)
+                .flat_map(|l| l.words)
+                .filter(|w| flowchart::label_word(&w.text))
+                .collect()
+        })
+        .unwrap_or_default();
+    let Some(mut f) = flowchart::detect_with(image, text, ink, &labels) else {
         return Ok(None);
     };
     if !(patent || flowchart::obvious(&f)) {
