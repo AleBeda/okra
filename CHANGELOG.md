@@ -3,6 +3,9 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- `docs/MANUAL.md`: the user manual, from installation to the command line and the settings, log and state files, with screens of the terminal UI (made by `examples/manual_screens.rs` from okra's own drawing code).
+
 ### Changed
 - `docs/SHOWCASE.md` updated for 0.7.4: chemical formulas, figure tags, chart box numbers, `log₂`, line-number and hyphenation examples.
 

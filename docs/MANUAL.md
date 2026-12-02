@@ -1,0 +1,212 @@
+# okra user manual
+
+okra turns patent PDFs, scanned or born-digital, into searchable PDFs and clean text, by itself, for every PDF that lands in the folders you tell it to watch. This manual walks through it from the first start; the screens are okra's own (version 0.7.4; the files shown are examples).
+
+Contents: [Why okra](#why-okra) · [Installation](#installation) · [First run](#first-run-the-terminal-ui) · [Watching folders](#watching-folders) · [Processing and progress](#processing-files-and-progress) · [Parallel and in turn](#what-runs-in-parallel-and-what-in-turn) · [Cores](#cores) · [The log](#the-log) · [Folder patterns](#folder-patterns) · [Text outputs](#text-outputs-txt-and-md) · [Mermaid and other options](#mermaid-charts-and-other-options) · [Clearing and forgetting](#clearing-the-queue-and-the-log-forgetting-files) · [Command line](#the-command-line) · [Settings, state and log files](#settings-state-and-log-files) · [Feedback](#feedback)
+
+## Why okra
+
+Patent work runs on PDFs that are hard to use as they come: scans without text, scans with a poor old text layer, born-digital files whose text is fine but laid out for print. okra deals with them in bulk:
+
+- **Searchable PDFs.** Each scanned `X.pdf` gets an invisible text layer, so you can search and copy from it in any PDF reader. The pages look as before; skewed scans are straightened. The original is kept, unchanged, as `ORIGINALS/X.ORIG.pdf`.
+- **Clean text for reading, citing and AI tools.** `X.txt` (and/or `X.md`) holds the text in reading order: columns in sequence, paragraphs joined across lines and pages, line numbers and running headers removed, with markers where printed pages and columns begin (`[[page 5]]`, `[[col. 9]]`) so a passage can still be cited. Claims are tagged (`[[claim 3]]`) with a claim tree; drawing sheets get a line naming their figures and reference signs; tables, formulas and code are marked. Flowcharts can be redrawn as Mermaid charts. See the [showcase](SHOWCASE.md) for real examples.
+- **Hands-off.** Drop files into a watched folder (or have a download tool do it) and okra picks them up, processes them in the order you set, and remembers what it has done.
+- **Many languages.** English, German, French (Tesseract); Chinese, Japanese, Korean (PaddleOCR). The language is detected per document and checked per page.
+- **Private.** Everything runs on your computer; no file leaves it.
+
+## Installation
+
+1. Download `okra-<version>-macos-arm64.zip` (Apple silicon Macs) or `okra-<version>-windows-x64.zip` from the [releases page](https://github.com/AleBeda/okra/releases).
+2. Unzip it anywhere, for example in your home folder. There is no installer and no administrator rights are needed; keep the folder's files together (okra finds its PDF engine, `tessdata/` and `models/` next to itself).
+3. First start:
+   - **macOS:** files downloaded with a browser are quarantined, and macOS refuses to open unsigned programs. Remove the quarantine once, in the terminal: `xattr -dr com.apple.quarantine /path/to/the/okra/folder`.
+   - **Windows:** if SmartScreen says it protected your PC, click *More info*, then *Run anyway* (or, before unzipping, right-click the zip → *Properties* → tick *Unblock*). On some PCs the first start takes several seconds while Windows checks the program.
+4. Start it from a terminal in that folder: `./okra` (macOS) or `okra` (Windows). A terminal window of at least 110 × 34 characters is best; okra asks for one and remembers the size. Windows Terminal ignores such requests: set *Launch size* in its profile settings (for example 120 × 40).
+
+To update, unzip the new version and use it instead; your settings and okra's memory of processed files stay where they are (see [Settings, state and log files](#settings-state-and-log-files)).
+
+## First run: the terminal UI
+
+Started without a command, okra opens its terminal UI:
+
+![The terminal UI on its first start: empty Directories, Queue and Log panes, the settings line and the key line](manual/first-start.svg)
+
+From top to bottom:
+
+- **The header**: okra's version and build time, whether it is running or paused, the number of cores it may use and the estimated time for all known work (ETA).
+- **Directories (priority)**: the folders okra watches, highest priority first.
+- **Queue**: the files waiting or being processed, each with its progress.
+- **All work**: one progress bar for everything known: pages done this session against those still to do.
+- **Log**: what okra did, newest last; it is kept between sessions.
+- **Settings**: the current settings, each with the key that changes it (in bold: its value).
+- **The key line**: the keys you can press now.
+
+**Moving around.** `Tab` moves the focus from pane to pane (Directories → Queue → Log); the focused pane has a coloured border. In it, `↑` `↓` `PgUp` `PgDn` `Home` `End` (or the mouse wheel) scroll; in Directories they select a folder. Long lines can be panned sideways with `←` `→` or Shift+wheel; `Tab` brings the pane back to its left edge. `r` enters resize mode, where the arrow keys move the dividers between the panes (`Esc` when done). `?` opens the full help:
+
+![The help overlay over the terminal UI, listing what okra does and every key](manual/help.svg)
+
+Every key is also listed there; `q` quits. Keys that clear something (`Q`, `L`, `D`, `F`) ask first, and only an upper-case `Y` confirms.
+
+## Watching folders
+
+Press `a` to add a folder: type its path (`~` is your home folder, `Tab` completes names, pasted paths are fine) and press `Enter`.
+
+![Adding a directory: the path ~/Patents/Inbox typed in the directory field](manual/add-directory.svg)
+
+Or press `o` to pick a folder in the system's folder browser; its choice lands in the same field for you to confirm (`Esc` in the browser means "no folder after all").
+
+okra then watches the folder: every PDF already in it that okra hasn't processed is queued, and new ones are queued as they arrive, once they stop changing (a file still being copied or downloaded is left until it is complete). Only the folder itself is watched, not its subfolders; for those, see [Folder patterns](#folder-patterns).
+
+In the Directories pane, `e` edits the selected entry, `x` removes it (its queued files leave the queue), `K` and `J` move it up and down, and `D` removes them all. The order is the priority: see the next sections.
+
+## Processing files and progress
+
+![okra at work: two folders watched, four files in the queue with progress bars, the log of finished files](manual/working.svg)
+
+For each file okra:
+
+1. checks whether it has seen the file before (by content, so a renamed or copied file is recognised) and whether the file carries okra's own marker (then it is skipped: okra never OCRs its own output again);
+2. reads its pages: born-digital pages give their text directly, scanned pages are straightened and OCR'd, page by page;
+3. writes the results: the searchable PDF in place of `X.pdf`, the original to `ORIGINALS/X.ORIG.pdf`, and the text files.
+
+In the queue, each file shows its pages done out of its pages (`57/81`) with a bar; a file not yet started shows `(waiting)` until okra has looked at it. The *All work* bar and the ETA cover everything queued; the ETA learns from the pages done (scanned Latin pages, Asian pages and born-digital pages each at their own speed).
+
+`p` pauses: running pages finish, no new ones start; `p` again resumes. Quitting with `q` stops at once; unfinished files are picked up again at the next start.
+
+![Paused: the header says paused](manual/paused.svg)
+
+Born-digital PDFs (with real text) are not modified; only their text files are written. A PDF that is open in another program when okra wants to replace it is retried for a while; if it stays open (Windows), the result is saved as `X.OKRA.pdf` and put in place once the file is closed.
+
+## What runs in parallel and what in turn
+
+okra splits files into pages and keeps every core busy:
+
+- **Pages run in parallel**, within a file and across files: a 60-page scan on 12 cores is done in about a twelfth of the time it would take page by page.
+- **Folders are served in priority order.** The first folder in the list has all the cores it can use; the second gets cores only when the first has no pages left to give, and so on. A large batch in a low-priority folder therefore never delays a file dropped into the top folder: its pages start as soon as a core is free.
+- **Within a folder, files go in the order they arrived.** A file's pages start as soon as the file has been looked at, so the next file usually starts while the previous one's last pages are still running.
+- **Each file is finished on its own**: its PDF and text files are written as soon as its last page is done.
+
+Moving a folder up or down (`K`, `J`) re-ranks its queued files at once.
+
+## Cores
+
+okra uses as many cores as the machine has, unless told otherwise. `+` and `-` change the number while it runs (the header shows it); the setting is saved. Use fewer when you want the computer for other work: okra's pages run at full speed on each core it may use, so leaving two or three free keeps everything else responsive. On the command line, `--cores N` does the same for that run.
+
+## The log
+
+![The log pane with the focus: finished files with their pages, language, backup and times](manual/log-focus.svg)
+
+Each line is one event, with the file and the details:
+
+| Event | Meaning |
+|---|---|
+| `done` | the file was processed: pages, how many were OCR'd, the language, where the original went, the processing time and the time since it was queued; born-digital files: "text files only" |
+| `failed` | an attempt failed, with the reason; a file is tried twice, then left alone until it changes (or until you forget it) |
+| `skip` | the file is okra's own output (it carries okra's marker) |
+| `dismissed` | the file left the queue unprocessed (queue cleared, folder removed) |
+| `forget` | files were forgotten, so they will be processed again when seen |
+
+The pane holds the newest 200 entries; scroll it with the focus on it (`Tab`). A fuller log, `okra.log`, is written as a plain-text file: see [Settings, state and log files](#settings-state-and-log-files).
+
+## Folder patterns
+
+A directory entry can be a pattern, to watch many folders at once:
+
+| Entry | Watches |
+|---|---|
+| `~/Patents` | that folder only |
+| `~/Patents/2024*` | every folder in `~/Patents` whose name begins with `2024` |
+| `~/Patents/*` | every folder one level inside `~/Patents` |
+| `~/Patents/*/*` | every folder two levels inside |
+| `~/Patents/**` | every folder inside `~/Patents`, at any depth, but not `~/Patents` itself |
+| `~/Patents/**/` | the same, and `~/Patents` itself |
+
+The pane shows how many folders an entry stands for (`→ 14 dirs`). New folders that match are picked up within 30 seconds. A trailing `/` matters only after `**`; for a plain folder, `foo` and `foo/` are the same. On Windows, `\` works as well as `/`. On the command line, quote patterns so the shell leaves them alone: `okra watch "~/Patents/**"`.
+
+## Text outputs (.txt and .md)
+
+Two text files can be written for each PDF; `t` and `m` switch them on and off:
+
+- **`X.txt`**: plain text in reading order, with `[[markers]]` for printed pages and columns, claims, drawing sheets, tables and formulas. The first line says what the file is and how to read its markers.
+- **`X.md`**: the same as Markdown: headings, tables and code formatted, the markers in backticks. Easier to read in an editor and well suited to AI tools.
+
+`n` chooses the Markdown file's name: `X.md`, `X.md.txt` or `X_md.txt`. The content is the same; the `.txt` endings help where a tool or a web upload accepts only `.txt` files, or where `.md` files would open in an app you don't want. `X.md.txt` keeps both hints; `X_md.txt` suits tools that are confused by two dots.
+
+**Where the files go.** By default everything goes next to `X.pdf`, and the original into an `ORIGINALS` folder there. With the focus on Directories, `P` `O` `T` `M` set a directory for the OCR'd PDF, the originals, `X.txt` and the Markdown file. A relative directory (`text`) is relative to each file's folder; an absolute one (`~/Patents/Text`) collects the files of all folders. Leave the field empty for "next to `X.pdf`".
+
+**One file for many** (`okra stitch`, command line only): several text or Markdown files in one collection file, for tools that accept few uploads; see [The command line](#the-command-line).
+
+## Mermaid charts and other options
+
+- **`g` — Mermaid charts.** With this on, the text files get charts written in [Mermaid](https://mermaid.js.org/), which GitHub, many editors and AI tools draw as diagrams:
+  - the **claim tree**: which claim depends on which, drawn from the claim texts;
+  - **flowcharts and block diagrams** on drawing sheets, redrawn as charts: boxes with their numbers and texts, arrows, Yes/No labels. This is a machine reading of a drawing: simple charts on clean scans usually come out right, complex ones may be partial. Each chart starts with a comment saying so; check important charts against the drawing.
+- **`w` — deskew.** On by default: scanned pages are straightened, their dark borders cropped, and laid out on US Letter (US documents) or A4. Off: pages stay as scanned (OCR still runs).
+- **`l` — language.** `auto` (detected per document, checked per page), or one language for every file: when you know all files are, say, German, this saves a little time and avoids rare mistakes on mixed documents.
+
+## Clearing the queue and the log, forgetting files
+
+| Key | Does | Afterwards |
+|---|---|---|
+| `Q` | clears the queue: its files are dismissed | dismissed files are processed again only when they change, or after `F` |
+| `L` | clears the log pane | `okra.log` is kept |
+| `D` | removes all directories | their queued files leave the queue |
+| `F` | forgets processed, failed and dismissed files | they are queued again when seen; files okra converted still carry its marker and are skipped |
+
+Each asks first; only an upper-case `Y` confirms.
+
+![Clearing the queue asks first](manual/confirm-clear-queue.svg)
+
+To OCR a converted file again (say with a newer okra), copy its `X.ORIG.pdf` to a new name in a watched folder.
+
+## The command line
+
+The same engine works without the UI:
+
+```
+okra                                  terminal UI
+okra process FILE.pdf ...             OCR files in place (X.pdf + ORIGINALS/X.ORIG.pdf + X.txt)
+okra process FILE.pdf -o OUT.pdf      one file to OUT.pdf (no backup, no state database)
+okra watch DIR ...                    watch folders without the UI, until Ctrl-C
+okra stitch FILES... -o all.md.txt    several text files in one collection
+okra forget FILE ...                  forget these files (processed again when seen)
+okra forget --all                     forget every processed, failed and dismissed file
+okra --help, okra COMMAND --help      all options
+```
+
+The options match the UI's settings, for that run only (the settings file keeps the rest):
+
+| Option | Setting |
+|---|---|
+| `--cores N` | cores |
+| `--lang auto\|eng\|deu\|fra\|jpn\|kor\|chi_sim\|chi_tra` | language |
+| `--text txt,md` (or `none`) | text outputs |
+| `--md-name md\|md.txt\|_md.txt` | Markdown file name |
+| `--mermaid` | Mermaid charts |
+| `--no-deskew` | deskew off |
+| `--pdf-dir`, `--originals-dir`, `--txt-dir`, `--md-dir DIR` | where the files go |
+| `--dir DIR` (UI only, repeatable) | watched folders for this session |
+
+Options can come before or after the command: `okra --text md process X.pdf`. `process` and `watch` show progress bars in the terminal (`--no-progress` keeps only the messages). `watch` follows the same priority rules as the UI: the first folder first.
+
+`okra stitch` puts text files into one collection for upload limits: it starts with a note that it is a composite and an index of its documents, and each document stands between its own BEGIN and END lines. A folder gives its text files; `--max-size 2MB` splits the collection into parts, each complete in itself.
+
+## Settings, state and log files
+
+All plain files you can look at:
+
+| File | macOS | Windows |
+|---|---|---|
+| Settings (TOML, editable) | `~/Library/Application Support/okra/settings.toml` | `%APPDATA%\okra\settings.toml` |
+| State database (what was processed) | `~/Library/Application Support/okra/state.sqlite` | `%LOCALAPPDATA%\okra\state.sqlite` |
+| Log (plain text) | `okra.log` next to the state database | the same |
+
+- **Settings** are written by the UI when you change something. You can edit the file with any text editor while okra is not running; a missing entry takes its default. Entries: `dirs` (watched folders, highest priority first), `cores` (0 = all), `language`, `txt`, `md`, `md_name`, `mermaid`, `deskew`, `pdf_dir`, `orig_dir`, `txt_dir`, `md_dir`, and the UI's pane sizes and window size. `--settings FILE` uses another file.
+- **The state database** remembers each file by its content (and okra's outputs by theirs), with failures and dismissals. It is an SQLite file; `okra forget` is the safe way to change it. Deleting it makes okra forget everything (files okra converted are still skipped, by their marker). `--state FILE` or the `OKRA_STATE` variable uses another one.
+- **`okra.log`** records per file: the folder it was found in, when it was detected, started and finished, the pages OCR'd or born-digital, dithering, the language and the files written. Beyond 5 MB it is renamed `okra.log.1` and a new one begun.
+
+## Feedback
+
+Bug reports, suggestions and questions are welcome as [issues on GitHub](https://github.com/AleBeda/okra/issues). Please say which okra version you use (the first line of the UI, or `okra --version`) and on which system.
+
+Sample PDFs help a lot, but only if they are **not confidential**: share them as a temporary link (Dropbox, WeTransfer, Storage.to) in the issue, never as an attachment: attachments on GitHub are public and hard to remove.

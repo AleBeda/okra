@@ -13,6 +13,9 @@ On scans of known text, okra reads 92–100% of the words correctly depending on
 
 ## Install
 
+The [user manual](docs/MANUAL.md) explains everything step by step, with screens: installation, the terminal UI, watched folders and patterns, outputs and options, the command line, and where okra keeps its settings and log.
+
+
 Download `okra-<version>-macos-arm64.zip` or `okra-<version>-windows-x64.zip` from the [releases](https://github.com/AleBeda/okra/releases), unzip it anywhere and run `okra` from that folder (no installer, no admin rights). The folder's `README.txt` explains the first start (macOS quarantine, Windows SmartScreen).
 
 ```
