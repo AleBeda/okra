@@ -281,6 +281,11 @@ fn one_edit(a: &str, b: &str) -> bool {
     }
 }
 
+/// `a` is `b` with a plural `s` (`PROBES`, `probes`).
+fn plural_of(a: &str, b: &str) -> bool {
+    a.len() == b.len() + 1 && a.starts_with(b) && a.ends_with(['S', 's'])
+}
+
 /// A word OCR garbled by one letter, repaired from the same page (owner: consistency): a
 /// word of five or more letters seen once on the page, with exactly one word one letter
 /// away that the page has at least twice (`POQINTS` beside two `POINTS`: US8867847
@@ -295,7 +300,10 @@ pub fn page_word(word: &str, counts: &HashMap<String, usize>) -> Option<String> 
     }
     let mut near = counts
         .iter()
-        .filter(|(w, n)| **n >= 2 && w.chars().all(char::is_alphabetic) && one_edit(core, w));
+        .filter(|(w, n)| **n >= 2 && w.chars().all(char::is_alphabetic) && one_edit(core, w))
+        // A singular and its plural are both words (`PROBE SPACING` beside two `PROBES`:
+        // US8867847 FIG. 3).
+        .filter(|(w, _)| !plural_of(w, core) && !plural_of(core, w));
     let (best, _) = near.next()?;
     if near.next().is_some() {
         return None;
@@ -316,6 +324,11 @@ mod page_word_tests {
                 .collect();
         assert_eq!(page_word("POQINTS", &counts), Some("POINTS".into()));
         assert_eq!(page_word("POINTS", &counts), None);
+        let counts: HashMap<String, usize> = [("PROBES", 2), ("PROBE", 1)]
+            .iter()
+            .map(|(w, n)| (w.to_string(), *n))
+            .collect();
+        assert_eq!(page_word("PROBE", &counts), None);
         assert_eq!(page_word("MODE", &counts), None);
         assert!(
             one_edit("POQINTS", "POINTS") && one_edit("MODEL", "MODAL") && !one_edit("AB", "BA")

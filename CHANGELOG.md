@@ -4,6 +4,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 ### Fixed
+- Flowcharts: a box word is no longer changed into its plural or singular because the other form appears on the sheet (`PROBE SPACING` read as `PROBES SPACING`).
 - Folder chooser: on macOS it opens in front of the terminal; Esc in the chooser also closes the folder prompt (no folder added), on macOS and Windows.
 - Chemical formulas in scans: subscripts OCR turned into letters or marks are read again from the image: `Ci-Cs` → `C₁-C₆`, `NH,Cl` → `NH₄Cl`, `SO,Cl,` → `SO₂Cl₂`. A digit is written only when it is read with certainty; otherwise the word stays as read.
 

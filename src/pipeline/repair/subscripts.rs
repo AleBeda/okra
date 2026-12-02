@@ -120,7 +120,7 @@ pub fn rewrite(word: &str, numbers: &[String]) -> Option<String> {
             || c[i - 1] == ')'
             || (matches!(c[i - 1], 'l' | 'r') && i >= 2 && c[i - 2].is_ascii_uppercase());
         // Right after the `C` ending a carbon range, any small letter is a garbled
-        // subscript, not part of an element (`Cs-Cr,` is `C₆-C₂₄,`, not chromium).
+        // subscript, not part of an element (`Cs-Cr,` is `C₆-C₂₄`, not chromium).
         let range_end = i >= 3 && c[i - 1] == 'C' && matches!(c[i - 2], '-' | '–');
         if (after_element && MARKS.contains(&c[i])) || (range_end && c[i].is_ascii_lowercase()) {
             // A second mark when it is a digit or a letter (`Cy1`, `C;1`, `C,g`), not
@@ -151,7 +151,13 @@ pub fn rewrite(word: &str, numbers: &[String]) -> Option<String> {
     }
     let mut out = String::new();
     let mut at = 0;
-    for (&(s, e), n) in slots.iter().zip(numbers) {
+    for (k, (&(s, mut e), n)) in slots.iter().zip(numbers).enumerate() {
+        // A number of two digits can have left two marks (`C,-C,,` is `C₁-C₂₀`, not
+        // `C₁-C₂₀,`): take a mark that follows, up to the next slot.
+        let next = slots.get(k + 1).map_or(c.len(), |t| t.0);
+        while e - s < n.chars().count() && e < next && MARKS.contains(&c[e]) {
+            e += 1;
+        }
         out.extend(&c[at..s]);
         out.extend(n.chars().map(subscript));
         at = e;
@@ -275,18 +281,26 @@ mod tests {
 
     #[test]
     fn a_mismatch_leaves_the_word_and_letters_end_a_range() {
+        assert_eq!(
+            rewrite("C,-C,,", &n(&["1", "20"])).as_deref(),
+            Some("C₁-C₂₀")
+        );
+        assert_eq!(
+            rewrite("C,-C,,,", &n(&["6", "24"])).as_deref(),
+            Some("C₆-C₂₄,")
+        );
         assert_eq!(rewrite("Cjo-C", &n(&["10"])), None);
         assert_eq!(
             rewrite("Cs-Cr,", &n(&["6", "24"])).as_deref(),
-            Some("C₆-C₂₄,")
+            Some("C₆-C₂₄")
         );
         assert_eq!(rewrite("Ci-Cs", &n(&["1"])), None);
         assert_eq!(rewrite("CH,", &n(&[])), None);
         assert_eq!(rewrite("CO,", &n(&["2", "2"])), None);
         assert_eq!(rewrite("C,-C,", &n(&["1"])), None);
         assert_eq!(
-            rewrite("C,g-Cs,", &n(&["16", "24"])).as_deref(),
-            Some("C₁₆-C₂₄,")
+            rewrite("C,g-Cs,", &n(&["6", "24"])).as_deref(),
+            Some("C₆-C₂₄")
         );
     }
 
