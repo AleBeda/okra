@@ -8,6 +8,7 @@ pub mod dirspec;
 pub mod eval;
 pub mod fsops;
 pub mod help;
+pub mod identity;
 pub mod job;
 pub mod lineedit;
 pub mod pipeline;

@@ -33,6 +33,31 @@ CREATE TABLE IF NOT EXISTS log (
 );
 ";
 
+/// Identity of processed born-digital files (`crate::identity`): okra doesn't touch them,
+/// so after a save with annotations only these tell it is the same document.
+const IDENTITY_SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS identity (
+    input_hash TEXT PRIMARY KEY,
+    path TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    doc_id TEXT,
+    fingerprint TEXT,
+    updated INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS identity_path ON identity(path);
+CREATE INDEX IF NOT EXISTS identity_doc_id ON identity(doc_id);
+";
+
+/// What identifies a processed born-digital file besides its hash.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Identity {
+    pub hash: String,
+    pub path: String,
+    pub size: u64,
+    pub doc_id: Option<String>,
+    pub fingerprint: Option<String>,
+}
+
 /// BLAKE3 of the file's content, lowercase hex. Streams the file.
 pub fn hash_file(path: &Path) -> io::Result<String> {
     let mut hasher = blake3::Hasher::new();
@@ -154,10 +179,53 @@ impl State {
             conn.execute_batch(SCHEMA)?;
             conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         }
+        // Born-digital files' identity (`identity`): added later, so created in older
+        // databases too.
+        conn.execute_batch(IDENTITY_SCHEMA)?;
         Ok(State {
             conn,
             log_file: None,
         })
+    }
+
+    /// Remembers what identifies a processed born-digital file beyond its hash: its size,
+    /// its XMP document ID and its page-text fingerprint (`identity`), for recognising it
+    /// after a save with annotations.
+    pub fn record_identity(
+        &self,
+        path: &str,
+        hash: &str,
+        size: u64,
+        doc_id: Option<&str>,
+        fingerprint: Option<&str>,
+    ) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "INSERT INTO identity (input_hash, path, size, doc_id, fingerprint, updated)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT(input_hash) DO UPDATE SET path = ?2, size = ?3, doc_id = ?4,
+                 fingerprint = ?5, updated = ?6",
+            params![hash, path, size as i64, doc_id, fingerprint, now()],
+        )?;
+        Ok(())
+    }
+
+    /// The identities recorded at `path` or with document ID `doc_id`, newest first.
+    pub fn identities(&self, path: &str, doc_id: Option<&str>) -> rusqlite::Result<Vec<Identity>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT input_hash, path, size, doc_id, fingerprint FROM identity
+             WHERE path = ?1 OR (?2 IS NOT NULL AND doc_id = ?2)
+             ORDER BY updated DESC LIMIT 20",
+        )?;
+        let rows = stmt.query_map(params![path, doc_id], |r| {
+            Ok(Identity {
+                hash: r.get(0)?,
+                path: r.get(1)?,
+                size: r.get::<_, i64>(2)? as u64,
+                doc_id: r.get(3)?,
+                fingerprint: r.get(4)?,
+            })
+        })?;
+        rows.collect()
     }
 
     /// The record whose input_hash or output_hash equals `hash`
@@ -267,11 +335,21 @@ impl State {
     /// Forgets every file (done, failed, dismissed): they are checked again when next seen.
     /// Returns how many records were deleted.
     pub fn forget_all(&self) -> rusqlite::Result<usize> {
+        self.conn.execute("DELETE FROM identity", [])?;
         self.conn.execute("DELETE FROM files", [])
     }
 
-    /// Forgets the file with content `hash`, as input or as okra's output.
+    /// Forgets the file with content `hash`, as input or as okra's output; for a born-digital
+    /// file also its identity, with its other saved versions (same path or document ID), or
+    /// an earlier version would still recognise it as saved again (`job::resaved`).
     pub fn forget(&self, hash: &str) -> rusqlite::Result<usize> {
+        self.conn.execute(
+            "DELETE FROM identity WHERE input_hash = ?1
+                 OR path IN (SELECT path FROM identity WHERE input_hash = ?1)
+                 OR doc_id IN (SELECT doc_id FROM identity WHERE input_hash = ?1
+                               AND doc_id IS NOT NULL)",
+            params![hash],
+        )?;
         self.conn.execute(
             "DELETE FROM files WHERE input_hash = ?1 OR output_hash = ?1",
             params![hash],
@@ -311,6 +389,30 @@ mod tests {
             .unwrap()
             .as_nanos();
         std::env::temp_dir().join(format!("okra-state-{name}-{}-{nanos}", std::process::id()))
+    }
+
+    #[test]
+    fn identities_by_path_or_document_id_and_forgotten_with_their_versions() {
+        let s = State::open_in_memory().unwrap();
+        s.record_identity("/a/X.pdf", "h1", 100, Some("uuid:1"), Some("f1"))
+            .unwrap();
+        s.record_identity("/a/X.pdf", "h2", 120, Some("uuid:1"), Some("f1"))
+            .unwrap();
+        s.record_identity("/b/Y.pdf", "h3", 50, Some("uuid:2"), None)
+            .unwrap();
+        assert_eq!(s.identities("/a/X.pdf", None).unwrap().len(), 2);
+        // The same document under another name, found by its document ID.
+        assert_eq!(
+            s.identities("/c/copy.pdf", Some("uuid:1")).unwrap().len(),
+            2
+        );
+        assert!(s.identities("/c/other.pdf", None).unwrap().is_empty());
+        // Forgetting the latest version forgets the earlier one too (same path and ID).
+        s.forget("h2").unwrap();
+        assert!(s.identities("/a/X.pdf", Some("uuid:1")).unwrap().is_empty());
+        assert_eq!(s.identities("/b/Y.pdf", None).unwrap().len(), 1);
+        s.forget_all().unwrap();
+        assert!(s.identities("/b/Y.pdf", None).unwrap().is_empty());
     }
 
     #[test]

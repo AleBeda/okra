@@ -96,6 +96,8 @@ pub enum Skip {
     Backup,
     /// Processed before (state DB), possibly under another name.
     Done,
+    /// A born-digital file processed before, saved again with annotations (`resaved`).
+    Resaved,
     /// okra's own output (state DB or PDF marker).
     Output,
     /// Cleared from the queue by the user; taken again only if its content changes.
@@ -114,6 +116,10 @@ impl Skip {
             Skip::Done => {
                 "processed before (same content, maybe under another name); \
                  `okra forget FILE` to process it again (for other text outputs, say)"
+            }
+            Skip::Resaved => {
+                "processed before, saved again since (comments or other annotations; the \
+                 page text is unchanged); `okra forget FILE` to process it again"
             }
             Skip::Output => {
                 "already has okra's text layer; to OCR it again, copy its backup X.ORIG.pdf \
@@ -211,6 +217,9 @@ pub fn check(path: &Path, state: &State) -> Result<Check> {
             return Ok(Check::Skip(skip));
         }
     }
+    if resaved(path, &shown, &hash, state)? {
+        return Ok(Check::Skip(Skip::Resaved));
+    }
     if pdfwrite::has_marker(path)? {
         // Our output, not yet in this DB (another machine, a reset DB): remember it.
         state.record_done(&shown, &hash, Some(&hash))?;
@@ -218,6 +227,62 @@ pub fn check(path: &Path, state: &State) -> Result<Check> {
         return Ok(Check::Skip(Skip::Output));
     }
     Ok(Check::Go(hash))
+}
+
+/// A born-digital file okra processed before, saved again with annotations (owner: Acrobat
+/// re-saves sent such files through okra once more; okra leaves them untouched, so they
+/// carry no marker). Recognised read-only (`crate::identity`): the processed file is the
+/// beginning of this one (an incremental save), or this one has the same page text as a
+/// processed file at the same path or with the same XMP document ID. Then it is remembered
+/// under its new hash too, so the next save is known at once.
+fn resaved(path: &Path, shown: &str, hash: &str, state: &State) -> Result<bool> {
+    let bytes = std::fs::read(path)?;
+    let doc_id = crate::identity::document_id(&bytes);
+    let known = state.identities(shown, doc_id.as_deref())?;
+    if known.is_empty() {
+        return Ok(false);
+    }
+    let size = bytes.len() as u64;
+    let appended = known.iter().find(|k| {
+        k.path == shown
+            && k.size < size
+            && crate::identity::prefix_hash(path, k.size)
+                .ok()
+                .flatten()
+                .as_deref()
+                == Some(&k.hash)
+    });
+    let fingerprint = if appended.is_some() {
+        None
+    } else {
+        crate::identity::fingerprint(path)
+    };
+    let same_text = fingerprint
+        .as_deref()
+        .and_then(|f| known.iter().find(|k| k.fingerprint.as_deref() == Some(f)));
+    let Some(k) = appended.or(same_text) else {
+        return Ok(false);
+    };
+    state.record_done(shown, hash, None)?;
+    let fp = fingerprint.as_deref().or(k.fingerprint.as_deref());
+    state.record_identity(
+        shown,
+        hash,
+        size,
+        doc_id.as_deref().or(k.doc_id.as_deref()),
+        fp,
+    )?;
+    let how = if appended.is_some() {
+        "incremental save"
+    } else {
+        "same page text"
+    };
+    state.log(
+        Some(shown),
+        "skip",
+        &format!("same document saved again ({how}; annotations): not processed again"),
+    )?;
+    Ok(true)
 }
 
 /// Records an attempt's result in the state DB and the log. A failure returns
@@ -443,6 +508,21 @@ pub fn record(
                 _ => None,
             };
             state.record_done(&shown, hash, out_hash.as_deref())?;
+            // A born-digital file stays as it was, without okra's marker: remember what
+            // identifies it beyond its hash, for when it is saved again with annotations.
+            if matches!(outcome, Outcome::TextOnly { .. })
+                && let Ok(bytes) = std::fs::read(path)
+            {
+                let doc_id = crate::identity::document_id(&bytes);
+                let fp = crate::identity::fingerprint(path);
+                state.record_identity(
+                    &shown,
+                    hash,
+                    bytes.len() as u64,
+                    doc_id.as_deref(),
+                    fp.as_deref(),
+                )?;
+            }
             let mut detail = match &outcome {
                 Outcome::Replaced {
                     summary, backup, ..

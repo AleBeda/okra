@@ -7,6 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - `docs/MANUAL.md`: the user manual, from installation to the command line and the settings, log and state files, with screens of the terminal UI (made by `examples/manual_screens.rs` from okra's own drawing code).
 
 ### Fixed
+- A born-digital PDF in a watched folder is no longer processed again each time it is saved with comments or other annotations (Acrobat): okra recognises the same document by an incremental save, by its XMP document ID and by its unchanged page text, without writing anything into the PDF.
 - Flowcharts: box words garbled by OCR are repaired from the patent's own description, including its coined words (`Allocata` → `Allocate`, `anthenticating` → `authenticating`, `PERICD` → `PERIOD`); glued words are split (`AdmaskOperation`).
 - Flowcharts: box numbers OCR missed or misread (handwritten, cut, a neighbour's) are taken from the numbers the description cites for the step, checked against the order of the boxes.
 - Flowcharts: `Yes`/`No` labels on arrows out of decisions are found much more often.

@@ -75,7 +75,7 @@ In the queue, each file shows its pages done out of its pages (`57/81`) with a b
 
 ![Paused: the header says paused](manual/paused.svg)
 
-Born-digital PDFs (with real text) are not modified; only their text files are written. A PDF that is open in another program when okra wants to replace it is retried for a while; if it stays open (Windows), the result is saved as `X.OKRA.pdf` and put in place once the file is closed.
+Born-digital PDFs (with real text) are not modified; only their text files are written. A born-digital file you annotate and save again (comments in Acrobat, say) is recognised as the same document and not processed again; if you change its text, it is. A PDF that is open in another program when okra wants to replace it is retried for a while; if it stays open (Windows), the result is saved as `X.OKRA.pdf` and put in place once the file is closed.
 
 ## What runs in parallel and what in turn
 
