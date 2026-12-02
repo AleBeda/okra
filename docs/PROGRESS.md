@@ -239,4 +239,5 @@
 - 2026-12-01: 0.7.3 content (ADR-0076): figure tags and the figure-letter repair, chart box words/numbers/number and word repairs, small-formula repairs and `pipeline/repair/`; showcase edits on the local branch `showcase-review` until the owner approves. Owner's Windows measurement: `okra --version` 6.3 s (Defender scanning the executable; no exclusion possible, local drive) → ONNX Runtime as a DLL loaded on demand next.
 - 2026-12-01: **0.7.3** (owner): figure tags, chart box numbers and words, small-formula repairs, simpler startup line.
 - 2026-12-01: `.github/workflows/spike-packaging.yml` removed (owner): the packaging spike is long superseded by the release workflow, and it ran on every tag push; `spikes/packaging/` kept as the record.
+- 2026-12-02: Folder chooser (owner): on macOS the `choose folder` dialog is activated (it opened behind the terminal); Esc in the chooser closes the folder prompt too (owner: a cancel means no folder at all). Needs the owner's check on the Mac and Windows.
 

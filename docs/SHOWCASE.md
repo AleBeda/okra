@@ -1,6 +1,6 @@
 # okra — what the Markdown output looks like
 
-Real examples: a snippet of the original page and the Markdown okra wrote for it (okra 0.7.2, `--text md --mermaid`). The Markdown is copied from okra's output unchanged; `…` marks where it was shortened.
+Real examples: a snippet of the original page and the Markdown okra wrote for it (okra 0.7.2, `okra --text md --mermaid`). The Markdown is copied from okra's output unchanged; `…` marks where it was shortened.
 
 > **Disclaimer.** Patent documents and their scans vary enormously: layouts, languages, typefaces, scan quality. The examples below show typical results on the documents okra was tested on; they are not a guarantee for any other document. Always check important text, claims and charts against the original.
 

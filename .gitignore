@@ -1,6 +1,5 @@
 /target
 .DS_Store
-# Sample patent PDFs may be confidential; keep them out of git unless explicitly cleared.
 /tests/corpus/
 /tests/derived/
 /tests/models/

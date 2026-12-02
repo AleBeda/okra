@@ -468,7 +468,8 @@ fn dir_key(key: KeyEvent, edit: &mut LineEdit, replace: Option<usize>, v: &mut V
             let start = dirspec::resolve(&edit.text()).into_iter().next();
             match crate::browse::pick_folder(start.as_deref()) {
                 Ok(Some(p)) => edit.set(&p.display().to_string()),
-                Ok(None) => {}
+                // Esc in the chooser means "no folder after all" (owner): close the prompt too.
+                Ok(None) => return false,
                 Err(e) => v.message = format!("{e:#}"),
             }
         }
@@ -677,7 +678,9 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
         KeyCode::Char('o') => {
             let picked = crate::browse::pick_folder(dirspec::home().as_deref());
             let text = match picked {
-                Ok(p) => p.map(|p| p.display().to_string()).unwrap_or_default(),
+                Ok(Some(p)) => p.display().to_string(),
+                // Esc in the chooser means "no folder after all" (owner): no prompt.
+                Ok(None) => return true,
                 Err(e) => {
                     v.message = format!("{e:#}");
                     return true;

@@ -50,7 +50,12 @@ pub fn pick_folder(start: Option<&Path>) -> Result<Option<PathBuf>> {
             .unwrap_or_default();
         let script =
             format!("POSIX path of (choose folder with prompt \"okra: folder to monitor\"{at})");
-        Command::new("osascript").args(["-e", &script]).output()
+        // osascript runs in the background, so its dialog opened behind the terminal
+        // (owner); `activate` brings it to the front (no automation permission needed:
+        // it activates osascript itself, not another app).
+        Command::new("osascript")
+            .args(["-e", "activate", "-e", &script])
+            .output()
     } else {
         let mut cmd = Command::new("zenity");
         cmd.args([

@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Fixed
+- Folder chooser: on macOS it opens in front of the terminal; Esc in the chooser also closes the folder prompt (no folder added), on macOS and Windows.
 
 ## [0.7.3] — 2026-12-01
 ### Added
