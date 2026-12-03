@@ -3,6 +3,7 @@
 
 pub mod arrowheads;
 pub mod code;
+pub mod diamonds;
 pub mod flowchart;
 pub mod footnotes;
 pub mod formulas;

@@ -6,7 +6,7 @@
 //! result looks like a flowchart (enough boxes, mostly connected). Pure functions on the
 //! page image (pixels at the OCR resolution) and the OCR words.
 
-use crate::pipeline::content::{arrowheads, lines};
+use crate::pipeline::content::{arrowheads, diamonds, lines};
 use crate::pipeline::ocr::{PageText, Word};
 use crate::pipeline::patent::drawings::is_numeral;
 use image::GrayImage;
@@ -148,6 +148,17 @@ pub fn detect_with(
         .collect();
     // The drawing's straight lines, gaps closed and text left out (`lines`).
     let lined = lines::line_mask(&ink, w as usize, h as usize, lines::Params::default());
+    let geo = if off("geodiamond") {
+        Vec::new()
+    } else {
+        diamonds::find(&ink, w as usize, h as usize)
+    };
+    if std::env::var_os("OKRA_DEBUG_FLOWCHART").is_some() {
+        eprintln!(
+            "geometric diamonds: {:?}",
+            geo.iter().map(|d| d.bbox()).collect::<Vec<_>>()
+        );
+    }
     let (regions, labels) = {
         let from_ink = boxes(&dilate(&ink, w, h), w, h, 0.1);
         // Boxes from the straight lines alone: a decision packed with bold text, whose
@@ -156,7 +167,50 @@ pub fn detect_with(
         // Dilated twice: a slanted side is marked only mostly (one-pixel steps between
         // directions); the inside must not leak through.
         let from_lines = boxes(&dilate(&dilate(&lined, w, h), w, h), w, h, 0.5);
-        merge_boxes(from_ink, from_lines)
+        let merged = merge_boxes(from_ink, from_lines);
+        // Decisions found by their four sides (owner: slopes 20°–50°, corners in order).
+        if geo.is_empty() {
+            merged
+        } else {
+            let added = add_diamonds(merged, &geo, &ink, w, h);
+            // The white a decision's loop encloses beside it, in its bounding box's corners
+            // and without a word: no box (US8676707 Fig. 3: decisions 314, 318).
+            // Words of its own: not the decision's (inside the diamond), not marks OCR read
+            // from arrow ink (`-`).
+            let words_in = |b: &[u32; 4]| {
+                words.iter().any(|wd| {
+                    let (cx, cy) = ((wd.x0 + wd.x1) / 2.0, (wd.y0 + wd.y1) / 2.0);
+                    wd.text.chars().any(char::is_alphanumeric)
+                        && within(b, cx as u32, cy as u32)
+                        && !geo.iter().any(|d| d.contains(cx, cy))
+                })
+            };
+            let beside: Vec<bool> = added
+                .0
+                .iter()
+                .map(|(r, shape)| {
+                    *shape != Shape::Diamond
+                        && !words_in(r)
+                        && geo.iter().any(|d| {
+                            let b = d.bbox();
+                            let (x0, y0, x1, y1) = (
+                                r[0].max(b[0]),
+                                r[1].max(b[1]),
+                                r[2].min(b[2]),
+                                r[3].min(b[3]),
+                            );
+                            let inter = if x1 > x0 && y1 > y0 {
+                                (x1 - x0) * (y1 - y0)
+                            } else {
+                                0
+                            };
+                            let (cx, cy) = ((r[0] + r[2]) as f32 / 2.0, (r[1] + r[3]) as f32 / 2.0);
+                            4 * inter >= (r[2] - r[0]) * (r[3] - r[1]) && !d.contains(cx, cy)
+                        })
+                })
+                .collect();
+            drop_regions(added, &beside)
+        }
     };
     if regions.len() < MIN_NODES {
         return None;
@@ -453,6 +507,8 @@ pub fn detect_with(
 const SPUR: usize = 22;
 /// How near a line end must come to a box to connect to it, pixels.
 const ATTACH: u32 = OUTLINE + TOUCH + 8;
+/// A junction this close to a box (pixels beyond its white) touches it.
+const JUNCTION_TOUCH: u32 = OUTLINE + TOUCH;
 /// A line end joins another line it points at within this many pixels straight on (and
 /// this many to either side); its direction is taken from the pixel this far back.
 const JOIN_REACH: i64 = 25;
@@ -1030,6 +1086,7 @@ fn connect(
     let mut contacts: Vec<(usize, Contact)> = Vec::new();
     // Line ends near no box, by network.
     let mut dangling: Vec<(usize, (u32, u32))> = Vec::new();
+    let has_decision = nodes.iter().any(|n| n.shape == Shape::Diamond);
     // For the arrowhead diagnostic (`OKRA_DEBUG_ARROWS`): where each line end is, its side
     // and box, and whether the spur rule sees a head.
     let mut diag: Vec<Diag> = Vec::new();
@@ -1040,6 +1097,48 @@ fn connect(
         let live: Vec<usize> = (0..segs.len())
             .filter(|&k| alive[k] && (segs[k].0 == id || segs[k].1 == id))
             .collect();
+        // A junction right at a box's outline touches the box too: a loop coming back into
+        // the line just under the box it leaves (US8676707 Fig. 3, under 312), where the line
+        // has no end of its own.
+        // Only on charts with a decision: loops start at decisions; elsewhere (a memory
+        // diagram, US5913228 Fig. 1) lines meeting beside boxes made a false chart.
+        if live.len() >= 3 && !off("junction") && has_decision {
+            let (x, y) = centre(id);
+            if let Some(node) = (0..nodes.len()).find(|&k| {
+                !holders[k]
+                    && within(&grow(&nodes[k].bbox, JUNCTION_TOUCH, w, h), x, y)
+                    && !within(&nodes[k].bbox, x, y)
+            }) {
+                let b = nodes[node].bbox;
+                let side = if y < b[1] {
+                    Side::Top
+                } else if y >= b[3] {
+                    Side::Bottom
+                } else if x < b[0] {
+                    Side::Left
+                } else {
+                    Side::Right
+                };
+                contacts.push((
+                    find(&mut parent, seg_el(live[0])),
+                    Contact {
+                        node,
+                        side,
+                        head: false,
+                        solid: false,
+                    },
+                ));
+                probes.push(arrowheads::Probe {
+                    end: (x, y),
+                    dir: arrowheads::Dir::Down,
+                    line: 3,
+                    reach: 0,
+                    across: 0,
+                });
+                diag.push((x, y, side, node, false, None, None));
+            }
+            continue;
+        }
         if live.len() != 1 || joined[id] {
             continue;
         }
@@ -2059,6 +2158,102 @@ fn merge_boxes(ink: Found, lined: Found) -> Found {
             k => k,
         })
         .collect();
+    (out, labels)
+}
+
+/// `found` without the regions marked in `gone`, its label image renumbered.
+fn drop_regions(found: Found, gone: &[bool]) -> Found {
+    let (regions, labels) = found;
+    let mut out = Vec::new();
+    let mut from = vec![0u32; regions.len() + 1];
+    for (i, r) in regions.into_iter().enumerate() {
+        if !gone[i] {
+            out.push(r);
+            from[i + 1] = out.len() as u32;
+        }
+    }
+    (out, labels.iter().map(|&l| from[l as usize]).collect())
+}
+
+/// Decisions found by their geometry (`diamonds`) added to the boxes: each replaces the
+/// regions lying mostly inside it (strips of white its text cuts), unless a diamond region
+/// already stands there; the white inside it is labelled as its own.
+fn add_diamonds(
+    found: Found,
+    diamonds: &[diamonds::Diamond],
+    ink: &[bool],
+    w: u32,
+    h: u32,
+) -> Found {
+    let (regions, labels) = found;
+    let mut drop = vec![false; regions.len()];
+    let mut add: Vec<&diamonds::Diamond> = Vec::new();
+    // Pixels of each region inside a diamond, of all its pixels.
+    let mut inside = vec![(0usize, 0usize); regions.len()];
+    for d in diamonds {
+        let b = d.bbox();
+        let same = regions.iter().any(|(r, s)| {
+            *s == Shape::Diamond && r[0] < b[2] && b[0] < r[2] && r[1] < b[3] && b[1] < r[3] && {
+                let (x0, y0, x1, y1) = (
+                    r[0].max(b[0]),
+                    r[1].max(b[1]),
+                    r[2].min(b[2]),
+                    r[3].min(b[3]),
+                );
+                let a = |q: &[u32; 4]| ((q[2] - q[0]) * (q[3] - q[1])) as f32;
+                ((x1 - x0) * (y1 - y0)) as f32 > 0.6 * a(r).max(a(&b))
+            }
+        });
+        if same {
+            continue;
+        }
+        for c in inside.iter_mut() {
+            *c = (0, 0);
+        }
+        for y in 0..h {
+            for x in 0..w {
+                let l = labels[(y * w + x) as usize];
+                if l > 0 {
+                    let c = &mut inside[l as usize - 1];
+                    c.1 += 1;
+                    if d.contains(x as f32, y as f32) {
+                        c.0 += 1;
+                    }
+                }
+            }
+        }
+        for (i, &(n_in, n)) in inside.iter().enumerate() {
+            if n > 0 && 2 * n_in > n {
+                drop[i] = true;
+            }
+        }
+        add.push(d);
+    }
+    if add.is_empty() {
+        return (regions, labels);
+    }
+    let mut out = Vec::new();
+    let mut from = vec![0u32; regions.len() + 1];
+    for (i, r) in regions.iter().enumerate() {
+        if !drop[i] {
+            out.push(*r);
+            from[i + 1] = out.len() as u32;
+        }
+    }
+    let mut labels: Vec<u32> = labels.iter().map(|&l| from[l as usize]).collect();
+    for d in add {
+        let b = d.bbox();
+        out.push((b, Shape::Diamond));
+        let k = out.len() as u32;
+        for y in b[1]..b[3].min(h) {
+            for x in b[0]..b[2].min(w) {
+                let i = (y * w + x) as usize;
+                if !ink[i] && d.contains(x as f32, y as f32) {
+                    labels[i] = k;
+                }
+            }
+        }
+    }
     (out, labels)
 }
 

@@ -45,9 +45,57 @@ impl Default for Params {
 pub fn line_mask(ink: &[bool], w: usize, h: usize, p: Params) -> Vec<bool> {
     let mut out = vec![false; ink.len()];
     let steps = (180.0 / STEP_DEG).round() as usize;
+    let angles: Vec<f32> = (0..steps).map(|k| k as f32 * STEP_DEG).collect();
+    scan(ink, w, h, p, &angles, |line, start, end, _| {
+        for &px in &line[start..=end] {
+            out[px] = true;
+        }
+    });
+    out
+}
+
+/// A straight piece of line: its two ends (pixels; `a` the one first along its direction)
+/// and its direction in degrees from the x axis (y down: under 90° it runs down to the right).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Segment {
+    pub a: (f32, f32),
+    pub b: (f32, f32),
+    pub deg: f32,
+}
+
+impl Segment {
+    pub fn len(&self) -> f32 {
+        (self.b.0 - self.a.0).hypot(self.b.1 - self.a.1)
+    }
+}
+
+/// The straight pieces of `ink` in the directions `angles` (degrees), with their ends.
+pub fn segments(ink: &[bool], w: usize, h: usize, p: Params, angles: &[f32]) -> Vec<Segment> {
+    let mut out = Vec::new();
+    scan(ink, w, h, p, angles, |line, start, end, deg| {
+        let at = |i: usize| ((line[i] % w) as f32, (line[i] / w) as f32);
+        out.push(Segment {
+            a: at(start),
+            b: at(end),
+            deg,
+        });
+    });
+    out
+}
+
+/// Walks every scan line across the image in each of the directions `angles` and calls
+/// `piece(line, start, end, angle)` for each run that is a line piece.
+fn scan(
+    ink: &[bool],
+    w: usize,
+    h: usize,
+    p: Params,
+    angles: &[f32],
+    mut piece: impl FnMut(&[usize], usize, usize, f32),
+) {
     let mut line = Vec::with_capacity(w.max(h));
-    for k in 0..steps {
-        let a = (k as f32 * STEP_DEG).to_radians();
+    for &deg in angles {
+        let a = deg.to_radians();
         let (dx, dy) = (a.cos(), a.sin());
         let mostly_x = dx.abs() >= dy.abs();
         let slope = if mostly_x { dy / dx } else { dx / dy };
@@ -65,22 +113,22 @@ pub fn line_mask(ink: &[bool], w: usize, h: usize, p: Params) -> Vec<bool> {
             }
             // The pixel offsets of the two sides, perpendicular to the direction.
             let (nx, ny) = ((-dy * p.side).round() as i64, (dx * p.side).round() as i64);
-            mark_runs(ink, &line, w, h, (nx, ny), p, &mut out);
+            for (start, end) in runs(ink, &line, w, h, (nx, ny), p) {
+                piece(&line, start, end, deg);
+            }
         }
     }
-    out
 }
 
-/// Marks in `out` the runs of `line` that are line pieces.
-fn mark_runs(
+/// The runs of `line` (start and end indices) that are line pieces.
+fn runs(
     ink: &[bool],
     line: &[usize],
     w: usize,
     h: usize,
     normal: (i64, i64),
     p: Params,
-    out: &mut [bool],
-) {
+) -> Vec<(usize, usize)> {
     let beside = |px: usize, sign: i64| {
         let (x, y) = (
             (px % w) as i64 + sign * normal.0,
@@ -88,6 +136,7 @@ fn mark_runs(
         );
         x >= 0 && y >= 0 && x < w as i64 && y < h as i64 && ink[y as usize * w + x as usize]
     };
+    let mut out = Vec::new();
     let n = line.len();
     let mut i = 0;
     while i < n {
@@ -120,12 +169,11 @@ fn mark_runs(
             && filled as f32 >= p.min_fill * len as f32
             && (crowded as f32) <= p.max_crowded * len as f32
         {
-            for &px in &line[start..=end] {
-                out[px] = true;
-            }
+            out.push((start, end));
         }
         i = end + 1;
     }
+    out
 }
 
 #[cfg(test)]

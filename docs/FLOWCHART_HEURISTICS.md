@@ -1,0 +1,106 @@
+# Flowchart and block-diagram heuristics: what was tried
+
+A record of every heuristic tried for reading flowcharts and block diagrams from drawings, in
+the order tried, with its measured effect and whether it was kept (owner, 2026-12-03). Compiled
+from the decision records (ADR-0042 … ADR-0091) and the measurements made at the time; no new
+tests. Keep it up to date: add a row for every heuristic tried, kept or not.
+
+## How effects were measured
+
+The yardsticks changed over time, so numbers from different eras are not comparable:
+
+- **Until 2026-12-01:** the first 4 hand-made references (`examples/flowchart_eval.rs`) and chart
+  counts in the corpus against the owner's approximate counts.
+- **From 2026-12-02:** 15 hand-made references (`tests/data/flowref/`) scored by
+  `scripts/flowchart_score.py`: boxes found, numbers, texts exact, arrow precision and recall,
+  labels, charts entirely right. From 2026-12-03 also per element (box, line, direction, label
+  precision and recall) and a failure table (points lost per cause).
+- **From 2026-12-02 (evening):** the owner's chart set (7 documents, `scripts/charts.sh`):
+  pages with a chart found, against the owner's index.
+- **From 2026-12-03:** the chart bench (`scripts/chart_bench.sh`, all 147 documents in about 3
+  minutes) and the outgoing-arrow rule over every flowchart (`scripts/chart_rules.py`: boxes short
+  of an outgoing arrow; charts complete by the rule), no reference needed.
+- The 140-file regression shows what changed in every output; it judges change, not correctness.
+
+"Refs" below means the 15 references unless said otherwise; R = recall, P = precision.
+
+## The heuristics, in order
+
+| # | Date | Heuristic | Effect (measured or observed) | Kept? |
+|---|---|---|---|---|
+| 1 | 11-27 | **Boxes** = enclosed white regions of the slightly dilated ink (≥ 2500 px, not touching the border, not holding other boxes; of two overlapping, the smaller); shape from corners and fill | Boxes and texts mostly right on the first 4 references | Kept (basis) |
+| 2 | 11-27 | Word belongs to the box owning most of the white around its letters; numeral or `S310` beside a box = its id | Box texts mostly right | Kept |
+| 3 | 11-27 | **Top rule:** the box a connector meets at its top is the target | Does most of the direction work to this day | Kept |
+| 4 | 11-27 | Only unambiguous connectors (fan-out or join, source above target) become arrows | High precision, low recall | Replaced by #7 |
+| 5 | 11-27 | Filled-arrowhead detection (first try) | Too noisy near boxes and leader lines | Dropped |
+| 6 | 11-27 | Acceptance: ≥ 3 boxes, ≥ 2 arrows, ≥ 60 % of boxes connected, half with text | Keeps false charts out | Kept |
+| 7 | 11-27 | **Connector tracing:** thinning, segments between ends and junctions, spurs pruned, 4-way junction = crossing; only a line *end* near a box connects; spur-shaped arrowheads mark targets; every source feeds every target | Arrow R 0.19 → 0.53, P 0.47 → 0.62 (4 refs) | Kept |
+| 8 | 11-27 | OCR "words" that are line pieces (`|`, `l`, `1`) no longer cleared from connector ink | The main loss of #7 before the fix | Kept |
+| 9 | 11-27 | Off-page connector circles (round, ≤ 1 character) dropped with their arrows | Fewer junk boxes | Kept |
+| 10 | 11-30 | **Vector charts** for born-digital PDFs: boxes, arrowheads and connectors from the PDF's drawing; outer boxes as subgraphs; bus as links | EP25914918's diagrams read correctly where the pixel reader failed | Kept |
+| 11 | 12-01 | **Floating arrows:** a short arrow in the gap between two boxes, touching neither, joins them (arrowhead required) | US8676707 13 → 16 charts; 12 documents gain charts, none lose; without the head requirement, false charts from screenshots | Kept |
+| 12 | 12-01 | Drop image charts whose box text is in no language (`whatlang`) | Real charts lost (US8676707 16 → 10, US8867847 13 → 6) | Dropped |
+| 13 | 12-01 | Empty boxes read again on their own (diamonds masked to their shape) | Empty boxes in the corpus 283 → 111 | Kept |
+| 14 | 12-01 | **Table and grid cells** set aside (boxes with neighbours on two sides; rules between cells are no arrows) | US8867847 13 → 20 charts (owner ~21); a table's false chart removed | Kept |
+| 15 | 12-01 | Turn trial for sideways drawing sheets OSD is sure about | Several turned sheets read (US20090037333A1 sheets 21, 23; US8676707 sheet 27) | Kept |
+| 16 | 12-01 | Word whose centre lies inside a box belongs to it (acceptance still by the white vote) | Short dense words (`TO`, `OF`) kept in boxes | Kept |
+| 17 | 12-01 | Box number repaired from the chart's step sequence (`390` → `320`, median step) | US8867847 Fig. 3 entirely right | Kept; step rule changed by #42 |
+| 18 | 12-01 | Box word repaired from the sheet's other words (one letter away); later: never a singular/plural swap | `POQINTS` → `POINTS`; 24 plural swaps undone | Kept |
+| 19 | 12-02 | **Box words from the description** (OCR slips to description words, coined words included; SCOWL protects English words; glued words split) | Texts 54.6 → 67.2 % (refs) | Kept |
+| 20 | 12-02 | **Box numbers from the description's citations** (context by citation form, rare words weigh more, room in the chain) | Numbers 49.1 → 72.3 % (refs) | Kept |
+| 21 | 12-02 | **Arrow labels by a sparse re-reading** of the sheet (only Yes/No/True/False words) | Labels 8.7 → 26.1 % (refs) | Kept |
+| 22 | 12-02 | **Straight-line mask** (Hough-style, 24 directions every 7.5°, gaps closed); diamonds from it; connector gaps closed | Boxes 78.4 → 80.4 %, arrow P 85.5 → 93.0 %, R 57.5 → 61.5 % | Kept |
+| 23 | 12-02 | Owner's "goes around = feedback" geometry; directions from OCR's raw numbers at tracing time | Rarely applies (loops join above their target, where the top rule is right); raw numbers often a neighbour's | Dropped |
+| 24 | 12-02 | Filled-head test "widening behind the line's end"; head by cross-section profile; fixed 2-px erosion | Heads found where there are none; diamonds' corners and labels confused it | Dropped |
+| 25 | 12-02 | Filled-head test toward the box, used only when every end enters a top | Safe where used; used everywhere it reversed good arrows | Kept (narrow use); superseded by #27 |
+| 26 | 12-02 | **Weak arrows** (top rule only) oriented by the repaired numbers, lower → higher | Fixes upward columns; a wrong number turns a good arrow; refs unchanged | Kept |
+| 27 | 12-02 | **Arrowheads by template matching** (4 styles × sizes, oriented at the box; head ink, shaft, white each ≥ 88 %) | Arrow R 61.5 → 62.1 %, labels 29.0 → 30.4 %, P 93.0 → 92.3 % | Kept |
+| 28 | 12-02 | **Legibility gate:** charts with < 55 % English or description box words dropped | Sheets of mirrored or garbled text no longer written as charts | Kept |
+| 29 | 12-02 | Heads at every line end → fall back to the top rule | EP24819479 sheet 11 kept its chart | Kept |
+| 30 | 12-02 | **Arrowheads learned per sheet** from good template matches | Labels 30.4 → 31.9 %; rest unchanged; chart set: one arrow turned | Kept |
+| 31 | 12-02 | The white between two parallel arrows (request/response) is no box | Chart set block diagrams 7 → 9/44 | Kept |
+| 32 | 12-03 | **Line ends short of another line join it** (T-junctions, merges, crossings drawn with a gap) | Arrow R 62.1 → 65.5 %, P 92.3 → 92.7 %, labels 31.9 → 34.8 %; missing lines 14 → 8 | Kept |
+| 33 | 12-03 | **Boxes drawn around boxes** kept as containers (outlined all round), written as subgraphs, labelled by their title | Chart set block diagrams 11 → 16/44; refs boxes 80.4 → 81.0 % (function box 1200) | Kept |
+| 34 | 12-03 | **Bus lines** (heads at every end, top rule undecided) as a node; two-way arrows undirected | US11836240 Fig. 5: bus with 8 boxes | Kept |
+| 35 | 12-03 | A container's number kept out of the box-number repair | No effect (wrong diagnosis) | Dropped |
+| 36 | 12-03 | **Sideways charts on upright sheets** read turned (English pages; chart words mostly not English) | Refs boxes 81.0 → 86.3 %, arrow R 66.1 → 69.5 %; chart set block diagrams 16 → 25/44; 11 legible charts gained in EP1725046B1 | Kept |
+| 37 | 12-03 | The same turn trial on non-English pages | Two good German charts turned into garbage | Dropped |
+| 38 | 12-03 | Arrowhead matching gives up hopeless placements early | Same results, chart stage about twice as fast | Kept |
+| 39 | 12-03 | **Dashed lines**, 1: a second line mask with dash settings | Arrow R about −8 points, P −3 (text and stretched solid lines) | Dropped |
+| 40 | 12-03 | Dashed lines, 2: its pieces the solid mask lacks, outside boxes and words | No harm, but no dashed line found | Dropped |
+| 41 | 12-03 | Dashed lines, 3: a dash chainer (strict and loose settings) | No score change; a false fan-in of 10 arrows, 7 arrows lost elsewhere | Dropped |
+| 42 | 12-03 | Box-number step = the most frequent rise, not the median | US8867847 Fig. 12A numbers back to right | Kept |
+| 43 | 12-03 | A line end outside a container never attaches to a box inside it | US11836240 Fig. 5: a bus arrow no longer goes to a part inside PROCESSOR | Kept |
+| 44 | 12-03 | Bus nodes hold no boxes, are not re-read as boxes, are not counted as boxes | Junk bus labels gone (`bus1(("23 Fi"))`); a bus no longer a subgraph | Kept |
+| 45 | 12-03 | **Rescue:** a box short of an outgoing arrow takes a sourceless network whose loose end lies near it | Refs unchanged; corpus shortfall 581 → 579 (rarely applies) | Kept (harmless) |
+| 46 | 12-03 | Line ends attach to the **nearest** box (containers measured to their outline from inside), not the smallest | Refs boxes 88.2 → 88.9 %, line R 74.9 → 75.4 %; chart set flow 41 → 42/50 | Kept |
+| 47 | 12-03 | A diamond kept against the white its loop encloses beside it, and that white dropped (bounding-box test) | Fig. 3 +2 decisions, EP Fig. 5 +1 arrow, but every variant broke the sideways Fig. 8 | Dropped |
+| 48 | 12-03 | Turn trial also on garbled sheets without an upright chart | Only needed by #47; 10 trials per document instead of 3 | Dropped |
+| 49 | 12-03 | **Decisions found geometrically** (owner): sides in 26 directions, 2.5° apart, 20°–50° either way; corners where opposite slopes meet; four in order; ≥ 200 × 100 px; each side's piece covering ≥ 60 % of it; wordless white beside a found diamond dropped | Refs boxes 88.9 → 90.2 %, line R 75.4 → 76.0 %; chart set flow 42 → 43/50 | Kept |
+| 50 | 12-03 | **A junction right at a box's outline touches it** (a loop coming back into the line just under the box) | Line R 75.4 → 76.0 %, direction 96.9 → 98.5 %, labels 37.7 → 40.6 %; flowcharts complete by the rule 105 → 116; but a false chart on US5913228 Fig. 1 (a memory diagram) | Kept, restricted by #51 |
+| 51 | 12-03 | Junction contacts only on charts with a decision (loops start at decisions) | False Fig. 1 chart gone; refs unchanged; chart set block 26 → 25/44, charts on unlisted pages 14 → 12; complete by the rule 113 → 108 | Kept |
+
+#49–#51 together: refs boxes 90.2 %, lines P 94.2 % / R 77.2 %, direction 98.5 %, labels 40.6 %;
+chart set flow 43/50, block 25/44; 108 of 315 flowcharts complete by the rule. The diamond search
+adds about 20 % to the regression's time (chart sheets only).
+
+## Tools that were not heuristics but changed what we could see
+
+- 11-27: benchmark `examples/flowchart_eval.rs`; `OKRA_DEBUG_FLOWCHART`, `OKRA_DEBUG_FLOWCHART_IMG`.
+- 12-02: 15 references and `scripts/flowchart_score.py`; arrowhead contact sheet `OKRA_DEBUG_ARROWS`.
+- 12-02: the owner's chart set and `scripts/charts.sh` / `charts_score.py`.
+- 12-03: failure split by cause (it showed directions were no longer the bottleneck); network
+  image `OKRA_DEBUG_NETS`; failure table (`--causes`); OCR cache and chart bench (regression 36 →
+  9 min, chart stage alone in 3 min); per-element precision and recall; outgoing-arrow rule
+  (`scripts/chart_rules.py`); `OKRA_CHART_OFF` to switch heuristics off for comparisons.
+
+## Lessons
+
+- **Measure the failure causes before building.** The arrowhead work (#24–#30) was sound but
+  addressed 3 of 59 lost arrows; splitting the failures by cause would have shown that first.
+- **What okra writes is mostly right; what it misses is the problem** (line P 94 %, R 77 %;
+  labels P 93 %, R 41 %).
+- **Box rules interact with the turn trial** (#47, #48): a change to boxes changes the upright
+  reading of a sideways sheet, and so whether it is turned.
+- **A heuristic needs a reference that exercises it** before it can be judged (dashed lines,
+  #39–#41).
