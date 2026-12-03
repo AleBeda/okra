@@ -1,5 +1,8 @@
 # Public regression set
 
+Sources of these documents and what each patent office says about reusing them:
+[docs/PATENT_SOURCES.md](../../docs/PATENT_SOURCES.md).
+
 Patent publications cleared by the project owner (2026-11-29) for publication and for use
 as a regression suite: the owner's own patents, and a few publications from the local corpus
 (whole or as page excerpts, made with poppler's `pdfseparate`/`pdfunite`, pages unchanged).

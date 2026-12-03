@@ -244,5 +244,5 @@ flowchart TD
 
 ---
 
-<sub>**About these examples.** The Markdown above is okra's output, copied unchanged (`…` marks where it was shortened). Patent documents and scans vary enormously, so results on other documents may differ: check important text, claims and charts against the original. For a rough idea, on our own (small) test set okra marked all 651 claims of 25 hand-counted documents, found about 34 of 38 flowcharts and block diagrams in two scanned US patents, and read 92–100 % of the words correctly in scans, depending on language and document. More figures: [PERFORMANCE.md](PERFORMANCE.md).</sub>
+<sub>**About these examples.** The Markdown above is okra's output, copied unchanged (`…` marks where it was shortened). Patent documents and scans vary enormously, so results on other documents may differ: check important text, claims and charts against the original. For a rough idea, on our own (small) test set okra marked all 651 claims of 25 hand-counted documents, found about 34 of 38 flowcharts and block diagrams in two scanned US patents, and read 92–100 % of the words correctly in scans, depending on language and document. More figures: [PERFORMANCE.md](PERFORMANCE.md). The page crops come from US patent documents (source: USPTO); sources and notices: [PATENT_SOURCES.md](PATENT_SOURCES.md).</sub>
 

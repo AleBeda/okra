@@ -29,3 +29,6 @@ out until the nesting convention is decided.
 | US8867847-fig12a.mmd | tests/corpus/us/US8867847.pdf | 20 (sheet 12) |
 | US8867847-fig20.mmd | tests/corpus/us/US8867847.pdf | 29 (sheet 21) |
 | US8867847-fig22b.mmd | tests/corpus/us/US8867847.pdf | 34 (sheet 26) |
+
+The transcribed charts come from published patent documents; their sources and what each patent
+office says about reusing them: [docs/PATENT_SOURCES.md](../../../docs/PATENT_SOURCES.md).
