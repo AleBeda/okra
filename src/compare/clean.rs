@@ -11,6 +11,8 @@ use std::collections::HashMap;
 pub struct Cleaned {
     /// (page label, text to compare).
     pub pages: Vec<(String, String)>,
+    /// For each compared page, its index among the side's pages (drawing pages left out).
+    pub source: Vec<usize>,
     /// Running header and footer lines (normalised) and how often each occurs.
     pub headers: Vec<(String, usize)>,
     /// Lines that are only a page number (`12`, `- 12 -`).
@@ -29,17 +31,24 @@ pub struct Cleaned {
 }
 
 /// Cleans a side for comparison.
-pub fn clean(side: &Side) -> Cleaned {
+/// Cleans a side for comparison; drawing sheets are left out unless `drawings` (it is hard
+/// to say what the right text of a figure is, owner).
+pub fn clean(side: &Side, drawings: bool) -> Cleaned {
     let mut out = Cleaned::default();
     let mut pages: Vec<(String, String)> = Vec::new();
-    for (l, t) in &side.pages {
+    let mut source = Vec::new();
+    for (i, (l, t)) in side.pages.iter().enumerate() {
         if !side.okra && is_drawing_page(t) {
             out.drawing_sheets += 1;
-            continue;
+            if !drawings {
+                continue;
+            }
         }
-        let text = strip_markup(t, &mut out);
+        let text = strip_markup(t, drawings, &mut out);
         pages.push((l.clone(), text));
+        source.push(i);
     }
+    out.source = source;
     // Running headers: short lines (digits folded) among the top or bottom three of a page
     // that recur on several pages (a body line fragment like `wherein the` recurs too, but
     // not in those places).
@@ -93,18 +102,21 @@ pub fn clean(side: &Side) -> Cleaned {
     out
 }
 
-/// A page of a text layer that reads as a drawing sheet: `Sheet 3 of 9` or `FIG.`, and few
-/// words, most of them numbers or labels rather than prose (under 40 words of four letters or
-/// more).
+/// A page of a text layer that reads as a drawing sheet: headed `Sheet 3 of 9` (US drawing
+/// sheets, however much text a flowchart puts on them), or with `FIG.` and few words, most
+/// of them numbers or labels rather than prose (under 40 words of four letters or more).
 fn is_drawing_page(text: &str) -> bool {
     let lower = text.to_lowercase();
-    let sheet = lower.contains("sheet") && lower.contains(" of ");
-    let fig = lower.contains("fig");
+    let t: Vec<&str> = lower.split_whitespace().collect();
+    let number = |w: &str| !w.is_empty() && w.chars().all(|c| c.is_ascii_digit());
+    let sheet = t
+        .windows(4)
+        .any(|w| w[0] == "sheet" && number(w[1]) && w[2] == "of" && number(w[3]));
     let prose = text
         .split_whitespace()
         .filter(|w| w.chars().filter(|c| c.is_alphabetic()).count() >= 4)
         .count();
-    (sheet || fig) && prose < 40
+    sheet || (lower.contains("fig") && prose < 40)
 }
 
 /// The top and bottom three non-empty lines of a page, with their line indices.
@@ -122,9 +134,9 @@ fn edge_lines(text: &str) -> impl Iterator<Item = (usize, &str)> {
         .map(|(_, l)| l)
 }
 
-/// okra's markup out: the header comment, mermaid charts, drawing-sheet paragraphs, `[[…]]`
-/// tags and Markdown escapes.
-fn strip_markup(text: &str, out: &mut Cleaned) -> String {
+/// okra's markup out: the header comment, mermaid charts, drawing-sheet paragraphs (kept,
+/// without their tag, with `drawings`), `[[…]]` tags and Markdown escapes.
+fn strip_markup(text: &str, drawings: bool, out: &mut Cleaned) -> String {
     let mut kept = Vec::new();
     let mut in_chart = false;
     for line in text.lines() {
@@ -144,7 +156,9 @@ fn strip_markup(text: &str, out: &mut Cleaned) -> String {
         let bare = t.trim_start_matches('`');
         if bare.starts_with("[[drawing sheet") {
             out.drawing_sheets += 1;
-            continue;
+            if !drawings {
+                continue;
+            }
         }
         kept.push(remove_tags(line));
     }
@@ -268,6 +282,10 @@ fn drop_line_numbers(text: &str, out: &mut Cleaned) -> String {
 mod tests {
     use super::*;
 
+    fn clean_test(s: &Side) -> Cleaned {
+        clean(s, false)
+    }
+
     fn side(pages: &[&str]) -> Side {
         Side {
             label: "x".into(),
@@ -291,7 +309,7 @@ mod tests {
             )
         };
         let s = side(&[&body(1), &body(3), &body(5), &body(7)]);
-        let c = clean(&s);
+        let c = clean(&s, false);
         assert_eq!(c.headers.len(), 1);
         assert_eq!(c.page_numbers, 4);
         assert_eq!(c.column_numbers, 4);
@@ -312,16 +330,16 @@ mod tests {
             filler(30),
             filler(30)
         );
-        let c = clean(&side(&[&text]));
+        let c = clean_test(&side(&[&text]));
         assert_eq!(c.line_numbers, 3);
         assert!(c.pages[0].1.contains("takes 5 minutes"));
     }
 
     #[test]
     fn drawing_pages_of_a_text_layer_are_set_apart() {
-        let sheet = "U.S. Patent Jun. 15, 1999 Sheet 3 of 9\n12\n14\nFIG. 4\n16 Receive Address";
+        let sheet = "U.S. Patent Jun. 15, 1999 Sheet 3 of 9\n12\n14\nReceive Address Signal from the Processor Mask the Address with the Admask Compare the Result with the Admask Generate a Cacheable Signal Provide the Signal to the Cache Controller Logic Mask the Address with the Tagmask Compare the Result Generate Signal Provide Signal Receive Address Signal Mask Compare Result Generate Signal Provide Signal Receive Address Signal from the Processor Mask the Address with the Admask Compare";
         let prose = "The present invention receives an address for a memory location and masks it with the admask";
-        let c = clean(&side(&[sheet, prose]));
+        let c = clean_test(&side(&[sheet, prose]));
         assert_eq!(c.drawing_sheets, 1);
         assert_eq!(c.pages.len(), 1);
         assert_eq!(c.page_numbers, 0);
@@ -332,7 +350,7 @@ mod tests {
         let t = "<!-- x.pdf as text, by okra 0.8.0 -->\n`[[page 2]]` The `[[claim 1]]` text.\n`[[drawing sheet 1/3]]` FIG. 1 words\n```mermaid\nflowchart TD\n```";
         let mut s = side(&[t]);
         s.okra = true;
-        let c = clean(&s);
+        let c = clean(&s, false);
         assert_eq!(c.pages[0].1.trim(), "The text.");
         assert_eq!((c.drawing_sheets, c.charts), (1, 1));
     }

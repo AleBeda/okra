@@ -1,5 +1,5 @@
 //! `okra compare` (owner, 2026-12-03; PLAN item 14): an okra transcription against another
-//! text of the same document (a patent office's text layer, an older okra output), without
+//! text of the same document (a patent office's text layer or XML, an older okra output), without
 //! either being the truth. Both sides are loaded page by page (`load`), stripped of page
 //! furniture and okra's markup (`clean`), which is counted for the summary but not compared,
 //! measured for structure (paragraph numbers and claims, `structure`), and aligned word by word
@@ -8,10 +8,12 @@
 
 pub mod align;
 pub mod clean;
+pub mod decisions;
 pub mod html;
 pub mod report;
 pub mod review;
 pub mod structure;
+pub mod xml;
 
 use anyhow::{Context, Result, bail};
 use pdfium_render::prelude::Pdfium;
@@ -33,13 +35,19 @@ pub struct Comparison {
     pub cleaned: [clean::Cleaned; 2],
     pub structure: [structure::Structure; 2],
     pub alignment: align::Alignment,
+    /// Decisions from the review page, when given (`--decisions`).
+    pub review: Option<decisions::Review>,
 }
 
-/// Compares two files: okra's `.txt`/`.md`, plain text, or a PDF's text layer (`pdfium`
-/// needed for PDFs; it can be bound only once per process).
-pub fn compare(a: &Path, b: &Path, pdfium: Option<&Pdfium>) -> Result<Comparison> {
+/// Compares two files: okra's `.txt`/`.md`, plain text, office XML, or a PDF's text layer
+/// (`pdfium` needed for PDFs; it can be bound only once per process). Drawing sheets are
+/// compared only with `drawings`.
+pub fn compare(a: &Path, b: &Path, pdfium: Option<&Pdfium>, drawings: bool) -> Result<Comparison> {
     let sides = [load(a, pdfium)?, load(b, pdfium)?];
-    let cleaned = [clean::clean(&sides[0]), clean::clean(&sides[1])];
+    let cleaned = [
+        clean::clean(&sides[0], drawings),
+        clean::clean(&sides[1], drawings),
+    ];
     let structure = [structure::measure(&sides[0]), structure::measure(&sides[1])];
     let alignment = align::align(&cleaned[0], &cleaned[1]);
     Ok(Comparison {
@@ -47,6 +55,7 @@ pub fn compare(a: &Path, b: &Path, pdfium: Option<&Pdfium>) -> Result<Comparison
         cleaned,
         structure,
         alignment,
+        review: None,
     })
 }
 
@@ -114,6 +123,13 @@ pub fn load(path: &Path, pdfium: Option<&Pdfium>) -> Result<Side> {
         });
     }
     let text = std::fs::read_to_string(path).with_context(|| format!("cannot read {label}"))?;
+    if ext == "xml" {
+        return Ok(Side {
+            label,
+            okra: false,
+            pages: vec![("xml".into(), xml::text(&text)?)],
+        });
+    }
     let okra = text.lines().next().is_some_and(|l| l.contains("by okra"));
     // okra's explanatory header comment (it mentions `[[page N]]` itself) is not text.
     let body = match text

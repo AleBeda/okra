@@ -139,6 +139,72 @@ pub fn page(c: &Comparison) -> String {
         .collect();
     s.push_str(&hbars(&rows, "var(--series-1)"));
 
+    // Review.
+    if let Some(r) = &c.review {
+        let k = r.counts;
+        let _ = write!(
+            s,
+            "<h2>Review</h2><p class=\"sub\">{} differences decided against the scan{}: first right {}, \
+             second right {}, both wrong {}; can't tell {}.</p>",
+            k.decided(),
+            if r.exhaustive {
+                " (all of them: the counts are exact)"
+            } else {
+                ""
+            },
+            k.first,
+            k.second,
+            k.both,
+            k.unsure
+        );
+        let row = |name: &str, e: &super::decisions::Estimate, color: &str| {
+            format!(
+                "<div style=\"margin:8px 0 2px\"><b>{name}</b> wrong in {:.0} % of the differences \
+                 (95 %: {:.0}–{:.0} %): {}{:.0} errors{}</div>\
+                 <svg viewBox=\"0 0 920 16\" width=\"100%\" role=\"img\" aria-label=\"{name}\">\
+                 <rect x=\"0\" y=\"3\" width=\"920\" height=\"10\" rx=\"5\" fill=\"var(--grid)\"/>\
+                 <rect x=\"{:.1}\" y=\"1\" width=\"{:.1}\" height=\"14\" rx=\"4\" fill=\"{color}\" opacity=\"0.25\"/>\
+                 <rect x=\"0\" y=\"3\" width=\"{:.1}\" height=\"10\" rx=\"5\" fill=\"{color}\"/></svg>",
+                100.0 * e.share.0,
+                100.0 * e.share.1,
+                100.0 * e.share.2,
+                if r.exhaustive { "" } else { "≈ " },
+                e.errors.0,
+                if r.exhaustive {
+                    String::new()
+                } else {
+                    format!(" ({:.0}–{:.0})", e.errors.1, e.errors.2)
+                },
+                920.0 * e.share.1,
+                920.0 * (e.share.2 - e.share.1),
+                (920.0 * e.share.0).max(1.0)
+            )
+        };
+        s.push_str(&row("First", &r.first, "var(--series-1)"));
+        s.push_str(&row("Second", &r.second, "var(--series-2)"));
+        let _ = write!(
+            s,
+            "<table style=\"margin-top:12px\"><tr><th>kind</th><th>decided</th><th>of</th>\
+             <th>first right</th><th>second right</th><th>both wrong</th></tr>"
+        );
+        for (kind, n, total) in &r.by_kind {
+            if n.decided() + n.unsure == 0 {
+                continue;
+            }
+            let _ = write!(
+                s,
+                "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                kind.name(),
+                n.decided(),
+                total,
+                n.first,
+                n.second,
+                n.both
+            );
+        }
+        s.push_str("</table>");
+    }
+
     // Furniture.
     let [ca, cb] = &c.cleaned;
     let headers = |x: &super::clean::Cleaned| x.headers.iter().map(|h| h.1).sum::<usize>();

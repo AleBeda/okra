@@ -11,7 +11,7 @@
 //! found on it by its words and context; the differing words are outlined.
 
 use super::Comparison;
-use super::align::{Difference, Token, key};
+use super::align::{Token, key};
 use super::report::context_parts;
 use crate::pipeline::imaging::raster;
 use anyhow::Result;
@@ -29,17 +29,32 @@ struct Layer {
     by_key: HashMap<String, Vec<usize>>,
 }
 
-/// Writes the review page: `sample` differences in random order (reproducible), with
-/// snippets from `scan` (a PDF whose text layer holds the words of side `side`).
-pub fn page(
-    c: &Comparison,
-    scan: Option<(&Path, usize, &pdfium_render::prelude::Pdfium)>,
-    sample: usize,
-) -> Result<String> {
+/// Where the review snippets come from: a PDF whose text layer holds the words of `side`;
+/// `is_input` when it is that side's own file (its pages are then the side's pages, and a
+/// difference is looked for on its own page only).
+pub struct Scan<'a> {
+    pub path: &'a Path,
+    pub side: usize,
+    pub is_input: bool,
+    pub pdfium: &'a pdfium_render::prelude::Pdfium,
+}
+
+/// Writes the review page: `sample` differences in random order (reproducible), or with
+/// `None` all of them in reading order, with snippets from `scan`.
+pub fn page(c: &Comparison, scan: Option<Scan>, sample: Option<usize>) -> Result<String> {
     let al = &c.alignment;
-    let picked = pick(al.differences.len(), sample);
+    let picked = match sample {
+        Some(k) => pick(al.differences.len(), k),
+        None => (0..al.differences.len()).collect(),
+    };
     let mut snippets: HashMap<usize, String> = HashMap::new();
-    if let Some((path, side, pdfium)) = scan {
+    if let Some(Scan {
+        path,
+        side,
+        is_input,
+        pdfium,
+    }) = scan
+    {
         let doc = raster::open(pdfium, path)?;
         let mut words = Vec::new();
         for (p, page) in doc.pages().iter().enumerate() {
@@ -58,7 +73,13 @@ pub fn page(
         let mut rendered: HashMap<usize, GrayImage> = HashMap::new();
         for &n in &picked {
             let d = &al.differences[n];
-            let Some((page, outline, around)) = locate(&layer, &al.tokens[side], d, side) else {
+            let toks = &al.tokens[side];
+            let r = if side == 0 { &d.a } else { &d.b };
+            let expected = is_input
+                .then(|| toks.get(r.start.min(toks.len().saturating_sub(1))))
+                .flatten()
+                .and_then(|t| c.cleaned[side].source.get(t.page).copied());
+            let Some((page, outline, around)) = locate(&layer, toks, r, expected) else {
                 continue;
             };
             if let std::collections::hash_map::Entry::Vacant(e) = rendered.entry(page) {
@@ -95,16 +116,41 @@ pub fn page(
     }
     items.push(']');
     let [a, b] = &c.sides;
-    let id = format!("okra-review:{}:{}", a.label, b.label);
+    let print = fingerprint(c);
+    let id = format!("okra-review:{print}");
+    let how = match sample {
+        Some(_) => format!(
+            "a random sample of {} of the {} differences",
+            picked.len(),
+            al.differences.len()
+        ),
+        None => format!("all {} differences, in reading order", al.differences.len()),
+    };
     Ok(TEMPLATE
         .replace("%TITLE%", &esc(&a.label))
         .replace("%FIRST%", &esc(&a.label))
         .replace("%SECOND%", &esc(&b.label))
         .replace("%TOTAL%", &al.differences.len().to_string())
+        .replace("%HOW%", &esc(&how))
+        .replace("%PRINT%", &js(&print))
         .replace("%ID%", &js(&id))
         .replace("%FIRSTJS%", &js(&a.label))
         .replace("%SECONDJS%", &js(&b.label))
         .replace("%ITEMS%", &items))
+}
+
+/// The comparison's fingerprint: its two texts and its differences. Decisions saved for one
+/// comparison are checked against it before they are used for another run.
+pub fn fingerprint(c: &Comparison) -> String {
+    let mut h = blake3::Hasher::new();
+    for s in &c.sides {
+        h.update(s.label.as_bytes());
+        h.update(b"\0");
+    }
+    for d in &c.alignment.differences {
+        h.update(format!("{}:{:?}:{:?};", d.kind.name(), d.a, d.b).as_bytes());
+    }
+    h.finalize().to_hex()[..16].to_string()
 }
 
 /// `k` of `n` indices, in a random order that is the same on every run.
@@ -123,17 +169,18 @@ fn pick(n: usize, k: usize) -> Vec<usize> {
 
 /// Where a difference is on the scan: (page, box of the differing words if this side has
 /// any, box to centre the snippet on: those words, or the word where the other side's text
-/// would go). The side's words before, in and after the difference are looked up in the
-/// layer; the window agreeing on most of them wins, if at least half agree.
+/// would go). The side's words before, in and after the difference (six on each side) are
+/// looked up in the layer, on the `expected` page when known (patent text repeats its
+/// phrases: `said storage device`); the window agreeing on most of them wins, if at least
+/// three in five agree.
 fn locate(
     layer: &Layer,
     toks: &[Token],
-    d: &Difference,
-    side: usize,
+    r: &std::ops::Range<usize>,
+    expected: Option<usize>,
 ) -> Option<(usize, Option<[f32; 4]>, [f32; 4])> {
-    let r = if side == 0 { &d.a } else { &d.b };
-    let from = r.start.saturating_sub(4);
-    let to = (r.end + 4).min(toks.len());
+    let from = r.start.saturating_sub(6);
+    let to = (r.end + 6).min(toks.len());
     let want: Vec<&str> = toks[from..to].iter().map(|t| t.key.as_str()).collect();
     if want.is_empty() {
         return None;
@@ -146,7 +193,7 @@ fn locate(
             let Some(start) = pos.checked_sub(off) else {
                 continue;
             };
-            if !tried.insert(start) {
+            if !tried.insert(start) || expected.is_some_and(|p| layer.words[pos].0 != p) {
                 continue;
             }
             let score = want
@@ -160,7 +207,7 @@ fn locate(
         }
     }
     let (start, score) = best?;
-    if score * 2 < want.len() {
+    if score * 5 < want.len() * 3 {
         return None;
     }
     let page = layer.words[start].0;
@@ -198,16 +245,16 @@ fn locate(
     Some((page, outline, focus))
 }
 
-/// The snippet: about three lines around the focus and half a column to each side, the
-/// differing words outlined, as a PNG data URL.
+/// The snippet: about five lines around the focus and half a column to each side (owner:
+/// enough context to judge), the differing words outlined, as a PNG data URL.
 fn snippet(page: &GrayImage, outline: Option<[f32; 4]>, focus: [f32; 4]) -> Result<String> {
     let (w, h) = page.dimensions();
     // A long passage: its first lines only.
     let f = [focus[0], focus[1], focus[2], focus[3].min(focus[1] + 90.0)];
-    let x0 = (f[0] - 260.0).max(0.0) as u32;
-    let y0 = (f[1] - 45.0).max(0.0) as u32;
-    let x1 = ((f[2] + 260.0) as u32).min(w).min(x0 + 1100);
-    let y1 = ((f[3] + 45.0) as u32).min(h).max(y0 + 1);
+    let x0 = (f[0] - 450.0).max(0.0) as u32;
+    let y0 = (f[1] - 80.0).max(0.0) as u32;
+    let x1 = ((f[2] + 450.0) as u32).min(w).min(x0 + 1300);
+    let y1 = ((f[3] + 80.0) as u32).min(h).max(y0 + 1);
     let crop = image::imageops::crop_imm(page, x0, y0, x1.max(x0 + 1) - x0, y1 - y0).to_image();
     let mut rgb: RgbImage = image::DynamicImage::ImageLuma8(crop).to_rgb8();
     if let Some(o) = outline {
@@ -310,6 +357,7 @@ h1 { font-size:20px; margin:0 0 2px; } .sub { color:var(--text-secondary); margi
 .snip { background:#fff; border-radius:6px; padding:6px; text-align:center; margin-bottom:14px; }
 .snip img { max-width:100%; }
 .noimg { color:var(--text-secondary); font-size:13px; padding:18px; }
+.nothing { color:var(--text-secondary); font-style:italic; font-weight:400; text-decoration:none; }
 .read { font-family: ui-monospace, Menlo, Consolas, monospace; font-size:14px; margin:6px 0; }
 .who { display:inline-block; width:74px; font-family: -apple-system, "Segoe UI", sans-serif; font-size:13px; color:var(--text-secondary); }
 .sw { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; vertical-align:-1px; }
@@ -330,7 +378,7 @@ kbd { font-family: ui-monospace, Menlo, monospace; font-size:12px; color:var(--t
 </style></head><body><div class="viz-root"><div class="wrap">
 <h1>okra review</h1>
 <p class="sub"><span class="sw" style="background:var(--series-1)"></span>first: %FIRST% &nbsp;
-<span class="sw" style="background:var(--series-2)"></span>second: %SECOND% &nbsp;·&nbsp; a random sample of the %TOTAL% differences</p>
+<span class="sw" style="background:var(--series-2)"></span>second: %SECOND% &nbsp;·&nbsp; %HOW%</p>
 <div class="card">
   <div class="meta" id="meta"></div>
   <div class="snip" id="snip"></div>
@@ -351,16 +399,18 @@ kbd { font-family: ui-monospace, Menlo, monospace; font-size:12px; color:var(--t
   <div class="t"><div class="v" id="c0">0</div><div class="l">can't tell</div></div>
 </div>
 <div class="est" id="est"></div>
-<div class="foot"><button id="save">Save decisions (JSON)</button><span id="prog"></span></div>
+<div class="foot"><button id="save">Save decisions (JSON)</button>
+<button id="load">Load decisions…</button><input type="file" id="file" accept=".json,application/json" hidden>
+<span id="prog"></span></div>
 </div></div>
 <script>
 const ITEMS = %ITEMS%;
-const KEY = %ID%, TOTAL = %TOTAL%;
+const KEY = %ID%, TOTAL = %TOTAL%, PRINT = %PRINT%;
 let dec = {}; try { dec = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) {}
 let at = ITEMS.findIndex(it => !(it.n in dec)); if (at < 0) at = 0;
 const $ = id => document.getElementById(id);
 function esc(s) { return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
-function reading(p) { return "… " + esc(p[0]) + " <mark>" + (p[1] ? esc(p[1]) : "‸") + "</mark> " + esc(p[2]) + " …"; }
+function reading(p) { return "… " + esc(p[0]) + " " + (p[1] ? "<mark>" + esc(p[1]) + "</mark>" : '<span class="nothing">(nothing here)</span>') + " " + esc(p[2]) + " …"; }
 function wilson(k, n) { if (!n) return [0,0,0]; const z=1.96, p=k/n, d=1+z*z/n;
   const c=(p+z*z/(2*n))/d, h=z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n))/d; return [p, Math.max(0,c-h), Math.min(1,c+h)]; }
 function show() {
@@ -391,11 +441,21 @@ $("back").onclick = () => { if (at > 0) at--; show(); };
 document.addEventListener("keydown", e => { if (["0","1","2","3"].includes(e.key)) decide(e.key);
   else if (e.key === "ArrowLeft" || e.key === "Backspace") { if (at > 0) at--; show(); }
   else if (e.key === "ArrowRight") { if (at < ITEMS.length - 1) at++; show(); } });
-$("save").onclick = () => { const names = {"0":"cant_tell","1":"first","2":"second","3":"both_wrong"};
-  const out = { first: %FIRSTJS%, second: %SECONDJS%, differences: TOTAL,
-    decisions: Object.keys(dec).map(n => ({ difference: +n, verdict: names[dec[n]] })) };
+const NAMES = {"0":"cant_tell","1":"first","2":"second","3":"both_wrong"};
+$("save").onclick = () => {
+  const kinds = {}; for (const it of ITEMS) kinds[it.n] = it.kind;
+  const out = { first: %FIRSTJS%, second: %SECONDJS%, fingerprint: PRINT, differences: TOTAL,
+    decisions: Object.keys(dec).map(n => ({ difference: +n, kind: kinds[n], verdict: NAMES[dec[n]] })) };
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], {type:"application/json"}));
   a.download = "okra-review-decisions.json"; a.click(); };
+$("load").onclick = () => $("file").click();
+$("file").onchange = e => { const f = e.target.files[0]; if (!f) return; f.text().then(t => {
+  let j; try { j = JSON.parse(t); } catch (err) { alert("Not a decisions file."); return; }
+  if (j.fingerprint !== PRINT && !confirm("These decisions were saved for another comparison (other texts or another okra version). Load them anyway?")) return;
+  const codes = {}; for (const k in NAMES) codes[NAMES[k]] = k;
+  for (const d of j.decisions || []) if (codes[d.verdict] !== undefined) dec[d.difference] = codes[d.verdict];
+  localStorage.setItem(KEY, JSON.stringify(dec));
+  at = ITEMS.findIndex(it => !(it.n in dec)); if (at < 0) at = 0; show(); }); e.target.value = ""; };
 show();
 </script></body></html>
 "##;

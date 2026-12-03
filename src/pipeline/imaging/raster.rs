@@ -571,7 +571,13 @@ pub fn text_words(page: &PdfPage, dpi: u32) -> Result<Vec<(String, [f32; 4])>> {
             flush(&mut word, &mut b, &mut out);
             continue;
         }
-        if let Ok(r) = ch.loose_bounds() {
+        // Tight bounds follow the glyph; loose ones add the font's whole ascent and descent
+        // (an outline half a line too high), so they are only the fallback.
+        let tight = ch
+            .tight_bounds()
+            .ok()
+            .filter(|r| r.width().value > 0.0 && r.height().value > 0.0);
+        if let Some(r) = tight.or_else(|| ch.loose_bounds().ok()) {
             let (ax, ay) = page.points_to_pixels(r.left(), r.top(), &config)?;
             let (bx, by) = page.points_to_pixels(r.right(), r.bottom(), &config)?;
             b = [

@@ -128,6 +128,58 @@ pub fn summary(c: &Comparison) -> String {
             wb
         );
     }
+    if let Some(r) = &c.review {
+        let _ = writeln!(
+            s,
+            "\n  Review ({})",
+            if r.exhaustive {
+                "every difference decided"
+            } else {
+                "a sample of the differences"
+            }
+        );
+        let k = r.counts;
+        let _ = writeln!(
+            s,
+            "    {} decided: first right {}, second right {}, both wrong {}; can't tell {}",
+            k.decided(),
+            k.first,
+            k.second,
+            k.both,
+            k.unsure
+        );
+        for (name, e) in [("first", &r.first), ("second", &r.second)] {
+            let _ = writeln!(
+                s,
+                "    {name:<6} wrong in {:.0} % of the differences (95 %: {:.0}–{:.0} %): {} {:.0} errors{}",
+                100.0 * e.share.0,
+                100.0 * e.share.1,
+                100.0 * e.share.2,
+                if r.exhaustive { "" } else { "≈" },
+                e.errors.0,
+                if r.exhaustive {
+                    String::new()
+                } else {
+                    format!(" ({:.0}–{:.0})", e.errors.1, e.errors.2)
+                }
+            );
+        }
+        for (kind, n, total) in &r.by_kind {
+            if n.decided() + n.unsure == 0 {
+                continue;
+            }
+            let _ = writeln!(
+                s,
+                "      {:<16} {:>4} of {:<5} decided: first right {}, second right {}, both wrong {}",
+                kind.name(),
+                n.decided(),
+                total,
+                n.first,
+                n.second,
+                n.both
+            );
+        }
+    }
     s
 }
 
