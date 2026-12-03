@@ -244,8 +244,34 @@ fn sheet_label_any(tokens: &[&str]) -> Option<(u32, u32, std::ops::Range<usize>)
 
 /// A figure label at the start of `tokens` and how many tokens it takes: `FIG. 3`,
 /// `Fig 3A`, `FIG.3`, `FIGS. 4`.
-fn figure(tokens: &[&str]) -> Option<(String, usize)> {
+pub fn figure(tokens: &[&str]) -> Option<(String, usize)> {
     let first = tokens.first()?;
+    // Japanese `【図９】`, Korean `【도면 3】`/`도면3`, Chinese `图3`, `圖3` (full-width digits
+    // folded), written `FIG. 9` like the others.
+    let cjk = first.trim_start_matches(['【', '[']);
+    if let Some(rest) = ["図", "도면", "图", "圖"]
+        .iter()
+        .find_map(|p| cjk.strip_prefix(p))
+        .map(|r| r.trim_start())
+    {
+        let n: String = rest
+            .trim_end_matches(['】', ']'])
+            .chars()
+            .map(|c| match c {
+                '０'..='９' => char::from_u32(c as u32 - '０' as u32 + '0' as u32).unwrap_or(c),
+                c => c,
+            })
+            .collect();
+        let digits = n.chars().take_while(char::is_ascii_digit).count();
+        // After the number only a letter or two (`3A`), never prose (`图1所示`).
+        let suffix = &n[digits..];
+        if (1..=3).contains(&digits)
+            && suffix.len() <= 2
+            && suffix.chars().all(|c| c.is_ascii_alphanumeric())
+        {
+            return Some((format!("FIG. {n}"), 1));
+        }
+    }
     let upper = first.to_uppercase();
     let rest = upper
         .strip_prefix("FIGS")
@@ -674,6 +700,19 @@ mod tests {
             .map(|n| format!("FIG. {n}"))
             .collect();
         assert_eq!(repair_figure_letters(&big), big);
+    }
+
+    #[test]
+    fn japanese_figure_labels() {
+        assert_eq!(figure(&["【図９】"]), Some(("FIG. 9".into(), 1)));
+        assert_eq!(figure(&["【図１２】"]), Some(("FIG. 12".into(), 1)));
+        assert_eq!(figure(&["図3"]), Some(("FIG. 3".into(), 1)));
+        assert_eq!(figure(&["図面"]), None);
+        assert_eq!(figure(&["도면3"]), Some(("FIG. 3".into(), 1)));
+        assert_eq!(figure(&["【도면12】"]), Some(("FIG. 12".into(), 1)));
+        assert_eq!(figure(&["图5"]), Some(("FIG. 5".into(), 1)));
+        assert_eq!(figure(&["圖2"]), Some(("FIG. 2".into(), 1)));
+        assert_eq!(figure(&["图1所示"]), None);
     }
 
     #[test]

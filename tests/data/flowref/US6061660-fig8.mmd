@@ -1,0 +1,44 @@
+flowchart TD
+    n301["301: LOG IN"]
+    n302["302: BROWSE TO CONSUMER HOME PAGE"]
+    n308[/"308: ENTER NAME"/]
+    n309{"309: REGISTERED ?"}
+    n306["306: COMPLETE REGISTRATION FORM"]
+    n321["321: UPDATE CONSUMER DATABASE"]
+    n320["320: LOG OUT MESSAGE"]
+    n311["311: ENTER PASSWORD"]
+    n304["304: VIEW MENU"]
+    n310{"310: SEARCH ?"}
+    n311s["311: SEARCH"]
+    n312{"312: PLAY ?"}
+    n313["313: PLAY"]
+    n314{"314: QUERY DATABASE ?"}
+    n315["315: QUERY"]
+    n316{"316: VIEW INFO?"}
+    n317["317: LINK"]
+    n318{"318: LINK TO PROMOTER HOME PAGE"}
+    n319["319: LINK"]
+    n301 --> n302
+    n302 --> n308
+    n308 --> n309
+    n309 --> n306
+    n309 --> n311
+    n306 --> n321
+    n306 --> n320
+    n321 --> n304
+    n311 --> n304
+    n304 --> n310
+    n310 --> n311s
+    n310 --> n312
+    n311s --> n304
+    n312 --> n313
+    n312 --> n314
+    n313 --> n304
+    n314 --> n315
+    n314 --> n316
+    n315 --> n304
+    n316 --> n317
+    n316 --> n318
+    n317 --> n304
+    n318 --> n319
+    n319 --> n304

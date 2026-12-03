@@ -262,7 +262,11 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         image
     };
     let osd = engines.osd(&image, DPI);
-    let lang = if plan.forced {
+    // A CJK document's page whose own text sits over scanned figures keeps the document's
+    // language: the figures' Latin step numbers and `Yes`/`No` made OSD read them as English
+    // (JP7674683B2 pages 61, 64).
+    let cjk_overlay = kind == PageKind::Overlay && !plan.language.lang.is_latin();
+    let lang = if plan.forced || cjk_overlay {
         plan.language.lang
     } else {
         lang::page_language(plan.language.lang, index + 1, osd.map(|o| (o.0, o.1)))
@@ -339,15 +343,39 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
     // Subscripts of chemical formulas that OCR garbled (`Ci-Cs` → `C₁-C₆`), read again
     // glyph by glyph (PLAN item 12).
     formula_subscripts(engines, lang, &image, &mut text)?;
+    let mut own_labels: Vec<ocr::Word> = Vec::new();
     let (mut layout, overlay) = if kind == PageKind::Overlay {
         // The scan's OCR and the PDF's own text (header, edits), merged line by line.
         let (glyphs, w, h) = render.glyphs(path, index)?;
-        let merged = order::overlay(&text, &digital::page_text(&glyphs, w, h));
+        let own = digital::page_text(&glyphs, w, h);
+        // The PDF's own figure labels, for the chart stage (the scan it reads was rendered
+        // without the PDF's text): they mark where each figure is.
+        own_labels = own
+            .paragraphs
+            .iter()
+            .flat_map(|p| &p.lines)
+            .flat_map(|l| &l.words)
+            .filter(|w| patent::drawings::figure(&[w.text.as_str()]).is_some())
+            .cloned()
+            .collect();
+        let merged = order::overlay(&text, &own);
         let overlay = Overlay {
             marks: render.marks(path, index)?,
             masks: render.text_masks(path, index)?,
         };
-        (layout::analyze(&merged), Some(overlay))
+        let mut layout = layout::analyze(&merged);
+        // A drawing sheet whose figures are scanned images under the PDF's own labels
+        // (JP7674683B2: `【図９】` over four scanned flowcharts): the figures' OCR'd text makes
+        // the merged page look like text; the PDF's own text says it is a drawing sheet.
+        // Only with figure labels in the PDF's text: a header alone (an edrex page's
+        // `AMENDED` and page number) reads as a sparse sheet too, on every text page.
+        if layout.drawing.is_none()
+            && let Some(sheet) = layout::analyze(&own).drawing
+            && !sheet.figures.is_empty()
+        {
+            layout.drawing = Some(sheet);
+        }
+        (layout, Some(overlay))
     } else {
         let layout = layout::analyze(&text);
         // A drawing page whose labels automatic segmentation dropped (short lines above a
@@ -392,9 +420,21 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         layout.drawing = None;
     }
     if plan.mermaid {
-        layout.flowcharts = flowchart_on(plan, index, &layout, &image, &text, 128, engines, lang)?
-            .into_iter()
-            .collect();
+        let with_labels;
+        let chart_text = if own_labels.is_empty() {
+            &text
+        } else {
+            let mut t = text.clone();
+            t.paragraphs.push(ocr::Paragraph {
+                lines: vec![ocr::Line { words: own_labels }],
+            });
+            with_labels = t;
+            &with_labels
+        };
+        layout.flowcharts =
+            flowchart_on(plan, index, &layout, &image, chart_text, 128, engines, lang)?
+                .into_iter()
+                .collect();
     }
     let normalized = normalized.map(|image| {
         Box::new(Normalized {
@@ -696,11 +736,11 @@ fn flowchart_on(
     ink: u8,
     engines: &mut Engines,
     lang: Lang,
-) -> Result<Option<String>> {
+) -> Result<Vec<String>> {
     let patent = plan.kind.patent() && (layout.drawing.is_some() || layout.evidence.figure_line);
     let npl = plan.kind.npl() && npl_figure(layout);
     if !patent && !npl {
-        return Ok(None);
+        return Ok(Vec::new());
     }
     // For the chart bench (`chartcache`): what chart detection is given.
     if let Some(dir) = chartcache::chart_dir() {
@@ -713,7 +753,146 @@ fn flowchart_on(
         };
         chartcache::save_sheet(dir, &chartcache::doc_key(&plan.path), index, &sheet);
     }
-    chart_page(patent, image, text, ink, engines, lang)
+    charts_on_sheet(patent, image, text, ink, engines, lang)
+}
+
+/// The charts on a sheet: one per figure when the sheet has several labelled figures (JP
+/// publications put four drawings on every page, a quarter each; US sheets often two), each
+/// read in its own region and titled with its figure; else the sheet's one chart.
+pub fn charts_on_sheet(
+    patent: bool,
+    image: &image::GrayImage,
+    text: &PageText,
+    ink: u8,
+    engines: &mut Engines,
+    lang: Lang,
+) -> Result<Vec<String>> {
+    let regions = if flowchart::off("figures") {
+        Vec::new()
+    } else {
+        figure_regions(text, image.width(), image.height())
+    };
+    if regions.len() < 2 {
+        return Ok(chart_page(patent, image, text, ink, engines, lang)?
+            .into_iter()
+            .collect());
+    }
+    let mut out = Vec::new();
+    for (figure, [x0, y0, x1, y1]) in regions {
+        let crop = image::imageops::crop_imm(image, x0, y0, x1 - x0, y1 - y0).to_image();
+        let (fx, fy) = (x0 as f32, y0 as f32);
+        let words_in = |l: &ocr::Line| -> ocr::Line {
+            ocr::Line {
+                words: l
+                    .words
+                    .iter()
+                    .filter(|w| {
+                        let (cx, cy) = ((w.x0 + w.x1) / 2.0, (w.y0 + w.y1) / 2.0);
+                        cx >= fx && cx < x1 as f32 && cy >= fy && cy < y1 as f32
+                    })
+                    .map(|w| ocr::Word {
+                        x0: w.x0 - fx,
+                        y0: w.y0 - fy,
+                        x1: w.x1 - fx,
+                        y1: w.y1 - fy,
+                        ..w.clone()
+                    })
+                    .collect(),
+            }
+        };
+        let sub = PageText {
+            width: x1 - x0,
+            height: y1 - y0,
+            paragraphs: text
+                .paragraphs
+                .iter()
+                .map(|p| ocr::Paragraph {
+                    lines: p
+                        .lines
+                        .iter()
+                        .map(words_in)
+                        .filter(|l| !l.words.is_empty())
+                        .collect(),
+                })
+                .filter(|p| !p.lines.is_empty())
+                .collect(),
+        };
+        if let Some(m) = chart_page(patent, &crop, &sub, ink, engines, lang)? {
+            out.push(format!("---\ntitle: {figure}\n---\n{m}"));
+        }
+    }
+    Ok(out)
+}
+
+/// The regions (x0, y0, x1, y1 in pixels) of a sheet's labelled figures, when it has two
+/// or more labels: by column (left and right halves when labels lie on both sides), then
+/// from label to label down each column. Japanese labels (`【図９】`) head their figure;
+/// others (`FIG. 3`) are printed under it.
+fn figure_regions(text: &PageText, w: u32, h: u32) -> Vec<(String, [u32; 4])> {
+    // (figure, label box, label above its figure)
+    let mut labels: Vec<(String, [f32; 4], bool)> = Vec::new();
+    for line in text.paragraphs.iter().flat_map(|p| &p.lines) {
+        let tokens: Vec<&str> = line.words.iter().map(|w| w.text.as_str()).collect();
+        let mut i = 0;
+        while i < tokens.len() {
+            if let Some((fig, n)) = patent::drawings::figure(&tokens[i..]) {
+                let ws = &line.words[i..i + n];
+                let b = [
+                    ws.iter().map(|w| w.x0).fold(f32::MAX, f32::min),
+                    ws.iter().map(|w| w.y0).fold(f32::MAX, f32::min),
+                    ws.iter().map(|w| w.x1).fold(0.0, f32::max),
+                    ws.iter().map(|w| w.y1).fold(0.0, f32::max),
+                ];
+                // CJK labels head their figure (JP, KR, CN publications).
+                let above = !tokens[i].to_uppercase().starts_with("FIG");
+                if !labels.iter().any(|l| l.0 == fig) {
+                    labels.push((fig, b, above));
+                }
+                i += n;
+            } else {
+                i += 1;
+            }
+        }
+    }
+    if labels.len() < 2 {
+        return Vec::new();
+    }
+    let mid = w as f32 / 2.0;
+    let centre_x = |b: &[f32; 4]| (b[0] + b[2]) / 2.0;
+    let two_columns =
+        labels.iter().any(|l| centre_x(&l.1) < mid) && labels.iter().any(|l| centre_x(&l.1) >= mid);
+    let mut out = Vec::new();
+    for left in [true, false] {
+        let mut col: Vec<&(String, [f32; 4], bool)> = labels
+            .iter()
+            .filter(|l| !two_columns || (centre_x(&l.1) < mid) == left)
+            .collect();
+        if col.is_empty() || (!two_columns && !left) {
+            continue;
+        }
+        col.sort_by(|a, b| a.1[1].total_cmp(&b.1[1]));
+        let (cx0, cx1) = if !two_columns {
+            (0, w)
+        } else if left {
+            (0, mid as u32)
+        } else {
+            (mid as u32, w)
+        };
+        for (k, (fig, b, above)) in col.iter().enumerate() {
+            let (y0, y1) = if *above {
+                let next = col.get(k + 1).map_or(h as f32, |n| n.1[1]);
+                (b[1] - 10.0, next)
+            } else {
+                let prev = if k == 0 { 0.0 } else { col[k - 1].1[3] };
+                (prev, b[3] + 10.0)
+            };
+            let (y0, y1) = (y0.max(0.0) as u32, (y1 as u32).min(h));
+            if y1 > y0 + 50 {
+                out.push((fig.clone(), [cx0, y0, cx1, y1]));
+            }
+        }
+    }
+    out
 }
 
 /// The chart on a sheet (a patent drawing sheet, else an NPL figure where only an obvious

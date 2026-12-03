@@ -2,7 +2,7 @@
 
 A record of every heuristic tried for reading flowcharts and block diagrams from drawings, in
 the order tried, with its measured effect and whether it was kept (owner, 2026-12-03). Compiled
-from the decision records (ADR-0042 … ADR-0092) and the measurements made at the time; no new
+from the decision records (ADR-0042 … ADR-0093) and the measurements made at the time; no new
 tests. Keep it up to date: add a row for every heuristic tried, kept or not.
 
 ## How effects were measured
@@ -96,6 +96,16 @@ owner found no good example; folded charts are rarer than first thought (2026-12
 #49–#51 together: refs boxes 90.2 %, lines P 94.2 % / R 77.2 %, direction 98.5 %, labels 40.6 %;
 chart set flow 43/50, block 25/44; 108 of 315 flowcharts complete by the rule. The diamond search
 adds about 20 % to the regression's time (chart sheets only).
+
+| 56 | 12-03 | **Pages of several scanned figures OCR'd:** the drawing-sheet test (≥ 20 % image, < 200 characters) on all the page's images, not the largest | JP7674683B2: 7 drawing pages OCR'd (0 before); KR, CN, TW drawing pages too | Kept |
+| 57 | 12-03 | **Drawing sheet from the PDF's own text** on scan-and-text pages, when it has figure labels | JP sheets recognised; without the figure-label condition 194 edrex text pages became "drawing sheets" (caught by the regression) | Kept (with the condition) |
+| 58 | 12-03 | **CJK figure labels** (`図`, `도면`, `图`, `圖`, full-width digits) | Figure tags on JP, KR, CN, TW, HK drawing sheets | Kept |
+| 59 | 12-03 | A CJK document's scan-and-text page keeps the document's language | Two JP sheets no longer OCR'd as English | Kept |
+| 60 | 12-03 | **One chart per figure** on sheets with several labelled figures (regions by column and from label to label; CJK labels head their figure, others sit under it) | JP7674683B2: 13 charts (0 before); chart set flow 43 → 48/50; corpus 31 charts gained, 2 lost; US12008727 Fig. 3 no longer mixed with Fig. 4 | Kept |
+
+**Reference set extended on 2026-12-03 (owner):** six charts from the chart set (three block
+diagrams), 21 in all. On it: boxes 93.1 / 92.2 %, lines 95.3 / 71.4 %, direction 99.4 %, labels
+100 / 64.4 % (P / R). Not comparable with the figures above.
 
 #52–#55 together: arrow R 75.3 → 76.4 %; labels R 40.6 → 59.4 %, P 93.3 → 95.3 %.
 

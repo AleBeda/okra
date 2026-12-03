@@ -1,0 +1,46 @@
+flowchart TD
+    subgraph n550["550: IoT Processing Device"]
+        subgraph n552["552: PROCESSOR"]
+            n570i["570: INSTRUCTIONS"]
+        end
+        subgraph n560["560"]
+            subgraph n554["554: MEMORY"]
+                n582m["582: INSTRUCTIONS"]
+            end
+            subgraph n558["558: STORAGE"]
+                n582s["582: INSTRUCTIONS"]
+            end
+        end
+        n562["562: MESH TRANSCEIVER"]
+        n566["566: WIRELESS NETWORK TRANSCEIVER"]
+        n568["568: NETWORK INTERFACE"]
+        n570["570: EXTERNAL INTERFACE"]
+        n576["576: BATTERY"]
+        n578["578: BATTERY MONITOR / CHARGER"]
+        n586["586: INPUT DEVICE"]
+        n584["584: OUTPUT DEVICE"]
+        n556(("556"))
+    end
+    n564["564: MESH DEVICES / FOG"]
+    n500["500: CLOUD"]
+    n572["572: SENSORS"]
+    n574["574: ACTUATORS"]
+    n580["580: POWER BLOCK"]
+    n552 --- n556
+    n554 --- n556
+    n558 --- n556
+    n586 --- n556
+    n584 --- n556
+    n562 --- n556
+    n566 --- n556
+    n568 --- n556
+    n570 --- n556
+    n576 --- n556
+    n578 --- n556
+    n562 --- n564
+    n566 --- n500
+    n568 --- n500
+    n570 --- n572
+    n570 --- n574
+    n576 --- n578
+    n580 --> n578

@@ -1,0 +1,20 @@
+flowchart TD
+    computer["COMPUTER"]
+    n32h["32: HTTP SERVER"]
+    n32a["32: SERVER"]
+    n32b["32: SERVER"]
+    n32c["32: SERVER"]
+    n34a["34: CLIENT"]
+    n34b["34: CLIENT"]
+    n34c["34: CLIENT"]
+    lan(("bus"))
+    internet(("INTERNET"))
+    computer --- n32h
+    n32h --- lan
+    n32a --- lan
+    n32b --- lan
+    n32c --- lan
+    lan ---|HTTP FOR TRANSPORT| internet
+    n34a --- internet
+    n34b --- internet
+    n34c --- internet

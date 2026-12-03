@@ -28,6 +28,10 @@ OUTPUT = {
     "EP3614251A1": "gt_EP3614251A1.md",
     "US8676707": "us_US8676707.md",
     "US8867847": "us_US8867847.md",
+    # The owner's chart set (tests/corpus/charts), as the chart bench names it.
+    "US12008727": "charts_US12008727.md",
+    "US6061660": "charts_US6061660.md",
+    "US11836240": "charts_US11836240.md",
 }
 NODE = re.compile(r'^\s*([A-Za-z_][\w]*)\s*[\[\(\{>]+[/\\]?"(.*)"[/\\]?[\]\)\}]+\s*$')
 EDGE = re.compile(r'^\s*([A-Za-z_]\w*)\s*(-->|---|-\.->)\s*(?:\|([^|]*)\|\s*)?([A-Za-z_]\w*)\s*$')
@@ -111,9 +115,45 @@ def match(ref, out):
     return m
 
 
+def junctions(src):
+    """Ids of bus nodes (`id(("…"))`)."""
+    return set(re.findall(r'^\s*([A-Za-z_]\w*)\(\("', src, re.M))
+
+
+def expand_buses(nodes, edges, buses):
+    """Bus nodes replaced by plain lines between every two boxes on the same bus (buses
+    joined to each other count as one): a bus has no text to match, what it joins counts."""
+    if not buses:
+        return nodes, edges
+    parent = {b: b for b in buses}
+    def root(b):
+        while parent[b] != b:
+            b = parent[b]
+        return b
+    for a, b, _, _ in edges:
+        if a in buses and b in buses:
+            parent[root(a)] = root(b)
+    members = {}
+    kept = []
+    for a, b, lab, d in edges:
+        if a in buses and b in buses:
+            continue
+        if a in buses or b in buses:
+            bus, box = (a, b) if a in buses else (b, a)
+            members.setdefault(root(bus), set()).add(box)
+        else:
+            kept.append((a, b, lab, d))
+    for boxes in members.values():
+        boxes = sorted(boxes)
+        for i, x in enumerate(boxes):
+            for y in boxes[i + 1:]:
+                kept.append((x, y, "", False))
+    return {k: v for k, v in nodes.items() if k not in buses}, kept
+
+
 def score(ref_src, out_src):
-    rn, re_ = parse(ref_src)
-    on, oe = parse(out_src or "")
+    rn, re_ = expand_buses(*parse(ref_src), junctions(ref_src))
+    on, oe = expand_buses(*parse(out_src or ""), junctions(out_src or ""))
     m = match(rn, on)
     s = {"boxes": (len(m), len(rn)), "extra": len(on) - len(m)}
     numbered = [r for r in m if rn[r][0]]
@@ -125,7 +165,9 @@ def score(ref_src, out_src):
     for a, b, lab, _ in oe:
         if a in inv and b in inv:
             out_e[(inv[a], inv[b])] = lab
-    hit = set(ref_e) & set(out_e)
+    # A plain line (no arrowhead) in the reference matches okra's line either way.
+    plain = {(a, b) for a, b, _, d in re_ if not d}
+    hit = {e for e in ref_e if e in out_e or (e in plain and (e[1], e[0]) in out_e)}
     s["arrows"] = (len(hit), len(out_e), len(ref_e))
     labelled = [e for e, lab in ref_e.items() if lab]
     s["labels"] = (sum(1 for e in labelled if e in out_e and out_e[e].lower() == ref_e[e].lower()), len(labelled))
@@ -135,8 +177,10 @@ def score(ref_src, out_src):
     out_u = {frozenset(e) for e in out_e if e[0] != e[1]}
     lines_hit = ref_u & out_u
     directed = {(inv[a], inv[b]) for a, b, _, d in oe if d and a in inv and b in inv}
-    dir_ok = sum(1 for e in ref_e if frozenset(e) in lines_hit and e in directed)
-    dir_n = sum(1 for e in ref_e if frozenset(e) in lines_hit
+    # Direction: only the reference's arrows (plain lines have none).
+    arrowed = [(a, b) for a, b, _, d in re_ if d]
+    dir_ok = sum(1 for e in arrowed if frozenset(e) in lines_hit and e in directed)
+    dir_n = sum(1 for e in arrowed if frozenset(e) in lines_hit
                 and (e in directed or (e[1], e[0]) in directed))
     out_lab = [e for e, lab in out_e.items() if lab and frozenset(e) in ref_u]
     lab_ok = sum(1 for e in labelled if e in out_e and (out_e[e] or "").lower() == ref_e[e].lower())
@@ -164,8 +208,8 @@ def causes(ref_src, out_src, s, rn, on, m, tally, stem):
             c = tally.setdefault(measure, {}).setdefault(cause, [0, {}])
             c[0] += n
             c[1][stem] = c[1].get(stem, 0) + n
-    _, re_ = parse(ref_src)
-    _, oe = parse(out_src or "")
+    _, re_ = expand_buses(*parse(ref_src), junctions(ref_src))
+    _, oe = expand_buses(*parse(out_src or ""), junctions(out_src or ""))
     inv = {o: r for r, o in m.items()}
     free = [o for o in on if o not in inv]
     ref_numbers = {num for num, _ in rn.values() if num}

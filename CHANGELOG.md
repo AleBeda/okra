@@ -3,6 +3,9 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Fixed
+- Japanese, Korean and Chinese publications whose text is born-digital but whose drawings are scanned images (JP: four drawings to a page): the drawings are now read, their figure labels (`【図９】`, `도면3`, `图5`) tagged `[[FIG. 9]]`, and flowcharts found in them, one chart per figure.
+- Flowcharts: a sheet with several figures gives one chart per figure, titled with its figure.
 
 ## [0.7.6] — 2026-12-03
 ### Fixed

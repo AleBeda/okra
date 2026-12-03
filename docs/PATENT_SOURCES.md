@@ -14,7 +14,8 @@ licence to use the invention.
 ## United States: USPTO
 
 Documents: US 5,913,228; US 5,937,170; US 6,049,854; US 8,676,707 B2; US 8,867,847 B2;
-US 2010/0282467 A1 (page excerpt).
+US 2010/0282467 A1 (page excerpt); flowchart transcriptions from US 6,061,660, US 11,836,240 B2
+and US 12,008,727 B2.
 
 Source: United States Patent and Trademark Office (USPTO); copies from Google Patents.
 The USPTO states that, subject to limited exceptions (37 CFR 1.71(d)–(e), 1.84(s)), the text and

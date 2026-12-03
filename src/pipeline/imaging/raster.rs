@@ -333,18 +333,20 @@ const SHEET_IMAGE_SHARE: f32 = 0.2;
 const SHEET_MAX_CHARS: usize = 200;
 
 pub fn page_kind(page: &PdfPage) -> PageKind {
-    let (chars, image) = page_content(page);
+    let (chars, largest, total) = page_content(page);
     let area = page.width().value * page.height().value;
-    kind(chars, image / area)
+    kind(chars, largest / area, total / area)
 }
 
-/// The rule of `page_kind`, from the visible characters and the largest image's share of
-/// the page area.
-fn kind(chars: usize, image_share: f32) -> PageKind {
+/// The rule of `page_kind`, from the visible characters, the largest image's share of the
+/// page area and all images' share. A drawing sheet may be several scanned images, one per
+/// figure (JP7674683B2: four figures a page, each 12 % of it; text from a word processor,
+/// drawings scanned in).
+fn kind(chars: usize, image_share: f32, images_share: f32) -> PageKind {
     if chars == 0 {
         PageKind::Scan
     } else if image_share >= SCAN_IMAGE_SHARE
-        || (image_share >= SHEET_IMAGE_SHARE && chars < SHEET_MAX_CHARS)
+        || (images_share >= SHEET_IMAGE_SHARE && chars < SHEET_MAX_CHARS)
     {
         PageKind::Overlay
     } else {
@@ -509,7 +511,7 @@ pub fn render_scan_only(pdfium: &Pdfium, path: &Path, index: usize, dpi: u32) ->
 ///
 /// One text page for all objects: `PdfPageTextObject::text` builds a new one per call, which
 /// made planning take minutes on pages with thousands of small text objects (Phase 9).
-pub fn page_content(page: &PdfPage) -> (usize, f32) {
+pub fn page_content(page: &PdfPage) -> (usize, f32, f32) {
     /// The page's text page, made on the first text object (none for a scan).
     type Lazy<'a> = Option<Option<PdfPageText<'a>>>;
     fn walk<'a>(
@@ -518,6 +520,7 @@ pub fn page_content(page: &PdfPage) -> (usize, f32) {
         text: &mut Lazy<'a>,
         chars: &mut usize,
         image: &mut f32,
+        images: &mut f32,
     ) {
         if let Some(t) = o.as_text_object() {
             if t.render_mode() != PdfPageTextRenderMode::Invisible {
@@ -530,19 +533,20 @@ pub fn page_content(page: &PdfPage) -> (usize, f32) {
         } else if o.as_image_object().is_some() {
             if let Ok(b) = o.bounds() {
                 *image = image.max(b.width().value * b.height().value);
+                *images += b.width().value * b.height().value;
             }
         } else if let Some(form) = o.as_x_object_form_object() {
             for child in form.as_range().filter_map(|i| form.get(i).ok()) {
-                walk(&child, page, text, chars, image);
+                walk(&child, page, text, chars, image, images);
             }
         }
     }
     let mut text = None;
-    let (mut chars, mut image) = (0, 0.0);
+    let (mut chars, mut image, mut images) = (0, 0.0, 0.0);
     for o in page.objects().iter() {
-        walk(&o, page, &mut text, &mut chars, &mut image);
+        walk(&o, page, &mut text, &mut chars, &mut image, &mut images);
     }
-    (chars, image)
+    (chars, image, images)
 }
 
 /// The page's text as pdfium extracts it (for born-digital pages).
@@ -556,14 +560,16 @@ mod tests {
 
     #[test]
     fn page_kinds() {
-        assert_eq!(kind(4427, 0.0), PageKind::Digital); // EP description page
-        assert_eq!(kind(34, 0.58), PageKind::Overlay); // EP drawing sheet: header, drawing
-        assert_eq!(kind(1843, 0.09), PageKind::Digital); // EP front page with a small figure
-        assert_eq!(kind(900, 0.3), PageKind::Digital); // text page with a figure
-        assert_eq!(kind(40, 1.0), PageKind::Overlay); // edrex: header over a scan
-        assert_eq!(kind(1277, 1.0), PageKind::Overlay); // edrex page with many edits
-        assert_eq!(kind(0, 1.0), PageKind::Scan);
-        assert_eq!(kind(0, 0.0), PageKind::Scan); // blank page
+        assert_eq!(kind(4427, 0.0, 0.0), PageKind::Digital); // EP description page
+        assert_eq!(kind(34, 0.58, 0.58), PageKind::Overlay); // EP drawing sheet: header, drawing
+        assert_eq!(kind(1843, 0.09, 0.09), PageKind::Digital); // EP front page with a small figure
+        assert_eq!(kind(900, 0.3, 0.3), PageKind::Digital); // text page with a figure
+        assert_eq!(kind(40, 1.0, 1.0), PageKind::Overlay); // edrex: header over a scan
+        assert_eq!(kind(1277, 1.0, 1.0), PageKind::Overlay); // edrex page with many edits
+        assert_eq!(kind(0, 1.0, 1.0), PageKind::Scan);
+        // JP B2 drawing sheet: four scanned figures, 12 % of the page each.
+        assert_eq!(kind(60, 0.12, 0.49), PageKind::Overlay);
+        assert_eq!(kind(0, 0.0, 0.0), PageKind::Scan); // blank page
     }
 
     #[test]

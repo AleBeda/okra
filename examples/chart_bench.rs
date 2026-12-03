@@ -15,7 +15,7 @@
 //! order, its figure tag, and the charts the writer would write, so `scripts/flowchart_score.py
 //! OUT` and `scripts/charts_score.py OUT` score them as they score okra's own output.
 use okra::pipeline::engines::Engines;
-use okra::pipeline::{chart_page, chartcache, txt::ChartRepair};
+use okra::pipeline::{chartcache, charts_on_sheet, txt::ChartRepair};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -97,7 +97,7 @@ fn main() -> anyhow::Result<()> {
                         continue;
                     };
                     let t1 = t0.elapsed();
-                    let chart = chart_page(
+                    let chart = charts_on_sheet(
                         sheet.patent,
                         &sheet.image,
                         &sheet.text,

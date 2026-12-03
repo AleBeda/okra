@@ -1,0 +1,8 @@
+flowchart TD
+    n300["300: Web Browser"]
+    n305["305: Web Server"]
+    n310["310: Map Vectors Database"]
+    n300 -->|HTTP Request| n305
+    n305 -->|Image| n300
+    n305 -->|DB Query| n310
+    n310 -->|Vectors| n305
