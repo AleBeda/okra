@@ -16,12 +16,13 @@ Patent work runs on PDFs that are hard to use as they come: scans without text, 
 
 ## Installation
 
-1. Download `okra-<version>-macos-arm64.zip` (Apple silicon Macs) or `okra-<version>-windows-x64.zip` from the [releases page](https://github.com/AleBeda/okra/releases).
-2. Unzip it anywhere, for example in your home folder. There is no installer and no administrator rights are needed; keep the folder's files together (okra finds its PDF engine, `tessdata/` and `models/` next to itself).
+1. Download `okra-<version>-macos-arm64.zip` (Apple silicon Macs), `okra-<version>-windows-x64.zip` or `okra-<version>-linux-x64.tar.gz` (experimental; x86-64 with glibc 2.35 or newer, e.g. Ubuntu 22.04) from the [releases page](https://github.com/AleBeda/okra/releases).
+2. Unzip it (Linux: `tar xzf`) anywhere, for example in your home folder. There is no installer and no administrator rights are needed; keep the folder's files together (okra finds its PDF engine, `tessdata/` and `models/` next to itself).
 3. First start:
    - **macOS:** files downloaded with a browser are quarantined, and macOS refuses to open unsigned programs. Remove the quarantine once, in the terminal: `xattr -dr com.apple.quarantine /path/to/the/okra/folder`.
    - **Windows:** if SmartScreen says it protected your PC, click *More info*, then *Run anyway* (or, before unzipping, right-click the zip → *Properties* → tick *Unblock*). On some PCs the first start takes several seconds while Windows checks the program.
-4. Start it from a terminal in that folder: `./okra` (macOS) or `okra` (Windows). A terminal window of at least 110 × 34 characters is best; okra asks for one and remembers the size. Windows Terminal ignores such requests: set *Launch size* in its profile settings (for example 120 × 40).
+   - **Linux:** nothing to do. The folder chooser (`o` in the UI) uses `zenity`; without it, okra asks you to type the folder's path.
+4. Start it from a terminal in that folder: `./okra` (macOS, Linux) or `okra` (Windows). A terminal window of at least 110 × 34 characters is best; okra asks for one and remembers the size. Windows Terminal ignores such requests: set *Launch size* in its profile settings (for example 120 × 40).
 
 To update, unzip the new version and use it instead; your settings and okra's memory of processed files stay where they are (see [Settings, state and log files](#settings-state-and-log-files)).
 
@@ -195,11 +196,11 @@ Options can come before or after the command: `okra --text md process X.pdf`. `p
 
 All plain files you can look at:
 
-| File | macOS | Windows |
-|---|---|---|
-| Settings (TOML, editable) | `~/Library/Application Support/okra/settings.toml` | `%APPDATA%\okra\settings.toml` |
-| State database (what was processed) | `~/Library/Application Support/okra/state.sqlite` | `%LOCALAPPDATA%\okra\state.sqlite` |
-| Log (plain text) | `okra.log` next to the state database | the same |
+| File | macOS | Windows | Linux |
+|---|---|---|---|
+| Settings (TOML, editable) | `~/Library/Application Support/okra/settings.toml` | `%APPDATA%\okra\settings.toml` | `~/.config/okra/settings.toml` (`$XDG_CONFIG_HOME`) |
+| State database (what was processed) | `~/Library/Application Support/okra/state.sqlite` | `%LOCALAPPDATA%\okra\state.sqlite` | `~/.local/share/okra/state.sqlite` (`$XDG_DATA_HOME`) |
+| Log (plain text) | `okra.log` next to the state database | the same | the same |
 
 - **Settings** are written by the UI when you change something. You can edit the file with any text editor while okra is not running; a missing entry takes its default. Entries: `dirs` (watched folders, highest priority first), `cores` (0 = all), `language`, `txt`, `md`, `md_name`, `mermaid`, `deskew`, `pdf_dir`, `orig_dir`, `txt_dir`, `md_dir`, and the UI's pane sizes and window size. `--settings FILE` uses another file.
 - **The state database** remembers each file by its content (and okra's outputs by theirs), with failures and dismissals. It is an SQLite file; `okra forget` is the safe way to change it. Deleting it makes okra forget everything (files okra converted are still skipped, by their marker). `--state FILE` or the `OKRA_STATE` variable uses another one.

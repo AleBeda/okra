@@ -1,10 +1,15 @@
-# okra
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo/okra-logo-dark.svg">
+    <img src="docs/logo/okra-logo-light.svg" alt="okra" height="72">
+  </picture>
+</h1>
 
 Automatic batch OCR for PDF files (mainly patent publications) that appear in monitored directories. Each processed `X.pdf` becomes a searchable PDF with the same name. A metadata-identical backup `X.ORIG.pdf` goes to an `ORIGINALS` folder next to it (configurable), and a plain-text `X.txt` (reading order, paragraph numbers kept, line numbers removed) is written next to it.
 
 Status: **early development**. See `docs/PROGRESS.md`.
 
-- Platforms: macOS 26, Windows 11 (user mode)
+- Platforms: macOS 26, Windows 11 (user mode), Linux x86-64 (experimental: glibc 2.35+, e.g. Ubuntu 22.04)
 - Languages: English (default), German, French, Japanese, Korean, Chinese (Simplified and Traditional)
 
 ## Performance
@@ -16,7 +21,7 @@ On scans of known text, okra reads 92–100% of the words correctly depending on
 The [user manual](docs/MANUAL.md) explains everything step by step, with screens: installation, the terminal UI, watched folders and patterns, outputs and options, the command line, and where okra keeps its settings and log.
 
 
-Download `okra-<version>-macos-arm64.zip` or `okra-<version>-windows-x64.zip` from the [releases](https://github.com/AleBeda/okra/releases), unzip it anywhere and run `okra` from that folder (no installer, no admin rights). The folder's `README.txt` explains the first start (macOS quarantine, Windows SmartScreen).
+Download `okra-<version>-macos-arm64.zip`, `okra-<version>-windows-x64.zip` or `okra-<version>-linux-x64.tar.gz` from the [releases](https://github.com/AleBeda/okra/releases), unpack it anywhere and run `okra` from that folder (no installer, no admin rights). The folder's `README.txt` explains the first start (macOS quarantine, Windows SmartScreen). On Linux the folder chooser needs `zenity`; without it, type the folder's path.
 
 ```
 okra                          # terminal UI: watch folders, progress, settings
@@ -25,7 +30,7 @@ okra watch DIR ...            # watch folders without the UI
 okra forget --all             # retry failed and dismissed files
 ```
 
-Settings are a TOML file you can edit (`~/Library/Application Support/okra/settings.toml`, `%APPDATA%\okra\settings.toml`). The terminal UI asks the terminal for a readable window and remembers its size; Windows Terminal ignores such requests, so set the size there under Settings → your profile → "Launch size" (e.g. 120 × 40).
+Settings are a TOML file you can edit (`~/Library/Application Support/okra/settings.toml`, `%APPDATA%\okra\settings.toml`, `~/.config/okra/settings.toml`). The terminal UI asks the terminal for a readable window and remembers its size; Windows Terminal ignores such requests, so set the size there under Settings → your profile → "Launch size" (e.g. 120 × 40).
 
 A plain-text log, `okra.log`, sits next to the state database (`~/Library/Application Support/okra/`, `%LOCALAPPDATA%\okra\`): for every file the folder it was found in, when it was detected, started and finished, how many pages were OCR'd or born-digital, dithering, the language and the files written.
 
