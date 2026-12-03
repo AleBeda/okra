@@ -8,11 +8,15 @@
 //! The expected files come from macOS on Apple silicon, where the comparison is exact. On
 //! other machines Tesseract's network computes with other SIMD instructions and reads a few
 //! characters differently (barcode noise, dot leaders), so there okra's markers and the
-//! mermaid charts must be the same and the words must agree to 99 % (ADR-0064).
+//! mermaid charts must be the same and the words must agree to 99 % (ADR-0064). On Linux
+//! (experimental) a document's chart count may differ by one: a borderline drawing read
+//! slightly differently there passes or fails the chart test (ADR-0096).
 
 /// The comparison is exact where the expected files were made.
 const EXACT: bool = cfg!(all(target_os = "macos", target_arch = "aarch64"));
 const MIN_WORD_F1: f64 = 0.99;
+/// How far a document's number of mermaid charts may differ from the expected one.
+const CHART_SLACK: usize = if cfg!(target_os = "linux") { 1 } else { 0 };
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -117,7 +121,7 @@ fn public_documents_match_their_expected_text() {
             if !EXACT && got != expected {
                 let f1 = word_f1(&got, &expected);
                 let (sg, se) = (structure(&got), structure(&expected));
-                if sg.1 != se.1 {
+                if sg.1.abs_diff(se.1) > CHART_SLACK {
                     failures.push(format!(
                         "{stem}.{ext}: {} mermaid charts, expected {}",
                         sg.1, se.1

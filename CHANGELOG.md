@@ -2,7 +2,7 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.8.0] — 2026-12-03
 ### Added
 - Linux (experimental): `okra-<version>-linux-x64.tar.gz` for x86-64 Linux with glibc 2.39 or newer (Ubuntu 24.04 and later, Debian 13, Fedora 40, and similar). Settings in `~/.config/okra`, state and log in `~/.local/share/okra`; the folder chooser uses `zenity` (without it, type the folder's path).
 - A logo on the README page.
