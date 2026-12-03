@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.7.6] — 2026-12-03
 ### Fixed
 - A PDF okra converted is recognised as such even after Acrobat saved it with comments: when Acrobat drops okra's marker (files with XMP metadata, such as PDF/A) okra recognises its own text layer, and a marker moved into compressed object streams is read from the PDF. Such files are no longer OCR'd again.
 - Flowcharts: arrowheads are recognised by their shape (the usual triangle and open styles), so more arrows point the right way.
