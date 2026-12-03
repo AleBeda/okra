@@ -10,3 +10,6 @@
 /spikes/*/bundle/
 /dist/
 __pycache__/
+
+# Set aside for the owner to delete (never committed)
+*.TO_BE_DELETED
