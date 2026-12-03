@@ -29,6 +29,9 @@ macOS: files downloaded with a browser are quarantined, and macOS refuses to ope
 Windows: if Windows says it protected your PC (SmartScreen), click "More info",
   then "Run anyway". Or before unzipping: right-click the zip, Properties,
   tick "Unblock".
+Linux (experimental; x86-64, glibc 2.35 or newer, e.g. Ubuntu 22.04): unpack with
+  tar xzf, run ./okra from the folder. The folder chooser (o in the UI) needs
+  zenity; without it, type the folder's path.
 
 Scanned pages are straightened, dark borders cropped, and laid out on US Letter
 (US documents) or A4 in the output PDF (setting "deskew", on by default; key w in
@@ -47,8 +50,10 @@ Settings and state
 Settings (folders, cores, language, outputs) are saved by the terminal UI:
   macOS   ~/Library/Application Support/okra/settings.toml
   Windows %APPDATA%\okra\settings.toml
+  Linux   ~/.config/okra/settings.toml ($XDG_CONFIG_HOME)
 Processed files are remembered in okra/state.sqlite in the local data folder
-(macOS ~/Library/Application Support, Windows %LOCALAPPDATA%). Next to it,
+(macOS ~/Library/Application Support, Windows %LOCALAPPDATA%, Linux
+~/.local/share or $XDG_DATA_HOME). Next to it,
 okra.log (plain text) records per file: the folder it was found in, when it was
 detected, started and finished, the pages OCR'd or born-digital, dithering, the
 language and the files written (renamed to okra.log.1 beyond 5 MB).

@@ -3,6 +3,9 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- Linux (experimental): `okra-<version>-linux-x64.tar.gz` for x86-64 Linux with glibc 2.35 or newer (Ubuntu 22.04 and later, and similar). Settings in `~/.config/okra`, state and log in `~/.local/share/okra`; the folder chooser uses `zenity` (without it, type the folder's path).
+
 ### Fixed
 - Japanese, Korean and Chinese publications whose text is born-digital but whose drawings are scanned images (JP: four drawings to a page): the drawings are now read, their figure labels (`【図９】`, `도면3`, `图5`) tagged `[[FIG. 9]]`, and flowcharts found in them, one chart per figure.
 - Flowcharts: a sheet with several figures gives one chart per figure, each after its own figure tag (`[[FIG. 11]]`).

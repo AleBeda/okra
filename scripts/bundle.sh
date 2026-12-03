@@ -2,7 +2,8 @@
 # Assembles the portable bundle (ADR-0023, ADR-0035) from a release build:
 #   okra[.exe], the pdfium library, tessdata/ (eng, deu, fra, osd), models/ (PaddleOCR),
 #   on Windows the Visual C++ runtime DLLs, README.txt, LICENSE, THIRD-PARTY-NOTICES.txt;
-# then archives it as dist/okra-<version>-<platform>.zip. Downloads are checked against
+# then archives it as dist/okra-<version>-<platform>.zip (Linux: .tar.gz, which keeps the
+# executable bit). Downloads are checked against
 # packaging/runtime.sha256. Needs: a `cargo build --release` first, curl, cargo-about.
 # Usage: scripts/bundle.sh            (the platform is the one it runs on)
 set -euo pipefail
@@ -11,6 +12,7 @@ version=$(awk -F'"' '/^version/{print $2; exit}' Cargo.toml)
 case "$(uname -s)-$(uname -m)" in
   Darwin-arm64) platform=macos-arm64 pkg=pdfium-mac-arm64.tgz lib=lib/libpdfium.dylib exe=okra ;;
   MINGW*|MSYS*) platform=windows-x64 pkg=pdfium-win-x64.tgz lib=bin/pdfium.dll exe=okra.exe ;;
+  Linux-x86_64) platform=linux-x64 pkg=pdfium-linux-x64.tgz lib=lib/libpdfium.so exe=okra ;;
   *) echo "unsupported platform: $(uname -s)-$(uname -m)" >&2; exit 1 ;;
 esac
 name=okra-$version-$platform
@@ -81,5 +83,11 @@ cp LICENSE "$b/LICENSE.txt"
 } > "$b/THIRD-PARTY-NOTICES.txt"
 
 rm -rf "${work:?}"
-(cd "$dist" && rm -f "$name.zip" && if [[ $platform == windows-x64 ]]; then 7z a -tzip -bso0 "$name.zip" "$name"; else ditto -c -k --keepParent "$name" "$name.zip"; fi)
-echo "$dist/$name.zip ($(du -h "$dist/$name.zip" | cut -f1))"
+if [[ $platform == linux-* ]]; then
+  archive=$name.tar.gz
+  (cd "$dist" && tar czf "$archive" "$name")
+else
+  archive=$name.zip
+  (cd "$dist" && rm -f "$archive" && if [[ $platform == windows-x64 ]]; then 7z a -tzip -bso0 "$archive" "$name"; else ditto -c -k --keepParent "$name" "$archive"; fi)
+fi
+echo "$dist/$archive ($(du -h "$dist/$archive" | cut -f1))"

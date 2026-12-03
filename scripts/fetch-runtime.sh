@@ -9,6 +9,7 @@ case "$(uname -s)-$(uname -m)" in
   Darwin-arm64) pkg=pdfium-mac-arm64.tgz lib=lib/libpdfium.dylib ;;
   Darwin-x86_64) pkg=pdfium-mac-x64.tgz lib=lib/libpdfium.dylib ;;
   Linux-x86_64) pkg=pdfium-linux-x64.tgz lib=lib/libpdfium.so ;;
+  Linux-aarch64) pkg=pdfium-linux-arm64.tgz lib=lib/libpdfium.so ;;
   MINGW*|MSYS*) pkg=pdfium-win-x64.tgz lib=bin/pdfium.dll ;;
   *) echo "unsupported platform" >&2; exit 1 ;;
 esac

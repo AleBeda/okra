@@ -55,6 +55,8 @@ fn temp_files(dir: &Path) -> Vec<String> {
 
 /// Old creation and modification times, as a file from an earlier download would have.
 fn age(p: &Path) {
+    // Linux cannot set a creation time: only the modification time is aged there.
+    #[cfg_attr(not(any(target_os = "macos", windows)), allow(unused_mut))]
     let mut t =
         FileTimes::new().set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(1_600_000_000));
     #[cfg(target_os = "macos")]

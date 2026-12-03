@@ -681,9 +681,10 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
                 Ok(Some(p)) => p.display().to_string(),
                 // Esc in the chooser means "no folder after all" (owner): no prompt.
                 Ok(None) => return true,
+                // No chooser (Linux without zenity): the folder is typed instead.
                 Err(e) => {
-                    v.message = format!("{e:#}");
-                    return true;
+                    v.message = format!("{e:#}; type the folder's path");
+                    String::new()
                 }
             };
             v.prompt = Some(Prompt::Dir {

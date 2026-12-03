@@ -68,7 +68,11 @@ pub fn pick_folder(start: Option<&Path>) -> Result<Option<PathBuf>> {
         }
         cmd.output()
     }
-    .context("cannot open the folder chooser")?;
+    .context(if cfg!(target_os = "macos") {
+        "cannot open the folder chooser"
+    } else {
+        "no folder chooser (install zenity)"
+    })?;
     // Cancel: AppleScript and zenity exit with an error.
     let chosen = String::from_utf8_lossy(&output.stdout).trim().to_string();
     if !output.status.success() || chosen.is_empty() {

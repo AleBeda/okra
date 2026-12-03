@@ -77,7 +77,16 @@ macro_rules! help_os_select {
 "
     };
 }
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+#[macro_export]
+macro_rules! help_os_select {
+    () => {
+        "- The mouse wheel scrolls the pane with the focus, ⇧+wheel pans it. To select
+  text with the mouse, hold ⇧ (Shift) while dragging.
+"
+    };
+}
+#[cfg(not(any(windows, target_os = "linux")))]
 #[macro_export]
 macro_rules! help_os_select {
     () => {
@@ -103,7 +112,25 @@ macro_rules! help_os_patterns {
 "
     };
 }
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+#[macro_export]
+macro_rules! help_os_patterns {
+    () => {
+        "- Monitored directories can be patterns: ~ for the home folder, foo* (names
+  beginning with foo), foo/* (one level under foo), foo/*/* (two levels),
+  foo/** (every folder inside foo, at any depth, but not foo itself), foo/**/
+  (the same, and foo itself). A trailing / matters only after **: for a plain
+  folder, foo and foo/ are the same. New folders that match are picked up
+  within 30 seconds.
+- Settings: okra/settings.toml in ~/.config ($XDG_CONFIG_HOME). State:
+  okra/state.sqlite in ~/.local/share ($XDG_DATA_HOME), with okra.log next to
+  it: per file the folder, when it was detected, started and finished, pages
+  OCR'd or born-digital, dithering, language and the files written.
+- The folder chooser (o, Ctrl+O) needs zenity; without it, type the folder.
+"
+    };
+}
+#[cfg(not(any(windows, target_os = "linux")))]
 #[macro_export]
 macro_rules! help_os_patterns {
     () => {
