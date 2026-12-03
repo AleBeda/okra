@@ -309,6 +309,40 @@ pub fn description(pages: &[PageContent]) -> Vec<String> {
         .collect()
 }
 
+/// A chart's figure, when the detector titled it with one (`title: FIG. 11`: one chart per
+/// figure on a sheet of several), and the chart without that title. The figure is written
+/// outside the chart, as its tag (owner: the figure number belongs to the outer level; a
+/// chart's title is its own reference number).
+fn figure_of_chart(m: &str) -> (Option<&str>, &str) {
+    let parsed = m.strip_prefix("---\ntitle: ").and_then(|r| {
+        let (title, rest) = r.split_once('\n')?;
+        let body = rest.strip_prefix("---\n")?;
+        title.starts_with("FIG. ").then_some((title, body))
+    });
+    match parsed {
+        Some((title, body)) => (Some(title), body),
+        None => (None, m),
+    }
+}
+
+/// A chart as written: its figure tag first, if it has one, then the mermaid block.
+fn chart_paragraphs(figure: Option<&str>, chart: String) -> Vec<Paragraph> {
+    let mut out = Vec::new();
+    if let Some(f) = figure {
+        out.push(Paragraph {
+            text: format!("[[{f}]]"),
+            markers: Vec::new(),
+            raw: false,
+        });
+    }
+    out.push(Paragraph {
+        text: format!("```mermaid\n{chart}```"),
+        markers: Vec::new(),
+        raw: true,
+    });
+    out
+}
+
 /// What the writer does to a chart the detector found, from the document's description:
 /// box words repaired (`repair::vocabulary`), box numbers checked against the numbers the
 /// description cites and arrows oriented by them (`repair::step_numbers`); sheets of
@@ -434,21 +468,17 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                     markers: std::mem::take(&mut pending),
                     raw: false,
                 });
-                let figure = layout
+                let sheet_figure = layout
                     .drawing
                     .as_ref()
                     .and_then(|d| d.figures.first())
                     .map(String::as_str);
-                for m in layout
-                    .flowcharts
-                    .iter()
-                    .filter_map(|m| repair.finish(m, figure))
-                {
-                    out.push(Paragraph {
-                        text: format!("```mermaid\n{m}```"),
-                        markers: Vec::new(),
-                        raw: true,
-                    });
+                for m in &layout.flowcharts {
+                    let (own, body) = figure_of_chart(m);
+                    let Some(chart) = repair.finish(body, own.or(sheet_figure)) else {
+                        continue;
+                    };
+                    out.extend(chart_paragraphs(own, chart));
                 }
             }
             PageContent::Layout(layout) => {
@@ -759,19 +789,14 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                 }
                 // A flowchart on a page that is not a drawing sheet (NPL): after the
                 // paragraph open at the end of the page, like a footnote.
-                for m in layout
-                    .flowcharts
-                    .iter()
-                    .filter_map(|m| repair.finish(m, None))
-                {
-                    notes.push((
-                        out.len() + usize::from(!cur.is_empty()),
-                        Paragraph {
-                            text: format!("```mermaid\n{m}```"),
-                            markers: Vec::new(),
-                            raw: true,
-                        },
-                    ));
+                for m in &layout.flowcharts {
+                    let (own, body) = figure_of_chart(m);
+                    let Some(chart) = repair.finish(body, own) else {
+                        continue;
+                    };
+                    for p in chart_paragraphs(own, chart) {
+                        notes.push((out.len() + usize::from(!cur.is_empty()), p));
+                    }
                 }
             }
             PageContent::Extracted(text) => {

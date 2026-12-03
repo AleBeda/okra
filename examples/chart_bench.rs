@@ -104,6 +104,7 @@ fn main() -> anyhow::Result<()> {
                         sheet.ink,
                         &mut engines,
                         sheet.lang,
+                        None,
                     );
                     if std::env::var_os("BENCH_TIMES").is_some() {
                         eprintln!(

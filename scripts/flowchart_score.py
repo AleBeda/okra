@@ -185,7 +185,8 @@ def score(ref_src, out_src):
     dir_ok = sum(1 for e in arrowed if frozenset(e) in lines_hit and e in directed)
     dir_n = sum(1 for e in arrowed if frozenset(e) in lines_hit
                 and (e in directed or (e[1], e[0]) in directed))
-    out_lab = [e for e, lab in out_e.items() if lab and frozenset(e) in ref_u]
+    # okra's labelled arrows between matched boxes (the right ones are among them).
+    out_lab = [e for e, lab in out_e.items() if lab]
     lab_ok = sum(1 for e in labelled if e in out_e and (out_e[e] or "").lower() == ref_e[e].lower())
     s["elements"] = {
         "boxes": (len(m), len(on), len(rn)),
@@ -236,8 +237,11 @@ def causes(ref_src, out_src, s, rn, on, m, tally, stem):
     for a, b, lab, _ in oe:
         if a in inv and b in inv:
             out_e[(inv[a], inv[b])] = lab
-    for a, b, lab, _ in re_:
+    for a, b, lab, d in re_:
         e = (a, b)
+        # A line without direction in the reference (plain, two-way) is found either way.
+        if not d and (b, a) in out_e:
+            continue
         if e not in out_e:
             add("arrow recall", "box at an end missing" if a not in m or b not in m else
                 "reversed" if (b, a) in out_e else "no line between found boxes")
@@ -249,8 +253,9 @@ def causes(ref_src, out_src, s, rn, on, m, tally, stem):
             elif out_e[e].lower() != lab.lower():
                 add("labels", "wrong label")
     ref_e = {(a, b) for a, b, _, _ in re_}
+    plain = {(b, a) for a, b, _, d in re_ if not d}
     for e in out_e:
-        if e not in ref_e:
+        if e not in ref_e and e not in plain:
             add("arrow precision", "reversed" if (e[1], e[0]) in ref_e else "arrow not in the drawing")
 
 

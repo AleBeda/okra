@@ -32,7 +32,7 @@ type Reply<T> = Sender<Result<T, String>>;
 enum Request {
     Info(PathBuf, Reply<Info>),
     Image(PathBuf, usize, Reply<GrayImage>),
-    ScanImage(PathBuf, usize, Reply<GrayImage>),
+    ScanImage(PathBuf, usize, u32, Reply<GrayImage>),
     Marks(PathBuf, usize, Reply<Vec<[f32; 4]>>),
     Rules(PathBuf, usize, Reply<Vec<[f32; 4]>>),
     Paths(
@@ -96,7 +96,13 @@ impl Render {
 
     /// Page `index` without its text and editing marks (an overlay page's scan), as `image`.
     pub fn scan_image(&self, path: &Path, index: usize) -> Result<GrayImage> {
-        self.ask(|r| Request::ScanImage(path.into(), index, r))
+        self.scan_image_at(path, index, DPI)
+    }
+
+    /// `scan_image` at `dpi` (drawings shrunk to a quarter page are read at twice the
+    /// resolution).
+    pub fn scan_image_at(&self, path: &Path, index: usize, dpi: u32) -> Result<GrayImage> {
+        self.ask(|r| Request::ScanImage(path.into(), index, dpi, r))
     }
 
     /// Page `index`'s visible text as stencils (`raster::text_masks`).
@@ -173,8 +179,8 @@ fn serve(rx: Receiver<Request>, ready: Sender<Result<(), String>>) {
                 });
                 let _ = reply.send(r.map_err(err));
             }
-            Request::ScanImage(path, index, reply) => {
-                let r = raster::render_scan_only(&pdfium, &path, index, DPI);
+            Request::ScanImage(path, index, dpi, reply) => {
+                let r = raster::render_scan_only(&pdfium, &path, index, dpi);
                 let _ = reply.send(r.map_err(err));
             }
             Request::TextMasks(path, index, reply) => {

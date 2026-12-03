@@ -5,7 +5,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 ## [Unreleased]
 ### Fixed
 - Japanese, Korean and Chinese publications whose text is born-digital but whose drawings are scanned images (JP: four drawings to a page): the drawings are now read, their figure labels (`【図９】`, `도면3`, `图5`) tagged `[[FIG. 9]]`, and flowcharts found in them, one chart per figure.
-- Flowcharts: a sheet with several figures gives one chart per figure, titled with its figure.
+- Flowcharts: a sheet with several figures gives one chart per figure, each after its own figure tag (`[[FIG. 11]]`).
+- Flowcharts: box numbers printed inside a box under its text, or beside it in small print, are found much more often.
+- Flowcharts: short arrows that OCR read as a "word" (`et`, `«—>`) are no longer erased, so many more connections in block diagrams are found; a line many boxes hang on without arrowheads is written as a bus.
+- Japanese drawings shrunk to a quarter page are read at twice the resolution: far more of their boxes and arrows are found.
 
 ## [0.7.6] — 2026-12-03
 ### Fixed

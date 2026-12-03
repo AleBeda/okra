@@ -1,4 +1,4 @@
-<!-- US5913228.pdf as text, by okra 0.7.5. [[page N]] marks where printed page N begins and [[col. N]] where printed column N begins; paragraphs and hyphenated words run on across them. [[drawing sheet N/M]] is a drawing sheet: its figures ([[FIG. N]]), its reference signs with the terms the description gives them, and its other words. [[claim N]] marks where claim N begins. [[claim tree]] before a claim set gives its dependencies (`1 ← 2, 3` means claims 2 and 3 refer back to claim 1; a claim never right of an arrow is independent). [[formula (N)]] marks a display formula (numbered N if printed): its line(s) are as read, so symbols, sub- and superscripts, fractions and roots may be missing or wrong; check the PDF. -->
+<!-- US5913228.pdf as text, by okra 0.7.6. [[page N]] marks where printed page N begins and [[col. N]] where printed column N begins; paragraphs and hyphenated words run on across them. [[drawing sheet N/M]] is a drawing sheet: its figures ([[FIG. N]]), its reference signs with the terms the description gives them, and its other words. [[claim N]] marks where claim N begins. [[claim tree]] before a claim set gives its dependencies (`1 ← 2, 3` means claims 2 and 3 refer back to claim 1; a claim never right of an arrow is independent). [[formula (N)]] marks a display formula (numbered N if printed): its line(s) are as read, so symbols, sub- and superscripts, fractions and roots may be missing or wrong; check the PDF. -->
 
 [[page 1]] AR D YO0 0l
 
@@ -85,8 +85,8 @@ v — ®
 
 ```mermaid
 flowchart TD
-    %% okra: uncertain machine reading of a flowchart drawing (13 boxes, 15 arrows); box texts are OCR, arrows may be missing or wrong, loops back are usually missing; check the drawing
-    b1{"star"}
+    %% okra: uncertain machine reading of a flowchart drawing (13 boxes, 16 arrows); box texts are OCR, arrows may be missing or wrong, loops back are usually missing; check the drawing
+    n802{"802: star"}
     n804["804: Receive Address Signal From System Bus"]
     n806["806: Extract Desired Bits for Admask( Operation"]
     n808["808: Extract Desired Bits ¢, Tagmask Operation"]
@@ -94,26 +94,27 @@ flowchart TD
     ns12["s12: Mask Out Undesired Bits with Tagmask"]
     n810["810: Invert Received Desired,Bits for AdmaskOperation"]
     b8["Mask Out Undesired Bits with Admask"]
-    b9{"Values of the Tagmask the Same as the Desired Bits of Step 812"}
-    n824{"824: ‘Admask the Same as the Desired Inverted Bits of"}
-    n826{"826: Are the Bit Values of the Admask the Same as the Desired Bits of Step"}
-    n1["Signal Non-Cacheable to Cache Controller Logic"]
-    b13["Signal Cacheable to Cache Controller Logic"]
-    b1 --> n804
+    n818{"818: Values of the Tagmask the Same as the Desired Bits of Step 812"}
+    n820{"820: ‘Admask the Same as the Desired Inverted Bits of"}
+    n822{"822: Are the Bit Values of the Admask the Same as the Desired Bits of Step"}
+    n824["824: Signal Non-Cacheable to Cache Controller Logic"]
+    n826["826: Signal Cacheable to Cache Controller Logic"]
+    n802 --> n804
     n804 --> n806
     n804 --> n808
+    n806 --> b5
     n806 --> n810
     n808 --> ns12
-    b5 --> b9
-    ns12 --> b9
+    b5 --> n818
+    ns12 --> n818
     n810 --> b8
-    b8 --> b9
-    b9 -->|No| n824
-    b9 -->|Yes| n826
-    n824 -->|No| n1
-    n824 -->|Yes| b13
-    n826 -->|No| n1
-    n826 -->|Yes| b13
+    b8 --> n818
+    n818 -->|No| n820
+    n818 -->|Yes| n822
+    n820 -->|No| n824
+    n820 -->|Yes| n826
+    n822 -->|No| n824
+    n822 -->|Yes| n826
 ```
 
 [[drawing sheet 9/9]] [[FIG. 8B]]. Other numerals: 828, 4, 830, 832, 838, 842, 9, 844, 846. Words: Extract Desired Index Bits From the Address Signal Use Index Bits Corresponding Tag Bits and Valid Bit Stored Tag RAM Extract Desired Tag Bits From Address Signal Bits From Address Signal the Same Tag Bits Stored Tag Signal Hit Signal Miss the Hit Signal and Signal Qualified Miss Yes Controller Logic Qualified Hit Controller Logic
@@ -127,10 +128,10 @@ flowchart TD
     n834{"834: Bits From Address Signal the Same as Tag Bits Stored in Tag"}
     n835{"835: 1S Valid Bit=1"}
     n838["838: Signal a Miss"]
-    b9["Signal a Hit"]
-    n844{"844: the Hit Signal and Cacheable Signal Asserted 9"}
+    n836["836: Signal a Hit"]
+    n840{"840: the Hit Signal and Cacheable Signal Asserted 9"}
     n842["842: Send Qualified _ Miss : to Cache Controller Logic"]
-    b12["Send Qualified Hit to Cache Controller Logic"]
+    n844["844: Send Qualified Hit to Cache Controller Logic"]
     n846(["846: >(Star)"])
     n828 --> n830
     n830 --> n832
@@ -138,11 +139,11 @@ flowchart TD
     n834 -->|Yes| n835
     n834 -->|No| n838
     n835 -->|No| n838
-    n835 -->|Yes| b9
-    n838 --> n844
-    b9 --> n844
-    n844 -->|No| n842
-    n844 -->|Yes| b12
+    n835 -->|Yes| n836
+    n838 --> n840
+    n836 --> n840
+    n840 -->|No| n842
+    n840 -->|Yes| n844
     n842 --> n846
 ```
 

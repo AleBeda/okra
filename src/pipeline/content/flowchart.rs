@@ -328,16 +328,45 @@ pub fn detect_with(
             }
         })
         .collect();
-    // Step numbers beside boxes (`804`, `S310`) become ids.
+    // Step numbers beside boxes (`804`, `S310`) become ids: the page's words, and the sparse
+    // reading's numbers where the page has no word (automatic segmentation drops small
+    // isolated numbers: US6061660 Fig. 8 had none of its ten).
+    let sparse: Vec<&Word> = if off("sparsenumbers") {
+        Vec::new()
+    } else {
+        arrow_labels
+            .iter()
+            .filter(|s| step_label(&s.text))
+            .filter(|s| {
+                let (cx, cy) = ((s.x0 + s.x1) / 2.0, (s.y0 + s.y1) / 2.0);
+                !words
+                    .iter()
+                    .any(|wd| cx >= wd.x0 && cx <= wd.x1 && cy >= wd.y0 && cy <= wd.y1)
+            })
+            .collect()
+    };
+    let mut sparse_used = vec![false; sparse.len()];
     for (k, n) in nodes.iter_mut().enumerate() {
-        let near = words
+        // (from the page's words, index, word)
+        let page = words
             .iter()
             .enumerate()
-            .filter(|(i, wd)| !used[*i] && step_label(&wd.text) && distance(&n.bbox, wd) < 140.0);
-        if let Some((i, wd)) =
-            near.min_by(|a, b| distance(&n.bbox, a.1).total_cmp(&distance(&n.bbox, b.1)))
+            .filter(|(i, wd)| !used[*i] && step_label(&wd.text) && distance(&n.bbox, wd) < 140.0)
+            .map(|(i, wd)| (true, i, *wd));
+        let extra = sparse
+            .iter()
+            .enumerate()
+            .filter(|(i, wd)| !sparse_used[*i] && distance(&n.bbox, wd) < 140.0)
+            .map(|(i, wd)| (false, i, *wd));
+        if let Some((own, i, wd)) = page
+            .chain(extra)
+            .min_by(|a, b| distance(&n.bbox, a.2).total_cmp(&distance(&n.bbox, b.2)))
         {
-            used[i] = true;
+            if own {
+                used[i] = true;
+            } else {
+                sparse_used[i] = true;
+            }
             let number = wd
                 .text
                 .trim_matches(|c: char| !c.is_alphanumeric())
@@ -346,6 +375,29 @@ pub fn detect_with(
             n.number = Some(number);
         } else {
             n.id = format!("b{}", k + 1);
+        }
+    }
+    // A number printed inside the box under its text (US11836240 Fig. 16, underlined) is read
+    // as the text's last word: it is the box's number (3–4 digits, or `S310`).
+    if !off("numberinbox") {
+        for n in nodes.iter_mut() {
+            let Some((head, last)) = n.text.rsplit_once(' ') else {
+                continue;
+            };
+            let last = last.trim_matches(|c: char| !c.is_alphanumeric());
+            let long = last.chars().filter(char::is_ascii_digit).count() >= 3;
+            if !(step_label(last) && long) {
+                continue;
+            }
+            match &n.number {
+                None => {
+                    n.id = format!("n{last}");
+                    n.number = Some(last.to_string());
+                    n.text = head.trim_end().to_string();
+                }
+                Some(k) if k == last => n.text = head.trim_end().to_string(),
+                _ => {}
+            }
         }
     }
     repair_step_numbers(&mut nodes);
@@ -402,7 +454,31 @@ pub fn detect_with(
             && bh < 3.0 * bw
             && bw < 25.0 * bh
     };
-    for wd in words.iter().filter(|wd| glyph_like(wd)) {
+    // Nor "words" OCR read from a short arrow (`et`, `|et»>` between a box and a bus:
+    // US11836240 Fig. 5): a straight run of ink across most of the word's width is a line,
+    // which letters don't have.
+    let line_through = |wd: &Word| {
+        let (x0, x1) = (wd.x0.max(0.0) as u32, (wd.x1 as u32).min(w));
+        let (y0, y1) = (wd.y0.max(0.0) as u32, (wd.y1 as u32).min(h));
+        let need = ((x1.saturating_sub(x0)) as f32 * LINE_THROUGH) as u32;
+        need >= 20
+            && (y0..y1).any(|y| {
+                let (mut run, mut best) = (0u32, 0u32);
+                for x in x0..x1 {
+                    if ink[(y * w + x) as usize] {
+                        run += 1;
+                        best = best.max(run);
+                    } else {
+                        run = 0;
+                    }
+                }
+                best >= need
+            })
+    };
+    for wd in words
+        .iter()
+        .filter(|wd| glyph_like(wd) && (off("arrowwords") || !line_through(wd)))
+    {
         let b = [
             wd.x0.max(0.0) as u32,
             wd.y0.max(0.0) as u32,
@@ -436,7 +512,7 @@ pub fn detect_with(
             .filter(|(wd, u)| !**u && label_word(&wd.text))
             .map(|(wd, _)| *wd)
             .collect();
-        cands.extend(arrow_labels.iter());
+        cands.extend(arrow_labels.iter().filter(|w| label_word(&w.text)));
         corner_labels(&mut edges, &nodes, &cands);
     }
     if !off("answers") {
@@ -522,6 +598,10 @@ pub fn detect_with(
 const SPUR: usize = 22;
 /// How near a line end must come to a box to connect to it, pixels.
 const ATTACH: u32 = OUTLINE + TOUCH + 8;
+/// Boxes on one line without arrowheads that make it a bus (on a chart without decisions).
+const HEADLESS_BUS: usize = 4;
+/// A "word" crossed by a straight run of ink over this share of its width is a line.
+const LINE_THROUGH: f32 = 0.7;
 /// A junction this close to a box (pixels beyond its white) touches it.
 const JUNCTION_TOUCH: u32 = OUTLINE + TOUCH;
 /// A line end joins another line it points at within this many pixels straight on (and
@@ -1290,7 +1370,17 @@ fn connect(
         let mut boxes: Vec<usize> = cs.iter().map(|c| c.node).collect();
         boxes.sort_unstable();
         boxes.dedup();
-        if boxes.len() >= 2 && cs.iter().all(|c| c.head) && (tops == 0 || tops == cs.len()) {
+        // Also a line many boxes hang on with hardly an arrowhead, on a chart without a
+        // decision: a block diagram's bus (US6061660 Fig. 1), where the top rule would make
+        // every box above point at every box below.
+        let headless_bus = !off("headlessbus")
+            && !has_decision
+            && boxes.len() >= HEADLESS_BUS
+            // (false heads where its stems meet boxes: at most half the ends)
+            && 2 * cs.iter().filter(|c| c.head || c.solid).count() <= cs.len();
+        if headless_bus
+            || (boxes.len() >= 2 && cs.iter().all(|c| c.head) && (tops == 0 || tops == cs.len()))
+        {
             let link = |from: usize, to: usize| Edge {
                 from,
                 to,
@@ -1784,6 +1874,12 @@ fn step_label(t: &str) -> bool {
     let t = t.trim_matches(|c: char| !c.is_alphanumeric());
     is_numeral(t)
         || (t.len() >= 3 && t.starts_with(['S', 's']) && t[1..].chars().all(|c| c.is_ascii_digit()))
+}
+
+/// A box's step number as printed beside it (`804`, `S310`): kept from the sparse reading
+/// with the arrow labels.
+pub fn number_word(t: &str) -> bool {
+    step_label(t)
 }
 
 /// A word that labels an arrow out of a decision: `Yes`, `No`, `Y`, `N`, `True`, `False`.

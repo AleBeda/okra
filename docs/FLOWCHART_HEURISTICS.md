@@ -2,7 +2,7 @@
 
 A record of every heuristic tried for reading flowcharts and block diagrams from drawings, in
 the order tried, with its measured effect and whether it was kept (owner, 2026-12-03). Compiled
-from the decision records (ADR-0042 … ADR-0093) and the measurements made at the time; no new
+from the decision records (ADR-0042 … ADR-0094) and the measurements made at the time; no new
 tests. Keep it up to date: add a row for every heuristic tried, kept or not.
 
 ## How effects were measured
@@ -102,6 +102,13 @@ adds about 20 % to the regression's time (chart sheets only).
 | 58 | 12-03 | **CJK figure labels** (`図`, `도면`, `图`, `圖`, full-width digits) | Figure tags on JP, KR, CN, TW, HK drawing sheets | Kept |
 | 59 | 12-03 | A CJK document's scan-and-text page keeps the document's language | Two JP sheets no longer OCR'd as English | Kept |
 | 60 | 12-03 | **One chart per figure** on sheets with several labelled figures (regions by column and from label to label; CJK labels head their figure, others sit under it) | JP7674683B2: 13 charts (0 before); chart set flow 43 → 48/50; corpus 31 charts gained, 2 lost; US12008727 Fig. 3 no longer mixed with Fig. 4 | Kept |
+
+| 61 | 12-03 | Figure written as a tag before its chart, not as its title (owner: the figure belongs to the outer level) | Output format only | Kept |
+| 62 | 12-03 | **A number inside the box under its text** (read as the text's last word) is the box's number | References (22): numbers 62.1 → 75.9 % with #63, texts 72.2 → 75.6 % | Kept |
+| 63 | 12-03 | **Box numbers from the sparse reading** where the page has no word (small isolated numbers beside boxes) | (with #62) | Kept |
+| 64 | 12-03 | **JP figures read at twice the resolution** (page rendered at 600 dpi, each figure OCR'd there) | JP7674683B2: boxes 86 → 214, arrows 83 → 152, charts 13 → 16; 2.5× slower on such pages | Kept |
+| 65 | 12-03 | **Short arrows OCR read as words kept** (a straight run of ink across 70 % of the "word" makes it a line) | References: line R 71.5 → 83.5 %, P 95.9 → 96.4 % | Kept |
+| 66 | 12-03 | **Headless buses** on charts without decisions (≥ 4 boxes, at most half the ends with a head) | No score change; US6061660 Fig. 1 reads as a bus | Kept |
 
 **Reference set extended on 2026-12-03 (owner):** seven charts from the chart set (three block
 diagrams), 22 in all, spot-checked by the owner (two-way arrows `<-->`, dashed lines, outcomes

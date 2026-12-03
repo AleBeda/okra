@@ -234,6 +234,7 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
                     flowchart::INK_RENDERED,
                     engines,
                     plan.language.lang,
+                    None,
                 )?
                 .into_iter()
                 .collect();
@@ -420,6 +421,7 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         layout.drawing = None;
     }
     if plan.mermaid {
+        let figure_labels = own_labels.len();
         let with_labels;
         let chart_text = if own_labels.is_empty() {
             &text
@@ -431,10 +433,30 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
             with_labels = t;
             &with_labels
         };
-        layout.flowcharts =
-            flowchart_on(plan, index, &layout, &image, chart_text, 128, engines, lang)?
-                .into_iter()
-                .collect();
+        // JP drawing sheets (figures shrunk to a quarter page, under the PDF's own labels):
+        // the page also rendered at twice the resolution for reading its figures.
+        let hires = if kind == PageKind::Overlay
+            && !lang.is_latin()
+            && figure_labels >= 2
+            && !flowchart::off("hires")
+        {
+            Some(render.scan_image_at(path, index, 2 * DPI)?)
+        } else {
+            None
+        };
+        layout.flowcharts = flowchart_on(
+            plan,
+            index,
+            &layout,
+            &image,
+            chart_text,
+            128,
+            engines,
+            lang,
+            hires.as_ref(),
+        )?
+        .into_iter()
+        .collect();
     }
     let normalized = normalized.map(|image| {
         Box::new(Normalized {
@@ -736,6 +758,7 @@ fn flowchart_on(
     ink: u8,
     engines: &mut Engines,
     lang: Lang,
+    hires: Option<&image::GrayImage>,
 ) -> Result<Vec<String>> {
     let patent = plan.kind.patent() && (layout.drawing.is_some() || layout.evidence.figure_line);
     let npl = plan.kind.npl() && npl_figure(layout);
@@ -753,12 +776,13 @@ fn flowchart_on(
         };
         chartcache::save_sheet(dir, &chartcache::doc_key(&plan.path), index, &sheet);
     }
-    charts_on_sheet(patent, image, text, ink, engines, lang)
+    charts_on_sheet(patent, image, text, ink, engines, lang, hires)
 }
 
 /// The charts on a sheet: one per figure when the sheet has several labelled figures (JP
 /// publications put four drawings on every page, a quarter each; US sheets often two), each
 /// read in its own region and titled with its figure; else the sheet's one chart.
+#[allow(clippy::too_many_arguments)]
 pub fn charts_on_sheet(
     patent: bool,
     image: &image::GrayImage,
@@ -766,6 +790,7 @@ pub fn charts_on_sheet(
     ink: u8,
     engines: &mut Engines,
     lang: Lang,
+    hires: Option<&image::GrayImage>,
 ) -> Result<Vec<String>> {
     let regions = if flowchart::off("figures") {
         Vec::new()
@@ -779,6 +804,22 @@ pub fn charts_on_sheet(
     }
     let mut out = Vec::new();
     for (figure, [x0, y0, x1, y1]) in regions {
+        // Drawings shrunk to a quarter page (JP): each figure read at twice the resolution,
+        // from the page rendered so, and OCR'd again there: at that scale it is a full-page
+        // drawing at 300 dpi, the scale the chart heuristics are made for.
+        if let Some(hi) = hires {
+            let f = hi.width() as f32 / image.width() as f32;
+            let s = |v: u32| (v as f32 * f) as u32;
+            let (hx0, hy0) = (s(x0), s(y0));
+            let (hw, hh) = (s(x1).min(hi.width()) - hx0, s(y1).min(hi.height()) - hy0);
+            let crop = image::imageops::crop_imm(hi, hx0, hy0, hw, hh).to_image();
+            let mut read = engines.recognize(lang, &crop, DPI)?;
+            fixups::ocr(&mut read);
+            if let Some(m) = chart_page(patent, &crop, &read, ink, engines, lang)? {
+                out.push(format!("---\ntitle: {figure}\n---\n{m}"));
+            }
+            continue;
+        }
         let crop = image::imageops::crop_imm(image, x0, y0, x1 - x0, y1 - y0).to_image();
         let (fx, fy) = (x0 as f32, y0 as f32);
         let words_in = |l: &ocr::Line| -> ocr::Line {
@@ -909,21 +950,22 @@ pub fn chart_page(
     // Arrow labels (`Yes`, `No`): small isolated words the page's automatic segmentation
     // drops; sparse mode finds them (US8676707 sheet 2: 1 of 6 found, then 6 of 6). They
     // only label arrows: never box text.
-    let sparse_labels =
-        |engines: &mut Engines, image: &image::GrayImage| -> Result<Vec<ocr::Word>> {
-            Ok(engines
-                .recognize_sparse(lang, image, DPI)?
-                .map(|sparse| {
-                    sparse
-                        .paragraphs
-                        .into_iter()
-                        .flat_map(|p| p.lines)
-                        .flat_map(|l| l.words)
-                        .filter(|w| flowchart::label_word(&w.text))
-                        .collect()
-                })
-                .unwrap_or_default())
-        };
+    let sparse_labels = |engines: &mut Engines,
+                         image: &image::GrayImage|
+     -> Result<Vec<ocr::Word>> {
+        Ok(engines
+            .recognize_sparse(lang, image, DPI)?
+            .map(|sparse| {
+                sparse
+                    .paragraphs
+                    .into_iter()
+                    .flat_map(|p| p.lines)
+                    .flat_map(|l| l.words)
+                    .filter(|w| flowchart::label_word(&w.text) || flowchart::number_word(&w.text))
+                    .collect()
+            })
+            .unwrap_or_default())
+    };
     let labels = sparse_labels(engines, image)?;
     let mut found = flowchart::detect_with(image, text, ink, &labels);
     // A chart drawn sideways on an upright sheet (the header reads upright, so the page is

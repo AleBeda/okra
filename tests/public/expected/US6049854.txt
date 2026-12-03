@@ -1,4 +1,4 @@
-<!-- US6049854.pdf as text, by okra 0.7.5. [[page N]] marks where printed page N begins and [[col. N]] where printed column N begins; paragraphs and hyphenated words run on across them. [[drawing sheet N/M]] is a drawing sheet: its figures ([[FIG. N]]), its reference signs with the terms the description gives them, and its other words. [[claim N]] marks where claim N begins. [[claim tree]] before a claim set gives its dependencies (`1 ← 2, 3` means claims 2 and 3 refer back to claim 1; a claim never right of an arrow is independent). [[formula (N)]] marks a display formula (numbered N if printed): its line(s) are as read, so symbols, sub- and superscripts, fractions and roots may be missing or wrong; check the PDF. -->
+<!-- US6049854.pdf as text, by okra 0.7.6. [[page N]] marks where printed page N begins and [[col. N]] where printed column N begins; paragraphs and hyphenated words run on across them. [[drawing sheet N/M]] is a drawing sheet: its figures ([[FIG. N]]), its reference signs with the terms the description gives them, and its other words. [[claim N]] marks where claim N begins. [[claim tree]] before a claim set gives its dependencies (`1 ← 2, 3` means claims 2 and 3 refer back to claim 1; a claim never right of an arrow is independent). [[formula (N)]] marks a display formula (numbered N if printed): its line(s) are as read, so symbols, sub- and superscripts, fractions and roots may be missing or wrong; check the PDF. -->
 
 [[page 1]] AR DM YA US006049854A
 
@@ -46,15 +46,15 @@ VIRTUAL 1-08 VISIBLE | 324 | VISIBLE 208 VIRTUAL MEMORY PAGE PHYSICAL | } PHYSIC
 ```mermaid
 flowchart TD
     %% okra: uncertain machine reading of a flowchart drawing (6 boxes, 2 arrows, boxes 2 without an arrow, 2 without readable text); box texts are OCR, arrows may be missing or wrong, loops back are usually missing; check the drawing
-    subgraph n100["100: 0S 100"]
-        b2["0S 102"]
-        b3["OTHER APPLICATIONS 122"]
-        b4["104"]
+    subgraph n100["100: 0S"]
+        n102["102: 0S"]
+        n122["122: OTHER APPLICATIONS"]
+        n104["104: 104"]
     end
-    b5["b5"]
+    n110["110"]
     b11["b11"]
-    b2 --> b4
-    b11 --> b5
+    n102 --> n104
+    b11 --> n110
 ```
 
 [[drawing sheet 2/11]] Reference signs: 136 physical memory unit; 134 upper address memory block. Other numerals: 152, 128. Words: MEMORY LOWER UPPER
@@ -72,23 +72,39 @@ flowchart TD
 ```mermaid
 flowchart TD
     %% okra: uncertain machine reading of a flowchart drawing (9 boxes, 3 arrows, boxes 3 without an arrow); box texts are OCR, arrows may be missing or wrong, loops back are usually missing; check the drawing
-    b1["2-08 302"]
-    b2["1-08 300"]
+    n302["302: 2-08"]
+    n300["300: 1-08"]
     n11["2-0S VIRTUAL MEMORY MAP 314"]
-    b4["1-08 VIRTUAL MEMORY MAP 304"]
+    n304["304: 1-08 VIRTUAL MEMORY MAP"]
     n312["312: 108 VISIBLE PHYSICAL ADDRESS 308"]
     n320["320: 208 VISIBLE PHYSICAL | Aonees 318"]
     b8(["i"])
-    b11["105 PAGE TABLE 306"]
+    n306["306: 105 PAGE TABLE"]
     b14[".05 pagE TABLE 31"]
-    b1 --> n11
-    b2 --> b4
+    n302 --> n11
+    n300 --> n304
     n320 --> b8
 ```
 
 [[drawing sheet 8/11]] Reference signs: 402 address translator; 200 bus; 410 control line; 400 originator detector. Other numerals: 20. Words: ADDRESS TRANSLATOR ORIGINATOR DETECTOR
 
 [[drawing sheet 9/11]] Reference signs: 412 signal line; 408 line; 418 peripheral detector. Other numerals: 4, 16, 1a. Words: All PERIPHERAL DETECTOR
+
+```mermaid
+flowchart TD
+    %% okra: uncertain machine reading of a flowchart drawing (6 boxes, 4 arrows, boxes 2 without an arrow); box texts are OCR, arrows may be missing or wrong, loops back are usually missing; check the drawing
+    b1["Al"]
+    b2["All"]
+    n4["4: PERIPHERAL DETECTOR 418"]
+    b4["Bl"]
+    b5["Bll"]
+    b6["Blll"]
+    bus1(("bus1"))
+    n4 --- bus1
+    b4 --- bus1
+    b5 --- bus1
+    b6 --- bus1
+```
 
 [[drawing sheet 10/11]] Reference signs: 202 processor; 108 physical memory unit; 300 first operating system; 200 bus; 222 physical memory subsystem; 204 processor; 302 second operating system; 404 line; 324a physical memory map portion; 410 control line; 406 line; 324b physical memory map portion; 5 prior art system. Other numerals: 208, 1. Words: PROCESSOR PROCESSOR PHYSICAL MEMORY MAP ORIGINATOR ADDRESS DETECTOR TRANSLATOR
 
