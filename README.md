@@ -1,9 +1,4 @@
-<h1>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/logo/okra-logo-dark.svg">
-    <img src="docs/logo/okra-logo-light.svg" alt="okra" height="72">
-  </picture>
-</h1>
+<h1><img src="docs/logo/okra-logo.svg" alt="okra" height="72"></h1>
 
 Automatic batch OCR for PDF files (mainly patent publications) that appear in monitored directories. Each processed `X.pdf` becomes a searchable PDF with the same name. A metadata-identical backup `X.ORIG.pdf` goes to an `ORIGINALS` folder next to it (configurable), and a plain-text `X.txt` (reading order, paragraph numbers kept, line numbers removed) is written next to it.
 

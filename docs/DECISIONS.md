@@ -729,3 +729,6 @@ Step 2 of the drawing work (ADR-0041). Pure Rust, no model (a multimodal model i
 - **Result** (corpus, 140 files): changes only in three chemistry documents: US 2010/0282467 A1 (≈ 230 labels: `R¹`–`R⁵`, `R¹⁰`, `R¹⁴`, `Q⁴`), WO2005011681A1 (≈ 120: `R¹`–`R¹⁰`, `Q¹`, `Q²`), US12304903B2 (15 × `R₅`). Checked on the page images (≈ 40 labels, both documents): no wrong digit; the formulas read consistently with the documents' own definitions. Public set: the US 2010/0282467 A1 excerpt re-blessed (labels only).
 - **Known:** where OCR dropped the superscript from the word (`R is` for `R⁵ is`), or a glyph is not read surely (`R®` left for `R⁹`), the label stays as read (WO2005011681A1: 17 left); `S(O)₂` still open.
 
+## ADR-0098 — One logo for light and dark backgrounds · Accepted · 2026-12-03 (owner)
+- Supersedes ADR-0095's light and dark logo pair. GitHub's `<picture>` switch follows the device's colour scheme, not GitHub's theme, so with GitHub dark on a light device (and in some apps) the light version showed: dark lettering on a dark page (contrast 1.3 : 1, owner: barely visible). One file, `docs/logo/okra-logo.svg`, with grey-green lettering `#6f8a69` (owner's choice of two): contrast 3.8 : 1 on white, 5.0 : 1 on GitHub's dark background; the mark unchanged.
+
