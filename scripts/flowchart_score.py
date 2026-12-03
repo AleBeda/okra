@@ -125,6 +125,23 @@ def score(ref_src, out_src):
     s["arrows"] = (len(hit), len(out_e), len(ref_e))
     labelled = [e for e, lab in ref_e.items() if lab]
     s["labels"] = (sum(1 for e in labelled if e in out_e and out_e[e].lower() == ref_e[e].lower()), len(labelled))
+    # Per element (owner): boxes, lines whatever their direction, the direction of the
+    # lines found (arrowheads), labels; each as (hits, okra's count, the reference's count).
+    ref_u = {frozenset(e) for e in ref_e if e[0] != e[1]}
+    out_u = {frozenset(e) for e in out_e if e[0] != e[1]}
+    lines_hit = ref_u & out_u
+    directed = {(inv[a], inv[b]) for a, b, _, d in oe if d and a in inv and b in inv}
+    dir_ok = sum(1 for e in ref_e if frozenset(e) in lines_hit and e in directed)
+    dir_n = sum(1 for e in ref_e if frozenset(e) in lines_hit
+                and (e in directed or (e[1], e[0]) in directed))
+    out_lab = [e for e, lab in out_e.items() if lab and frozenset(e) in ref_u]
+    lab_ok = sum(1 for e in labelled if e in out_e and (out_e[e] or "").lower() == ref_e[e].lower())
+    s["elements"] = {
+        "boxes": (len(m), len(on), len(rn)),
+        "lines": (len(lines_hit), len(out_u), len(ref_u)),
+        "direction": (dir_ok, dir_n, dir_n),
+        "labels": (lab_ok, len(out_lab), len(labelled)),
+    }
     s["right"] = (
         s["boxes"][0] == s["boxes"][1]
         and s["extra"] == 0
@@ -236,6 +253,10 @@ def main():
                 got = f"{on[o][0]}: {on[o][1]}" if o else "—"
                 if not o or on[o][0] != num or words(on[o][1]) != words(t):
                     print(f"      {num}: {t}\n   -> {got}")
+        for k, v in s["elements"].items():
+            acc = tot.setdefault("elements", {}).setdefault(k, [0, 0, 0])
+            for i in range(3):
+                acc[i] += v[i]
         for k in ("boxes", "number", "text", "labels"):
             tot[k][0] += s[k][0]
             tot[k][1] += s[k][1]
@@ -249,6 +270,11 @@ def main():
         f"{'TOTAL':24} {pct(*tot['boxes']):>7} {tot['extra']:>5} {pct(*tot['number']):>7} {pct(*tot['text']):>7}"
         f" {pct(a[0], a[1]):>8} {pct(a[0], a[2]):>8} {pct(*tot['labels']):>7}  {tot['right'][0]}/{tot['right'][1]}"
     )
+    el = tot["elements"]
+    print("\nper element      precision   recall")
+    for k in ("boxes", "lines", "direction", "labels"):
+        h, o, r = el[k]
+        print(f"  {k:12} {pct(h, o):>11} {pct(h, r):>8}   ({h} right; okra {o}, reference {r})")
     if tally is not None:
         print_causes(tally, tot)
 

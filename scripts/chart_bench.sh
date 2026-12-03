@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# The chart stage alone on the captured sheets (ADR-0087), then both scores: the reference
-# charts (with the failure table) and chart detection on the owner's chart set. Minutes, not
+# The chart stage alone on the captured sheets (ADR-0087), then the scores: the reference
+# charts (per chart, per element, the failure table), chart detection on the owner's chart set,
+# and the outgoing-arrow rule on every flowchart (scripts/chart_rules.py). Minutes, not
 # the 36 of scripts/regress.sh, which stays the check before a commit.
 #
 # Capture once (and again after changes before the chart stage: OCR, layout, the page turn):
@@ -19,3 +20,4 @@ if [[ -d $B/out ]]; then mv "$B/out" "$B/out-$(date +%Y%m%d-%H%M%S).TO_BE_DELETE
 OKRA_OCR_CACHE=$PWD/$B/ocr "$EX/chart_bench" "$B/charts" "$B/out" "${1:-}"
 python3 scripts/flowchart_score.py "$B/out" --causes
 python3 scripts/charts_score.py "$B/out"
+python3 scripts/chart_rules.py "$B/out"
