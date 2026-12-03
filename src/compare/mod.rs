@@ -8,6 +8,7 @@
 
 pub mod align;
 pub mod clean;
+pub mod html;
 pub mod report;
 pub mod structure;
 

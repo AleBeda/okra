@@ -244,7 +244,7 @@ enum Command {
     /// markup are counted but not compared, the words are aligned so that a difference stays
     /// local, and each difference is listed with its page and context. --summary prints only
     /// the summary: paragraph numbers and claims on each side, furniture, agreement and the
-    /// differences by kind.
+    /// differences by kind; --html FILE writes it as a page with charts.
     Compare {
         /// The first text (usually okra's .txt or .md).
         first: PathBuf,
@@ -253,6 +253,9 @@ enum Command {
         /// Print only the summary, not the differences.
         #[arg(long)]
         summary: bool,
+        /// Also write the summary as an HTML page with charts and the list of differences.
+        #[arg(long, value_name = "FILE")]
+        html: Option<PathBuf>,
     },
     /// Forget files in the state database, so failed and dismissed ones are retried.
     ///
@@ -464,8 +467,13 @@ fn main() -> Result<()> {
             first,
             second,
             summary,
+            html,
         }) => {
             let c = okra::compare::compare(&first, &second)?;
+            if let Some(path) = &html {
+                std::fs::write(path, okra::compare::html::page(&c))
+                    .with_context(|| format!("cannot write {}", path.display()))?;
+            }
             if !summary {
                 print!("{}", okra::compare::report::differences(&c));
                 println!();

@@ -158,6 +158,13 @@ pub fn differences(c: &Comparison) -> String {
 
 /// `… before [differing words] after …`, the differing words cut to 30 for long passages.
 pub fn context(toks: &[Token], r: &std::ops::Range<usize>) -> String {
+    let (before, mid, after) = context_parts(toks, r);
+    format!("… {before} [{mid}] {after} …")
+}
+
+/// The words before a difference, the differing words (a long passage cut to its ends) and
+/// the words after.
+pub fn context_parts(toks: &[Token], r: &std::ops::Range<usize>) -> (String, String, String) {
     let words = |r: std::ops::Range<usize>| {
         toks[r]
             .iter()
@@ -177,7 +184,7 @@ pub fn context(toks: &[Token], r: &std::ops::Range<usize>) -> String {
     } else {
         words(r.clone())
     };
-    format!("… {before} [{mid}] {after} …")
+    (before, mid, after)
 }
 
 /// `114, 0001–0114` and what is wrong with it.
