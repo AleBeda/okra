@@ -10,6 +10,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - Flowcharts: arrowheads a chart's generic head shapes fit only loosely are found by the shape of the chart's own heads.
 - Block diagrams with two arrows side by side between boxes (a request and its response) are recognised as charts.
 - Flowcharts: branches, merges and crossing lines drawn with a small gap before the line they join now give their arrows.
+- Flowcharts: a decision's answers are completed (one arrow labelled `Yes` makes the other `No`), read from next to the corner an arrow leaves, and a decision asking again (`No` back to itself) keeps its arrow: about twice as many labelled arrows.
 - Flowcharts: decisions are found by their four slanted sides, also when their text cuts them up or a loop beside them encloses white space; a loop coming back into the line just under a box now gives its arrows.
 - Flowcharts and block diagrams drawn sideways on an upright sheet (the header reads upright, the figure is turned) are read turned.
 - Block diagrams in scans: a box drawn around other boxes (a device and its parts) is written as a Mermaid subgraph holding them; a bus line many boxes connect to is a node of its own; arrows with heads at both ends link their boxes without a direction. A bus never gets a label of stray text, and an arrow ending just outside a device box joins the device, not a part inside it.

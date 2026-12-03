@@ -427,6 +427,21 @@ pub fn detect_with(
     edges.extend(floating_arrows(&rest, w, h, &nodes, &edges));
     edges.sort_by_key(|e| (e.from, e.to));
     edges.dedup_by_key(|e| (e.from, e.to));
+    if !off("corners") {
+        // Label words: the page's own (not used for box text or numbers) and the sparse
+        // reading's.
+        let mut cands: Vec<&Word> = words
+            .iter()
+            .zip(&used)
+            .filter(|(wd, u)| !**u && label_word(&wd.text))
+            .map(|(wd, _)| *wd)
+            .collect();
+        cands.extend(arrow_labels.iter());
+        corner_labels(&mut edges, &nodes, &cands);
+    }
+    if !off("answers") {
+        complete_answers(&mut edges, &nodes);
+    }
     // Boxes with neither text nor edges (circled connector letters, stray loops) go.
     // Off-page connectors (a small circle with one letter: `A`, `B`) are no steps: they go
     // with their arrows.
@@ -1342,9 +1357,17 @@ fn connect(
             n.dedup();
             n.len() == 2
         };
+        // A decision asking again (`No` back to itself, US8676707 Fig. 3: 314, 318): its
+        // network leaves it on one side and comes back into it on another.
+        let again = |f: usize| {
+            !off("selfloop")
+                && nodes[f].shape == Shape::Diamond
+                && cs.iter().any(|c| c.node == f && target(c))
+                && cs.iter().any(|c| c.node == f && !target(c))
+        };
         for &f in &sources {
             for &t in &targets {
-                if f != t {
+                if f != t || again(f) {
                     let label = (nodes[f].shape == Shape::Diamond)
                         .then(|| {
                             edge_label(words, used, &pixels, &nodes[f].bbox).or_else(|| {
@@ -1369,6 +1392,127 @@ fn connect(
         rescue(&mut edges, &sourceless, &dangling, nodes);
     }
     (edges, hubs)
+}
+
+/// How far (pixels) from the corner an arrow leaves a decision its label may lie.
+const CORNER_LABEL: f32 = 130.0;
+
+/// A decision's unlabelled outgoing arrows labelled by the answer word next to the corner
+/// they leave from (below for a target below, else the side towards the target), when exactly
+/// one such word is near that corner and no other of the decision's arrows has it.
+fn corner_labels(edges: &mut [Edge], nodes: &[Node], cands: &[&Word]) {
+    for (k, n) in nodes.iter().enumerate() {
+        if n.shape != Shape::Diamond {
+            continue;
+        }
+        let b = n.bbox;
+        let (cx, cy) = ((b[0] + b[2]) as f32 / 2.0, (b[1] + b[3]) as f32 / 2.0);
+        let out: Vec<usize> = (0..edges.len())
+            .filter(|&i| edges[i].from == k && edges[i].directed && edges[i].to != k)
+            .collect();
+        for &i in &out {
+            // A loop back to the decision itself leaves from a corner its target doesn't
+            // tell: the opposite answer labels it (`complete_answers`).
+            if edges[i].label.is_some() || edges[i].to == k {
+                continue;
+            }
+            let t = nodes[edges[i].to].bbox;
+            let tx = (t[0] + t[2]) as f32 / 2.0;
+            // The corner the arrow leaves from.
+            let corner = if t[1] as f32 > cy && (tx - cx).abs() < (b[2] - b[0]) as f32 {
+                (cx, b[3] as f32)
+            } else if tx < cx {
+                (b[0] as f32, cy)
+            } else {
+                (b[2] as f32, cy)
+            };
+            let near: Vec<&&Word> = cands
+                .iter()
+                .filter(|wd| {
+                    let (wx, wy) = ((wd.x0 + wd.x1) / 2.0, (wd.y0 + wd.y1) / 2.0);
+                    (wx - corner.0).hypot(wy - corner.1) <= CORNER_LABEL
+                })
+                .collect();
+            let word = |wd: &Word| {
+                wd.text
+                    .trim_matches(|c: char| !c.is_alphanumeric())
+                    .to_string()
+            };
+            let mut texts: Vec<String> = near.iter().map(|wd| word(wd)).collect();
+            texts.sort_by_key(|t| t.to_lowercase());
+            texts.dedup_by_key(|t| t.to_lowercase());
+            let [ref l] = texts[..] else { continue };
+            let taken = out.iter().any(|&j| {
+                edges[j]
+                    .label
+                    .as_deref()
+                    .is_some_and(|m| m.eq_ignore_ascii_case(l))
+            });
+            if !taken {
+                edges[i].label = Some(l.clone());
+            }
+        }
+    }
+}
+
+/// A decision's two answers (owner: a decision has one outgoing arrow per answer): when it
+/// has exactly two outgoing arrows and one carries an answer (`Yes`, `N`, `True` …), the other
+/// gets the opposite, written the same way (`No`, `Y`, `False`); the sparse reading often
+/// finds one of the two labels only.
+fn complete_answers(edges: &mut [Edge], nodes: &[Node]) {
+    let opposite = |l: &str| -> Option<String> {
+        let pairs = [("yes", "no"), ("y", "n"), ("true", "false")];
+        let low = l.to_lowercase();
+        let other = pairs.iter().find_map(|&(a, b)| {
+            if low == a {
+                Some(b)
+            } else if low == b {
+                Some(a)
+            } else {
+                None
+            }
+        })?;
+        // Written like the label found: `YES` → `NO`, `Yes` → `No`, `yes` → `no`.
+        Some(if l.chars().all(|c| c.is_uppercase()) {
+            other.to_uppercase()
+        } else if l.chars().next().is_some_and(char::is_uppercase) {
+            let mut c = other.chars();
+            c.next().map_or(String::new(), |f| {
+                f.to_uppercase().collect::<String>() + c.as_str()
+            })
+        } else {
+            other.to_string()
+        })
+    };
+    for (k, n) in nodes.iter().enumerate() {
+        if n.shape != Shape::Diamond {
+            continue;
+        }
+        let out: Vec<usize> = (0..edges.len())
+            .filter(|&i| edges[i].from == k && edges[i].directed)
+            .collect();
+        let [a, b] = out[..] else { continue };
+        match (edges[a].label.clone(), edges[b].label.clone()) {
+            (Some(l), None) => edges[b].label = opposite(&l),
+            (None, Some(l)) => edges[a].label = opposite(&l),
+            // The same answer twice (`Yes` and `y`): the single letter, the less sure
+            // reading, is the other answer (US8676707 Fig. 3: 314's loop back to itself).
+            (Some(l), Some(m)) if same_answer(&l, &m) && l.len() != m.len() => {
+                if l.len() < m.len() {
+                    edges[a].label = opposite(&m);
+                } else {
+                    edges[b].label = opposite(&l);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Whether two answer labels say the same (`Yes`, `y`; `N`, `NO`; `true`, `T`).
+fn same_answer(a: &str, b: &str) -> bool {
+    let first = |s: &str| s.chars().next().map(|c| c.to_ascii_lowercase());
+    label_word(a) && label_word(b) && first(a) == first(b)
 }
 
 /// How far (pixels) a loose line end may lie from a box short of an outgoing arrow for the

@@ -2,7 +2,7 @@
 
 A record of every heuristic tried for reading flowcharts and block diagrams from drawings, in
 the order tried, with its measured effect and whether it was kept (owner, 2026-12-03). Compiled
-from the decision records (ADR-0042 … ADR-0091) and the measurements made at the time; no new
+from the decision records (ADR-0042 … ADR-0092) and the measurements made at the time; no new
 tests. Keep it up to date: add a row for every heuristic tried, kept or not.
 
 ## How effects were measured
@@ -80,9 +80,27 @@ The yardsticks changed over time, so numbers from different eras are not compara
 | 50 | 12-03 | **A junction right at a box's outline touches it** (a loop coming back into the line just under the box) | Line R 75.4 → 76.0 %, direction 96.9 → 98.5 %, labels 37.7 → 40.6 %; flowcharts complete by the rule 105 → 116; but a false chart on US5913228 Fig. 1 (a memory diagram) | Kept, restricted by #51 |
 | 51 | 12-03 | Junction contacts only on charts with a decision (loops start at decisions) | False Fig. 1 chart gone; refs unchanged; chart set block 26 → 25/44, charts on unlisted pages 14 → 12; complete by the rule 113 → 108 | Kept |
 
+| 52 | 12-03 | **A decision looping back to itself** (`No` → ask again): its network leaves it on one side and comes back on another | Arrow R 75.3 → 76.4 % (refs; the per-element line score ignores loops to the same box) | Kept |
+| 53 | 12-03 | **A decision's second answer** (owner's rule: one outgoing arrow per answer): two outgoing arrows, one labelled → the other gets the opposite (`Yes`/`No`, `Y`/`N`, `True`/`False`, written alike) | Labels R 40.6 → 53.6 %, P 93.3 → 94.9 % | Kept |
+| 54 | 12-03 | **The answer word at the arrow's corner:** an unlabelled decision arrow takes the one answer word within 130 px of the corner it leaves from (below for a target below, else the side towards it) | Labels R 53.6 → 58.0 %, P 94.9 → 93.0 % | Kept |
+| 55 | 12-03 | **The same answer twice** on a decision's two arrows (`Yes` and `y`): the single letter becomes the other answer; corner labels not given to loops back to the decision | Labels R 58.0 → 59.4 %, P 93.0 → 95.3 % | Kept |
+
 #49–#51 together: refs boxes 90.2 %, lines P 94.2 % / R 77.2 %, direction 98.5 %, labels 40.6 %;
 chart set flow 43/50, block 25/44; 108 of 315 flowcharts complete by the rule. The diamond search
 adds about 20 % to the regression's time (chart sheets only).
+
+#52–#55 together: arrow R 75.3 → 76.4 %; labels R 40.6 → 59.4 %, P 93.3 → 95.3 %.
+
+## Contributions in pictures
+
+What each heuristic added to the two measures with the longest comparable record (the 15
+references, scored the same way since 2026-12-02). Heuristics that changed neither are left out;
+the grey bar is a fix to the scorer, not to okra. The label series' first step (#19–21) ends at
+24.6 %, the value measured just before #22.
+
+![Arrow recall, heuristic by heuristic](charts/arrow-recall-waterfall.svg)
+
+![Arrow-label recall, heuristic by heuristic](charts/label-recall-waterfall.svg)
 
 ## Tools that were not heuristics but changed what we could see
 
@@ -99,7 +117,9 @@ adds about 20 % to the regression's time (chart sheets only).
 - **Measure the failure causes before building.** The arrowhead work (#24–#30) was sound but
   addressed 3 of 59 lost arrows; splitting the failures by cause would have shown that first.
 - **What okra writes is mostly right; what it misses is the problem** (line P 94 %, R 77 %;
-  labels P 93 %, R 41 %).
+  labels P 95 %, R 59 %).
+- **Rules that follow from what a chart is** pay well: a decision has two answers, so one found
+  answer gives the other (#53: labels +13 points in one step).
 - **Box rules interact with the turn trial** (#47, #48): a change to boxes changes the upright
   reading of a sideways sheet, and so whether it is turned.
 - **A heuristic needs a reference that exercises it** before it can be judged (dashed lines,
