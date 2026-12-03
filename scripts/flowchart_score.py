@@ -34,7 +34,10 @@ OUTPUT = {
     "US11836240": "charts_US11836240.md",
 }
 NODE = re.compile(r'^\s*([A-Za-z_][\w]*)\s*[\[\(\{>]+[/\\]?"(.*)"[/\\]?[\]\)\}]+\s*$')
-EDGE = re.compile(r'^\s*([A-Za-z_]\w*)\s*(-->|---|-\.->)\s*(?:\|([^|]*)\|\s*)?([A-Za-z_]\w*)\s*$')
+# Arrows: `-->` (and okra's `--->`), dashed `-.->`; no direction: plain `---`, dashed `-.-`,
+# both ways `<-->`, `<-.->` (a two-way arrow matches okra's line either way, like a plain one).
+EDGE = re.compile(r'^\s*([A-Za-z_]\w*)\s*(<-\.->|<-->|--->|-->|-\.->|-\.-|---)\s*(?:\|([^|]*)\|\s*)?([A-Za-z_]\w*)\s*$')
+DIRECTED = {"-->", "--->", "-.->"}
 
 
 def parse(src):
@@ -44,7 +47,7 @@ def parse(src):
             continue
         m = EDGE.match(line)
         if m:
-            edges.append((m.group(1), m.group(4), (m.group(3) or "").strip(), m.group(2) != "---"))
+            edges.append((m.group(1), m.group(4), (m.group(3) or "").strip(), m.group(2) in DIRECTED))
             continue
         # A box drawn around boxes is a subgraph: `subgraph n1200["1200: …"]`.
         m = NODE.match(re.sub(r"^(\s*)subgraph ", r"\1", line))

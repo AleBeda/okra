@@ -1,3 +1,6 @@
+---
+title: FIG. 4 (400)
+---
 flowchart TD
     start(["START"])
     n402["402: Allocate a Credit Card Number To a Master Credit Card Number"]
@@ -6,6 +9,8 @@ flowchart TD
     n408{"408: Is There a Request To Update a Condition?"}
     n410{"410: Is There An Attempt To Use the Credit Card Number?"}
     n412{"412: Do the Transaction Details Meet the Conditions Stored In the Database?"}
+    authorized["Transaction Authorized"]
+    denied["Transaction Denied"]
     start --> n402
     n402 --> n404
     n404 --> n406
@@ -14,3 +19,7 @@ flowchart TD
     n408 -->|No| n410
     n410 -->|No| n408
     n410 -->|Yes| n412
+    n412 -->|Yes| authorized
+    n412 -->|No| denied
+    classDef text fill:none,stroke:none
+    class authorized,denied text

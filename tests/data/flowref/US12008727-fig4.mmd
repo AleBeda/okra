@@ -1,0 +1,8 @@
+flowchart TD
+    n300["300: Web Browser"]
+    n305["305: Web Server"]
+    n410["410: Map Rasters Database"]
+    n300 -->|HTTP Request| n305
+    n305 -->|Image| n300
+    n305 -->|DB Query| n410
+    n410 -->|Image| n305

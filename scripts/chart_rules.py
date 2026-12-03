@@ -15,7 +15,7 @@ import sys
 import pathlib
 
 NODE = re.compile(r'^\s*(?:subgraph\s+)?([A-Za-z_]\w*)\s*(\[\[|\[/|\[\\|\(\[|\(\(|\[|\(|\{)"(.*)"')
-EDGE = re.compile(r'^\s*([A-Za-z_]\w*)\s*(-->|--->|---|-\.->)\s*(?:\|([^|]*)\|\s*)?([A-Za-z_]\w*)\s*$')
+EDGE = re.compile(r'^\s*([A-Za-z_]\w*)\s*(<-\.->|<-->|--->|-->|-\.->|-\.-|---)\s*(?:\|([^|]*)\|\s*)?([A-Za-z_]\w*)\s*$')
 END_WORDS = re.compile(r"\b(end|stop|return|returns|exit|finish|finished|done|terminate)\b", re.I)
 
 
@@ -26,7 +26,7 @@ def parse(src):
             continue
         m = EDGE.match(line)
         if m:
-            edges.append((m.group(1), m.group(4), (m.group(3) or "").strip(), m.group(2) != "---"))
+            edges.append((m.group(1), m.group(4), (m.group(3) or "").strip(), m.group(2) in ("-->", "--->", "-.->")))
             continue
         m = NODE.match(line)
         if m:

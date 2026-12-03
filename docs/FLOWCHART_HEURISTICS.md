@@ -103,9 +103,11 @@ adds about 20 % to the regression's time (chart sheets only).
 | 59 | 12-03 | A CJK document's scan-and-text page keeps the document's language | Two JP sheets no longer OCR'd as English | Kept |
 | 60 | 12-03 | **One chart per figure** on sheets with several labelled figures (regions by column and from label to label; CJK labels head their figure, others sit under it) | JP7674683B2: 13 charts (0 before); chart set flow 43 → 48/50; corpus 31 charts gained, 2 lost; US12008727 Fig. 3 no longer mixed with Fig. 4 | Kept |
 
-**Reference set extended on 2026-12-03 (owner):** six charts from the chart set (three block
-diagrams), 21 in all. On it: boxes 93.1 / 92.2 %, lines 95.3 / 71.4 %, direction 99.4 %, labels
-100 / 64.4 % (P / R). Not comparable with the figures above.
+**Reference set extended on 2026-12-03 (owner):** seven charts from the chart set (three block
+diagrams), 22 in all, spot-checked by the owner (two-way arrows `<-->`, dashed lines, outcomes
+written without a box as text nodes, the chart's own number in the title). On it: boxes 93.2 /
+91.5 %, lines 95.4 / 71.1 %, direction 98.9 %, labels 100 / 59.5 % (P / R). Not comparable with
+the figures above.
 
 #52–#55 together: arrow R 75.3 → 76.4 %; labels R 40.6 → 59.4 %, P 93.3 → 95.3 %.
 

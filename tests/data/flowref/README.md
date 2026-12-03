@@ -9,7 +9,7 @@ From 2026-12-02 (owner's goal: > 95 % correct charts) the references also carry 
 printed (sub- and superscripts flattened: `gbest`), the shape (`{…}` decision, `([…])` terminal,
 `[/…/]` data or loop, `[\…/]` off-page connector) and edge labels (`-->|Yes|`). Where the scan
 misprints a number, the description's number is used (US8676707 FIG. 5: the decision is step
-506, printed like 508). Outcomes written as plain text without a box (US8676707 Fig. 4: `Transaction Denied`, `Transaction Authorized`) are left out, with their arrows. US8867847 Fig. 31 was dropped on 2026-12-03 (owner): its boxes hold formulas (`SET gbest TO 1`, `Qn ≥ Qn-1?`), not typical of flowcharts; replaced by US8676707 Fig. 4. Block diagrams (from 2026-12-03, owner): a box drawn around boxes is a subgraph holding them; a bus is a node `((…))` joined by plain lines (`---`) to each box on it (the scorer compares what a bus joins, as plain lines between every two of its boxes, since a bus has no text to match); a line without arrowhead is `---` and matches okra's line either way. The chart-set documents US12008727, US6061660 and US11836240 were cleared for publication by the owner on 2026-12-03.
+506, printed like 508). Outcomes written as plain text without a box (US8676707 Fig. 4: `Transaction Denied`, `Transaction Authorized`) are nodes styled without border (`classDef text fill:none,stroke:none`), with their arrows (owner's spot check, 2026-12-03). US8867847 Fig. 31 was dropped on 2026-12-03 (owner): its boxes hold formulas (`SET gbest TO 1`, `Qn ≥ Qn-1?`), not typical of flowcharts; replaced by US8676707 Fig. 4. Block diagrams (from 2026-12-03, owner): a box drawn around boxes is a subgraph holding them; a bus is a node `((…))` joined by plain lines (`---`) to each box on it (the scorer compares what a bus joins, as plain lines between every two of its boxes, since a bus has no text to match); a line without arrowhead is `---` and matches okra's line either way, also where the drawing probably omitted the head (US12008727 Fig. 14: 1440 to 1445); a two-way arrow is `<-->` (scored like a plain line); dashed lines `-.->`, `-.-`, `<-.->` (scored like solid ones), a dashed box `style X stroke-dasharray: 5 5`; repeated lines are repeated (US6061660 Fig. 1: three lines from COMPUTER to HTTP SERVER); the chart's own number goes in the title (`title: FIG. 16 (1600)`). Spot-checked by the owner on 2026-12-03. The chart-set documents US12008727, US6061660 and US11836240 were cleared for publication by the owner on 2026-12-03.
 
 | reference | document | physical page |
 |---|---|---|
@@ -29,6 +29,7 @@ misprints a number, the description's number is used (US8676707 FIG. 5: the deci
 | US8867847-fig20.mmd | tests/corpus/us/US8867847.pdf | 29 (sheet 21) |
 | US8867847-fig22b.mmd | tests/corpus/us/US8867847.pdf | 34 (sheet 26) |
 | US12008727-fig3.mmd | tests/corpus/charts/US12008727.pdf | 6 (sheet 3; block diagram, request/response arrow pairs) |
+| US12008727-fig4.mmd | tests/corpus/charts/US12008727.pdf | 6 (sheet 3, second figure) |
 | US12008727-fig14.mmd | tests/corpus/charts/US12008727.pdf | 15 (sheet 12; two columns) |
 | US6061660-fig1.mmd | tests/corpus/charts/US6061660.pdf | 3 (sheet 1; block diagram, two buses) |
 | US6061660-fig8.mmd | tests/corpus/charts/US6061660.pdf | 7 (sheet 5; 311 printed twice) |
