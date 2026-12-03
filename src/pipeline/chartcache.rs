@@ -129,6 +129,26 @@ pub fn load_sheet(png: &Path) -> Option<Sheet> {
     })
 }
 
+/// Separates the charts of one sheet in a `p<N>.vec` file.
+const CHART_BREAK: &str = "\n%% okra-bench: next chart\n";
+
+/// Saves the charts read from sheet `index`'s vector drawing (born-digital: not image
+/// detection, so the bench takes them as found).
+pub fn save_vector(dir: &Path, doc: &str, index: usize, charts: &[String]) {
+    let d = dir.join(doc);
+    let _ = std::fs::create_dir_all(&d);
+    let _ = std::fs::write(
+        d.join(format!("p{}.vec", index + 1)),
+        charts.join(CHART_BREAK),
+    );
+}
+
+/// The charts saved by `save_vector`.
+pub fn load_vector(file: &Path) -> Option<Vec<String>> {
+    let s = std::fs::read_to_string(file).ok()?;
+    Some(s.split(CHART_BREAK).map(str::to_string).collect())
+}
+
 /// Saves a document's description (text pages, one per line) and its pages' markers and
 /// first figure tags (`marker<TAB>figure`), after a line `pages N`.
 pub fn save_doc(dir: &Path, doc: &str, description: &[String], pages: &[(String, Option<String>)]) {

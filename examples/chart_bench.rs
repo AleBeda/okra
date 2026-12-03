@@ -8,6 +8,9 @@
 //! with `OKRA_OCR_CACHE=C/ocr` set, so the readings chart detection asks for (arrow labels,
 //! turned sheets, boxes read again) come from the cache; only new ones are OCR'd.
 //!
+//! Charts read from born-digital vector drawings (`p<N>.vec`) are taken as captured: only
+//! the writer's repairs run on them.
+//!
 //! Writes `OUT/<doc>.md` (and the same as `.txt`) per document: each page's marker in page
 //! order, its figure tag, and the charts the writer would write, so `scripts/flowchart_score.py
 //! OUT` and `scripts/charts_score.py OUT` score them as they score okra's own output.
@@ -60,9 +63,12 @@ fn main() -> anyhow::Result<()> {
                 .unwrap_or_default()
                 .to_string_lossy()
                 .to_string();
-            if let Some(n) = name.strip_prefix('p').and_then(|n| n.strip_suffix(".png"))
-                && let Ok(n) = n.parse::<usize>()
-            {
+            let page = |ext: &str| {
+                name.strip_prefix('p')
+                    .and_then(|n| n.strip_suffix(ext))
+                    .and_then(|n| n.parse::<usize>().ok())
+            };
+            if let Some(n) = page(".png").or(page(".vec")) {
                 jobs.push((d, n - 1, p));
             }
         }
@@ -79,6 +85,12 @@ fn main() -> anyhow::Result<()> {
                     let Some((d, index, png)) = queue.lock().unwrap().pop() else {
                         break;
                     };
+                    // A vector chart (born-digital), taken as found.
+                    if png.extension().is_some_and(|e| e == "vec") {
+                        let charts = chartcache::load_vector(&png).unwrap_or_default();
+                        found.lock().unwrap().push((d, index, charts));
+                        continue;
+                    }
                     let t0 = std::time::Instant::now();
                     let Some(sheet) = chartcache::load_sheet(&png) else {
                         eprintln!("unreadable: {}", png.display());

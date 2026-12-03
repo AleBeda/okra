@@ -66,6 +66,8 @@ def main():
     totals = {}
     for doc, kinds in index().items():
         txt = out / (Path(doc).stem + ".txt")
+        if not txt.exists():  # the chart bench names documents by folder too
+            txt = out / ("charts_" + Path(doc).stem + ".txt")
         if not txt.exists():
             print(f"{doc}: no output")
             continue

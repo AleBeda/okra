@@ -193,9 +193,11 @@ pub fn fix_chart(chart: &str, cites: &Citations, figure: Option<&str>) -> (Strin
     {
         *families.entry(family(n)).or_insert(0) += 1;
     }
+    // Ties broken by the family itself, not by hash order (outputs must not change from run
+    // to run: US4041467 Fig. 2's box number did).
     let fam = families
         .into_iter()
-        .max_by_key(|(_, k)| *k)
+        .max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(&a.0)))
         .map(|(f, _)| f)
         .or_else(|| {
             figure
@@ -210,12 +212,14 @@ pub fn fix_chart(chart: &str, cites: &Citations, figure: Option<&str>) -> (Strin
     let Some(fam) = fam else {
         return (chart.to_string(), 0);
     };
-    let candidates: Vec<String> = cites
+    // In order: equal fits are then decided the same way every run.
+    let mut candidates: Vec<String> = cites
         .near
         .keys()
         .filter(|n| family(n) == fam)
         .cloned()
         .collect();
+    candidates.sort();
     let words_of = |b: &Box_| -> HashSet<String> {
         b.text
             .split(|c: char| !c.is_alphanumeric())

@@ -206,6 +206,17 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
                         None => f.to_mermaid(),
                     })
                     .collect();
+                // For the chart bench: vector charts as found (not redone there).
+                if let Some(dir) = chartcache::chart_dir()
+                    && !layout.flowcharts.is_empty()
+                {
+                    chartcache::save_vector(
+                        dir,
+                        &chartcache::doc_key(&plan.path),
+                        index,
+                        &layout.flowcharts,
+                    );
+                }
             }
             if plan.mermaid
                 && layout.flowcharts.is_empty()
