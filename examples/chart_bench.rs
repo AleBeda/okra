@@ -138,7 +138,7 @@ fn main() -> anyhow::Result<()> {
         for (i, (marker, figure)) in pages.iter().enumerate() {
             text += &format!("[[{marker}]]");
             if let Some(f) = figure {
-                text += &format!(" [[FIG. {f}]]");
+                text += &format!(" [[{f}]]");
             }
             text += "\n\n";
             for (_, _, raw) in found.iter().filter(|(fd, fi, _)| *fd == d && *fi == i) {

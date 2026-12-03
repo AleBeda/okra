@@ -801,7 +801,12 @@ pub fn chart_page(
     }
     // Boxes the page's OCR left empty (text inside a diamond: Tesseract's page segmentation
     // skips it on a drawing sheet, US8676707 Fig. 2) are read again on their own.
-    for n in f.nodes.iter_mut().filter(|n| n.text.trim().is_empty()) {
+    // Not a bus: it is lines, not a box (its crop read garbage into its label).
+    for n in f
+        .nodes
+        .iter_mut()
+        .filter(|n| n.text.trim().is_empty() && n.shape != flowchart::Shape::Junction)
+    {
         let [x0, y0, x1, y1] = n.bbox;
         let (w, h) = (x1.saturating_sub(x0), y1.saturating_sub(y0));
         let (cx0, cy0, cw, ch) = (x0 + 4, y0 + 4, w.saturating_sub(8), h.saturating_sub(8));

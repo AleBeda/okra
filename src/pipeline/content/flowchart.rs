@@ -74,6 +74,19 @@ pub struct Flowchart {
     pub exact: bool,
 }
 
+/// Heuristics switched off for a bench comparison (ADR-0087): `OKRA_CHART_OFF=reach,…`
+/// (developer use; all are on by default).
+pub fn off(name: &str) -> bool {
+    static OFF: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    OFF.get_or_init(|| {
+        std::env::var("OKRA_CHART_OFF")
+            .map(|v| v.split(',').map(|s| s.trim().to_string()).collect())
+            .unwrap_or_default()
+    })
+    .iter()
+    .any(|o| o == name)
+}
+
 /// Fewest boxes and edges for a flowchart, and the share of boxes that must be connected.
 const MIN_NODES: usize = 3;
 const MIN_EDGES: usize = 2;
@@ -400,7 +413,10 @@ pub fn detect_with(
     // Boxes drawn around boxes hold them: mermaid subgraphs, each with the boxes directly
     // inside it (a nested holder holds its own).
     let bboxes: Vec<[u32; 4]> = nodes.iter().map(|n| n.bbox).collect();
-    let inside = |a: usize, b: usize| a != b && encloses(&bboxes[b], &bboxes[a]);
+    // A bus's bounding box (its lines) may enclose the boxes it joins: it holds none.
+    let inside = |a: usize, b: usize| {
+        a != b && nodes[b].shape != Shape::Junction && encloses(&bboxes[b], &bboxes[a])
+    };
     let groups: Vec<(usize, Vec<usize>)> = (0..nodes.len())
         .filter_map(|g| {
             let members: Vec<usize> = (0..nodes.len())
@@ -790,10 +806,19 @@ fn connect(
                 b[3].saturating_sub(ATTACH),
             ]
         };
+        // Nor a box inside a box drawn around boxes, from outside that one: a line ending
+        // just outside a device's outline joins the device, not a part near its edge.
+        let reachable = |k: usize| {
+            (0..nodes.len()).all(|j| {
+                !(holders[j] && encloses(&bboxes[j], &bboxes[k])) || within(&bboxes[j], x, y)
+            })
+        };
         (0..nodes.len())
             .filter(|&k| {
                 let b = &bboxes[k];
-                within(&grow(b, ATTACH, w, h), x, y) && !(holders[k] && within(&inner(b), x, y))
+                within(&grow(b, ATTACH, w, h), x, y)
+                    && !(holders[k] && within(&inner(b), x, y))
+                    && (off("reach") || reachable(k))
             })
             .min_by_key(|&k| {
                 let b = &bboxes[k];
@@ -1281,10 +1306,16 @@ impl Flowchart {
         let unconnected = (0..self.nodes.len())
             .filter(|&k| !self.edges.iter().any(|e| e.from == k || e.to == k))
             .count();
+        // A bus is no box: it has no text and is not counted.
         let textless = self
             .nodes
             .iter()
-            .filter(|n| !n.text.chars().any(char::is_alphanumeric))
+            .filter(|n| n.shape != Shape::Junction && !n.text.chars().any(char::is_alphanumeric))
+            .count();
+        let boxes = self
+            .nodes
+            .iter()
+            .filter(|n| n.shape != Shape::Junction)
             .count();
         let mut doubts = Vec::new();
         if unconnected > 0 {
@@ -1301,13 +1332,13 @@ impl Flowchart {
         if self.exact {
             return format!(
                 "okra: flowchart read from the PDF's drawing ({} boxes, {} connectors{doubts}); box texts are the PDF's, connectors are joined from line pieces and may be wrong; check the drawing",
-                self.nodes.len(),
+                boxes,
                 self.edges.len()
             );
         }
         format!(
             "okra: uncertain machine reading of a flowchart drawing ({} boxes, {} arrows{doubts}); box texts are OCR, arrows may be missing or wrong, loops back are usually missing; check the drawing",
-            self.nodes.len(),
+            boxes,
             self.edges.len()
         )
     }

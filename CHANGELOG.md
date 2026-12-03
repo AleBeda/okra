@@ -11,7 +11,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - Block diagrams with two arrows side by side between boxes (a request and its response) are recognised as charts.
 - Flowcharts: branches, merges and crossing lines drawn with a small gap before the line they join now give their arrows.
 - Flowcharts and block diagrams drawn sideways on an upright sheet (the header reads upright, the figure is turned) are read turned.
-- Block diagrams in scans: a box drawn around other boxes (a device and its parts) is written as a Mermaid subgraph holding them; a bus line many boxes connect to is a node of its own; arrows with heads at both ends link their boxes without a direction.
+- Block diagrams in scans: a box drawn around other boxes (a device and its parts) is written as a Mermaid subgraph holding them; a bus line many boxes connect to is a node of its own; arrows with heads at both ends link their boxes without a direction. A bus never gets a label of stray text, and an arrow ending just outside a device box joins the device, not a part inside it.
 
 ### Changed
 - Flowcharts: arrowhead matching is about twice as fast (hopeless placements are given up early; same results).
