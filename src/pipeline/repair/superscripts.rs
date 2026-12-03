@@ -12,7 +12,9 @@
 use super::subscripts::{Glyph, components};
 use image::GrayImage;
 
-/// What OCR makes of a raised digit after a group letter.
+/// What OCR makes of a raised digit after a group letter (also `Y` for `¹`, but only after
+/// a free-standing letter or another label: `RY,` is `R¹,`, `R°RY®` is `R⁹R¹⁰`, `MEMORY` and
+/// `CARRY` are words).
 const MARKS: &[char] = &[
     '\'', '’', '‘', '"', '”', '“', '%', '®', '?', '!', '*', '°', '™', '¢', 'Y', '0', '1', '2', '3',
     '4', '5', '6', '7', '8', '9',
@@ -62,7 +64,9 @@ fn slots(c: &[char]) -> Vec<(usize, usize)> {
                 || after_slot
                 || c[i - 1].is_ascii_uppercase()
                 || "()-—–".contains(c[i - 1]));
-        if starts && i + 1 < c.len() && MARKS.contains(&c[i + 1]) {
+        let free = i == 0 || after_slot || "()-—–".contains(c[i - 1]);
+        let mark = |ch: char| MARKS.contains(&ch) && (ch != 'Y' || free);
+        if starts && i + 1 < c.len() && mark(c[i + 1]) {
             let mut e = i + 2;
             if e < c.len() && MARKS.contains(&c[e]) && c[e] != 'Y' {
                 e += 1;
@@ -170,7 +174,9 @@ mod tests {
         ] {
             assert!(candidate(w), "{w}");
         }
-        for w in ["R,", "Rule", "R", "QR", "aR’", "Ra", "RAF1"] {
+        for w in [
+            "R,", "Rule", "R", "QR", "aR’", "Ra", "RAF1", "MEMORY", "CARRY",
+        ] {
             assert!(!candidate(w), "{w}");
         }
     }
@@ -189,6 +195,10 @@ mod tests {
         assert_eq!(rewrite("(Q%),", &n(&["2"])).as_deref(), Some("(Q²),"));
         assert_eq!(rewrite("R6,", &n(&["6"])).as_deref(), Some("R⁶,"));
         assert_eq!(rewrite("R3", &n(&["3"])).as_deref(), Some("R³"));
+        assert_eq!(
+            rewrite("R°RY®,", &n(&["9", "10"])).as_deref(),
+            Some("R⁹R¹⁰,")
+        );
     }
 
     #[test]

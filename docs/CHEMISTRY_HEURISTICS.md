@@ -2,19 +2,23 @@
 
 A record of every heuristic tried for reading chemistry in patent documents, in the order tried,
 with its measured effect and whether it was kept (owner, 2026-12-03). Compiled from the decision
-records (ADR-0033, ADR-0046, ADR-0051, ADR-0076, ADR-0077, ADR-0097) and PROGRESS; no new tests. Keep it up
-to date: add a row for every heuristic tried, kept or not.
+records (ADR-0033, ADR-0046, ADR-0051, ADR-0076, ADR-0077, ADR-0097) and PROGRESS. Keep it up to
+date: add a row for every heuristic tried, kept or not.
 
 ## Scope and how effects were measured
 
-- **Formulas in running text** (`C₁-C₆ alkyl`, `NH₄Cl`, `SO₂Cl₂`) are the subject so far: OCR
-  reads them as one line of same-size letters and turns subscripts into letters and marks
-  (`Ci-Cs`, `NH,Cl`). Chemical **structures** drawn in figures (SMILES, Markush/CXSMILES) are
-  planned (PLAN item 12) but not started: the owner wants to understand the cost of a
-  structure-recognition model first.
-- **Samples:** six chemistry patents in the local corpus (`tests/corpus/chemistry/`, not
+- **Formulas in running text** (`C₁-C₆ alkyl`, `NH₄Cl`, `SO₂Cl₂`): OCR reads them as one line
+  of same-size letters and turns subscripts into letters and marks (`Ci-Cs`, `NH,Cl`).
+- **Markush text** (owner, 2026-12-03): the definitions of a generic formula's groups
+  (`wherein R¹ is H or C₁-C₆ alkyl; R² is …`, `NR⁶R⁷`, `R¹R²C=CR³R⁴`). OCR turns the group
+  labels' superscripts into marks (`R%`, `R®`, `R’`) and their subscripts into letters (`Rs`).
+- Chemical **structures** drawn in figures (SMILES; Markush structures as CXSMILES) are a future
+  development (PLAN item 12, owner): they need a structure-recognition model, whose cost the owner
+  wants to understand first.
+- **Samples:** five chemistry patents in the local corpus (`tests/corpus/chemistry/`, not
   cleared for publication) and US 2010/0282467 A1 (public: a page excerpt is in the public
-  regression set). Effects were measured by counting corrected formula words and checking them
+  regression set). Markush text: WO2005011681A1 (claims and definitions), US 2010/0282467 A1
+  (olefin formulas, catalyst ligands), US12304903B2 (`R₅`). Effects were measured by counting corrected formula words and checking them
   against the page images, and by the 140-file regression (no change outside formulas).
 - One trial set: the 39 carbon ranges on pages 5–9 of WO2005011681A1 (OCR alone: 2 of 39 right).
 
@@ -40,13 +44,48 @@ to date: add a row for every heuristic tried, kept or not.
 | 16 | 12-03 | Chemistry pages only: three chemistry words (`alkyl`, `aryl` …) | WO2005011681A1's group list page (no such words) not repaired: 50 labels left | Widened (#17) |
 | 17 | 12-03 | … or four group labels with a non-digit mark on the page | 17 labels left there; no file outside chemistry changed (full-size `R1`, `R2` don't count) | Kept |
 | 18 | 12-03 | **R subscripts** (`Rs`, `Ry` → `R₅`) through #7, on chemistry pages only (`Rs` is a series resistor elsewhere) | 15 × `R₅` in US12304903B2, matching the drawings' `R₅` | Kept |
+| 19 | 12-03 | `Y` as a garbled `¹` (`RY,` → `R¹,`) after any group letter | All-caps words (`MEMORY`, `CARRY`) counted as labels and opened the chemistry gate on an electronics patent (US4041467; nothing rewritten: no raised digit) | Narrowed (#20) |
+| 20 | 12-03 | … `Y` only after a free-standing `R`/`Q` (word start, `(`, `-`, or right after another label: `R°RY®` is `R⁹R¹⁰`); dropping `Y` altogether lost 5 right `R¹` and one `R⁹R¹⁰` in two documents | `MEMORY`, `CARRY` no longer labels; every `RY` repair kept (outputs identical to before) | Kept |
+
+## Where Markush text stands
+
+| Document | Labels repaired | Checked on the page images | Left as read |
+|---|---|---|---|
+| US 2010/0282467 A1 | ≈ 230 (`R¹`–`R⁵`, `R¹⁰`, `R¹⁴`, `Q⁴`; `R¹R²C=CR³R⁴`) | ≈ 10, all right | a few (`R*!`, dropped marks) |
+| WO2005011681A1 | ≈ 120 (`R¹`–`R¹⁰`, `Q¹`, `Q²`; `NR⁶R⁷`, `-C(O)OR⁸`) | ≈ 30, all right | 17 (superscript dropped by OCR, or not read surely) |
+| US12304903B2 | 15 (`R₅`) | 2, right | – |
+
+No wrong digit was found; each formula reads consistently with the document's own definitions
+(US 2010/0282467 A1: R¹ and R³ hydrocarbyl, R² and R⁴ hydrogen; WO2005011681A1: R⁷ is alkyl,
+benzyl or R⁹R¹⁰). Real primes (`NR′R″`, `R′`, `R″`) stay.
+
+## Runtime
+
+Measured on 2026-12-03 (owner's question: does this need a `--chem` switch?). On pages without
+chemistry the repairs only check OCR's words as text; the image work runs for the rare word that
+looks like a formula, and changes nothing without small raised or lowered digits.
+
+| Document (scan) | Pages | Formula pass | Words examined | Share of page work |
+|---|---|---|---|---|
+| US8676707 | 54 | 18 ms | 4 | 0.01 % |
+| US8867847 | 62 | 5 ms | 3 | 0.00 % |
+| US 2024/0313554 A1 | 81 | 6 ms | 2 | 0.00 % |
+| US4041467 | 152 | 84 ms | 44 | 0.03 % |
+| DE 20 2013 012 697 U1 | 66 | 5 ms | 1 | 0.00 % |
+| US6049854 | 20 | 1 ms | 1 | 0.00 % |
+| WO2005011681A1 (chemistry) | 79 | 1.8 s | 255 | 1.6 % |
+
+No measurable cost without chemistry, so the repairs always run: no `--chem` switch for them
+(owner). A switch would still make sense for something costly, such as PaddleOCR on formula words
+(#6) or a structure-recognition model.
 
 ## Known gaps and what is queued
 
 - **Superscripts dropped by OCR** (`R is` for `R⁵ is`: no mark left to replace) or not read surely (`R®` for `R⁹`) stay as read; superscripts on other letters (`X¹`, `L²`, `Z⁻`) are not handled.
 - **`S(O)₂`:** the subscript falls outside the word box OCR gives; not handled.
 - **Some two-digit subscripts stay garbled** (a `0` read alone is rarely sure).
-- **`--chem` option with PaddleOCR for formula words** (owner): later.
+- **PaddleOCR for formula words** (#6): only behind a `--chem` option, as it loads a model for
+  Latin documents; later.
 - **Chemical structures** (PLAN item 12): SMILES for plain structures, CXSMILES for Markush
   structures, from a structure-recognition model (MolScribe or DECIMER, not OSRA: GPL); no model
   download until the owner decides on the cost (~100–400 MB, ~0.5–1 GB memory, ~0.3–3 s per
