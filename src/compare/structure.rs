@@ -48,21 +48,26 @@ pub fn measure(side: &Side) -> Structure {
     }
 }
 
-/// Paragraph numbers: four digits in brackets, parentheses or lenticular brackets.
+/// Paragraph numbers: four digits in brackets, parentheses or lenticular brackets at the
+/// start of a line, where a paragraph begins (`(1990)` in a citation is no paragraph number).
 pub fn paragraph_numbers(text: &str) -> Vec<u32> {
-    let c: Vec<char> = text.chars().collect();
     let mut out = Vec::new();
-    for i in 0..c.len() {
-        let close = match c[i] {
-            '[' => ']',
-            '(' => ')',
-            '【' => '】',
+    for line in text.lines() {
+        let t = line.trim_start().trim_start_matches('`');
+        let mut c = t.chars();
+        let close = match c.next() {
+            Some('[') => ']',
+            Some('(') => ')',
+            Some('【') => '】',
             _ => continue,
         };
-        let digits: String = c[i + 1..].iter().take(4).collect();
+        let digits: String = c.clone().take(4).collect();
+        // In parentheses only with a leading zero: `(1302), the DPS displays` is a reference
+        // numeral at a line start, `(0012)` a paragraph number.
         if digits.len() == 4
             && digits.chars().all(|d| d.is_ascii_digit())
-            && c.get(i + 5) == Some(&close)
+            && c.nth(4) == Some(close)
+            && (close != ')' || digits.starts_with('0'))
         {
             out.push(digits.parse().unwrap());
         }
@@ -123,7 +128,7 @@ fn claims_after_heading(text: &str) -> Option<Vec<u32>> {
         })
         .map(|(at, _)| at)
         .next()?;
-    let mut out = Vec::new();
+    let mut out: Vec<u32> = Vec::new();
     for line in text[start.min(text.len())..].lines().skip(1) {
         let t = line.trim_start();
         let n: String = t.chars().take_while(|c| c.is_ascii_digit()).collect();
@@ -131,8 +136,14 @@ fn claims_after_heading(text: &str) -> Option<Vec<u32>> {
             continue;
         }
         let after = t[n.len()..].trim_start();
-        if after.starts_with(['.', ')']) {
-            out.push(n.parse().unwrap());
+        if !after.starts_with(['.', ')']) {
+            continue;
+        }
+        // A claim continues the numbering (the next number, or one skipped: a lost claim)
+        // or starts a set at 1; other numbered lines (a list in a claim, a table) are not.
+        let k: u32 = n.parse().unwrap();
+        if k == 1 || out.last().is_some_and(|&p| k > p && k <= p + 2) {
+            out.push(k);
         }
     }
     Some(out)
@@ -239,8 +250,10 @@ mod tests {
     #[test]
     fn paragraph_numbers_in_three_bracket_styles() {
         assert_eq!(
-            paragraph_numbers("[0001] a (0002) b 【0003】 c [12345] (001)"),
-            vec![1, 2, 3]
+            paragraph_numbers(
+                "[0001] a\n(0002) b\n【0003】 c (1990)\n[12345]\n(001)\n`[0004]` d\n(1302), the DPS"
+            ),
+            vec![1, 2, 3, 4]
         );
     }
 
@@ -255,7 +268,7 @@ mod tests {
 
     #[test]
     fn claims_follow_the_heading() {
-        let t = "1. Introduction\nWhat is claimed is:\n1. A device.\n2. The device of claim 1.\n 3) A method.\n";
+        let t = "1. Introduction\nWhat is claimed is:\n1. A device.\n2. The device of claim 1.\n 3) A method.\n250. a numbered item\n";
         assert_eq!(claims_after_heading(t), Some(vec![1, 2, 3]));
         assert_eq!(claims_after_heading("no heading\n1. x"), None);
         let t = "1. Introduction text\nmore\n1. A device comprising a unit.\n2. A device as claimed in claim 1.\n1. Bauelement mit\n2. Bauelement nach Anspruch 1.\n3. Bauelement nach Anspruch 2.";

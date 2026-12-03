@@ -222,6 +222,45 @@ fn is_line_number(w: &str) -> bool {
         .is_ok_and(|n| n % 5 == 0 && (5..=70).contains(&n))
 }
 
+/// A word before a number that makes it a reference (`FIG. 10`, `claim 15`, `step 20`).
+fn refers(w: &str) -> bool {
+    let w = w
+        .trim_matches(|c: char| c == ',' || c == '.' || c == ';' || c == '(')
+        .to_lowercase();
+    w.starts_with("fig")
+        || matches!(
+            w.as_str(),
+            "claim"
+                | "claims"
+                | "step"
+                | "steps"
+                | "table"
+                | "example"
+                | "examples"
+                | "page"
+                | "pages"
+                | "column"
+                | "columns"
+                | "col"
+                | "line"
+                | "lines"
+                | "no"
+                | "nos"
+                | "number"
+                | "anspruch"
+                | "ansprüche"
+                | "beispiel"
+                | "seite"
+                | "spalte"
+                | "zeile"
+                | "revendication"
+                | "revendications"
+                | "exemple"
+                | "colonne"
+                | "ligne"
+        )
+}
+
 /// Units after a number that make it a quantity, not a margin line number.
 const UNITS: &[&str] = &[
     "mg", "g", "kg", "µg", "μg", "ml", "l", "mm", "cm", "m", "nm", "µm", "μm", "min", "minutes",
@@ -248,7 +287,9 @@ fn drop_line_numbers(text: &str, out: &mut Cleaned) -> String {
         .enumerate()
         .filter_map(|(i, w)| {
             let t = w.trim();
-            (is_line_number(t) && !unit(words.get(i + 1))).then(|| (i, t.parse().unwrap()))
+            let referenced = i > 0 && refers(words[i - 1]);
+            (is_line_number(t) && !unit(words.get(i + 1)) && !referenced)
+                .then(|| (i, t.parse().unwrap()))
         })
         .collect();
     let mut leaked = vec![false; words.len()];
@@ -340,11 +381,13 @@ mod tests {
     fn line_numbers_in_sentences_are_found_in_runs_only() {
         let filler = |n: usize| vec!["word"; n].join(" ");
         let text = format!(
-            "{} 5 {} 10 {} 15 {} it takes 5 minutes, then 10 mg, 15 mg and 20 mg",
+            "{} 5 {} 10 {} 15 {} it takes 5 minutes, then 10 mg, 15 mg and 20 mg; FIG. 5 {} FIG. 10 {} FIG. 15",
             filler(20),
             filler(30),
             filler(30),
-            filler(30)
+            filler(30),
+            filler(20),
+            filler(20)
         );
         let c = clean_test(&side(&[&text]));
         assert_eq!(c.line_numbers, 3);

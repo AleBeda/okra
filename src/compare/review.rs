@@ -133,10 +133,21 @@ pub fn page(c: &Comparison, scan: Option<Scan>, sample: Option<usize>) -> Result
         .replace("%TOTAL%", &al.differences.len().to_string())
         .replace("%HOW%", &esc(&how))
         .replace("%PRINT%", &js(&print))
+        .replace("%DOWNLOAD%", &js(&decisions_name(&b.label)))
         .replace("%ID%", &js(&id))
         .replace("%FIRSTJS%", &js(&a.label))
         .replace("%SECONDJS%", &js(&b.label))
         .replace("%ITEMS%", &items))
+}
+
+/// The name a review page saves its decisions under: after the second text, which names
+/// the document (`EP78300185NWB1.pdf` → `EP78300185NWB1-pdf.decisions.json`).
+pub fn decisions_name(second: &str) -> String {
+    let stem = match second.rsplit_once('.') {
+        Some((s, ext)) => format!("{s}-{}", ext.to_lowercase()),
+        None => second.to_string(),
+    };
+    format!("{stem}.decisions.json")
 }
 
 /// The comparison's fingerprint: its two texts and its differences. Decisions saved for one
@@ -405,7 +416,7 @@ kbd { font-family: ui-monospace, Menlo, monospace; font-size:12px; color:var(--t
 </div></div>
 <script>
 const ITEMS = %ITEMS%;
-const KEY = %ID%, TOTAL = %TOTAL%, PRINT = %PRINT%;
+const KEY = %ID%, TOTAL = %TOTAL%, PRINT = %PRINT%, DOWNLOAD = %DOWNLOAD%;
 let dec = {}; try { dec = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) {}
 let at = ITEMS.findIndex(it => !(it.n in dec)); if (at < 0) at = 0;
 const $ = id => document.getElementById(id);
@@ -450,7 +461,7 @@ $("save").onclick = () => {
     decisions: Object.keys(dec).map(n => ({ difference: +n, kind: byN[n] && byN[n].kind, verdict: NAMES[dec[n]],
       page: byN[n] && byN[n].page, first_reading: byN[n] && byN[n].a, second_reading: byN[n] && byN[n].b })) };
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], {type:"application/json"}));
-  a.download = "okra-review-decisions.json"; a.click(); };
+  a.download = DOWNLOAD; a.click(); };
 $("load").onclick = () => $("file").click();
 $("file").onchange = e => { const f = e.target.files[0]; if (!f) return; f.text().then(t => {
   let j; try { j = JSON.parse(t); } catch (err) { alert("Not a decisions file."); return; }
@@ -466,6 +477,18 @@ show();
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn decisions_are_named_after_the_document() {
+        assert_eq!(
+            decisions_name("EP78300185NWB1.pdf"),
+            "EP78300185NWB1-pdf.decisions.json"
+        );
+        assert_eq!(
+            decisions_name("EP78300185NWB1.XML"),
+            "EP78300185NWB1-xml.decisions.json"
+        );
+    }
 
     #[test]
     fn base64_matches_the_standard() {
