@@ -149,8 +149,42 @@ pub fn page(c: &Comparison) -> String {
         .collect();
     s.push_str(&hbars(&rows, "var(--series-1)"));
 
-    // Review.
-    if let Some(r) = &c.review {
+    // Review, or the re-check of spots decided for another comparison.
+    if let Some(x) = c.review.as_ref().and_then(|r| r.recheck.as_ref()) {
+        let _ = write!(
+            s,
+            "<h2>Re-check of decided spots</h2><p class=\"sub\">Decisions saved for another comparison \
+             (another okra version), found again by their context.</p><div class=\"tiles\">"
+        );
+        tile(
+            &mut s,
+            &x.fixed.to_string(),
+            "fixed",
+            "judged wrong then, right now",
+        );
+        tile(
+            &mut s,
+            &x.still_wrong.to_string(),
+            "still wrong",
+            "same reading as then",
+        );
+        tile(
+            &mut s,
+            &x.broken.to_string(),
+            "newly wrong",
+            "judged right then, changed now",
+        );
+        tile(
+            &mut s,
+            &x.kept.to_string(),
+            "still right",
+            &format!(
+                "{} read something else, {} not found",
+                x.changed, x.not_found
+            ),
+        );
+        s.push_str("</div>");
+    } else if let Some(r) = &c.review {
         let k = r.counts;
         let _ = write!(
             s,

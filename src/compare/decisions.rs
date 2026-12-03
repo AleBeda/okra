@@ -20,6 +20,28 @@ struct Decision {
     difference: usize,
     kind: Option<String>,
     verdict: String,
+    /// Before, differing words, after (saved since 2026-12-04): find the spot again in a
+    /// later comparison.
+    first_reading: Option<[String; 3]>,
+    second_reading: Option<[String; 3]>,
+}
+
+/// Decided spots found again in another comparison (a later okra version): what the first
+/// text reads there now.
+#[derive(Default, Debug, PartialEq)]
+pub struct Recheck {
+    /// Judged wrong then, reads the right text now.
+    pub fixed: usize,
+    /// Judged wrong then, still reads the same.
+    pub still_wrong: usize,
+    /// Judged right then, still reads the same.
+    pub kept: usize,
+    /// Judged right then, reads something else now.
+    pub broken: usize,
+    /// Found, but reads neither of the two readings now.
+    pub changed: usize,
+    /// The context is gone (or the spot was a long passage, saved shortened).
+    pub not_found: usize,
 }
 
 /// Verdict counts: first right, second right, both wrong, can't tell.
@@ -56,6 +78,10 @@ pub struct Estimate {
 pub struct Review {
     /// The decisions were saved for this very comparison.
     pub same_comparison: bool,
+    /// For this very comparison: (difference index, verdict).
+    pub verdicts: Vec<(usize, String)>,
+    /// For another comparison: the decided spots found again.
+    pub recheck: Option<Recheck>,
     pub counts: Counts,
     pub by_kind: Vec<(Kind, Counts, usize)>,
     pub first: Estimate,
@@ -107,14 +133,124 @@ pub fn load(path: &std::path::Path, c: &Comparison) -> Result<Review> {
         .map(|(i, k)| (*k, per[i], totals[i]))
         .collect();
     let exhaustive = same && counts.decided() + counts.unsure >= diffs.len() && !diffs.is_empty();
+    let verdicts = if same {
+        file.decisions
+            .iter()
+            .map(|d| (d.difference.wrapping_sub(1), d.verdict.clone()))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let recheck = (!same).then(|| recheck(&file.decisions, &c.alignment.tokens[0]));
     Ok(Review {
         same_comparison: same,
+        verdicts,
+        recheck,
         first: estimate(&by_kind, counts, Counts::first_wrong, diffs.len()),
         second: estimate(&by_kind, counts, Counts::second_wrong, diffs.len()),
         counts,
         by_kind,
         exhaustive,
     })
+}
+
+/// Keys of a reading's words (as the alignment compares them).
+fn keys(s: &str) -> Vec<String> {
+    s.split_whitespace()
+        .map(super::align::key)
+        .filter(|k| !k.is_empty())
+        .collect()
+}
+
+/// Finds each decided spot in the first text of a new comparison by its context (up to three
+/// words before and after) and tells what it reads there now.
+fn recheck(decisions: &[Decision], first: &[super::align::Token]) -> Recheck {
+    let toks: Vec<&str> = first.iter().map(|t| t.key.as_str()).collect();
+    let mut r = Recheck::default();
+    for d in decisions {
+        let (Some(a), Some(b)) = (&d.first_reading, &d.second_reading) else {
+            r.not_found += 1;
+            continue;
+        };
+        // A long passage is saved shortened (`… (209 words) …`): it can't be found again.
+        if a[1].contains(" … (") || b[1].contains(" … (") {
+            r.not_found += 1;
+            continue;
+        }
+        let (before, after) = (keys(&a[0]), keys(&a[2]));
+        let (old, right) = (keys(&a[1]), keys(&b[1]));
+        // The words between the context; of several places (patent text repeats phrases),
+        // the one closest to what was read there.
+        let now = find_between(&toks, &before, &after, &[&old, &right]);
+        let Some(now) = now else {
+            r.not_found += 1;
+            continue;
+        };
+        let judged_wrong = matches!(d.verdict.as_str(), "second" | "both_wrong");
+        let judged_right = d.verdict == "first";
+        if now == old {
+            if judged_wrong {
+                r.still_wrong += 1;
+            } else if judged_right {
+                r.kept += 1;
+            }
+        } else if judged_right {
+            r.broken += 1;
+        } else if d.verdict == "second" && now == right {
+            r.fixed += 1;
+        } else {
+            r.changed += 1;
+        }
+    }
+    r
+}
+
+/// The words between `before` and `after` in `toks` (at most 40), where both occur in order;
+/// of several such places, the one whose words are closest to one of `readings`.
+fn find_between(
+    toks: &[&str],
+    before: &[String],
+    after: &[String],
+    readings: &[&Vec<String>],
+) -> Option<Vec<String>> {
+    if before.is_empty() && after.is_empty() {
+        return None;
+    }
+    let mut best: Option<(usize, Vec<String>)> = None;
+    for i in 0..=toks.len().saturating_sub(before.len()) {
+        if !before
+            .iter()
+            .enumerate()
+            .all(|(k, w)| toks.get(i + k) == Some(&w.as_str()))
+        {
+            continue;
+        }
+        let start = i + before.len();
+        for len in 0..=40 {
+            let j = start + len;
+            if j + after.len() > toks.len() {
+                break;
+            }
+            if after
+                .iter()
+                .enumerate()
+                .all(|(k, w)| toks[j + k] == w.as_str())
+            {
+                let found: Vec<String> = toks[start..j].iter().map(|s| s.to_string()).collect();
+                let joined = found.join(" ");
+                let distance = readings
+                    .iter()
+                    .map(|r| crate::eval::levenshtein(&r.join(" "), &joined))
+                    .min()
+                    .unwrap_or(0);
+                if best.as_ref().is_none_or(|b| distance < b.0) {
+                    best = Some((distance, found));
+                }
+                break;
+            }
+        }
+    }
+    best.map(|b| b.1)
 }
 
 /// A side's errors: the pooled share with its Wilson interval, and the errors summed over
@@ -161,6 +297,86 @@ pub fn wilson(k: usize, n: usize) -> (f64, f64, f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn decided_spots_are_found_again() {
+        let toks = [
+            "the",
+            "device",
+            "comprises",
+            "a",
+            "unit",
+            "which",
+            "detects",
+            "taps",
+        ];
+        let w = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            find_between(
+                &toks,
+                &w(&["device", "comprises"]),
+                &w(&["which", "detects"]),
+                &[]
+            ),
+            Some(w(&["a", "unit"]))
+        );
+        assert_eq!(
+            find_between(&toks, &w(&["nothing"]), &w(&["here"]), &[]),
+            None
+        );
+        // A repeated context: the place closest to the reading wins.
+        let rep = [
+            "an",
+            "die",
+            "stromabwärtige",
+            "kante",
+            "an",
+            "die",
+            "stromaufwärtige",
+            "kante",
+        ];
+        assert_eq!(
+            find_between(
+                &rep,
+                &w(&["an", "die"]),
+                &w(&["kante"]),
+                &[&w(&["stromaufwartige"])]
+            ),
+            Some(w(&["stromaufwärtige"]))
+        );
+        let dec = |verdict: &str, old: &str, right: &str| Decision {
+            difference: 1,
+            kind: None,
+            verdict: verdict.into(),
+            first_reading: Some([
+                "the device comprises".into(),
+                old.into(),
+                "which detects".into(),
+            ]),
+            second_reading: Some([
+                "the device comprises".into(),
+                right.into(),
+                "which detects".into(),
+            ]),
+        };
+        let t: Vec<super::super::align::Token> = toks
+            .iter()
+            .map(|k| super::super::align::Token {
+                text: k.to_string(),
+                key: k.to_string(),
+                page: 0,
+            })
+            .collect();
+        let r = recheck(
+            &[
+                dec("second", "a umit", "a unit"),
+                dec("first", "a unit", "an unit"),
+                dec("second", "an umit", "an unit"),
+            ],
+            &t,
+        );
+        assert_eq!((r.fixed, r.kept, r.changed), (1, 1, 1));
+    }
 
     #[test]
     fn wilson_interval_is_sane() {

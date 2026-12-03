@@ -10,6 +10,7 @@ pub mod align;
 pub mod batch;
 pub mod clean;
 pub mod decisions;
+pub mod errors;
 pub mod html;
 pub mod report;
 pub mod review;

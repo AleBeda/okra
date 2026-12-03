@@ -257,7 +257,7 @@ enum Command {
         /// Compare several documents and report them together: a list with one document a
         /// line, `first<TAB>second[<TAB>decisions.json]`, paths relative to the list, `#`
         /// for comments. --html then writes the combined page.
-        #[arg(long, value_name = "LIST", conflicts_with_all = ["first", "second", "review", "decisions", "scan"])]
+        #[arg(long, value_name = "LIST", conflicts_with_all = ["first", "second", "review", "decisions", "scan", "errors"])]
         pairs: Option<PathBuf>,
         /// Print only the summary, not the differences.
         #[arg(long)]
@@ -282,6 +282,11 @@ enum Command {
         /// was right where they differ and estimates each side's errors.
         #[arg(long, value_name = "JSON")]
         decisions: Option<PathBuf>,
+        /// Write the first text's errors, grouped by cause, most frequent first: those judged
+        /// wrong with --decisions, else automatic hints (a non-word where the second text has
+        /// an English word).
+        #[arg(long, value_name = "FILE")]
+        errors: Option<PathBuf>,
         /// Compare the drawing sheets too (left out by default: the text of a figure has no
         /// one right form).
         #[arg(long)]
@@ -504,6 +509,7 @@ fn main() -> Result<()> {
             scan,
             drawings,
             decisions,
+            errors,
         }) => {
             let is_pdf = |p: &PathBuf| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
             if let Some(list) = &pairs {
@@ -538,6 +544,19 @@ fn main() -> Result<()> {
                     );
                 }
                 c.review = Some(r);
+            }
+            if let Some(path) = &errors {
+                let verdicts = c
+                    .review
+                    .as_ref()
+                    .filter(|r| r.same_comparison)
+                    .map(|r| r.verdicts.as_slice());
+                let (source, spots) = okra::compare::errors::collect(&c, verdicts);
+                std::fs::write(
+                    path,
+                    okra::compare::errors::report(source, &spots, &c.sides[0].label),
+                )
+                .with_context(|| format!("cannot write {}", path.display()))?;
             }
             if let Some(path) = &html {
                 std::fs::write(path, okra::compare::html::page(&c))

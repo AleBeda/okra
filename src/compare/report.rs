@@ -128,7 +128,13 @@ pub fn summary(c: &Comparison) -> String {
             wb
         );
     }
-    if let Some(r) = &c.review {
+    if let Some(x) = c.review.as_ref().and_then(|r| r.recheck.as_ref()) {
+        let _ = writeln!(
+            s,
+            "\n  Re-check of the decided spots (saved for another comparison)\n    fixed {}, still wrong {}, still right {}, newly wrong {}, reading something else {}, not found {}",
+            x.fixed, x.still_wrong, x.kept, x.broken, x.changed, x.not_found
+        );
+    } else if let Some(r) = &c.review {
         let _ = writeln!(
             s,
             "\n  Review ({})",

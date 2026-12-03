@@ -4,6 +4,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 ### Added
+- `okra compare --errors FILE`: the first text's errors grouped by cause (`l→i`, `ü→ii` …), most frequent first: those judged wrong on the review page, or automatic hints; decisions saved for an older okra version are re-checked spot by spot (fixed, still wrong, newly wrong).
 - `okra compare --pairs LIST`: one report over several documents (a row each, pooled totals, `--html` for a page with charts).
 - `okra compare FIRST SECOND`: compares okra's text of a document with another text of it (a patent office's text layer, a plain text, another okra output): the differences with page and context, and with `--summary` paragraph numbers and claims on each side, page furniture and margin line numbers left in, agreement and differences by kind; `--html FILE` writes the summary as a page with charts and the list of differences; `--review FILE` writes a page to settle a random sample of the differences (`--sample N`, or `all` in reading order) against the scan, one key per verdict, with each side's estimated errors; decisions can be saved and loaded again, and `--decisions FILE` folds them into the summary. The other text can also be a patent office's XML (EPO, USPTO, WIPO, OPS full text). Drawing sheets are left out unless `--drawings`.
 
