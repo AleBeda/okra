@@ -11,9 +11,11 @@ chart and in total:
   labels  reference arrow labels (Yes/No …) found on the matched arrow
   right   the chart is entirely right (all of the above)
 
-Usage: scripts/flowchart_score.py [OUTPUT_DIR] [-v]
+Usage: scripts/flowchart_score.py [OUTPUT_DIR] [-v] [--causes]
   OUTPUT_DIR: okra's .md files named as by scripts/regress.sh (default
   tests/derived/regress/baseline).
+  --causes: the failure table (owner, 2026-12-03): for each measure, what is lost to each
+  cause, in points of that measure, largest first, with the charts losing most.
 """
 import pathlib
 import re
@@ -134,6 +136,73 @@ def score(ref_src, out_src):
     return s, rn, on, m
 
 
+def causes(ref_src, out_src, s, rn, on, m, tally, stem):
+    """Adds this chart's failures to `tally[measure][cause]` = [count, {chart: count}]."""
+    def add(measure, cause, n=1):
+        if n:
+            c = tally.setdefault(measure, {}).setdefault(cause, [0, {}])
+            c[0] += n
+            c[1][stem] = c[1].get(stem, 0) + n
+    _, re_ = parse(ref_src)
+    _, oe = parse(out_src or "")
+    inv = {o: r for r, o in m.items()}
+    free = [o for o in on if o not in inv]
+    ref_numbers = {num for num, _ in rn.values() if num}
+    for r, (num, t) in rn.items():
+        o = m.get(r)
+        if o is None:
+            rw = set(words(t))
+            near = any(set(words(on[x][1])) & rw or (num and on[x][0] == num) for x in free)
+            add("boxes", "no chart on the sheet" if not out_src else
+                "found, text too garbled to match" if near else "not found")
+            continue
+        onum, ot = on[o]
+        if num and onum != num:
+            add("number", "number missing" if not onum else
+                "a neighbour's number" if onum in ref_numbers else "misread number")
+        rw, ow = words(t), words(ot)
+        if rw != ow:
+            add("text", "words missing" if set(ow) < set(rw) else
+                "extra words" if set(rw) < set(ow) else "words misread")
+    out_e = {}
+    for a, b, lab, _ in oe:
+        if a in inv and b in inv:
+            out_e[(inv[a], inv[b])] = lab
+    for a, b, lab, _ in re_:
+        e = (a, b)
+        if e not in out_e:
+            add("arrow recall", "box at an end missing" if a not in m or b not in m else
+                "reversed" if (b, a) in out_e else "no line between found boxes")
+        if lab:
+            if e not in out_e:
+                add("labels", "arrow missing or reversed")
+            elif not out_e[e]:
+                add("labels", "label not found")
+            elif out_e[e].lower() != lab.lower():
+                add("labels", "wrong label")
+    ref_e = {(a, b) for a, b, _, _ in re_}
+    for e in out_e:
+        if e not in ref_e:
+            add("arrow precision", "reversed" if (e[1], e[0]) in ref_e else "arrow not in the drawing")
+
+
+def print_causes(tally, tot):
+    # Each measure's total, for points.
+    a = tot["arrows"]
+    totals = {"boxes": tot["boxes"][1], "number": tot["number"][1], "text": tot["text"][1],
+              "arrow recall": a[2], "arrow precision": a[1], "labels": tot["labels"][1]}
+    rows = []
+    for measure, cs in tally.items():
+        for cause, (n, charts) in cs.items():
+            worst = sorted(charts.items(), key=lambda x: -x[1])[:2]
+            rows.append((100 * n / max(1, totals[measure]), measure, cause, n,
+                         ", ".join(f"{c} {k}" for c, k in worst)))
+    print("\nfailure table: points lost per cause, largest first")
+    print(f"{'points':>7}  {'measure':16} {'cause':34} {'n':>4}  charts losing most")
+    for pts, measure, cause, n, worst in sorted(rows, reverse=True):
+        print(f"{pts:7.1f}  {measure:16} {cause:34} {n:>4}  {worst}")
+
+
 def pct(a, b):
     return f"{100 * a / b:5.1f}%" if b else "   — "
 
@@ -141,15 +210,20 @@ def pct(a, b):
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("-")]
     verbose = "-v" in sys.argv
+    tally = {} if "--causes" in sys.argv else None
     out_dir = pathlib.Path(args[0] if args else "tests/derived/regress/baseline")
     tot = {"boxes": [0, 0], "extra": 0, "number": [0, 0], "text": [0, 0], "arrows": [0, 0, 0], "labels": [0, 0], "right": [0, 0]}
     print(f"{'chart':24} {'boxes':>7} {'extra':>5} {'number':>7} {'text':>7} {'arrow P':>8} {'arrow R':>8} {'labels':>7}  right")
     sheet_of = sheets()
     for ref in sorted(REFS.glob("*.mmd")):
         doc, fig = ref.stem.rsplit("-fig", 1)
+        if not (out_dir / OUTPUT[doc]).exists():
+            continue  # a partial run (the chart bench on some documents)
         md = (out_dir / OUTPUT[doc]).read_text()
         out = chart_in(md, fig.upper(), sheet_of.get(ref.stem))
         s, rn, on, m = score(ref.read_text(), out)
+        if tally is not None:
+            causes(ref.read_text(), out, s, rn, on, m, tally, ref.stem)
         a = s["arrows"]
         print(
             f"{ref.stem:24} {s['boxes'][0]:>3}/{s['boxes'][1]:<3} {s['extra']:>5} {pct(*s['number']):>7} {pct(*s['text']):>7}"
@@ -175,6 +249,8 @@ def main():
         f"{'TOTAL':24} {pct(*tot['boxes']):>7} {tot['extra']:>5} {pct(*tot['number']):>7} {pct(*tot['text']):>7}"
         f" {pct(a[0], a[1]):>8} {pct(a[0], a[2]):>8} {pct(*tot['labels']):>7}  {tot['right'][0]}/{tot['right'][1]}"
     )
+    if tally is not None:
+        print_causes(tally, tot)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
 //! The per-file OCR pipeline: language → render → OCR → layout → text layer + .txt/.md.
 
+pub mod chartcache;
 pub mod content;
 pub mod engines;
 pub mod imaging;
@@ -215,6 +216,7 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
                 let read = engines.recognize(plan.language.lang, &image, DPI)?;
                 layout.flowcharts = flowchart_on(
                     plan,
+                    index,
                     &layout,
                     &image,
                     &read,
@@ -379,7 +381,7 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         layout.drawing = None;
     }
     if plan.mermaid {
-        layout.flowcharts = flowchart_on(plan, &layout, &image, &text, 128, engines, lang)?
+        layout.flowcharts = flowchart_on(plan, index, &layout, &image, &text, 128, engines, lang)?
             .into_iter()
             .collect();
     }
@@ -650,8 +652,33 @@ fn npl_figure(layout: &PageLayout) -> bool {
 /// The flowchart on a page, as mermaid: on a patent's drawing sheet (or a page with a figure
 /// label) any the detector finds; in non-patent literature, on a page with a figure caption,
 /// only an obvious one (`flowchart::obvious`). Unknown documents: either.
+/// A sheet is tried turned for a sideways chart only with this many boxes; the turn must
+/// give at least this many English box words (and twice the upright reading's).
+const TURN_MIN_BOXES: usize = 3;
+const TURN_MIN_WORDS: usize = 4;
+
+/// Box words of three letters or more in a chart, and those that are English.
+fn box_words(f: &flowchart::Flowchart) -> usize {
+    chart_words(f).count()
+}
+
+fn english_words(f: &flowchart::Flowchart) -> usize {
+    chart_words(f)
+        .filter(|w| repair::vocabulary::english(&w.to_lowercase()))
+        .count()
+}
+
+fn chart_words(f: &flowchart::Flowchart) -> impl Iterator<Item = &str> {
+    f.nodes
+        .iter()
+        .flat_map(|n| n.text.split(|c: char| !c.is_alphabetic()))
+        .filter(|w| w.chars().count() >= 3)
+}
+
+#[allow(clippy::too_many_arguments)]
 fn flowchart_on(
     plan: &Plan,
+    index: usize,
     layout: &PageLayout,
     image: &image::GrayImage,
     text: &PageText,
@@ -664,22 +691,98 @@ fn flowchart_on(
     if !patent && !npl {
         return Ok(None);
     }
+    // For the chart bench (`chartcache`): what chart detection is given.
+    if let Some(dir) = chartcache::chart_dir() {
+        let sheet = chartcache::Sheet {
+            image: image.clone(),
+            text: text.clone(),
+            lang,
+            ink,
+            patent,
+        };
+        chartcache::save_sheet(dir, &chartcache::doc_key(&plan.path), index, &sheet);
+    }
+    chart_page(patent, image, text, ink, engines, lang)
+}
+
+/// The chart on a sheet (a patent drawing sheet, else an NPL figure where only an obvious
+/// chart counts), as mermaid: the chart stage on its own, for `flowchart_on` and the chart
+/// bench (`examples/chart_bench.rs`).
+pub fn chart_page(
+    patent: bool,
+    image: &image::GrayImage,
+    text: &PageText,
+    ink: u8,
+    engines: &mut Engines,
+    lang: Lang,
+) -> Result<Option<String>> {
     // Arrow labels (`Yes`, `No`): small isolated words the page's automatic segmentation
     // drops; sparse mode finds them (US8676707 sheet 2: 1 of 6 found, then 6 of 6). They
     // only label arrows: never box text.
-    let labels: Vec<ocr::Word> = engines
-        .recognize_sparse(lang, image, DPI)?
-        .map(|sparse| {
-            sparse
-                .paragraphs
-                .into_iter()
-                .flat_map(|p| p.lines)
-                .flat_map(|l| l.words)
-                .filter(|w| flowchart::label_word(&w.text))
-                .collect()
-        })
-        .unwrap_or_default();
-    let Some(mut f) = flowchart::detect_with(image, text, ink, &labels) else {
+    let sparse_labels =
+        |engines: &mut Engines, image: &image::GrayImage| -> Result<Vec<ocr::Word>> {
+            Ok(engines
+                .recognize_sparse(lang, image, DPI)?
+                .map(|sparse| {
+                    sparse
+                        .paragraphs
+                        .into_iter()
+                        .flat_map(|p| p.lines)
+                        .flat_map(|l| l.words)
+                        .filter(|w| flowchart::label_word(&w.text))
+                        .collect()
+                })
+                .unwrap_or_default())
+        };
+    let labels = sparse_labels(engines, image)?;
+    let mut found = flowchart::detect_with(image, text, ink, &labels);
+    // A chart drawn sideways on an upright sheet (the header reads upright, so the page is
+    // not turned: US8676707 sheet 8): a chart found, but its box words, read sideways, are
+    // mostly not English. The sheet is read turned each way; a turn whose chart has clearly
+    // more English box words wins. (Sheets without a chart upright are not tried: most are
+    // no charts, and the trial costs two readings of the sheet.)
+    let mut turned: Option<(image::GrayImage, PageText)> = None;
+    // English only: the test counts English words, and a German chart's words are not
+    // (DE102023124586A1 sheets 79, 82 were turned into garbage).
+    if patent
+        && lang == Lang::Eng
+        && found
+            .as_ref()
+            .is_some_and(|f| box_words(f) >= TURN_MIN_WORDS && 2 * english_words(f) < box_words(f))
+        && flowchart::find_boxes(image).len() >= TURN_MIN_BOXES
+    {
+        let upright = found.as_ref().map_or(0, english_words);
+        if std::env::var_os("OKRA_DEBUG_TURN").is_some() {
+            eprintln!(
+                "chart turn trial: upright {upright} English of {} box words",
+                found.as_ref().map_or(0, box_words)
+            );
+        }
+        let mut best: Option<(usize, image::GrayImage, PageText)> = None;
+        for turn in [90u32, 270] {
+            let img = if turn == 90 {
+                image::imageops::rotate90(image)
+            } else {
+                image::imageops::rotate270(image)
+            };
+            let mut t = engines.recognize(lang, &img, DPI)?;
+            fixups::ocr(&mut t);
+            let n = flowchart::detect_with(&img, &t, ink, &[]).map_or(0, |f| english_words(&f));
+            if best.as_ref().is_none_or(|b| n > b.0) {
+                best = Some((n, img, t));
+            }
+        }
+        if let Some((n, img, t)) = best
+            && n >= TURN_MIN_WORDS
+            && n >= 2 * upright
+        {
+            let labels = sparse_labels(engines, &img)?;
+            found = flowchart::detect_with(&img, &t, ink, &labels);
+            turned = Some((img, t));
+        }
+    }
+    let image = turned.as_ref().map_or(image, |(i, _)| i);
+    let Some(mut f) = found else {
         return Ok(None);
     };
     if !(patent || flowchart::obvious(&f)) {
@@ -802,6 +905,30 @@ pub fn assemble(
             Page::Extracted(s) => PageContent::Extracted(s),
         })
         .collect();
+    // For the chart bench (`chartcache`): the description and the page markers.
+    if plan.mermaid
+        && let Some(dir) = chartcache::chart_dir()
+    {
+        let markers: Vec<(String, Option<String>)> = contents
+            .iter()
+            .enumerate()
+            .map(|(i, c)| {
+                let figure = match c {
+                    PageContent::Layout(l) => {
+                        l.drawing.as_ref().and_then(|d| d.figures.first().cloned())
+                    }
+                    PageContent::Extracted(_) => None,
+                };
+                (c.marker(i + 1), figure)
+            })
+            .collect();
+        chartcache::save_doc(
+            dir,
+            &chartcache::doc_key(&plan.path),
+            &txt::description(&contents),
+            &markers,
+        );
+    }
     let source = plan.path.file_name().unwrap_or_default().to_string_lossy();
     let opts = txt::Options {
         mermaid: plan.mermaid,

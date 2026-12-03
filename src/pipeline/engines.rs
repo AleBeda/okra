@@ -5,6 +5,7 @@
 //! `PaddlePool` (ADR-0065): each holds ~0.9 GB of ONNX Runtime working memory after its
 //! first page, so one per worker made a CJK file use 12–14 GB.
 
+use crate::pipeline::chartcache;
 use crate::pipeline::lang::{Lang, Script};
 use crate::pipeline::ocr::{OcrEngine, PageText, paddle::Paddle, tesseract::Tesseract};
 use anyhow::Result;
@@ -121,6 +122,15 @@ impl Engines {
     /// The text of `image` in `lang`: Tesseract (this thread's, created on first use) for
     /// Latin scripts, a shared PaddleOCR engine for CJK.
     pub fn recognize(&mut self, lang: Lang, image: &GrayImage, dpi: u32) -> Result<PageText> {
+        if let Some(t) = chartcache::ocr_load("page", lang, dpi, image) {
+            return Ok(t);
+        }
+        let text = self.recognize_uncached(lang, image, dpi)?;
+        chartcache::ocr_store("page", lang, dpi, image, &text);
+        Ok(text)
+    }
+
+    fn recognize_uncached(&mut self, lang: Lang, image: &GrayImage, dpi: u32) -> Result<PageText> {
         let start = std::time::Instant::now();
         let text = if lang.is_latin() {
             if !self.tesseract.contains_key(&lang) {
@@ -146,6 +156,9 @@ impl Engines {
         if !lang.is_latin() {
             return Ok(None);
         }
+        if let Some(t) = chartcache::ocr_load("sparse", lang, dpi, image) {
+            return Ok(Some(t));
+        }
         let start = std::time::Instant::now();
         if !self.tesseract.contains_key(&lang) {
             let t = Tesseract::new(&self.tessdata, lang.code())?;
@@ -157,6 +170,7 @@ impl Engines {
             .unwrap()
             .recognize_sparse(image, dpi)?;
         self.ocr_time += start.elapsed();
+        chartcache::ocr_store("sparse", lang, dpi, image, &text);
         Ok(Some(text))
     }
 
@@ -170,6 +184,9 @@ impl Engines {
         if !lang.is_latin() {
             return Ok(None);
         }
+        if let Some(t) = chartcache::ocr_load("block", lang, dpi, image) {
+            return Ok(Some(t));
+        }
         let start = std::time::Instant::now();
         if !self.tesseract.contains_key(&lang) {
             let t = Tesseract::new(&self.tessdata, lang.code())?;
@@ -181,6 +198,7 @@ impl Engines {
             .unwrap()
             .recognize_block(image, dpi)?;
         self.ocr_time += start.elapsed();
+        chartcache::ocr_store("block", lang, dpi, image, &text);
         Ok(Some(text))
     }
 

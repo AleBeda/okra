@@ -289,39 +289,65 @@ impl Default for Options {
     }
 }
 
+/// The document's description for the chart repairs: the words of its text pages, not of
+/// its drawing sheets (their garbled words would vote for themselves).
+pub fn description(pages: &[PageContent]) -> Vec<String> {
+    pages
+        .iter()
+        .filter_map(|p| match p {
+            PageContent::Layout(l) if l.drawing.is_none() => Some(
+                l.body
+                    .iter()
+                    .flat_map(|b| &b.lines)
+                    .map(|ln| ln.text())
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            ),
+            PageContent::Extracted(t) => Some(t.to_string()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// What the writer does to a chart the detector found, from the document's description:
+/// box words repaired (`repair::vocabulary`), box numbers checked against the numbers the
+/// description cites and arrows oriented by them (`repair::step_numbers`); sheets of
+/// mirrored or garbled text read as boxes are no charts (`vocabulary::legible`).
+pub struct ChartRepair {
+    vocab: crate::pipeline::repair::vocabulary::Vocabulary,
+    cites: crate::pipeline::repair::step_numbers::Citations,
+}
+
+impl ChartRepair {
+    pub fn new(description: &[String]) -> Self {
+        ChartRepair {
+            vocab: crate::pipeline::repair::vocabulary::counts(
+                description.iter().map(String::as_str),
+            ),
+            cites: crate::pipeline::repair::step_numbers::citations(&description.join(" ")),
+        }
+    }
+
+    /// The chart as written, or `None` for a sheet of garbled text.
+    pub fn finish(&self, chart: &str, figure: Option<&str>) -> Option<String> {
+        if !crate::pipeline::repair::vocabulary::legible(chart, &self.vocab) {
+            return None;
+        }
+        let m = crate::pipeline::repair::vocabulary::fix_chart(chart, &self.vocab).0;
+        Some(crate::pipeline::repair::step_numbers::orient(
+            &crate::pipeline::repair::step_numbers::fix_chart(&m, &self.cites, figure).0,
+        ))
+    }
+}
+
 pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
     let (mermaid, npl) = (opts.mermaid, opts.kind.npl());
-    // Box words of the charts repaired from the description (`repair::vocabulary`): the
-    // words of the text pages, not of the drawing sheets (their garbled words would vote
-    // for themselves).
-    let description: Vec<String> = if mermaid {
-        pages
-            .iter()
-            .filter_map(|p| match p {
-                PageContent::Layout(l) if l.drawing.is_none() => Some(
-                    l.body
-                        .iter()
-                        .flat_map(|b| &b.lines)
-                        .map(|ln| ln.text())
-                        .collect::<Vec<_>>()
-                        .join(" "),
-                ),
-                PageContent::Extracted(t) => Some(t.to_string()),
-                _ => None,
-            })
-            .collect()
+    let description = if mermaid {
+        description(pages)
     } else {
         Vec::new()
     };
-    let vocab = crate::pipeline::repair::vocabulary::counts(description.iter().map(String::as_str));
-    // Box numbers checked against the numbers the description cites (`repair::step_numbers`).
-    let cites = crate::pipeline::repair::step_numbers::citations(&description.join(" "));
-    let chart = |m: &str, figure: Option<&str>| {
-        let m = crate::pipeline::repair::vocabulary::fix_chart(m, &vocab).0;
-        crate::pipeline::repair::step_numbers::orient(
-            &crate::pipeline::repair::step_numbers::fix_chart(&m, &cites, figure).0,
-        )
-    };
+    let repair = ChartRepair::new(&description);
     let mut out = Vec::new();
     let mut cur: Vec<String> = Vec::new();
     let mut markers: Vec<Marker> = Vec::new();
@@ -408,24 +434,18 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                     markers: std::mem::take(&mut pending),
                     raw: false,
                 });
-                // Sheets of mirrored or garbled text read as boxes are no charts.
+                let figure = layout
+                    .drawing
+                    .as_ref()
+                    .and_then(|d| d.figures.first())
+                    .map(String::as_str);
                 for m in layout
                     .flowcharts
                     .iter()
-                    .filter(|m| crate::pipeline::repair::vocabulary::legible(m, &vocab))
+                    .filter_map(|m| repair.finish(m, figure))
                 {
                     out.push(Paragraph {
-                        text: format!(
-                            "```mermaid\n{}```",
-                            chart(
-                                m,
-                                layout
-                                    .drawing
-                                    .as_ref()
-                                    .and_then(|d| d.figures.first())
-                                    .map(String::as_str)
-                            )
-                        ),
+                        text: format!("```mermaid\n{m}```"),
                         markers: Vec::new(),
                         raw: true,
                     });
@@ -742,12 +762,12 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                 for m in layout
                     .flowcharts
                     .iter()
-                    .filter(|m| crate::pipeline::repair::vocabulary::legible(m, &vocab))
+                    .filter_map(|m| repair.finish(m, None))
                 {
                     notes.push((
                         out.len() + usize::from(!cur.is_empty()),
                         Paragraph {
-                            text: format!("```mermaid\n{}```", chart(m, None)),
+                            text: format!("```mermaid\n{m}```"),
                             markers: Vec::new(),
                             raw: true,
                         },

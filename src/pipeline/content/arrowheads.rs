@@ -199,9 +199,62 @@ fn rotate(k: &Kernel, dir: Dir) -> Kernel {
     }
 }
 
-/// How well kernel `k` placed with its tip at (`tx`, `ty`) agrees with the page.
-fn score(ink: &[bool], w: usize, h: usize, k: &Kernel, tx: i64, ty: i64) -> f32 {
-    agreement(k, |dx, dy| inked(ink, w, h, (tx + dx, ty + dy)))
+/// A kernel's cells that matter, as offsets from its tip with their category (0 head ink,
+/// 1 shaft ink, 2 white), head ink first (it rules out most placements soonest), and how
+/// many cells each category has.
+struct Cells {
+    cells: Vec<(i64, i64, usize)>,
+    totals: [usize; 3],
+}
+
+impl Cells {
+    fn of(k: &Kernel) -> Cells {
+        let mut cells = Vec::new();
+        let mut totals = [0usize; 3];
+        for ky in 0..k.h {
+            for kx in 0..k.w {
+                let slot = match k.cells[ky * k.w + kx] {
+                    2 => 0,
+                    1 => 1,
+                    -1 => 2,
+                    _ => continue,
+                };
+                totals[slot] += 1;
+                cells.push((kx as i64 - k.tip.0 as i64, ky as i64 - k.tip.1 as i64, slot));
+            }
+        }
+        cells.sort_by_key(|c| match c.2 {
+            0 => 0,
+            2 => 1,
+            _ => 2,
+        });
+        Cells { cells, totals }
+    }
+
+    /// `agreement`, when it is at least `floor`; `None` as soon as one category has more
+    /// cells disagreeing than that allows.
+    fn agreement_at_least(&self, page: impl Fn(i64, i64) -> bool, floor: f32) -> Option<f32> {
+        let allowed: Vec<f32> = self
+            .totals
+            .iter()
+            .map(|&n| n as f32 * (1.0 - floor))
+            .collect();
+        let mut misses = [0usize; 3];
+        for &(dx, dy, slot) in &self.cells {
+            if page(dx, dy) != (slot < 2) {
+                misses[slot] += 1;
+                if misses[slot] as f32 > allowed[slot] + 1e-4 {
+                    return None;
+                }
+            }
+        }
+        Some(
+            (0..3)
+                .filter(|&i| self.totals[i] > 0)
+                .map(|i| (self.totals[i] - misses[i]) as f32 / self.totals[i] as f32)
+                .fold(1.0, f32::min),
+        )
+    }
 }
 
 /// The lowest of the shares of kernel `k`'s head ink, shaft ink and white cells that agree
@@ -260,8 +313,16 @@ pub fn find(ink: &[bool], w: usize, h: usize, probe: Probe) -> Option<Match> {
     let mut best: Option<(f32, usize, (i64, i64))> = None;
     let turned = kernels(probe.line, probe.dir);
     for (i, k) in turned.iter().enumerate() {
+        let cells = Cells::of(k);
         for tip in tips(probe) {
-            let s = score(ink, w, h, k, tip.0, tip.1);
+            // Only a placement that can still win is scored to the end: at least ACCEPT,
+            // and better than the best so far (most placements are given up after a few
+            // cells; the result is the same as scoring them all).
+            let floor = best.map_or(ACCEPT, |(b, _, _)| b.max(ACCEPT));
+            let page = |dx: i64, dy: i64| inked(ink, w, h, (tip.0 + dx, tip.1 + dy));
+            let Some(s) = cells.agreement_at_least(page, floor) else {
+                continue;
+            };
             if best.is_none_or(|(b, _, _)| s > b) {
                 best = Some((s, i, tip));
             }
@@ -504,5 +565,30 @@ mod tests {
         assert!(score_learned(&ink, w, h, reach(130), &learned) < ACCEPT_LEARNED);
         // Nor one sample alone.
         assert!(learn(&ink, w, h, &found[..1]).is_none());
+    }
+
+    #[test]
+    fn scoring_with_a_floor_gives_the_full_score_or_nothing_below_it() {
+        // Every placement of every kernel over a drawn head and its surroundings: where the
+        // full score reaches the floor, the early-stopping score is the same; below it, none.
+        let (mut ink, w, h) = shaft(3, 10);
+        stamp(&mut ink, w, &kernels(3, Dir::Down)[12], 40, 70);
+        for k in kernels(3, Dir::Down).iter().step_by(3) {
+            let cells = Cells::of(k);
+            for ty in 50..80i64 {
+                for tx in 34..46i64 {
+                    let page = |dx: i64, dy: i64| inked(&ink, w, h, (tx + dx, ty + dy));
+                    let full = agreement(k, page);
+                    for floor in [0.5, ACCEPT, 0.95] {
+                        let fast = cells.agreement_at_least(page, floor);
+                        if full >= floor {
+                            assert_eq!(fast, Some(full));
+                        } else {
+                            assert!(fast.is_none_or(|f| f == full));
+                        }
+                    }
+                }
+            }
+        }
     }
 }
