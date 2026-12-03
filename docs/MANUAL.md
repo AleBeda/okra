@@ -1,4 +1,4 @@
-# okra user manual
+# <img src="logo/okra-icon.svg" alt="" height="34"> okra user manual
 
 okra turns patent PDFs, scanned or born-digital, into searchable PDFs and clean text, by itself, for every PDF that lands in the folders you tell it to watch. This manual walks through it from the first start; the screens are okra's own (version 0.7.4; the files shown are examples).
 
