@@ -4,9 +4,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 ### Added
+- `okra compare --pairs LIST`: one report over several documents (a row each, pooled totals, `--html` for a page with charts).
 - `okra compare FIRST SECOND`: compares okra's text of a document with another text of it (a patent office's text layer, a plain text, another okra output): the differences with page and context, and with `--summary` paragraph numbers and claims on each side, page furniture and margin line numbers left in, agreement and differences by kind; `--html FILE` writes the summary as a page with charts and the list of differences; `--review FILE` writes a page to settle a random sample of the differences (`--sample N`, or `all` in reading order) against the scan, one key per verdict, with each side's estimated errors; decisions can be saved and loaded again, and `--decisions FILE` folds them into the summary. The other text can also be a patent office's XML (EPO, USPTO, WIPO, OPS full text). Drawing sheets are left out unless `--drawings`.
 
 ### Fixed
+- A paragraph in another language than its page (an English patent's German and French claims, a German letterhead in an English letter) is read with its own language's model: umlauts, accents and lost claims come back.
 - Chemistry: R-group labels in scans are read right: superscripts (`R¹` … `R¹⁰`, `Q²`, `NR⁶R⁷`, `R¹R²C=CR³R⁴`, which OCR turned into `R’`, `R%`, `R®`, `R?`) and subscripts (`R₅` for `Rs`); real primes (`R′`, `R″`) stay.
 
 ## [0.8.0] — 2026-12-03

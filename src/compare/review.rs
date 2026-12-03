@@ -443,9 +443,12 @@ document.addEventListener("keydown", e => { if (["0","1","2","3"].includes(e.key
   else if (e.key === "ArrowRight") { if (at < ITEMS.length - 1) at++; show(); } });
 const NAMES = {"0":"cant_tell","1":"first","2":"second","3":"both_wrong"};
 $("save").onclick = () => {
-  const kinds = {}; for (const it of ITEMS) kinds[it.n] = it.kind;
+  const byN = {}; for (const it of ITEMS) byN[it.n] = it;
+  // Readings and context too: they identify the spot in a later comparison (another okra
+  // version), where difference numbers have moved.
   const out = { first: %FIRSTJS%, second: %SECONDJS%, fingerprint: PRINT, differences: TOTAL,
-    decisions: Object.keys(dec).map(n => ({ difference: +n, kind: kinds[n], verdict: NAMES[dec[n]] })) };
+    decisions: Object.keys(dec).map(n => ({ difference: +n, kind: byN[n] && byN[n].kind, verdict: NAMES[dec[n]],
+      page: byN[n] && byN[n].page, first_reading: byN[n] && byN[n].a, second_reading: byN[n] && byN[n].b })) };
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], {type:"application/json"}));
   a.download = "okra-review-decisions.json"; a.click(); };
 $("load").onclick = () => $("file").click();

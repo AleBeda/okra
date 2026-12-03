@@ -248,9 +248,17 @@ enum Command {
     /// a page to settle a sample of the differences against the scan.
     Compare {
         /// The first text (usually okra's .txt or .md).
-        first: PathBuf,
-        /// The second text: a PDF with a text layer, a .txt, or another okra output.
-        second: PathBuf,
+        #[arg(required_unless_present = "pairs")]
+        first: Option<PathBuf>,
+        /// The second text: a PDF with a text layer, office XML, a .txt, or another okra
+        /// output.
+        #[arg(required_unless_present = "pairs")]
+        second: Option<PathBuf>,
+        /// Compare several documents and report them together: a list with one document a
+        /// line, `first<TAB>second[<TAB>decisions.json]`, paths relative to the list, `#`
+        /// for comments. --html then writes the combined page.
+        #[arg(long, value_name = "LIST", conflicts_with_all = ["first", "second", "review", "decisions", "scan"])]
+        pairs: Option<PathBuf>,
         /// Print only the summary, not the differences.
         #[arg(long)]
         summary: bool,
@@ -488,6 +496,7 @@ fn main() -> Result<()> {
         Some(Command::Compare {
             first,
             second,
+            pairs,
             summary,
             html,
             review,
@@ -497,6 +506,24 @@ fn main() -> Result<()> {
             decisions,
         }) => {
             let is_pdf = |p: &PathBuf| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
+            if let Some(list) = &pairs {
+                let pairs = okra::compare::batch::read_list(list)?;
+                let pdfium = if pairs.iter().any(|p| is_pdf(&p.first) || is_pdf(&p.second)) {
+                    Some(okra::pipeline::imaging::raster::bind_pdfium()?)
+                } else {
+                    None
+                };
+                let rows = okra::compare::batch::run(&pairs, pdfium.as_ref(), drawings)?;
+                print!("{}", okra::compare::batch::text(&rows));
+                if let Some(path) = &html {
+                    std::fs::write(path, okra::compare::batch::page(&rows))
+                        .with_context(|| format!("cannot write {}", path.display()))?;
+                }
+                return Ok(());
+            }
+            let (Some(first), Some(second)) = (first, second) else {
+                bail!("compare needs a first and a second text, or --pairs LIST");
+            };
             let pdfium = if is_pdf(&first) || is_pdf(&second) || review.is_some() {
                 Some(okra::pipeline::imaging::raster::bind_pdfium()?)
             } else {

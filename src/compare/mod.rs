@@ -7,6 +7,7 @@
 //! with context and sums them up (`report`).
 
 pub mod align;
+pub mod batch;
 pub mod clean;
 pub mod decisions;
 pub mod html;

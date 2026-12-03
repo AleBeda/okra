@@ -341,6 +341,12 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
     {
         text = attach_labels(&text, &extra);
     }
+    // Paragraphs in another Latin language than the page (an English B1's German and French
+    // claims, on the same pages): read again with their own model (owner).
+    // Text pages only: a drawing sheet's capitalised labels can pass for French or German.
+    if !plan.forced && pre.evidence.text_page && pre.drawing.is_none() {
+        foreign_paragraphs(engines, lang, &image, &mut text)?;
+    }
     // Subscripts of chemical formulas that OCR garbled (`Ci-Cs` → `C₁-C₆`), read again
     // glyph by glyph (PLAN item 12).
     formula_subscripts(engines, lang, &image, &mut text)?;
@@ -465,6 +471,76 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         })
     });
     Ok(Page::Ocr(layout, lang, overlay, normalized))
+}
+
+/// Paragraphs of a Latin page written in another Latin language (`lang::foreign_language`),
+/// each read again from its own area with that language's model; the new reading replaces
+/// the paragraph when it reads as that language too. Returns the paragraphs replaced.
+fn foreign_paragraphs(
+    engines: &mut Engines,
+    lang: Lang,
+    image: &image::GrayImage,
+    text: &mut PageText,
+) -> Result<usize> {
+    if !lang.is_latin() {
+        return Ok(0);
+    }
+    let mut replaced = 0;
+    for para in text.paragraphs.iter_mut() {
+        let plain: String = para
+            .lines
+            .iter()
+            .map(|l| l.text())
+            .collect::<Vec<_>>()
+            .join(" ");
+        let Some(other) = lang::foreign_language(lang, &plain) else {
+            continue;
+        };
+        let words = para.lines.iter().flat_map(|l| &l.words);
+        let (x0, y0, x1, y1) = words.fold((f32::MAX, f32::MAX, 0f32, 0f32), |b, w| {
+            (b.0.min(w.x0), b.1.min(w.y0), b.2.max(w.x1), b.3.max(w.y1))
+        });
+        let m = 6.0;
+        let x = (x0 - m).max(0.0) as u32;
+        let y = (y0 - m).max(0.0) as u32;
+        let w = ((x1 + m) as u32).min(image.width()).saturating_sub(x);
+        let h = ((y1 + m) as u32).min(image.height()).saturating_sub(y);
+        if w < 20 || h < 10 {
+            continue;
+        }
+        let crop = image::imageops::crop_imm(image, x, y, w, h).to_image();
+        let mut again = engines.recognize(other, &crop, DPI)?;
+        fixups::ocr(&mut again);
+        let mut lines: Vec<ocr::Line> = Vec::new();
+        for p in again.paragraphs {
+            for mut l in p.lines {
+                for wd in &mut l.words {
+                    wd.x0 += x as f32;
+                    wd.x1 += x as f32;
+                    wd.y0 += y as f32;
+                    wd.y1 += y as f32;
+                }
+                lines.push(l);
+            }
+        }
+        let new_plain: String = lines.iter().map(|l| l.text()).collect::<Vec<_>>().join(" ");
+        let agrees = lang::foreign_language(lang, &new_plain) == Some(other);
+        if std::env::var_os("OKRA_DEBUG_LANG").is_some() {
+            eprintln!(
+                "foreign paragraph ({:?} on a {:?} page, {}): {} | {}",
+                other,
+                lang,
+                if agrees { "kept" } else { "dropped" },
+                plain.chars().take(80).collect::<String>(),
+                new_plain.chars().take(80).collect::<String>()
+            );
+        }
+        if agrees && !lines.is_empty() {
+            para.lines = lines;
+            replaced += 1;
+        }
+    }
+    Ok(replaced)
 }
 
 /// The labels in the strip left of a text page's body (claim numbers, paragraph numbers),

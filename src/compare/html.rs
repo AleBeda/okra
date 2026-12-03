@@ -11,7 +11,7 @@ use super::report::context_parts;
 use super::structure::Sequence;
 use std::fmt::Write;
 
-const STYLE: &str = r#"
+pub(super) const STYLE: &str = r#"
 .viz-root { color-scheme: light; --surface-1:#ffffff; --surface-2:#f5f6f7; --text-primary:#191919;
   --text-secondary:#666666; --grid:#e3e5e8; --series-1:#257de0; --series-2:#f47230; }
 @media (prefers-color-scheme: dark) { .viz-root { color-scheme: dark; --surface-1:#191919;
@@ -331,7 +331,7 @@ pub fn page(c: &Comparison) -> String {
     s
 }
 
-fn tile(s: &mut String, value: &str, label: &str, detail: &str) {
+pub(super) fn tile(s: &mut String, value: &str, label: &str, detail: &str) {
     let _ = write!(
         s,
         "<div class=\"tile\"><div class=\"v\">{}</div><div class=\"l\">{}</div><div class=\"d\">{}</div></div>",
@@ -473,7 +473,7 @@ fn page_chart(c: &Comparison) -> String {
 }
 
 /// Horizontal bars, one series: (label, value, text at the bar's end).
-fn hbars(rows: &[(String, f64, String)], color: &str) -> String {
+pub(super) fn hbars(rows: &[(String, f64, String)], color: &str) -> String {
     let max = rows.iter().map(|r| r.1).fold(1.0, f64::max);
     let (w, row_h, left) = (920.0, 26.0, 150.0);
     let h = row_h * rows.len() as f64 + 6.0;
@@ -568,7 +568,7 @@ fn mark_number(s: &str) -> String {
     }
 }
 
-fn esc(s: &str) -> String {
+pub(super) fn esc(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")

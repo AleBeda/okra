@@ -215,6 +215,33 @@ pub fn latin_language(sample: &str) -> Option<Lang> {
     }
 }
 
+/// Fewest words a paragraph needs before its own language is trusted.
+pub const FOREIGN_MIN_WORDS: usize = 12;
+/// whatlang confidence a paragraph's language needs to differ from its page's.
+const FOREIGN_MIN_CONFIDENCE: f64 = 0.8;
+
+/// The language of a paragraph that is written in another of the Latin languages than its
+/// page (owner, 2026-12-03: a European B1 in English ends with its claims in German and
+/// French, on the same pages; read with the English model they lose their umlauts and
+/// accents: `ldngs`, `enthélt`). Only for enough words and a confident detection; `None`
+/// when the paragraph is in the page's language or can't tell.
+pub fn foreign_language(page: Lang, paragraph: &str) -> Option<Lang> {
+    if !page.is_latin() || paragraph.split_whitespace().count() < FOREIGN_MIN_WORDS {
+        return None;
+    }
+    let info = whatlang::detect(paragraph)?;
+    if !info.is_reliable() || info.confidence() < FOREIGN_MIN_CONFIDENCE {
+        return None;
+    }
+    let lang = match info.lang() {
+        whatlang::Lang::Eng => Lang::Eng,
+        whatlang::Lang::Deu => Lang::Deu,
+        whatlang::Lang::Fra => Lang::Fra,
+        _ => return None,
+    };
+    (lang != page).then_some(lang)
+}
+
 /// Inputs gathered by the pipeline.
 #[derive(Debug, Default, Clone)]
 pub struct Input<'a> {
@@ -385,6 +412,23 @@ pub fn page_language(doc: Lang, page: usize, page_script: Option<(Script, f32)>)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn paragraphs_in_another_latin_language() {
+        // German and French claims of an English B1, as the English model read them.
+        let de = "2. Bauelement nach Anspruch 1, gekennzeichnet durch Mittel zum Erzeugen einer Sperrzone, die sich unter der Elektrode erstreckt";
+        let fr = "2. Dispositif selon la revendication 1, caractérisé en ce qu'il comprend un autre élément de grille disposé entre les deux électrodes";
+        let en = "2. A device as claimed in claim 1 including means for producing a barrier region extending beneath the electrode of the pair";
+        assert_eq!(foreign_language(Lang::Eng, de), Some(Lang::Deu));
+        assert_eq!(foreign_language(Lang::Eng, fr), Some(Lang::Fra));
+        assert_eq!(foreign_language(Lang::Eng, en), None);
+        assert_eq!(foreign_language(Lang::Deu, en), Some(Lang::Eng));
+        assert_eq!(
+            foreign_language(Lang::Eng, "Bauelement nach Anspruch 1"),
+            None
+        );
+        assert_eq!(foreign_language(Lang::Jpn, de), None);
+    }
 
     #[test]
     fn traditional_or_simplified_by_characters() {
