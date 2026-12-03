@@ -24,6 +24,14 @@ The yardsticks changed over time, so numbers from different eras are not compara
 
 "Refs" below means the 15 references unless said otherwise; R = recall, P = precision.
 
+**Reference set changed on 2026-12-03 (owner):** US8867847 Fig. 31 (formula boxes, not typical)
+was replaced by US8676707 Fig. 4. All figures in the table and charts below are on the old set;
+on the new set the same code scores boxes 93.2 / 93.8 %, lines 96.3 / 85.6 %, direction 100 %,
+labels 100 / 73.8 % (P / R). Later rows use the new set.
+
+**Not pursued:** a rule for folded charts (a column jump read as forward, not as a loop): the
+owner found no good example; folded charts are rarer than first thought (2026-12-03).
+
 ## The heuristics, in order
 
 | # | Date | Heuristic | Effect (measured or observed) | Kept? |

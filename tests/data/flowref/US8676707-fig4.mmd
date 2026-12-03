@@ -1,0 +1,16 @@
+flowchart TD
+    start(["START"])
+    n402["402: Allocate a Credit Card Number To a Master Credit Card Number"]
+    n404["404: Allocate a Condition To the Credit Card Number"]
+    n406["406: Store the Condition In a Database of Conditions"]
+    n408{"408: Is There a Request To Update a Condition?"}
+    n410{"410: Is There An Attempt To Use the Credit Card Number?"}
+    n412{"412: Do the Transaction Details Meet the Conditions Stored In the Database?"}
+    start --> n402
+    n402 --> n404
+    n404 --> n406
+    n406 --> n408
+    n408 -->|Yes| n406
+    n408 -->|No| n410
+    n410 -->|No| n408
+    n410 -->|Yes| n412

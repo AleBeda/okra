@@ -9,7 +9,7 @@ From 2026-12-02 (owner's goal: > 95 % correct charts) the references also carry 
 printed (sub- and superscripts flattened: `gbest`), the shape (`{…}` decision, `([…])` terminal,
 `[/…/]` data or loop, `[\…/]` off-page connector) and edge labels (`-->|Yes|`). Where the scan
 misprints a number, the description's number is used (US8676707 FIG. 5: the decision is step
-506, printed like 508). Block diagrams with boxes inside boxes (US8676707 FIG. 11, 15) are left
+506, printed like 508). Outcomes written as plain text without a box (US8676707 Fig. 4: `Transaction Denied`, `Transaction Authorized`) are left out, with their arrows. US8867847 Fig. 31 was dropped on 2026-12-03 (owner): its boxes hold formulas (`SET gbest TO 1`, `Qn ≥ Qn-1?`), not typical of flowcharts; replaced by US8676707 Fig. 4. Block diagrams with boxes inside boxes (US8676707 FIG. 11, 15) are left
 out until the nesting convention is decided.
 
 | reference | document | physical page |
@@ -20,6 +20,7 @@ out until the nesting convention is decided.
 | EP3614251A1-fig23.mmd | tests/corpus/gt/EP3614251A1.pdf | 55 |
 | US8676707-fig2.mmd | tests/corpus/us/US8676707.pdf | 5 (sheet 2) |
 | US8676707-fig3.mmd | tests/corpus/us/US8676707.pdf | 6 (sheet 3) |
+| US8676707-fig4.mmd | tests/corpus/us/US8676707.pdf | 7 (sheet 4) |
 | US8676707-fig5.mmd | tests/corpus/us/US8676707.pdf | 8 (sheet 5) |
 | US8676707-fig6.mmd | tests/corpus/us/US8676707.pdf | 9 (sheet 6) |
 | US8676707-fig8.mmd | tests/corpus/us/US8676707.pdf | 11 (sheet 8, sideways) |
@@ -28,4 +29,3 @@ out until the nesting convention is decided.
 | US8867847-fig12a.mmd | tests/corpus/us/US8867847.pdf | 20 (sheet 12) |
 | US8867847-fig20.mmd | tests/corpus/us/US8867847.pdf | 29 (sheet 21) |
 | US8867847-fig22b.mmd | tests/corpus/us/US8867847.pdf | 34 (sheet 26) |
-| US8867847-fig31.mmd | tests/corpus/us/US8867847.pdf | 42 (sheet 34, crossover arc) |
