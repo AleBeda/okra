@@ -9,7 +9,7 @@ Automatic batch OCR for PDF files (mainly patent publications) that appear in mo
 
 Status: **early development**. See `docs/PROGRESS.md`.
 
-- Platforms: macOS 26, Windows 11 (user mode), Linux x86-64 (experimental: glibc 2.35+, e.g. Ubuntu 22.04)
+- Platforms: macOS 26, Windows 11 (user mode), Linux x86-64 (experimental: glibc 2.39+, e.g. Ubuntu 24.04)
 - Languages: English (default), German, French, Japanese, Korean, Chinese (Simplified and Traditional)
 
 ## Performance

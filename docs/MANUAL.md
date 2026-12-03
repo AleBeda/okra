@@ -16,7 +16,7 @@ Patent work runs on PDFs that are hard to use as they come: scans without text, 
 
 ## Installation
 
-1. Download `okra-<version>-macos-arm64.zip` (Apple silicon Macs), `okra-<version>-windows-x64.zip` or `okra-<version>-linux-x64.tar.gz` (experimental; x86-64 with glibc 2.35 or newer, e.g. Ubuntu 22.04) from the [releases page](https://github.com/AleBeda/okra/releases).
+1. Download `okra-<version>-macos-arm64.zip` (Apple silicon Macs), `okra-<version>-windows-x64.zip` or `okra-<version>-linux-x64.tar.gz` (experimental; x86-64 with glibc 2.39 or newer, e.g. Ubuntu 24.04) from the [releases page](https://github.com/AleBeda/okra/releases).
 2. Unzip it (Linux: `tar xzf`) anywhere, for example in your home folder. There is no installer and no administrator rights are needed; keep the folder's files together (okra finds its PDF engine, `tessdata/` and `models/` next to itself).
 3. First start:
    - **macOS:** files downloaded with a browser are quarantined, and macOS refuses to open unsigned programs. Remove the quarantine once, in the terminal: `xattr -dr com.apple.quarantine /path/to/the/okra/folder`.

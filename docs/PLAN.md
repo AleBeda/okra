@@ -80,7 +80,7 @@ tests/ examples/ docs/ build.rs
   13. CLI: the same, much shorter (the concepts are known by then).
   14. Inspecting and editing the settings, log, caches and database.
   15. Giving feedback to the developer.
-- **11. Linux [Opus]** (owner, 2026-12-01, next minor release): x86_64 portable `.tar.gz` built on Ubuntu 22.04; CI and release matrix; Linux help text and paths; experimental until a user has tried the terminal UI on a desktop; aarch64 on request.
+- **11. Linux [Opus]** (owner, 2026-12-01, next minor release): x86_64 portable `.tar.gz` built on Ubuntu 24.04 (22.04 impossible: ONNX Runtime's prebuilt library needs glibc 2.38, ADR-0095); CI and release matrix; Linux help text and paths; experimental until a user has tried the terminal UI on a desktop; aarch64 on request.
 
 Progress tracking: docs/PROGRESS.md holds a checklist per phase with dated entries and a "next step" line. Every session reads CLAUDE.md, then PROGRESS.md, and updates both before it ends. ADRs go in DECISIONS.md.
 

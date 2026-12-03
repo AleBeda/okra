@@ -29,7 +29,7 @@ macOS: files downloaded with a browser are quarantined, and macOS refuses to ope
 Windows: if Windows says it protected your PC (SmartScreen), click "More info",
   then "Run anyway". Or before unzipping: right-click the zip, Properties,
   tick "Unblock".
-Linux (experimental; x86-64, glibc 2.35 or newer, e.g. Ubuntu 22.04): unpack with
+Linux (experimental; x86-64, glibc 2.39 or newer, e.g. Ubuntu 24.04): unpack with
   tar xzf, run ./okra from the folder. The folder chooser (o in the UI) needs
   zenity; without it, type the folder's path.
 
