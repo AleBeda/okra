@@ -51,7 +51,7 @@ pub fn summary(c: &Comparison) -> String {
         seq(&c.structure[0].paragraphs),
         seq(&c.structure[1].paragraphs),
     );
-    let claims = |x: &Option<Sequence>| x.as_ref().map_or("no claims section".into(), seq);
+    let claims = |x: &Vec<Sequence>| claim_sets(x);
     row(
         &mut s,
         "claims",
@@ -239,8 +239,21 @@ pub fn context_parts(toks: &[Token], r: &std::ops::Range<usize>) -> (String, Str
     (before, mid, after)
 }
 
+/// Claim sets: `6 (1–6)`, or `3 sets: 6 (1–6) · 5 (1–5) · 6 (1–6)`.
+pub fn claim_sets(x: &[Sequence]) -> String {
+    match x {
+        [] => "none found".into(),
+        [one] => seq(one),
+        many => format!(
+            "{} sets: {}",
+            many.len(),
+            many.iter().map(seq).collect::<Vec<_>>().join(" · ")
+        ),
+    }
+}
+
 /// `114, 0001–0114` and what is wrong with it.
-fn seq(x: &Sequence) -> String {
+pub fn seq(x: &Sequence) -> String {
     if x.count == 0 {
         return "none".into();
     }

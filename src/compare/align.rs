@@ -179,6 +179,11 @@ pub fn tokens(side: &Cleaned) -> Vec<Token> {
     let mut out = Vec::new();
     for (page, (_, text)) in side.pages.iter().enumerate() {
         for w in text.split_whitespace() {
+            // Paragraph numbers are measured as structure, not compared as words (an office
+            // XML numbers paragraphs an old print doesn't).
+            if is_paragraph_number(w) {
+                continue;
+            }
             for piece in split_cjk(w) {
                 let key = key(&piece);
                 if !key.is_empty() {
@@ -192,6 +197,17 @@ pub fn tokens(side: &Cleaned) -> Vec<Token> {
         }
     }
     out
+}
+
+/// `[0012]`, `(0012)`, `【0012】`.
+fn is_paragraph_number(w: &str) -> bool {
+    let w = w.trim_end_matches([',', '.', ':']);
+    let inner = w
+        .strip_prefix('[')
+        .and_then(|x| x.strip_suffix(']'))
+        .or_else(|| w.strip_prefix('(').and_then(|x| x.strip_suffix(')')))
+        .or_else(|| w.strip_prefix('【').and_then(|x| x.strip_suffix('】')));
+    inner.is_some_and(|x| x.len() == 4 && x.chars().all(|c| c.is_ascii_digit()))
 }
 
 /// CJK text has no spaces: each CJK character is a word of its own.

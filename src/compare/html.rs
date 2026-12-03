@@ -62,8 +62,17 @@ pub fn page(c: &Comparison) -> String {
         if b.okra { " (okra)" } else { "" }
     );
     // Tiles.
-    let claims =
-        |x: &Option<Sequence>| x.as_ref().map_or("–".to_string(), |q| q.count.to_string());
+    let claims = |x: &Vec<Sequence>| -> String {
+        match x.len() {
+            0 => "–".to_string(),
+            1 => x[0].count.to_string(),
+            _ => x
+                .iter()
+                .map(|q| q.count.to_string())
+                .collect::<Vec<_>>()
+                .join("+"),
+        }
+    };
     let paras = |x: &Sequence| x.count.to_string();
     let _ = write!(s, "<div class=\"tiles\">");
     tile(
@@ -86,9 +95,10 @@ pub fn page(c: &Comparison) -> String {
             claims(&c.structure[1].claims)
         ),
         "claims, first / second",
-        &problems_pair(
-            c.structure[0].claims.as_ref(),
-            c.structure[1].claims.as_ref(),
+        &format!(
+            "{} / {}",
+            claim_faults(&c.structure[0].claims),
+            claim_faults(&c.structure[1].claims)
         ),
     );
     tile(
@@ -257,12 +267,17 @@ pub fn page(c: &Comparison) -> String {
         s,
         "<h2>Structure</h2><table><tr><th></th><th>first</th><th>second</th></tr>"
     );
-    let detail = |x: Option<&Sequence>| x.map_or("no claims section".to_string(), describe);
+    let detail = |x: &Vec<Sequence>| -> String {
+        if x.is_empty() {
+            return "none found".into();
+        }
+        x.iter().map(describe).collect::<Vec<_>>().join("<br>")
+    };
     let _ = write!(
         s,
         "<tr><td>claims</td><td>{}</td><td>{}</td></tr>",
-        detail(c.structure[0].claims.as_ref()),
-        detail(c.structure[1].claims.as_ref())
+        detail(&c.structure[0].claims),
+        detail(&c.structure[1].claims)
     );
     let _ = write!(
         s,
@@ -341,6 +356,22 @@ fn problems_pair(a: Option<&Sequence>, b: Option<&Sequence>) -> String {
         }
     };
     format!("{} / {}", p(a), p(b))
+}
+
+/// `in order` or `2 faults` over all claim sets.
+fn claim_faults(x: &[Sequence]) -> String {
+    if x.is_empty() {
+        return "none".into();
+    }
+    let n: usize = x
+        .iter()
+        .map(|q| q.missing.len() + q.duplicates.len() + q.out_of_order)
+        .sum();
+    if n == 0 {
+        "in order".into()
+    } else {
+        format!("{n} faults")
+    }
 }
 
 fn describe(x: &Sequence) -> String {

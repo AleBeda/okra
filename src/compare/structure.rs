@@ -1,7 +1,9 @@
 //! Structure of a side, for the summary: its paragraph numbers (`[0012]`, `(0012)`,
 //! `【0012】`) and its claims (okra's `[[claim N]]` markers; in other texts the numbered
-//! lines after a claims heading), each checked as a sequence. Numbering runs 1…N by rule, so
-//! gaps, duplicates and numbers out of order are errors without any reference.
+//! lines after a claims heading, or without one, runs of numbered lines that mention a
+//! claim), each checked as a sequence. Numbering runs 1…N by rule, so gaps, duplicates and
+//! numbers out of order are errors without any reference. Claims restarting at 1 are another
+//! set: a European B1 prints them in English, German and French.
 
 use super::Side;
 
@@ -22,8 +24,8 @@ pub struct Sequence {
 #[derive(Default)]
 pub struct Structure {
     pub paragraphs: Sequence,
-    /// `None` when no claims section was found.
-    pub claims: Option<Sequence>,
+    /// The claim sets, in order (empty when no claims were found).
+    pub claims: Vec<Sequence>,
 }
 
 pub fn measure(side: &Side) -> Structure {
@@ -35,11 +37,13 @@ pub fn measure(side: &Side) -> Structure {
         .join("\n");
     Structure {
         paragraphs: sequence(&paragraph_numbers(&text)),
-        claims: if side.okra {
-            let n = okra_claims(&text);
-            (!n.is_empty()).then(|| sequence(&n))
-        } else {
-            claims_after_heading(&text).map(|n| sequence(&n))
+        claims: {
+            let n = if side.okra {
+                okra_claims(&text)
+            } else {
+                claims_after_heading(&text).unwrap_or_else(|| claim_runs(&text))
+            };
+            sets(&n).iter().map(|s| sequence(s)).collect()
         },
     }
 }
@@ -99,8 +103,9 @@ const HEADINGS: &[&str] = &[
     "權利要求",
 ];
 
-/// Claim numbers in a text without markup: the last claims heading starts the section, then
-/// each line starting with a number and `.` or `)` is a claim (`1. A device …`).
+/// Claim numbers in a text without markup: the first claims heading starts the section,
+/// then each line starting with a number and `.` or `)` is a claim (`1. A device …`); a
+/// set in another language under its own heading follows (numbering restarting at 1).
 fn claims_after_heading(text: &str) -> Option<Vec<u32>> {
     let start = text
         .lines()
@@ -117,7 +122,7 @@ fn claims_after_heading(text: &str) -> Option<Vec<u32>> {
                 .any(|h| t == *h || (t.starts_with(h) && t.len() <= h.len() + 2))
         })
         .map(|(at, _)| at)
-        .last()?;
+        .next()?;
     let mut out = Vec::new();
     for line in text[start.min(text.len())..].lines().skip(1) {
         let t = line.trim_start();
@@ -131,6 +136,70 @@ fn claims_after_heading(text: &str) -> Option<Vec<u32>> {
         }
     }
     Some(out)
+}
+
+/// Claim numbers split into sets where the numbering starts again at 1.
+pub fn sets(n: &[u32]) -> Vec<Vec<u32>> {
+    let mut out: Vec<Vec<u32>> = Vec::new();
+    for &k in n {
+        match out.last_mut() {
+            Some(set) if !(k == 1 && !set.is_empty()) => set.push(k),
+            _ => out.push(vec![k]),
+        }
+    }
+    out
+}
+
+/// Words that show a numbered line is a claim (`as claimed in claim 1`, `nach Anspruch 1`,
+/// `selon la revendication 1`).
+const CLAIM_WORDS: &[&str] = &[
+    "claim",
+    "anspruch",
+    "ansprüche",
+    "revendication",
+    "請求項",
+    "청구항",
+    "权利要求",
+];
+
+/// Claims in a text without a claims heading (old European B1s print them in columns
+/// without one): runs of lines starting `1.`, `2.` … in order, kept when one of their lines
+/// mentions a claim.
+fn claim_runs(text: &str) -> Vec<u32> {
+    let mut out = Vec::new();
+    let mut run: Vec<u32> = Vec::new();
+    let mut mentions = false;
+    let close = |run: &mut Vec<u32>, mentions: &mut bool, out: &mut Vec<u32>| {
+        if run.len() >= 2 && *mentions {
+            out.append(run);
+        }
+        run.clear();
+        *mentions = false;
+    };
+    for line in text.lines() {
+        let t = line.trim_start();
+        let n: String = t.chars().take_while(|c| c.is_ascii_digit()).collect();
+        let numbered = !n.is_empty()
+            && n.len() <= 3
+            && t[n.len()..].trim_start().starts_with(['.', ')'])
+            && t[n.len()..].trim_start()[1..].starts_with(' ');
+        if numbered {
+            let k: u32 = n.parse().unwrap();
+            if k == 1 || run.last().is_none_or(|&p| k <= p || k > p + 2) {
+                close(&mut run, &mut mentions, &mut out);
+                if k != 1 {
+                    continue;
+                }
+            }
+            run.push(k);
+        }
+        let lower = line.to_lowercase();
+        if !run.is_empty() && CLAIM_WORDS.iter().any(|w| lower.contains(w)) {
+            mentions = true;
+        }
+    }
+    close(&mut run, &mut mentions, &mut out);
+    out
 }
 
 /// What a sequence of numbers says about itself.
@@ -189,6 +258,12 @@ mod tests {
         let t = "1. Introduction\nWhat is claimed is:\n1. A device.\n2. The device of claim 1.\n 3) A method.\n";
         assert_eq!(claims_after_heading(t), Some(vec![1, 2, 3]));
         assert_eq!(claims_after_heading("no heading\n1. x"), None);
+        let t = "1. Introduction text\nmore\n1. A device comprising a unit.\n2. A device as claimed in claim 1.\n1. Bauelement mit\n2. Bauelement nach Anspruch 1.\n3. Bauelement nach Anspruch 2.";
+        assert_eq!(claim_runs(t), vec![1, 2, 1, 2, 3]);
+        assert_eq!(
+            sets(&[1, 2, 3, 1, 2, 1]),
+            vec![vec![1, 2, 3], vec![1, 2], vec![1]]
+        );
         assert_eq!(
             okra_claims("`[[claim 1]]` a `[[claim 2, 1]]` b"),
             vec![1, 2]

@@ -4,9 +4,9 @@
 //! that matter: `abstract`, `description` with `heading` and `p num="0012"`, `claims` with
 //! `claim num="1"` and `claim-text`. They become plain text: paragraphs led by their number
 //! (`[0012]`), the claims under a "Claims" heading as `1. …` lines, so the same structure
-//! checks apply as to any text. Bibliographic data is left out (it is not prose); of several
-//! `claims` blocks (an EP B1 has them in three languages) the one in the description's
-//! language is taken, else the first.
+//! checks apply as to any text. Bibliographic data is left out (it is not prose); every
+//! `claims` block is kept, each under its own heading (an EP B1 prints its claims in English,
+//! German and French, and so does its scan).
 
 use anyhow::{Context, Result};
 use quick_xml::Reader;
@@ -27,8 +27,6 @@ pub fn text(xml: &str) -> Result<String> {
     let (mut abstract_, mut description, mut claims) = (Vec::new(), Vec::new(), Vec::new());
     let mut section = Section::None;
     let mut depth_skip = 0usize; // inside a claims block in another language, or bibliography
-    let mut description_lang: Option<String> = None;
-    let mut have_claims = false;
     let mut current = String::new();
     let mut in_par = false;
     loop {
@@ -50,20 +48,11 @@ pub fn text(xml: &str) -> Result<String> {
                     "abstract" => section = Section::Abstract,
                     "description" => {
                         section = Section::Description;
-                        if description_lang.is_none() {
-                            description_lang = attr(&e, "lang");
-                        }
                     }
                     "claims" => {
-                        let lang = attr(&e, "lang");
-                        let other_lang =
-                            matches!((&lang, &description_lang), (Some(l), Some(d)) if l != d);
-                        if have_claims || other_lang {
-                            depth_skip = 1;
-                        } else {
-                            section = Section::Claims;
-                            have_claims = true;
-                        }
+                        // Each claims block (one per language) is a set of its own.
+                        section = Section::Claims;
+                        claims.push(String::from("Claims"));
                     }
                     "p" | "heading"
                         if matches!(section, Section::Abstract | Section::Description) =>
@@ -174,12 +163,9 @@ pub fn text(xml: &str) -> Result<String> {
         out.push_str(p);
         out.push_str("\n\n");
     }
-    if !claims.is_empty() {
-        out.push_str("Claims\n");
-        for c in &claims {
-            out.push_str(c);
-            out.push('\n');
-        }
+    for c in &claims {
+        out.push_str(c);
+        out.push('\n');
     }
     Ok(out)
 }
@@ -269,7 +255,7 @@ mod tests {
         assert!(t.contains("[0001] The device comprises a unit."));
         assert!(t.contains("[0002] Second — paragraph."));
         assert!(t.contains("Claims\n1. A device.\n2. The device of claim 1, wherein: a unit.\n"));
-        assert!(!t.contains("Vorrichtung"));
+        assert!(t.contains("Claims\n1. Eine Vorrichtung.\n"));
     }
 
     #[test]
