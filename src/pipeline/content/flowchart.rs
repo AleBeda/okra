@@ -820,9 +820,27 @@ fn connect(
                     && !(holders[k] && within(&inner(b), x, y))
                     && (off("reach") || reachable(k))
             })
+            // The box it is closest to, then the smallest (a part inside a box drawn
+            // around boxes); the smallest alone took both ends of a short arrow between two
+            // close boxes for the smaller one (US8676707 Fig. 3: 312 above decision 314).
             .min_by_key(|&k| {
                 let b = &bboxes[k];
-                (b[2] - b[0]) as u64 * (b[3] - b[1]) as u64
+                let dx = (b[0] as i64 - x as i64).max(x as i64 - b[2] as i64).max(0);
+                let dy = (b[1] as i64 - y as i64).max(y as i64 - b[3] as i64).max(0);
+                // For a box drawn around boxes, from inside: the distance to its outline
+                // (a line end beside a part, inside the device, is the part's).
+                let (x, y) = (x as i64, y as i64);
+                let to_outline = (x - b[0] as i64)
+                    .min(b[2] as i64 - x)
+                    .min(y - b[1] as i64)
+                    .min(b[3] as i64 - y);
+                let d = if holders[k] && dx == 0 && dy == 0 {
+                    to_outline
+                } else {
+                    dx.max(dy)
+                };
+                let near = if off("nearest") { 0 } else { d };
+                (near, (b[2] - b[0]) as u64 * (b[3] - b[1]) as u64)
             })
     };
     // Prune spurs: short segments to a line end that isn't at a box.
@@ -1010,6 +1028,8 @@ fn connect(
     }
     // Contacts: line ends at boxes.
     let mut contacts: Vec<(usize, Contact)> = Vec::new();
+    // Line ends near no box, by network.
+    let mut dangling: Vec<(usize, (u32, u32))> = Vec::new();
     // For the arrowhead diagnostic (`OKRA_DEBUG_ARROWS`): where each line end is, its side
     // and box, and whether the spur rule sees a head.
     let mut diag: Vec<Diag> = Vec::new();
@@ -1023,7 +1043,11 @@ fn connect(
         if live.len() != 1 || joined[id] {
             continue;
         }
-        let Some(node) = near_box(id) else { continue };
+        let Some(node) = near_box(id) else {
+            // A loose end: kept for the extra effort below.
+            dangling.push((find(&mut parent, seg_el(live[0])), centre(id)));
+            continue;
+        };
         let (x, y) = centre(id);
         let b = nodes[node].bbox;
         let side = if y < b[1] {
@@ -1123,6 +1147,8 @@ fn connect(
     nets.dedup();
     let mut edges = Vec::new();
     let mut hubs: Vec<Node> = Vec::new();
+    // Networks with arrows into boxes but no box they come from.
+    let mut sourceless: Vec<(usize, Vec<usize>)> = Vec::new();
     for net in nets {
         // One contact per box and side (leftover glyph ink makes duplicates).
         let mut cs: Vec<Contact> = Vec::new();
@@ -1201,6 +1227,9 @@ fn connect(
         };
         let targets: Vec<usize> = cs.iter().filter(|c| target(c)).map(|c| c.node).collect();
         let sources: Vec<usize> = cs.iter().filter(|c| !target(c)).map(|c| c.node).collect();
+        if sources.is_empty() && !targets.is_empty() {
+            sourceless.push((net, targets.clone()));
+        }
         let pixels: Vec<(u32, u32)> = segs
             .iter()
             .enumerate()
@@ -1237,7 +1266,100 @@ fn connect(
             }
         }
     }
+    if !off("rescue") {
+        rescue(&mut edges, &sourceless, &dangling, nodes);
+    }
     (edges, hubs)
+}
+
+/// How far (pixels) a loose line end may lie from a box short of an outgoing arrow for the
+/// extra effort to take that box as the line's source.
+const RESCUE_REACH: f32 = 3.0 * ATTACH as f32;
+
+/// Outgoing arrows box `k` should have (owner's rule): none for an end, two for a decision
+/// (one per answer), else one.
+fn arrows_out(n: &Node) -> usize {
+    let end = n.text.split(|c: char| !c.is_alphabetic()).any(|w| {
+        matches!(
+            w.to_lowercase().as_str(),
+            "end" | "stop" | "return" | "returns" | "exit" | "finish" | "done"
+        )
+    });
+    if end {
+        0
+    } else if n.shape == Shape::Diamond {
+        2
+    } else {
+        1
+    }
+}
+
+/// Extra effort for boxes short of outgoing arrows (owner, ADR-0089): a network with arrows
+/// into boxes but no source has a loose end that stopped short of every box; one within
+/// `RESCUE_REACH` of a short box, nearer to it than to any other box, makes that box the
+/// source. Only short boxes are helped, so the wider reach adds no arrows elsewhere. The
+/// lowest box without outgoing arrows is taken for the chart's end.
+fn rescue(
+    edges: &mut Vec<Edge>,
+    sourceless: &[(usize, Vec<usize>)],
+    dangling: &[(usize, (u32, u32))],
+    nodes: &[Node],
+) {
+    let gap = |b: &[u32; 4], (x, y): (u32, u32)| {
+        let dx = (b[0] as f32 - x as f32)
+            .max(x as f32 - b[2] as f32)
+            .max(0.0);
+        let dy = (b[1] as f32 - y as f32)
+            .max(y as f32 - b[3] as f32)
+            .max(0.0);
+        dx.hypot(dy)
+    };
+    let outgoing = |k: usize, edges: &[Edge]| {
+        let mut to: Vec<usize> = edges
+            .iter()
+            .filter(|e| e.from == k && e.directed)
+            .map(|e| e.to)
+            .collect();
+        to.sort_unstable();
+        to.dedup();
+        to.len()
+    };
+    let end = (0..nodes.len())
+        .filter(|&k| outgoing(k, edges) == 0)
+        .max_by_key(|&k| nodes[k].bbox[1]);
+    let mut used: Vec<usize> = Vec::new();
+    for k in 0..nodes.len() {
+        if Some(k) == end || nodes[k].shape == Shape::Junction {
+            continue;
+        }
+        let mut missing = arrows_out(&nodes[k]).saturating_sub(outgoing(k, edges));
+        while missing > 0 {
+            // The nearest loose end of a sourceless network, nearer to this box than to any.
+            let best = dangling
+                .iter()
+                .filter(|(net, _)| !used.contains(net))
+                .filter_map(|&(net, end)| {
+                    let (_, targets) = sourceless.iter().find(|(n, _)| *n == net)?;
+                    let d = gap(&nodes[k].bbox, end);
+                    let nearest = (0..nodes.len()).all(|j| j == k || gap(&nodes[j].bbox, end) > d);
+                    (d <= RESCUE_REACH && nearest && !targets.contains(&k))
+                        .then_some((d, net, targets))
+                })
+                .min_by(|a, b| a.0.total_cmp(&b.0));
+            let Some((_, net, targets)) = best else { break };
+            used.push(net);
+            for &t in targets {
+                edges.push(Edge {
+                    from: k,
+                    to: t,
+                    label: None,
+                    directed: true,
+                    weak: false,
+                });
+            }
+            missing -= 1;
+        }
+    }
 }
 
 /// Zhang–Suen thinning of `mask` to one-pixel lines.

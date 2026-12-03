@@ -95,6 +95,10 @@ def match(ref, out):
         for o, (on, ot) in out.items():
             ow = set(words(ot))
             j = len(rw & ow) / len(rw | ow) if rw and ow else 0.0
+            # The same letters with words glued or split (`CONTINUELOOP`): the same box (its
+            # text still counts as not exact).
+            if rw and "".join(words(rt)) == "".join(words(ot)):
+                j = 1.0
             if rn and rn == on:
                 j += 0.3
             if j >= 0.34:
