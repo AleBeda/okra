@@ -222,17 +222,33 @@ fn is_line_number(w: &str) -> bool {
         .is_ok_and(|n| n % 5 == 0 && (5..=70).contains(&n))
 }
 
+/// Units after a number that make it a quantity, not a margin line number.
+const UNITS: &[&str] = &[
+    "mg", "g", "kg", "µg", "μg", "ml", "l", "mm", "cm", "m", "nm", "µm", "μm", "min", "minutes",
+    "h", "hours", "s", "seconds", "days", "weeks", "mol", "mmol", "parts", "percent", "wt", "ppm",
+    "v", "mv", "kv", "a", "ma", "w", "kw", "hz", "khz", "mhz", "ghz", "db", "bar", "psi", "°c",
+];
+
 /// Margin line numbers OCR put into the sentences (`the device 5 comprises`): standalone
 /// multiples of 5 that rise by 5 at a reading distance (15–400 words apart) in a run of three
 /// or more; a lone `5 minutes` stays.
 fn drop_line_numbers(text: &str, out: &mut Cleaned) -> String {
     let words: Vec<&str> = text.split_whitespace().collect();
+    // A number with a unit is a quantity (`10 mg … 15 mg … 20 mg` rise by 5 too).
+    let unit = |w: Option<&&str>| {
+        w.is_some_and(|w| {
+            let w = w
+                .trim_matches(|c: char| c == ',' || c == '.' || c == ';')
+                .to_lowercase();
+            UNITS.contains(&w.as_str()) || w.starts_with('%') || w.starts_with('°')
+        })
+    };
     let cands: Vec<(usize, u32)> = words
         .iter()
         .enumerate()
         .filter_map(|(i, w)| {
             let t = w.trim();
-            is_line_number(t).then(|| (i, t.parse().unwrap()))
+            (is_line_number(t) && !unit(words.get(i + 1))).then(|| (i, t.parse().unwrap()))
         })
         .collect();
     let mut leaked = vec![false; words.len()];
@@ -324,7 +340,7 @@ mod tests {
     fn line_numbers_in_sentences_are_found_in_runs_only() {
         let filler = |n: usize| vec!["word"; n].join(" ");
         let text = format!(
-            "{} 5 {} 10 {} 15 {} it takes 5 minutes",
+            "{} 5 {} 10 {} 15 {} it takes 5 minutes, then 10 mg, 15 mg and 20 mg",
             filler(20),
             filler(30),
             filler(30),
