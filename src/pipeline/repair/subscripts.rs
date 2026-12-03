@@ -39,6 +39,17 @@ pub fn candidate(word: &str) -> bool {
     range || group
 }
 
+/// An R-group label with a garbled subscript on its own (`Rs` is `R₅`, `Ry,` `R₁,`): only on
+/// chemistry pages (`superscripts::chemistry_page`), where `Rs` is no series resistor.
+pub fn group_label(word: &str) -> bool {
+    let w = word.trim_start_matches(['(', '-', '—', '–']);
+    let w = w.trim_end_matches([',', ';', '.', ')']);
+    let mut c = w.chars();
+    c.next() == Some('R')
+        && c.clone().count() == 1
+        && c.next().is_some_and(|m| "syiz,;123456789".contains(m))
+}
+
 /// Box of a glyph: x0, y0, x1, y1 (exclusive), in the word image.
 pub type Glyph = (u32, u32, u32, u32);
 
@@ -182,7 +193,7 @@ fn is_subscript(c: char) -> bool {
 }
 
 /// Boxes of the 8-connected dark components (specks of under 7 pixels dropped), by x.
-fn components(img: &GrayImage) -> Vec<Glyph> {
+pub(super) fn components(img: &GrayImage) -> Vec<Glyph> {
     let (w, h) = img.dimensions();
     let dark = |x: u32, y: u32| img.get_pixel(x, y)[0] < 128;
     let mut seen = vec![false; (w * h) as usize];

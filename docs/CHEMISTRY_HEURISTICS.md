@@ -2,7 +2,7 @@
 
 A record of every heuristic tried for reading chemistry in patent documents, in the order tried,
 with its measured effect and whether it was kept (owner, 2026-12-03). Compiled from the decision
-records (ADR-0033, ADR-0046, ADR-0051, ADR-0076, ADR-0077) and PROGRESS; no new tests. Keep it up
+records (ADR-0033, ADR-0046, ADR-0051, ADR-0076, ADR-0077, ADR-0097) and PROGRESS; no new tests. Keep it up
 to date: add a row for every heuristic tried, kept or not.
 
 ## Scope and how effects were measured
@@ -36,10 +36,14 @@ to date: add a row for every heuristic tried, kept or not.
 | 12 | 12-02 | A confidence threshold alone | Drops every correct `4` (Times' small 4: 97 at 2×, 14 at 3×) | Dropped (agreement across scales kept) |
 | 13 | 12-02 | **A number takes as many marks as it has digits** (`C,-C,,` is `C₁-C₂₀`) | No spurious comma after `C₁-C₂₀` (200× in US 2010/0282467 A1) | Kept |
 | 14 | 12-02 | A full-size `C1-C6` (capacitors) left alone | No subscripts there: unchanged | Kept (by design of #7) |
+| 15 | 12-03 | **Superscripts of R-group labels read again glyph by glyph** (`repair::superscripts`): `R`/`Q` + one or two marks (`R’`, `R%`, `R®`, `R?`, `NR®R’`); glyphs 0.4–0.75 as tall as a capital, at the capitals' top and well above the baseline, read alone as digits (same agreement rule as #7) | ≈ 350 labels in three documents (US 2010/0282467 A1 ≈ 230, WO2005011681A1 ≈ 120: `R¹`–`R¹⁰`, `Q¹`, `Q²`, `R¹R²C=CR³R⁴`); no wrong digit on the page images; real primes (`NR′R″`) kept | Kept |
+| 16 | 12-03 | Chemistry pages only: three chemistry words (`alkyl`, `aryl` …) | WO2005011681A1's group list page (no such words) not repaired: 50 labels left | Widened (#17) |
+| 17 | 12-03 | … or four group labels with a non-digit mark on the page | 17 labels left there; no file outside chemistry changed (full-size `R1`, `R2` don't count) | Kept |
+| 18 | 12-03 | **R subscripts** (`Rs`, `Ry` → `R₅`) through #7, on chemistry pages only (`Rs` is a series resistor elsewhere) | 15 × `R₅` in US12304903B2, matching the drawings' `R₅` | Kept |
 
 ## Known gaps and what is queued
 
-- **Superscripts** (`R¹`, `NR⁶R⁷`): not handled; OCR reads them as digits on the line.
+- **Superscripts dropped by OCR** (`R is` for `R⁵ is`: no mark left to replace) or not read surely (`R®` for `R⁹`) stay as read; superscripts on other letters (`X¹`, `L²`, `Z⁻`) are not handled.
 - **`S(O)₂`:** the subscript falls outside the word box OCR gives; not handled.
 - **Some two-digit subscripts stay garbled** (a `0` read alone is rarely sure).
 - **`--chem` option with PaddleOCR for formula words** (owner): later.

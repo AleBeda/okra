@@ -471,25 +471,39 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
 /// read in sparse mode; `None` for non-Latin pages, pages without a body, or a strip too
 /// narrow to hold a number.
 /// Puts back the subscripts of formula words OCR garbled: each lowered small glyph of a
-/// candidate word read alone as a digit (`repair::subscripts`). Returns the words changed.
+/// candidate word read alone as a digit (`repair::subscripts`); on chemistry pages also
+/// the subscripts and superscripts of R-group labels (`Rs` → `R₅`, `R%` → `R⁵`,
+/// `repair::superscripts`). Returns the words changed.
 fn formula_subscripts(
     engines: &mut Engines,
     lang: Lang,
     image: &image::GrayImage,
     text: &mut PageText,
 ) -> Result<usize> {
-    use repair::subscripts;
+    use repair::{subscripts, superscripts};
     if !lang.is_latin() {
         return Ok(0);
     }
+    let chemistry = superscripts::chemistry_page(
+        text.paragraphs
+            .iter()
+            .flat_map(|p| &p.lines)
+            .flat_map(|l| &l.words)
+            .map(|w| w.text.as_str()),
+    );
     let mut changed = 0;
     for word in text
         .paragraphs
         .iter_mut()
         .flat_map(|p| &mut p.lines)
         .flat_map(|l| &mut l.words)
-        .filter(|w| subscripts::candidate(&w.text))
     {
+        let sub =
+            subscripts::candidate(&word.text) || (chemistry && subscripts::group_label(&word.text));
+        let sup = chemistry && superscripts::candidate(&word.text);
+        if !sub && !sup {
+            continue;
+        }
         let (x, y) = (word.x0.max(0.0) as u32, word.y0.max(0.0) as u32);
         if x >= image.width() || y >= image.height() {
             continue;
@@ -497,31 +511,49 @@ fn formula_subscripts(
         let w = ((word.x1 - word.x0) as u32 + 1).min(image.width() - x);
         let h = ((word.y1 - word.y0) as u32 + 1).min(image.height() - y);
         let crop = image::imageops::crop_imm(image, x, y, w, h).to_image();
-        let mut numbers = Vec::new();
-        'groups: for group in subscripts::lowered_groups(&crop) {
-            let mut number = String::new();
-            for &glyph in &group {
-                let mut reads = Vec::new();
-                for k in subscripts::SCALES {
-                    let img = subscripts::glyph_image(&crop, glyph, k);
-                    reads.push(engines.digit(lang, &img, DPI)?);
-                }
-                match subscripts::accept(&reads) {
-                    Some(d) => number.push(d),
-                    None => {
-                        numbers.clear();
-                        break 'groups;
-                    }
-                }
-            }
-            numbers.push(number);
+        let mut fixed = None;
+        if sub {
+            let numbers = read_numbers(engines, lang, &crop, subscripts::lowered_groups(&crop))?;
+            fixed = subscripts::rewrite(&word.text, &numbers);
         }
-        if let Some(fixed) = subscripts::rewrite(&word.text, &numbers) {
+        if fixed.is_none() && sup {
+            let numbers = read_numbers(engines, lang, &crop, superscripts::raised_groups(&crop))?;
+            fixed = superscripts::rewrite(&word.text, &numbers);
+        }
+        if let Some(fixed) = fixed {
             word.text = fixed;
             changed += 1;
         }
     }
     Ok(changed)
+}
+
+/// The numbers of a word's small glyph groups, each glyph read alone as a digit at a few
+/// enlargements; empty if any glyph is in doubt (the word then stays as OCR read it).
+fn read_numbers(
+    engines: &mut Engines,
+    lang: Lang,
+    crop: &image::GrayImage,
+    groups: Vec<Vec<repair::subscripts::Glyph>>,
+) -> Result<Vec<String>> {
+    use repair::subscripts;
+    let mut numbers = Vec::new();
+    for group in groups {
+        let mut number = String::new();
+        for glyph in group {
+            let mut reads = Vec::new();
+            for k in subscripts::SCALES {
+                let img = subscripts::glyph_image(crop, glyph, k);
+                reads.push(engines.digit(lang, &img, DPI)?);
+            }
+            match subscripts::accept(&reads) {
+                Some(d) => number.push(d),
+                None => return Ok(Vec::new()),
+            }
+        }
+        numbers.push(number);
+    }
+    Ok(numbers)
 }
 
 fn margin_labels(

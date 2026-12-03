@@ -5,9 +5,11 @@
 //! - `formulas`: small-formula repairs (`log,(4` → `log₂(4`).
 //! - `subscripts`: subscripts of chemical formulas read again from the image (`Ci-Cs` →
 //!   `C₁-C₆`).
+//! - `superscripts`: superscripts of R-group labels read again from the image (`R%` → `R⁵`).
 
 pub mod fixups;
 pub mod formulas;
 pub mod step_numbers;
 pub mod subscripts;
+pub mod superscripts;
 pub mod vocabulary;
