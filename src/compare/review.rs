@@ -1,0 +1,430 @@
+//! The review page (`okra compare --review FILE`, PLAN item 14 step 3): a random sample of
+//! the differences, each with both readings and the snippet of the scan where it is, to be
+//! settled one key at a time (1: first right, 2: second right, 3: both wrong, 0: can't
+//! tell). The page keeps the tally and estimates each side's share of errors among the
+//! differences (95 % Wilson interval) and extrapolates it to all of them, so a hundred
+//! keystrokes measure two transcriptions without a source of truth. Decisions stay in the
+//! browser (localStorage) and can be saved as JSON. Self-contained: snippets are embedded.
+//!
+//! Snippets come from a PDF with a text layer over the scan: the other side's PDF (a patent
+//! office's layer), or okra's output PDF, whose layer is okra's own words. A difference is
+//! found on it by its words and context; the differing words are outlined.
+
+use super::Comparison;
+use super::align::{Difference, Token, key};
+use super::report::context_parts;
+use crate::pipeline::imaging::raster;
+use anyhow::Result;
+use image::{GrayImage, Rgb, RgbImage};
+use std::collections::HashMap;
+use std::fmt::Write;
+use std::path::Path;
+
+/// Resolution the snippets are cut at.
+const DPI: u32 = 150;
+
+/// A PDF's words over all pages: (page, key, box).
+struct Layer {
+    words: Vec<(usize, String, [f32; 4])>,
+    by_key: HashMap<String, Vec<usize>>,
+}
+
+/// Writes the review page: `sample` differences in random order (reproducible), with
+/// snippets from `scan` (a PDF whose text layer holds the words of side `side`).
+pub fn page(
+    c: &Comparison,
+    scan: Option<(&Path, usize, &pdfium_render::prelude::Pdfium)>,
+    sample: usize,
+) -> Result<String> {
+    let al = &c.alignment;
+    let picked = pick(al.differences.len(), sample);
+    let mut snippets: HashMap<usize, String> = HashMap::new();
+    if let Some((path, side, pdfium)) = scan {
+        let doc = raster::open(pdfium, path)?;
+        let mut words = Vec::new();
+        for (p, page) in doc.pages().iter().enumerate() {
+            for (w, b) in raster::text_words(&page, DPI)? {
+                let k = key(&w);
+                if !k.is_empty() {
+                    words.push((p, k, b));
+                }
+            }
+        }
+        let mut by_key: HashMap<String, Vec<usize>> = HashMap::new();
+        for (i, (_, k, _)) in words.iter().enumerate() {
+            by_key.entry(k.clone()).or_default().push(i);
+        }
+        let layer = Layer { words, by_key };
+        let mut rendered: HashMap<usize, GrayImage> = HashMap::new();
+        for &n in &picked {
+            let d = &al.differences[n];
+            let Some((page, outline, around)) = locate(&layer, &al.tokens[side], d, side) else {
+                continue;
+            };
+            if let std::collections::hash_map::Entry::Vacant(e) = rendered.entry(page) {
+                let p = doc.pages().get(page as i32)?;
+                e.insert(raster::render_gray(&p, DPI)?);
+            }
+            snippets.insert(n, snippet(&rendered[&page], outline, around)?);
+        }
+    }
+    let mut items = String::from("[");
+    for (k, &n) in picked.iter().enumerate() {
+        let d = &al.differences[n];
+        let side = |s: usize, r: &std::ops::Range<usize>| {
+            let (b, m, a) = context_parts(&al.tokens[s], r);
+            format!("[{},{},{}]", js(&b), js(&m), js(&a))
+        };
+        let page = |s: usize, r: &std::ops::Range<usize>| {
+            let t = &al.tokens[s];
+            t.get(r.start.min(t.len().saturating_sub(1)))
+                .map(|t| c.cleaned[s].pages[t.page].0.clone())
+                .unwrap_or_default()
+        };
+        let _ = write!(
+            items,
+            "{}{{\"n\":{},\"kind\":{},\"page\":{},\"a\":{},\"b\":{},\"img\":{}}}",
+            if k > 0 { "," } else { "" },
+            n + 1,
+            js(d.kind.name()),
+            js(&format!("{} | {}", page(0, &d.a), page(1, &d.b))),
+            side(0, &d.a),
+            side(1, &d.b),
+            snippets.get(&n).map_or("null".to_string(), |s| js(s))
+        );
+    }
+    items.push(']');
+    let [a, b] = &c.sides;
+    let id = format!("okra-review:{}:{}", a.label, b.label);
+    Ok(TEMPLATE
+        .replace("%TITLE%", &esc(&a.label))
+        .replace("%FIRST%", &esc(&a.label))
+        .replace("%SECOND%", &esc(&b.label))
+        .replace("%TOTAL%", &al.differences.len().to_string())
+        .replace("%ID%", &js(&id))
+        .replace("%FIRSTJS%", &js(&a.label))
+        .replace("%SECONDJS%", &js(&b.label))
+        .replace("%ITEMS%", &items))
+}
+
+/// `k` of `n` indices, in a random order that is the same on every run.
+fn pick(n: usize, k: usize) -> Vec<usize> {
+    let mut v: Vec<usize> = (0..n).collect();
+    let mut x: u64 = 0x9e37_79b9_7f4a_7c15 ^ n as u64;
+    for i in (1..v.len()).rev() {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        v.swap(i, (x % (i as u64 + 1)) as usize);
+    }
+    v.truncate(k);
+    v
+}
+
+/// Where a difference is on the scan: (page, box of the differing words if this side has
+/// any, box to centre the snippet on: those words, or the word where the other side's text
+/// would go). The side's words before, in and after the difference are looked up in the
+/// layer; the window agreeing on most of them wins, if at least half agree.
+fn locate(
+    layer: &Layer,
+    toks: &[Token],
+    d: &Difference,
+    side: usize,
+) -> Option<(usize, Option<[f32; 4]>, [f32; 4])> {
+    let r = if side == 0 { &d.a } else { &d.b };
+    let from = r.start.saturating_sub(4);
+    let to = (r.end + 4).min(toks.len());
+    let want: Vec<&str> = toks[from..to].iter().map(|t| t.key.as_str()).collect();
+    if want.is_empty() {
+        return None;
+    }
+    // Candidate starts: where any wanted word occurs, shifted back to the window's start.
+    let mut best: Option<(usize, usize)> = None;
+    let mut tried = std::collections::HashSet::new();
+    for (off, w) in want.iter().enumerate() {
+        for &pos in layer.by_key.get(*w).map(|v| v.as_slice()).unwrap_or(&[]) {
+            let Some(start) = pos.checked_sub(off) else {
+                continue;
+            };
+            if !tried.insert(start) {
+                continue;
+            }
+            let score = want
+                .iter()
+                .enumerate()
+                .filter(|(i, k)| layer.words.get(start + i).is_some_and(|x| x.1 == **k))
+                .count();
+            if best.is_none_or(|b| score > b.1) {
+                best = Some((start, score));
+            }
+        }
+    }
+    let (start, score) = best?;
+    if score * 2 < want.len() {
+        return None;
+    }
+    let page = layer.words[start].0;
+    let union = |range: std::ops::Range<usize>| -> Option<[f32; 4]> {
+        let mut u: Option<[f32; 4]> = None;
+        for i in range {
+            let Some((p, _, b)) = layer.words.get(i) else {
+                continue;
+            };
+            if *p != page {
+                continue;
+            }
+            u = Some(match u {
+                None => *b,
+                Some(x) => [
+                    x[0].min(b[0]),
+                    x[1].min(b[1]),
+                    x[2].max(b[2]),
+                    x[3].max(b[3]),
+                ],
+            });
+        }
+        u
+    };
+    let mid = start + (r.start - from)..start + (r.end - from);
+    let outline = if mid.is_empty() {
+        None
+    } else {
+        union(mid.clone())
+    };
+    let focus = outline
+        .or_else(|| union(mid.start..mid.start + 1))
+        .or_else(|| union(mid.start.saturating_sub(1)..mid.start))
+        .or_else(|| union(start..start + want.len()))?;
+    Some((page, outline, focus))
+}
+
+/// The snippet: about three lines around the focus and half a column to each side, the
+/// differing words outlined, as a PNG data URL.
+fn snippet(page: &GrayImage, outline: Option<[f32; 4]>, focus: [f32; 4]) -> Result<String> {
+    let (w, h) = page.dimensions();
+    // A long passage: its first lines only.
+    let f = [focus[0], focus[1], focus[2], focus[3].min(focus[1] + 90.0)];
+    let x0 = (f[0] - 260.0).max(0.0) as u32;
+    let y0 = (f[1] - 45.0).max(0.0) as u32;
+    let x1 = ((f[2] + 260.0) as u32).min(w).min(x0 + 1100);
+    let y1 = ((f[3] + 45.0) as u32).min(h).max(y0 + 1);
+    let crop = image::imageops::crop_imm(page, x0, y0, x1.max(x0 + 1) - x0, y1 - y0).to_image();
+    let mut rgb: RgbImage = image::DynamicImage::ImageLuma8(crop).to_rgb8();
+    if let Some(o) = outline {
+        let (ox0, oy0) = (
+            (o[0] - 3.0).max(x0 as f32) - x0 as f32,
+            (o[1] - 3.0).max(y0 as f32) - y0 as f32,
+        );
+        let (ox1, oy1) = (o[2] + 3.0 - x0 as f32, o[3] + 3.0 - y0 as f32);
+        rect(&mut rgb, ox0 as u32, oy0 as u32, ox1 as u32, oy1 as u32);
+    }
+    let mut png = Vec::new();
+    image::DynamicImage::ImageRgb8(rgb)
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)?;
+    Ok(format!("data:image/png;base64,{}", base64(&png)))
+}
+
+/// A 2-pixel orange outline.
+fn rect(img: &mut RgbImage, x0: u32, y0: u32, x1: u32, y1: u32) {
+    let (w, h) = img.dimensions();
+    let c = Rgb([244, 114, 48]);
+    for t in 0..2 {
+        for x in x0..x1.min(w) {
+            for y in [y0 + t, y1.saturating_sub(t)] {
+                if y < h {
+                    img.put_pixel(x, y, c);
+                }
+            }
+        }
+        for y in y0..y1.min(h) {
+            for x in [x0 + t, x1.saturating_sub(t)] {
+                if x < w {
+                    img.put_pixel(x, y, c);
+                }
+            }
+        }
+    }
+}
+
+fn base64(data: &[u8]) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut s = String::with_capacity(data.len().div_ceil(3) * 4);
+    for c in data.chunks(3) {
+        let n = (c[0] as u32) << 16
+            | (*c.get(1).unwrap_or(&0) as u32) << 8
+            | *c.get(2).unwrap_or(&0) as u32;
+        for k in 0..4 {
+            if k <= c.len() {
+                s.push(T[(n >> (18 - 6 * k) & 63) as usize] as char);
+            } else {
+                s.push('=');
+            }
+        }
+    }
+    s
+}
+
+/// A JSON string literal (safe inside a `<script>`).
+fn js(s: &str) -> String {
+    let mut o = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '"' => o.push_str("\\\""),
+            '\\' => o.push_str("\\\\"),
+            '\n' => o.push_str("\\n"),
+            '<' => o.push_str("\\u003c"),
+            '>' => o.push_str("\\u003e"),
+            '&' => o.push_str("\\u0026"),
+            c if (c as u32) < 0x20 => {
+                let _ = write!(o, "\\u{:04x}", c as u32);
+            }
+            c => o.push(c),
+        }
+    }
+    o.push('"');
+    o
+}
+
+fn esc(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
+
+const TEMPLATE: &str = r##"<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>okra review: %TITLE%</title>
+<style>
+.viz-root { color-scheme: light; --surface-1:#ffffff; --surface-2:#f5f6f7; --text-primary:#191919;
+  --text-secondary:#666666; --grid:#e3e5e8; --series-1:#257de0; --series-2:#f47230; }
+@media (prefers-color-scheme: dark) { .viz-root { color-scheme: dark; --surface-1:#191919;
+  --surface-2:#232425; --text-primary:#efefef; --text-secondary:#9c9c9c; --grid:#333536;
+  --series-1:#338ced; --series-2:#e76624; } }
+body { margin:0; }
+.viz-root { background:var(--surface-1); color:var(--text-primary); min-height:100vh;
+  font:15px/1.5 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; padding:24px 32px; }
+.wrap { max-width: 980px; margin: 0 auto; }
+h1 { font-size:20px; margin:0 0 2px; } .sub { color:var(--text-secondary); margin:0 0 16px; font-size:14px; }
+.card { background:var(--surface-2); border-radius:10px; padding:16px 18px; }
+.meta { color:var(--text-secondary); font-size:13px; margin-bottom:10px; }
+.snip { background:#fff; border-radius:6px; padding:6px; text-align:center; margin-bottom:14px; }
+.snip img { max-width:100%; }
+.noimg { color:var(--text-secondary); font-size:13px; padding:18px; }
+.read { font-family: ui-monospace, Menlo, Consolas, monospace; font-size:14px; margin:6px 0; }
+.who { display:inline-block; width:74px; font-family: -apple-system, "Segoe UI", sans-serif; font-size:13px; color:var(--text-secondary); }
+.sw { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; vertical-align:-1px; }
+mark { background:none; color:inherit; font-weight:700; text-decoration: underline 2px; }
+.buttons { display:flex; gap:10px; margin-top:16px; flex-wrap:wrap; }
+button { font:inherit; padding:8px 14px; border-radius:8px; border:1px solid var(--grid);
+  background:var(--surface-1); color:var(--text-primary); cursor:pointer; }
+button:hover { border-color: var(--text-secondary); }
+button.on { outline: 2px solid var(--series-1); }
+kbd { font-family: ui-monospace, Menlo, monospace; font-size:12px; color:var(--text-secondary); margin-right:6px; }
+.tally { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-top:20px; }
+.t { background:var(--surface-2); border-radius:8px; padding:10px 12px; }
+.t .v { font-size:22px; font-weight:600; } .t .l { font-size:13px; color:var(--text-secondary); }
+.est { margin-top:14px; font-size:14px; }
+.bar { height:10px; border-radius:5px; background:var(--grid); overflow:hidden; margin:4px 0 10px; }
+.bar > div { height:100%; border-radius:5px; }
+.foot { margin-top:18px; display:flex; gap:10px; align-items:center; color:var(--text-secondary); font-size:13px; }
+</style></head><body><div class="viz-root"><div class="wrap">
+<h1>okra review</h1>
+<p class="sub"><span class="sw" style="background:var(--series-1)"></span>first: %FIRST% &nbsp;
+<span class="sw" style="background:var(--series-2)"></span>second: %SECOND% &nbsp;·&nbsp; a random sample of the %TOTAL% differences</p>
+<div class="card">
+  <div class="meta" id="meta"></div>
+  <div class="snip" id="snip"></div>
+  <div class="read"><span class="who"><span class="sw" style="background:var(--series-1)"></span>first</span><span id="ra"></span></div>
+  <div class="read"><span class="who"><span class="sw" style="background:var(--series-2)"></span>second</span><span id="rb"></span></div>
+  <div class="buttons">
+    <button data-v="1"><kbd>1</kbd>first is right</button>
+    <button data-v="2"><kbd>2</kbd>second is right</button>
+    <button data-v="3"><kbd>3</kbd>both wrong</button>
+    <button data-v="0"><kbd>0</kbd>can't tell</button>
+    <button id="back"><kbd>←</kbd>back</button>
+  </div>
+</div>
+<div class="tally">
+  <div class="t"><div class="v" id="c1">0</div><div class="l">first right</div></div>
+  <div class="t"><div class="v" id="c2">0</div><div class="l">second right</div></div>
+  <div class="t"><div class="v" id="c3">0</div><div class="l">both wrong</div></div>
+  <div class="t"><div class="v" id="c0">0</div><div class="l">can't tell</div></div>
+</div>
+<div class="est" id="est"></div>
+<div class="foot"><button id="save">Save decisions (JSON)</button><span id="prog"></span></div>
+</div></div>
+<script>
+const ITEMS = %ITEMS%;
+const KEY = %ID%, TOTAL = %TOTAL%;
+let dec = {}; try { dec = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) {}
+let at = ITEMS.findIndex(it => !(it.n in dec)); if (at < 0) at = 0;
+const $ = id => document.getElementById(id);
+function esc(s) { return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+function reading(p) { return "… " + esc(p[0]) + " <mark>" + (p[1] ? esc(p[1]) : "‸") + "</mark> " + esc(p[2]) + " …"; }
+function wilson(k, n) { if (!n) return [0,0,0]; const z=1.96, p=k/n, d=1+z*z/n;
+  const c=(p+z*z/(2*n))/d, h=z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n))/d; return [p, Math.max(0,c-h), Math.min(1,c+h)]; }
+function show() {
+  if (!ITEMS.length) { $("meta").textContent = "No differences."; return; }
+  const it = ITEMS[at];
+  $("meta").textContent = (at+1) + " of " + ITEMS.length + " · difference #" + it.n + " · " + it.kind + " · " + it.page;
+  $("snip").innerHTML = it.img ? '<img alt="scan" src="' + it.img + '">' : '<div class="noimg">No snippet: the words were not found on the scan.</div>';
+  $("ra").innerHTML = reading(it.a); $("rb").innerHTML = reading(it.b);
+  document.querySelectorAll("button[data-v]").forEach(b => b.classList.toggle("on", dec[it.n] === b.dataset.v));
+  tally();
+}
+function tally() {
+  const c = {"0":0,"1":0,"2":0,"3":0}; for (const k in dec) c[dec[k]]++;
+  for (const v of ["0","1","2","3"]) $("c"+v).textContent = c[v];
+  const n = c["1"] + c["2"] + c["3"];
+  $("prog").textContent = Object.keys(dec).length + " of " + ITEMS.length + " decided";
+  if (!n) { $("est").innerHTML = ""; return; }
+  const line = (name, k, color) => { const [p, lo, hi] = wilson(k, n);
+    return "<div><b>" + name + "</b> wrong in " + Math.round(100*p) + " % of the differences (95 %: " + Math.round(100*lo) + "–" + Math.round(100*hi) +
+      " %) ≈ " + Math.round(p*TOTAL) + " of " + TOTAL + " (" + Math.round(lo*TOTAL) + "–" + Math.round(hi*TOTAL) + ")</div>" +
+      '<div class="bar"><div style="width:' + (100*p) + '%;background:' + color + '"></div></div>'; };
+  $("est").innerHTML = line("First", c["2"] + c["3"], "var(--series-1)") + line("Second", c["1"] + c["3"], "var(--series-2)");
+}
+function decide(v) { if (!ITEMS.length) return; dec[ITEMS[at].n] = v; localStorage.setItem(KEY, JSON.stringify(dec));
+  if (at < ITEMS.length - 1) at++; show(); }
+document.querySelectorAll("button[data-v]").forEach(b => b.onclick = () => decide(b.dataset.v));
+$("back").onclick = () => { if (at > 0) at--; show(); };
+document.addEventListener("keydown", e => { if (["0","1","2","3"].includes(e.key)) decide(e.key);
+  else if (e.key === "ArrowLeft" || e.key === "Backspace") { if (at > 0) at--; show(); }
+  else if (e.key === "ArrowRight") { if (at < ITEMS.length - 1) at++; show(); } });
+$("save").onclick = () => { const names = {"0":"cant_tell","1":"first","2":"second","3":"both_wrong"};
+  const out = { first: %FIRSTJS%, second: %SECONDJS%, differences: TOTAL,
+    decisions: Object.keys(dec).map(n => ({ difference: +n, verdict: names[dec[n]] })) };
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], {type:"application/json"}));
+  a.download = "okra-review-decisions.json"; a.click(); };
+show();
+</script></body></html>
+"##;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn base64_matches_the_standard() {
+        assert_eq!(base64(b""), "");
+        assert_eq!(base64(b"f"), "Zg==");
+        assert_eq!(base64(b"fo"), "Zm8=");
+        assert_eq!(base64(b"foo"), "Zm9v");
+        assert_eq!(base64(b"foobar"), "Zm9vYmFy");
+    }
+
+    #[test]
+    fn the_sample_is_a_reproducible_permutation() {
+        let a = pick(50, 10);
+        assert_eq!(a, pick(50, 10));
+        assert_eq!(a.len(), 10);
+        let mut all = pick(50, 50);
+        all.sort();
+        assert_eq!(all, (0..50).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn json_strings_are_safe_in_a_script() {
+        assert_eq!(js("a\"b</script>"), "\"a\\\"b\\u003c/script\\u003e\"");
+    }
+}

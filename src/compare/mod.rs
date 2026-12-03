@@ -10,9 +10,11 @@ pub mod align;
 pub mod clean;
 pub mod html;
 pub mod report;
+pub mod review;
 pub mod structure;
 
 use anyhow::{Context, Result, bail};
+use pdfium_render::prelude::Pdfium;
 use std::path::Path;
 
 /// One side of a comparison: its pages' raw text, as loaded.
@@ -33,9 +35,10 @@ pub struct Comparison {
     pub alignment: align::Alignment,
 }
 
-/// Compares two files: okra's `.txt`/`.md`, plain text, or a PDF's text layer.
-pub fn compare(a: &Path, b: &Path) -> Result<Comparison> {
-    let sides = [load(a)?, load(b)?];
+/// Compares two files: okra's `.txt`/`.md`, plain text, or a PDF's text layer (`pdfium`
+/// needed for PDFs; it can be bound only once per process).
+pub fn compare(a: &Path, b: &Path, pdfium: Option<&Pdfium>) -> Result<Comparison> {
+    let sides = [load(a, pdfium)?, load(b, pdfium)?];
     let cleaned = [clean::clean(&sides[0]), clean::clean(&sides[1])];
     let structure = [structure::measure(&sides[0]), structure::measure(&sides[1])];
     let alignment = align::align(&cleaned[0], &cleaned[1]);
@@ -47,9 +50,44 @@ pub fn compare(a: &Path, b: &Path) -> Result<Comparison> {
     })
 }
 
+/// The PDF to cut review snippets from and the side whose words its text layer holds:
+/// `scan` if given (the side it is, else okra's side), else an input that is a PDF, else
+/// okra's output PDF next to its text (`X.txt` → `X.pdf`).
+pub fn scan_for_review(
+    first: &Path,
+    second: &Path,
+    okra_side: usize,
+    scan: Option<&Path>,
+) -> Option<(std::path::PathBuf, usize)> {
+    let is_pdf = |p: &Path| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
+    if let Some(s) = scan {
+        let side = if s == second {
+            1
+        } else if s == first {
+            0
+        } else {
+            okra_side
+        };
+        return Some((s.to_path_buf(), side));
+    }
+    if is_pdf(second) {
+        return Some((second.to_path_buf(), 1));
+    }
+    if is_pdf(first) {
+        return Some((first.to_path_buf(), 0));
+    }
+    let okra_path = if okra_side == 0 { first } else { second };
+    let name = okra_path.file_name()?.to_string_lossy().into_owned();
+    let stem = ["_md.txt", ".md.txt", ".txt", ".md"]
+        .iter()
+        .find_map(|e| name.strip_suffix(e))?;
+    let pdf = okra_path.with_file_name(format!("{stem}.pdf"));
+    pdf.exists().then_some((pdf, okra_side))
+}
+
 /// Loads a side: a PDF's text layer page by page, or a text file split at okra's page markers
 /// (`[[page 4]]`) or at form feeds.
-pub fn load(path: &Path) -> Result<Side> {
+pub fn load(path: &Path, pdfium: Option<&Pdfium>) -> Result<Side> {
     let label = path
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -60,8 +98,8 @@ pub fn load(path: &Path) -> Result<Side> {
         .unwrap_or_default();
     if ext == "pdf" {
         use crate::pipeline::imaging::raster;
-        let pdfium = raster::bind_pdfium()?;
-        let doc = raster::open(&pdfium, path)?;
+        let pdfium = pdfium.context("no PDF library to read the PDF")?;
+        let doc = raster::open(pdfium, path)?;
         let mut pages = Vec::new();
         for (i, page) in doc.pages().iter().enumerate() {
             pages.push((format!("sheet {}", i + 1), raster::extract_text(&page)?));

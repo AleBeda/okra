@@ -549,6 +549,44 @@ pub fn page_content(page: &PdfPage) -> (usize, f32, f32) {
     (chars, image, images)
 }
 
+/// The page's words with their boxes (x0, y0, x1, y1) in the pixels of the image
+/// `render_gray` would produce at `dpi`, invisible text included: an OCR layer over a scan
+/// (a patent office's, or okra's) says where each word it read is (`okra compare`).
+pub fn text_words(page: &PdfPage, dpi: u32) -> Result<Vec<(String, [f32; 4])>> {
+    let config = render_config(page, dpi);
+    let text = page.text()?;
+    let mut out: Vec<(String, [f32; 4])> = Vec::new();
+    let mut word = String::new();
+    let mut b = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+    let flush = |word: &mut String, b: &mut [f32; 4], out: &mut Vec<(String, [f32; 4])>| {
+        if !word.is_empty() && b[2] > b[0] {
+            out.push((std::mem::take(word), *b));
+        }
+        word.clear();
+        *b = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+    };
+    for ch in text.chars().iter() {
+        let Some(c) = ch.unicode_char() else { continue };
+        if c.is_whitespace() || c.is_control() {
+            flush(&mut word, &mut b, &mut out);
+            continue;
+        }
+        if let Ok(r) = ch.loose_bounds() {
+            let (ax, ay) = page.points_to_pixels(r.left(), r.top(), &config)?;
+            let (bx, by) = page.points_to_pixels(r.right(), r.bottom(), &config)?;
+            b = [
+                b[0].min(ax.min(bx) as f32),
+                b[1].min(ay.min(by) as f32),
+                b[2].max(ax.max(bx) as f32),
+                b[3].max(ay.max(by) as f32),
+            ];
+        }
+        word.push(c);
+    }
+    flush(&mut word, &mut b, &mut out);
+    Ok(out)
+}
+
 /// The page's text as pdfium extracts it (for born-digital pages).
 pub fn extract_text(page: &PdfPage) -> Result<String> {
     Ok(page.text()?.all())

@@ -244,7 +244,8 @@ enum Command {
     /// markup are counted but not compared, the words are aligned so that a difference stays
     /// local, and each difference is listed with its page and context. --summary prints only
     /// the summary: paragraph numbers and claims on each side, furniture, agreement and the
-    /// differences by kind; --html FILE writes it as a page with charts.
+    /// differences by kind; --html FILE writes it as a page with charts. --review FILE writes
+    /// a page to settle a sample of the differences against the scan.
     Compare {
         /// The first text (usually okra's .txt or .md).
         first: PathBuf,
@@ -256,6 +257,18 @@ enum Command {
         /// Also write the summary as an HTML page with charts and the list of differences.
         #[arg(long, value_name = "FILE")]
         html: Option<PathBuf>,
+        /// Also write a review page: a random sample of the differences, each with both
+        /// readings and the snippet of the scan, settled one key at a time; it estimates
+        /// each side's errors.
+        #[arg(long, value_name = "FILE")]
+        review: Option<PathBuf>,
+        /// Differences on the review page.
+        #[arg(long, default_value_t = 100, value_name = "N")]
+        sample: usize,
+        /// PDF with a text layer over the scan, for the review snippets [default: an input
+        /// that is a PDF, else okra's output PDF next to its text].
+        #[arg(long, value_name = "PDF")]
+        scan: Option<PathBuf>,
     },
     /// Forget files in the state database, so failed and dismissed ones are retried.
     ///
@@ -468,10 +481,38 @@ fn main() -> Result<()> {
             second,
             summary,
             html,
+            review,
+            sample,
+            scan,
         }) => {
-            let c = okra::compare::compare(&first, &second)?;
+            let is_pdf = |p: &PathBuf| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
+            let pdfium = if is_pdf(&first) || is_pdf(&second) || review.is_some() {
+                Some(okra::pipeline::imaging::raster::bind_pdfium()?)
+            } else {
+                None
+            };
+            let c = okra::compare::compare(&first, &second, pdfium.as_ref())?;
             if let Some(path) = &html {
                 std::fs::write(path, okra::compare::html::page(&c))
+                    .with_context(|| format!("cannot write {}", path.display()))?;
+            }
+            if let Some(path) = &review {
+                let okra_side = usize::from(!c.sides[0].okra && c.sides[1].okra);
+                let scan =
+                    okra::compare::scan_for_review(&first, &second, okra_side, scan.as_deref());
+                if scan.is_none() {
+                    eprintln!(
+                        "no PDF with a text layer for the snippets: the review page has none (--scan)"
+                    );
+                }
+                let page = okra::compare::review::page(
+                    &c,
+                    scan.as_ref()
+                        .zip(pdfium.as_ref())
+                        .map(|((p, s), pdf)| (p.as_path(), *s, pdf)),
+                    sample,
+                )?;
+                std::fs::write(path, page)
                     .with_context(|| format!("cannot write {}", path.display()))?;
             }
             if !summary {
