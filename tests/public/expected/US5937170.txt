@@ -84,27 +84,33 @@ BRIDGE CIRCUIT COMPLETES TRANSFER EXECUTES COMMAND SET ACCESSES PERIPHERAL-ACCES
 
 ```mermaid
 flowchart TD
-    %% okra: uncertain machine reading of a flowchart drawing (12 boxes, 8 arrows, boxes 3 without an arrow); box texts are OCR, arrows may be missing or wrong, loops back are usually missing; check the drawing
-    b1["CAC"]
-    b2["DISPLAY ADAPTER DPL —"]
-    b3["e"]
-    b6["INF"]
-    b9["DATA"]
-    b10["INTERNAL BRIDGE BDG"]
-    b11["SCSI CONTROLLER SCS"]
-    b12["ETHERNET CONTROLLER NCT"]
-    b13["NETWORK HUB"]
-    b14["CP1 -"]
-    b15["P2"]
-    b16["CP3"]
-    b1 --> b6
-    b2 --> b6
-    b11 --> b6
-    b12 --> b6
-    b13 --> b12
-    b13 --> b14
-    b13 --> b15
-    b13 --> b16
+    %% okra: uncertain machine reading of a flowchart drawing (14 boxes, 10 arrows, boxes 3 without an arrow); box texts are OCR, arrows may be missing or wrong, loops back are usually missing; check the drawing
+    subgraph n1["1: CPO"]
+        subgraph b2["MP"]
+            b3["CAC"]
+        end
+        b4["DISPLAY ADAPTER DPL —"]
+        b5["e"]
+        b8["INF"]
+        b11["DATA"]
+        b12["INTERNAL BRIDGE BDG"]
+        b13["SCSI CONTROLLER SCS"]
+        b14["ETHERNET CONTROLLER NCT"]
+    end
+    b15["NETWORK HUB"]
+    b16["CP1 -"]
+    b17["P2"]
+    b18["CP3"]
+    n1 --> b14
+    b2 --> b8
+    b4 --> b8
+    b5 --- b8
+    b13 --> b8
+    b14 --> b8
+    b15 --> b14
+    b15 --> b16
+    b15 --> b17
+    b15 --> b18
 ```
 
 [[drawing sheet 2/3]] Other numerals: 2. Words: PROGRAM VIA OPERATING SYSTEM INITIATES TRANSFER BETWEEN PERIPHERAL AND PERIPHERAL-ACCESSIBLE ADDRESSES DRIVER DETERMINES COMMAND SET REQUIREMENT DRIVER EFFECTS TRANSLATION PERIPHERAL-ACCESSIBLE ADDRESSES PROCESSOR-ASSERTABLE ADDRESSES FUNCTION COMMAND PERIPHERAL DEVICE DRIVER TRANSFERS PROCESSOR-ASSERTABLE ADDRESSES PERIPHERAL PERIPHERAL ORIGINATES TRANSFER INDICATING PROCESSOR-ASSERTABLE ADDRESSES CIRCUIT CIRCUIT MAPS PROCESSOR-ASSERTABLE ADDRESSES PRODUCT SPACE PERIPHERAL-ACCESSIBLE ADDRESSES AND COMMAND SET CIRCUIT COMPLETES TRANSFER EXECUTES COMMAND SET ACCESSES PERIPHERAL-ACCESSIBLE ADDRESSES

@@ -9,6 +9,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - Flowcharts: sheets of mirrored or garbled text are no longer written as charts.
 - Flowcharts: arrowheads a chart's generic head shapes fit only loosely are found by the shape of the chart's own heads.
 - Block diagrams with two arrows side by side between boxes (a request and its response) are recognised as charts.
+- Flowcharts: branches, merges and crossing lines drawn with a small gap before the line they join now give their arrows.
+- Block diagrams in scans: a box drawn around other boxes (a device and its parts) is written as a Mermaid subgraph holding them; a bus line many boxes connect to is a node of its own; arrows with heads at both ends link their boxes without a direction.
 
 ## [0.7.5] — 2026-12-02
 ### Added

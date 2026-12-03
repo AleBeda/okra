@@ -551,6 +551,9 @@ fn family(n: &str) -> String {
     n[..n.len() - 2].to_string()
 }
 
+/// How a mermaid subgraph line (a box drawn around boxes) starts.
+const SUBGRAPH: &str = "subgraph ";
+
 fn parse(chart: &str) -> Vec<Box_> {
     let mut out = Vec::new();
     for line in chart.lines() {
@@ -564,6 +567,8 @@ fn parse(chart: &str) -> Vec<Box_> {
         if j <= i {
             continue;
         }
+        // A box drawn around boxes is a subgraph: `subgraph n1200["1200: …"]`.
+        let t = t.strip_prefix(SUBGRAPH).unwrap_or(t);
         let id: String = t
             .chars()
             .take_while(|c| c.is_alphanumeric() || *c == '_')
@@ -616,7 +621,12 @@ fn rewrite(chart: &str, boxes: &[Box_]) -> String {
             out.push_str(&s);
             continue;
         }
-        let id: String = t
+        let keyword = if t.starts_with(SUBGRAPH) {
+            SUBGRAPH
+        } else {
+            ""
+        };
+        let id: String = t[keyword.len()..]
             .chars()
             .take_while(|c| c.is_alphanumeric() || *c == '_')
             .collect();
@@ -624,8 +634,9 @@ fn rewrite(chart: &str, boxes: &[Box_]) -> String {
             (Some(b), Some(q)) if !id.is_empty() => {
                 let close = line.rfind('"').unwrap_or(q);
                 out.push_str(indent);
+                out.push_str(keyword);
                 out.push_str(&rename_id(&id));
-                out.push_str(&line[indent.len() + id.len()..=q]);
+                out.push_str(&line[indent.len() + keyword.len() + id.len()..=q]);
                 match &b.number {
                     Some(n) if b.text.is_empty() => out.push_str(n),
                     Some(n) => out.push_str(&format!("{n}: {}", b.text)),

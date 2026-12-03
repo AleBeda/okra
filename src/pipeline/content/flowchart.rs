@@ -32,6 +32,8 @@ pub enum Shape {
     Rect,
     Diamond,
     Rounded,
+    /// A bus or network line many boxes connect to: a small circle.
+    Junction,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -80,6 +82,10 @@ const MIN_CONNECTED: f32 = 0.6;
 /// at least `WEDGE_INSET` at either end, is the white between two parallel arrows.
 const WEDGE_GAP: u32 = 16;
 const WEDGE_INSET: u32 = 10;
+/// A box around other boxes: ink within this many pixels outside its white along at least
+/// this share of each side.
+const FRAME_REACH: u32 = 6;
+const FRAMED: f32 = 0.95;
 
 /// Whether a flowchart is clear enough for non-patent literature (owner: mermaid there only
 /// for a clear diagram): at least four boxes, each with text, three quarters of them
@@ -213,6 +219,7 @@ pub fn detect_with(
         .iter()
         .map(|t| t.chars().filter(|c| c.is_alphanumeric()).count())
         .collect();
+    let region_boxes: Vec<[u32; 4]> = regions.iter().map(|r| r.0).collect();
     let mut nodes: Vec<Node> = regions
         .iter()
         .enumerate()
@@ -236,6 +243,11 @@ pub fn detect_with(
             }
             for l in &mut lines {
                 l.sort_by(|a, b| a.x0.total_cmp(&b.x0));
+            }
+            // A box drawn around boxes is labelled by its title, its first line; the rest
+            // is the ink of its parts' lines read as text.
+            if holds_box(&region_boxes, bbox) {
+                lines.truncate(1);
             }
             let mine: Vec<&Word> = lines.into_iter().flatten().collect();
             let text: Vec<&str> = mine.iter().map(|wd| wd.text.as_str()).collect();
@@ -301,7 +313,20 @@ pub fn detect_with(
     // ink keeps the arrowheads, which the line mask drops.
     let mut rest: Vec<bool> = ink.iter().zip(&lined).map(|(&a, &b)| a || b).collect();
     for (b, _) in &regions {
-        clear(&mut rest, w, h, grow(b, OUTLINE, w, h));
+        if holds_box(&region_boxes, b) {
+            // A box around boxes: only its outline goes; the lines inside stay.
+            let g = grow(b, OUTLINE, w, h);
+            for side in [
+                [g[0], g[1], g[2], b[1]],
+                [g[0], b[3], g[2], g[3]],
+                [g[0], g[1], b[0], g[3]],
+                [b[2], g[1], g[2], g[3]],
+            ] {
+                clear(&mut rest, w, h, side);
+            }
+        } else {
+            clear(&mut rest, w, h, grow(b, OUTLINE, w, h));
+        }
     }
     // Not "words" that are really line pieces: OCR reads a connector as `|`, `l`, `1`.
     let glyph_like = |wd: &Word| {
@@ -323,7 +348,15 @@ pub fn detect_with(
         rest: &rest,
         ink: &ink,
     };
-    let mut edges = connect(inks, w, h, &nodes, &words, &used, arrow_labels);
+    let (mut edges, hubs) = connect(inks, w, h, &nodes, &words, &used, arrow_labels);
+    // Bus lines become nodes of their own (after the boxes).
+    let (mut voted, mut vote_text, mut vote_chars) = (voted, vote_text, vote_chars);
+    for hub in hubs {
+        nodes.push(hub);
+        voted.push(false);
+        vote_text.push(String::new());
+        vote_chars.push(0);
+    }
     edges.extend(floating_arrows(&rest, w, h, &nodes, &edges));
     edges.sort_by_key(|e| (e.from, e.to));
     edges.dedup_by_key(|e| (e.from, e.to));
@@ -364,27 +397,51 @@ pub fn detect_with(
         (e.from, e.to) = (index[e.from], index[e.to]);
     }
 
+    // Boxes drawn around boxes hold them: mermaid subgraphs, each with the boxes directly
+    // inside it (a nested holder holds its own).
+    let bboxes: Vec<[u32; 4]> = nodes.iter().map(|n| n.bbox).collect();
+    let inside = |a: usize, b: usize| a != b && encloses(&bboxes[b], &bboxes[a]);
+    let groups: Vec<(usize, Vec<usize>)> = (0..nodes.len())
+        .filter_map(|g| {
+            let members: Vec<usize> = (0..nodes.len())
+                .filter(|&m| {
+                    inside(m, g)
+                        && !(0..nodes.len()).any(|j| j != g && inside(m, j) && inside(j, g))
+                })
+                .collect();
+            (!members.is_empty()).then_some((g, members))
+        })
+        .collect();
+    // A holder needs no arrow of its own, a bus no text.
+    let hubs = nodes.iter().filter(|n| n.shape == Shape::Junction).count();
+    let steps = nodes.len() - groups.len() - hubs;
     let connected = (0..nodes.len())
+        .filter(|&k| !groups.iter().any(|g| g.0 == k))
         .filter(|&k| edges.iter().any(|e| e.from == k || e.to == k))
         .count();
     let texted = (0..vote_text.len())
         .filter(|&k| keep[k] && !vote_text[k].is_empty())
         .count();
     (edges.len() >= MIN_EDGES
-        && connected as f32 >= MIN_CONNECTED * nodes.len() as f32
-        && texted * 2 >= nodes.len())
-    .then_some(Flowchart {
-        nodes,
-        edges,
-        groups: Vec::new(),
-        exact: false,
-    })
+        && connected as f32 >= MIN_CONNECTED * steps as f32
+        && texted * 2 >= nodes.len() - hubs)
+        .then_some(Flowchart {
+            nodes,
+            edges,
+            groups,
+            exact: false,
+        })
 }
 
 /// Spurs shorter than this (pixels) are pruned: arrowhead strokes and noise.
 const SPUR: usize = 22;
 /// How near a line end must come to a box to connect to it, pixels.
 const ATTACH: u32 = OUTLINE + TOUCH + 8;
+/// A line end joins another line it points at within this many pixels straight on (and
+/// this many to either side); its direction is taken from the pixel this far back.
+const JOIN_REACH: i64 = 25;
+const JOIN_ACROSS: i64 = 3;
+const JOIN_BACK: usize = 12;
 
 /// How close (pixels) the boxes of a table or grid sit to their neighbours.
 const CELL_GAP: u32 = 16;
@@ -432,16 +489,23 @@ fn repair_step_numbers(nodes: &mut [Node]) {
     order.sort_by_key(|&k| nodes[k].bbox[1]);
     let value =
         |k: usize, nodes: &[Node]| nodes[k].number.as_deref().unwrap().parse::<i64>().unwrap();
-    // The common step between neighbours.
-    let mut steps: Vec<i64> = order
-        .windows(2)
-        .map(|w| value(w[1], nodes) - value(w[0], nodes))
-        .collect();
-    steps.sort_unstable();
-    let step = steps[steps.len() / 2];
-    if step <= 0 {
-        return;
+    // The common step between neighbours: the most frequent rise, the smallest on a tie
+    // (misread numbers make big jumps; a median of all differences landed on one of them
+    // when a box around boxes took its number: US8867847 Fig. 12A, 1910 for 1210).
+    let mut rises: std::collections::HashMap<i64, usize> = std::collections::HashMap::new();
+    for w in order.windows(2) {
+        let d = value(w[1], nodes) - value(w[0], nodes);
+        if d > 0 {
+            *rises.entry(d).or_default() += 1;
+        }
     }
+    let Some(step) = rises
+        .into_iter()
+        .max_by_key(|&(d, n)| (n, -d))
+        .map(|(d, _)| d)
+    else {
+        return;
+    };
     for i in 1..order.len() - 1 {
         let (a, b, c) = (
             value(order[i - 1], nodes),
@@ -466,6 +530,7 @@ const FLOAT_GAP: u32 = 110;
 /// between a box above and one below it (or left and right), within both boxes' span, joins
 /// them in the arrowhead's direction. Only for pairs not joined already.
 fn floating_arrows(rest: &[bool], w: u32, h: u32, nodes: &[Node], have: &[Edge]) -> Vec<Edge> {
+    let bboxes: Vec<[u32; 4]> = nodes.iter().map(|n| n.bbox).collect();
     let mut out: Vec<Edge> = Vec::new();
     let joined = |a: usize, b: usize, out: &[Edge]| {
         have.iter()
@@ -489,10 +554,12 @@ fn floating_arrows(rest: &[bool], w: u32, h: u32, nodes: &[Node], have: &[Edge])
         }
         let (cx, cy) = ((x0 + x1) / 2, (y0 + y1) / 2);
         // The nearest box on each side, within the gap and across the arrow's line.
+        // Not a box drawn around boxes: its parts are what arrows join.
         let nearest = |before: bool| -> Option<usize> {
             nodes
                 .iter()
                 .enumerate()
+                .filter(|(_, n)| !holds_box(&bboxes, &n.bbox))
                 .filter(|(_, n)| {
                     let b = n.bbox;
                     if vertical {
@@ -606,7 +673,7 @@ fn connect(
     words: &[&Word],
     used: &[bool],
     labels: &[Word],
-) -> Vec<Edge> {
+) -> (Vec<Edge>, Vec<Node>) {
     let (wu, hu) = (w as usize, h as usize);
     let Inks { rest, ink } = inks;
     let mut sk = rest.to_vec();
@@ -709,11 +776,29 @@ fn connect(
         let (sx, sy) = c.iter().fold((0, 0), |(a, b), &i| (a + i % wu, b + i / wu));
         ((sx / c.len()) as u32, (sy / c.len()) as u32)
     };
+    // The smallest box a point is near; a box around boxes only near its outline (the lines
+    // inside it connect its parts).
+    let bboxes: Vec<[u32; 4]> = nodes.iter().map(|n| n.bbox).collect();
+    let holders: Vec<bool> = bboxes.iter().map(|b| holds_box(&bboxes, b)).collect();
     let near_box = |id: usize| {
         let (x, y) = centre(id);
-        nodes
-            .iter()
-            .position(|n| within(&grow(&n.bbox, ATTACH, w, h), x, y))
+        let inner = |b: &[u32; 4]| {
+            [
+                b[0] + ATTACH,
+                b[1] + ATTACH,
+                b[2].saturating_sub(ATTACH),
+                b[3].saturating_sub(ATTACH),
+            ]
+        };
+        (0..nodes.len())
+            .filter(|&k| {
+                let b = &bboxes[k];
+                within(&grow(b, ATTACH, w, h), x, y) && !(holders[k] && within(&inner(b), x, y))
+            })
+            .min_by_key(|&k| {
+                let b = &bboxes[k];
+                (b[2] - b[0]) as u64 * (b[3] - b[1]) as u64
+            })
     };
     // Prune spurs: short segments to a line end that isn't at a box.
     let mut alive = vec![true; segs.len()];
@@ -817,6 +902,87 @@ fn connect(
             union(&mut parent, seg_el(k), id);
         }
     }
+    // A line that ends a few pixels short of another line joins it (a T-junction or a
+    // merge drawn with a gap, or ending on the other line's arrowhead: US5913228 Fig. 8A,
+    // the branch into 808, 812 and 816 into 818's arrow, the crossing Yes/No lines). Its
+    // end, followed straight on, meets the other network's line before any box: the two
+    // networks are one, and the end is no box contact.
+    let mut seg_at = vec![usize::MAX; sk.len()];
+    for (k, (_, _, path)) in segs.iter().enumerate() {
+        if alive[k] {
+            for &i in path {
+                seg_at[i] = k;
+            }
+        }
+    }
+    let mut joined = vec![false; points.len()];
+    for id in 0..points.len() {
+        let live: Vec<usize> = (0..segs.len())
+            .filter(|&k| alive[k] && (segs[k].0 == id || segs[k].1 == id))
+            .collect();
+        let [k] = live[..] else { continue };
+        let (a, _, path) = &segs[k];
+        if path.len() < SPUR {
+            continue;
+        }
+        // The line's direction at its end, from a pixel some way back.
+        let back = if *a == id {
+            path[JOIN_BACK.min(path.len() - 1)]
+        } else {
+            path[path.len() - 1 - JOIN_BACK.min(path.len() - 1)]
+        };
+        let (ex, ey) = centre(id);
+        let (dx, dy) = (
+            ex as f32 - (back % wu) as f32,
+            ey as f32 - (back / wu) as f32,
+        );
+        let len = dx.hypot(dy);
+        if len < 1.0 {
+            continue;
+        }
+        let (ux, uy) = (dx / len, dy / len);
+        let net = find(&mut parent, seg_el(k));
+        let hit = (1..=JOIN_REACH)
+            .map(|t| {
+                (-JOIN_ACROSS..=JOIN_ACROSS)
+                    .map(|o| {
+                        let x = (ex as f32 + ux * t as f32 - uy * o as f32).round();
+                        let y = (ey as f32 + uy * t as f32 + ux * o as f32).round();
+                        (x, y)
+                    })
+                    .filter(|&(x, y)| {
+                        x >= 0.0 && y >= 0.0 && (x as usize) < wu && (y as usize) < hu
+                    })
+                    .map(|(x, y)| (x as u32, y as u32))
+                    .collect::<Vec<_>>()
+            })
+            // Stop at a box: a line ending at a box goes no farther. Not at a box drawn
+            // around boxes: a line crossing its outline (cut out with it) goes on.
+            .take_while(|row| {
+                !row.iter().any(|&(x, y)| {
+                    (0..nodes.len()).any(|n| !holders[n] && within(&bboxes[n], x, y))
+                })
+            })
+            .find_map(|row| {
+                row.into_iter().find_map(|(x, y)| {
+                    let o = seg_at[y as usize * wu + x as usize];
+                    (o != usize::MAX && o != k && find(&mut parent, seg_el(o)) != net)
+                        .then_some((o, (x, y)))
+                })
+            });
+        if let Some((o, (x, y))) = hit {
+            union(&mut parent, seg_el(k), seg_el(o));
+            joined[id] = true;
+            // Met at its own end, the other line goes on across the gap too (a line cut by
+            // the outline of a box drawn around boxes): that end is no box contact either.
+            for e in [segs[o].0, segs[o].1] {
+                let (cx, cy) = centre(e);
+                if cx.abs_diff(x) + cy.abs_diff(y) <= 2 * JOIN_ACROSS as u32 + 2 {
+                    joined[e] = true;
+                }
+            }
+        }
+    }
     // Contacts: line ends at boxes.
     let mut contacts: Vec<(usize, Contact)> = Vec::new();
     // For the arrowhead diagnostic (`OKRA_DEBUG_ARROWS`): where each line end is, its side
@@ -829,7 +995,7 @@ fn connect(
         let live: Vec<usize> = (0..segs.len())
             .filter(|&k| alive[k] && (segs[k].0 == id || segs[k].1 == id))
             .collect();
-        if live.len() != 1 {
+        if live.len() != 1 || joined[id] {
             continue;
         }
         let Some(node) = near_box(id) else { continue };
@@ -908,6 +1074,12 @@ fn connect(
             }
         }
     }
+    if let Some(out) = std::env::var_os("OKRA_DEBUG_NETS") {
+        let nets: Vec<Option<usize>> = (0..segs.len())
+            .map(|k| alive[k].then(|| find(&mut parent, seg_el(k))))
+            .collect();
+        save_nets(ink, wu, hu, &segs, &nets, nodes, &out);
+    }
     if let Some(out) = std::env::var_os("OKRA_DEBUG_ARROWS") {
         save_contact_sheet(ink, wu, hu, &diag, nodes, &out);
     }
@@ -925,6 +1097,7 @@ fn connect(
     nets.sort_unstable();
     nets.dedup();
     let mut edges = Vec::new();
+    let mut hubs: Vec<Node> = Vec::new();
     for net in nets {
         // One contact per box and side (leftover glyph ink makes duplicates).
         let mut cs: Vec<Contact> = Vec::new();
@@ -946,6 +1119,50 @@ fn connect(
         // Without spur heads, the top rule decides when it can (some line ends enter a top,
         // some don't); when it can't (none or all do), filled heads measured on the ink do.
         let tops = cs.iter().filter(|c| c.side == Side::Top).count();
+        // Heads at every end where the top rule has no answer either: arrows both ways (a
+        // block diagram's data paths). Two boxes are linked without a direction; three or
+        // more hang on a bus, a node of its own (US11836240 Fig. 5, bus 556).
+        let mut boxes: Vec<usize> = cs.iter().map(|c| c.node).collect();
+        boxes.sort_unstable();
+        boxes.dedup();
+        if boxes.len() >= 2 && cs.iter().all(|c| c.head) && (tops == 0 || tops == cs.len()) {
+            let link = |from: usize, to: usize| Edge {
+                from,
+                to,
+                label: None,
+                directed: false,
+                weak: false,
+            };
+            if boxes.len() == 2 {
+                edges.push(link(boxes[0], boxes[1]));
+            } else {
+                let hub = nodes.len() + hubs.len();
+                let mut bbox = [u32::MAX, u32::MAX, 0, 0];
+                for (k, (_, _, path)) in segs.iter().enumerate() {
+                    if alive[k] && find(&mut parent, seg_el(k)) == net {
+                        for &i in path {
+                            let (x, y) = ((i % wu) as u32, (i / wu) as u32);
+                            bbox = [
+                                bbox[0].min(x),
+                                bbox[1].min(y),
+                                bbox[2].max(x + 1),
+                                bbox[3].max(y + 1),
+                            ];
+                        }
+                    }
+                }
+                hubs.push(Node {
+                    id: format!("bus{}", hubs.len() + 1),
+                    shape: Shape::Junction,
+                    text: String::new(),
+                    bbox,
+                    voted: false,
+                    number: None,
+                });
+                edges.extend(boxes.iter().map(|&b| link(b, hub)));
+            }
+            continue;
+        }
         let solids = cs.iter().any(|c| c.solid);
         let use_solid = !heads && solids && tops == cs.len();
         let target = |c: &Contact| {
@@ -995,7 +1212,7 @@ fn connect(
             }
         }
     }
-    edges
+    (edges, hubs)
 }
 
 /// Zhang–Suen thinning of `mask` to one-pixel lines.
@@ -1113,6 +1330,7 @@ impl Flowchart {
                 Shape::Rect => format!("[\"{t}\"]"),
                 Shape::Diamond => format!("{{\"{t}\"}}"),
                 Shape::Rounded => format!("([\"{t}\"])"),
+                Shape::Junction => format!("((\"{t}\"))"),
             };
             format!("{indent}{}{shape}\n", n.id)
         };
@@ -1207,6 +1425,70 @@ fn line_width(ink: &[bool], w: usize, h: usize, end: (u32, u32), side: Side) -> 
         1 + run(1) + run(-1)
     };
     (5..=40).map(width).filter(|&wd| wd > 0).min().unwrap_or(3)
+}
+
+/// Network diagnostic (`OKRA_DEBUG_NETS=FILE.png`): the sheet's ink in light grey, each
+/// connector network's skeleton in its own colour (thickened), boxes outlined in blue with
+/// their index.
+fn save_nets(
+    ink: &[bool],
+    w: usize,
+    h: usize,
+    segs: &[(usize, usize, Vec<usize>)],
+    nets: &[Option<usize>],
+    nodes: &[Node],
+    out: &std::ffi::OsStr,
+) {
+    let mut img = image::RgbImage::from_fn(w as u32, h as u32, |x, y| {
+        if ink[y as usize * w + x as usize] {
+            image::Rgb([200, 200, 200])
+        } else {
+            image::Rgb([255, 255, 255])
+        }
+    });
+    let colour = |net: usize| {
+        // Well-separated hues from the network's number.
+        let hue = (net as f32 * 0.618_034).fract() * 6.0;
+        let (i, f) = (hue as u32, hue.fract());
+        let (a, b) = ((255.0 * (1.0 - f)) as u8, (255.0 * f) as u8);
+        let rgb = match i {
+            0 => [230, b, 0],
+            1 => [a, 200, 0],
+            2 => [0, 200, b],
+            3 => [0, a, 230],
+            4 => [b, 0, 230],
+            _ => [230, 0, a],
+        };
+        image::Rgb(rgb)
+    };
+    for ((_, _, path), net) in segs.iter().zip(nets) {
+        let Some(net) = net else { continue };
+        for &i in path {
+            let (x, y) = ((i % w) as i64, (i / w) as i64);
+            for dy in -2..=2 {
+                for dx in -2..=2 {
+                    let (px, py) = (x + dx, y + dy);
+                    if px >= 0 && py >= 0 && (px as usize) < w && (py as usize) < h {
+                        img.put_pixel(px as u32, py as u32, colour(*net));
+                    }
+                }
+            }
+        }
+    }
+    for n in nodes {
+        let [x0, y0, x1, y1] = n.bbox;
+        for x in x0..x1.min(w as u32) {
+            for y in [y0, y1.saturating_sub(1)] {
+                img.put_pixel(x, y.min(h as u32 - 1), image::Rgb([40, 90, 230]));
+            }
+        }
+        for y in y0..y1.min(h as u32) {
+            for x in [x0, x1.saturating_sub(1)] {
+                img.put_pixel(x.min(w as u32 - 1), y, image::Rgb([40, 90, 230]));
+            }
+        }
+    }
+    let _ = img.save(out);
 }
 
 /// One line end at a box, for the arrowhead diagnostic: where, side, box, the spur rule's
@@ -1335,6 +1617,20 @@ fn grow(b: &[u32; 4], by: u32, w: u32, h: u32) -> [u32; 4] {
         (b[2] + by).min(w),
         (b[3] + by).min(h),
     ]
+}
+
+/// Whether `outer` contains `inner` (bounding boxes).
+fn encloses(outer: &[u32; 4], inner: &[u32; 4]) -> bool {
+    outer != inner
+        && outer[0] <= inner[0]
+        && outer[1] <= inner[1]
+        && outer[2] >= inner[2]
+        && outer[3] >= inner[3]
+}
+
+/// Whether box `b` is drawn around another of `boxes`.
+fn holds_box(boxes: &[[u32; 4]], b: &[u32; 4]) -> bool {
+    boxes.iter().any(|c| encloses(b, c))
 }
 
 fn within(b: &[u32; 4], x: u32, y: u32) -> bool {
@@ -1495,10 +1791,44 @@ fn boxes(ink: &[bool], w: u32, h: u32, max_overlap: f32) -> (Vec<([u32; 4], Shap
         // Side by side (arrows across), or one above the other (arrows down).
         wedged(0, 1) || wedged(1, 0)
     };
+    // A region holding other boxes is the white inside a box drawn around them (a device and
+    // its parts: US11836240 Fig. 5) when its bounding box is outlined all round; the white a
+    // loop line encloses is bounded partly by other boxes and lines, with gaps between them.
+    let framed = |b: &[u32; 4]| {
+        let ink_near = |x: u32, y: u32, dx: i64, dy: i64| {
+            (1..=FRAME_REACH as i64).any(|t| {
+                let (px, py) = (x as i64 + dx * t, y as i64 + dy * t);
+                px >= 0
+                    && py >= 0
+                    && (px as u32) < w
+                    && (py as u32) < h
+                    && ink[(py as u32 * w + px as u32) as usize]
+            })
+        };
+        let share = |n: u32, hit: &dyn Fn(u32) -> bool| {
+            (0..n).filter(|&t| hit(t)).count() as f32 / n.max(1) as f32
+        };
+        let (bw, bh) = (b[2] - b[0], b[3] - b[1]);
+        [
+            share(bw, &|t| ink_near(b[0] + t, b[1], 0, -1)),
+            share(bw, &|t| ink_near(b[0] + t, b[3] - 1, 0, 1)),
+            share(bh, &|t| ink_near(b[0], b[1] + t, -1, 0)),
+            share(bh, &|t| ink_near(b[2] - 1, b[1] + t, 1, 0)),
+        ]
+        .iter()
+        .all(|&f| f >= FRAMED)
+    };
     let mut keep: Vec<usize> = Vec::new();
     for (i, (b, _)) in found.iter().enumerate() {
+        let holder = found
+            .iter()
+            .enumerate()
+            .any(|(j, (c, _))| j != i && contains(b, c))
+            && framed(b);
         let worse = found.iter().enumerate().any(|(j, (c, _))| {
-            j != i && (contains(b, c) || (overlap(b, c) > max_overlap && area(c) < area(b)))
+            j != i
+                && !(holder && contains(b, c))
+                && (contains(b, c) || (overlap(b, c) > max_overlap && area(c) < area(b)))
         });
         if !worse && !between(b) {
             keep.push(i);
@@ -1643,6 +1973,31 @@ mod tests {
     }
 
     #[test]
+    fn the_step_is_the_common_rise_not_the_median() {
+        // A function box's own number before the steps; two steps misread (US8867847
+        // Fig. 12A): the median difference was 30.
+        let node = |n: &str, y: u32| Node {
+            id: format!("n{n}"),
+            shape: Shape::Rect,
+            text: "step".into(),
+            bbox: [0, y, 10, y + 5],
+            voted: true,
+            number: Some(n.into()),
+        };
+        let mut nodes: Vec<Node> = ["1200", "1205", "1910", "1215", "1290", "1225", "1255"]
+            .iter()
+            .enumerate()
+            .map(|(k, n)| node(n, 10 * k as u32))
+            .collect();
+        repair_step_numbers(&mut nodes);
+        let numbers: Vec<&str> = nodes.iter().filter_map(|n| n.number.as_deref()).collect();
+        assert_eq!(
+            numbers,
+            ["1200", "1205", "1210", "1215", "1220", "1225", "1255"]
+        );
+    }
+
+    #[test]
     fn box_corners_are_not_text() {
         assert_eq!(box_text(&["L", "J", "Train", "model"]), "Train model");
         assert_eq!(
@@ -1735,6 +2090,90 @@ mod tests {
             m.contains("n802[\"802: Start\"]") && m.contains("n802 ---> n804"),
             "{m}"
         );
+    }
+
+    /// A device box drawn around two boxes joined by an arrow; an arrow from the lower one
+    /// leaves the device, across its bottom outline, to a box below. (On a page big enough that
+    /// the device is no background: under a third of it.)
+    fn device() -> (GrayImage, PageText) {
+        let mut img = GrayImage::from_pixel(1400, 1200, image::Luma([255]));
+        let mut ink = |x: u32, y: u32| img.put_pixel(x, y, image::Luma([0]));
+        let mut rect = |x0: u32, y0: u32, x1: u32, y1: u32| {
+            for x in x0..x1 {
+                for t in 0..3 {
+                    ink(x, y0 + t);
+                    ink(x, y1 - 1 - t);
+                }
+            }
+            for y in y0..y1 {
+                for t in 0..3 {
+                    ink(x0 + t, y);
+                    ink(x1 - 1 - t, y);
+                }
+            }
+        };
+        rect(50, 50, 560, 750);
+        rect(150, 150, 450, 250);
+        rect(150, 450, 450, 550);
+        rect(150, 850, 450, 950);
+        // Down from each box to the next, heads at the lower ends; the second line leaves
+        // the device across its bottom outline.
+        for (y0, y1) in [(250u32, 450u32), (550, 850)] {
+            for y in y0..y1 {
+                for x in 298..302 {
+                    img.put_pixel(x, y, image::Luma([0]));
+                }
+            }
+            for d in 0..20u32 {
+                for x in (300 - d)..(300 + d) {
+                    img.put_pixel(x, y1 - 20 + d, image::Luma([0]));
+                }
+            }
+        }
+        let word = |t: &str, x0: f32, y0: f32| Word {
+            text: t.into(),
+            x0,
+            y0,
+            x1: x0 + 60.0,
+            y1: y0 + 20.0,
+            style: Default::default(),
+        };
+        let text = PageText {
+            width: 1400,
+            height: 1200,
+            paragraphs: vec![Paragraph {
+                lines: vec![Line {
+                    words: vec![
+                        word("Device", 80.0, 70.0),
+                        word("Read", 270.0, 190.0),
+                        word("Write", 270.0, 490.0),
+                        word("Disk", 270.0, 890.0),
+                    ],
+                }],
+            }],
+        };
+        (img, text)
+    }
+
+    #[test]
+    fn a_box_around_boxes_holds_them() {
+        let (img, text) = device();
+        let f = detect(&img, &text).expect("a flowchart");
+        let name = |k: usize| f.nodes[k].text.as_str();
+        let groups: Vec<(&str, Vec<&str>)> = f
+            .groups
+            .iter()
+            .map(|(g, m)| (name(*g), m.iter().map(|&k| name(k)).collect()))
+            .collect();
+        assert_eq!(groups, [("Device", vec!["Read", "Write"])]);
+        let edges: Vec<(&str, &str)> = f.edges.iter().map(|e| (name(e.from), name(e.to))).collect();
+        assert!(edges.contains(&("Read", "Write")), "{edges:?}");
+        assert!(edges.contains(&("Write", "Disk")), "{edges:?}");
+        assert!(
+            !edges.iter().any(|e| e.0 == "Device" || e.1 == "Device"),
+            "{edges:?}"
+        );
+        assert!(f.to_mermaid().contains("subgraph"));
     }
 
     #[test]

@@ -40,7 +40,8 @@ def parse(src):
         if m:
             edges.append((m.group(1), m.group(4), (m.group(3) or "").strip(), m.group(2) != "---"))
             continue
-        m = NODE.match(line)
+        # A box drawn around boxes is a subgraph: `subgraph n1200["1200: …"]`.
+        m = NODE.match(re.sub(r"^(\s*)subgraph ", r"\1", line))
         if m:
             label = m.group(2).replace('\\"', '"').replace("#quot;", '"')
             num = None
