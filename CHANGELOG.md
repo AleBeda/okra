@@ -3,6 +3,9 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- `okra compare FIRST SECOND`: compares okra's text of a document with another text of it (a patent office's text layer, a plain text, another okra output): the differences with page and context, and with `--summary` paragraph numbers and claims on each side, page furniture and margin line numbers left in, agreement and differences by kind.
+
 ### Fixed
 - Chemistry: R-group labels in scans are read right: superscripts (`R¹` … `R¹⁰`, `Q²`, `NR⁶R⁷`, `R¹R²C=CR³R⁴`, which OCR turned into `R’`, `R%`, `R®`, `R?`) and subscripts (`R₅` for `Rs`); real primes (`R′`, `R″`) stay.
 

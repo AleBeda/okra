@@ -236,6 +236,24 @@ enum Command {
         #[arg(long, value_name = "SIZE")]
         max_size: Option<String>,
     },
+    /// Compare okra's text of a document with another text of it.
+    ///
+    /// The other text can be a patent office's text layer (a PDF), a plain text, or another
+    /// okra output (.txt or .md). Neither side is taken as right: page furniture (running
+    /// headers, page and column numbers, margin line numbers left in the text) and okra's
+    /// markup are counted but not compared, the words are aligned so that a difference stays
+    /// local, and each difference is listed with its page and context. --summary prints only
+    /// the summary: paragraph numbers and claims on each side, furniture, agreement and the
+    /// differences by kind.
+    Compare {
+        /// The first text (usually okra's .txt or .md).
+        first: PathBuf,
+        /// The second text: a PDF with a text layer, a .txt, or another okra output.
+        second: PathBuf,
+        /// Print only the summary, not the differences.
+        #[arg(long)]
+        summary: bool,
+    },
     /// Forget files in the state database, so failed and dismissed ones are retried.
     ///
     /// FILE... forgets those files (as originals or as okra's output); --all forgets every
@@ -441,6 +459,18 @@ fn main() -> Result<()> {
                     }
                 }
             }
+        }
+        Some(Command::Compare {
+            first,
+            second,
+            summary,
+        }) => {
+            let c = okra::compare::compare(&first, &second)?;
+            if !summary {
+                print!("{}", okra::compare::report::differences(&c));
+                println!();
+            }
+            print!("{}", okra::compare::report::summary(&c));
         }
         Some(Command::Stitch {
             inputs,

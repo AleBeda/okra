@@ -3,6 +3,7 @@
 //! See `docs/ARCHITECTURE.md` for the planned module layout.
 
 pub mod browse;
+pub mod compare;
 pub mod config;
 pub mod dirspec;
 pub mod eval;
