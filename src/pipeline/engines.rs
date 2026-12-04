@@ -7,7 +7,11 @@
 
 use crate::pipeline::chartcache;
 use crate::pipeline::lang::{Lang, Script};
-use crate::pipeline::ocr::{OcrEngine, PageText, paddle::Paddle, tesseract::Tesseract};
+use crate::pipeline::ocr::{
+    OcrEngine, PageText,
+    paddle::{LineReader, Paddle},
+    tesseract::Tesseract,
+};
 use anyhow::Result;
 use image::GrayImage;
 use std::collections::HashMap;
@@ -27,6 +31,9 @@ pub struct PaddlePool {
     threads: Option<usize>,
     /// Per language: the idle engines, and how many exist.
     engines: Mutex<HashMap<Lang, (Vec<Paddle>, usize)>>,
+    /// Line readers (recognition only) for the spots of Latin pages, by model (`accurate`):
+    /// idle ones, and how many.
+    readers: Mutex<HashMap<bool, (Vec<LineReader>, usize)>>,
     freed: Condvar,
 }
 
@@ -45,6 +52,7 @@ impl PaddlePool {
             max: max.max(1),
             threads,
             engines: Mutex::new(HashMap::new()),
+            readers: Mutex::new(HashMap::new()),
             freed: Condvar::new(),
         }
     }
@@ -54,6 +62,37 @@ impl PaddlePool {
         let result = engine.recognize(image, dpi);
         self.lock().entry(lang).or_default().0.push(engine);
         self.freed.notify_one();
+        result
+    }
+
+    /// Line images read by a line reader (taken from the pool like an engine).
+    fn read_lines(&self, lines: &[GrayImage], accurate: bool) -> Result<Vec<String>> {
+        let lock = || self.readers.lock().unwrap_or_else(|e| e.into_inner());
+        let reader = {
+            let mut r = lock();
+            loop {
+                let slot = r.entry(accurate).or_default();
+                if let Some(reader) = slot.0.pop() {
+                    break reader;
+                }
+                if slot.1 < self.max {
+                    slot.1 += 1;
+                    drop(r);
+                    match LineReader::new(&self.models, self.threads, accurate) {
+                        Ok(made) => break made,
+                        Err(e) => {
+                            lock().entry(accurate).or_default().1 -= 1;
+                            self.freed.notify_one();
+                            return Err(e);
+                        }
+                    }
+                }
+                r = self.freed.wait(r).unwrap_or_else(|e| e.into_inner());
+            }
+        };
+        let result = reader.read(lines);
+        lock().entry(accurate).or_default().0.push(reader);
+        self.freed.notify_all();
         result
     }
 
@@ -143,6 +182,15 @@ impl Engines {
         };
         self.ocr_time += start.elapsed();
         text
+    }
+
+    /// Line images of a Latin page read by PaddleOCR (PP-OCRv5 Latin), recognition only, in
+    /// one batch: the non-prose spots (ADR-0105, `repair::spots`).
+    pub fn read_lines(&mut self, lines: &[GrayImage], accurate: bool) -> Result<Vec<String>> {
+        let start = std::time::Instant::now();
+        let texts = self.paddle.read_lines(lines, accurate);
+        self.ocr_time += start.elapsed();
+        texts
     }
 
     /// The page read again in sparse-text mode, for Latin scripts (Tesseract; PaddleOCR

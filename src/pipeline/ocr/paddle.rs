@@ -86,6 +86,51 @@ impl OcrEngine for Paddle {
     }
 }
 
+/// PaddleOCR's recogniser alone, PP-OCRv5 Latin, for lines already cut out (ADR-0105: the
+/// non-prose spots of Latin pages; detection would be wasted work on a single line). Reads a
+/// batch of line images at once.
+pub struct LineReader {
+    rec: oar_ocr::predictors::TextRecognitionPredictor,
+}
+
+impl LineReader {
+    /// `accurate`: PP-OCRv6 medium (77 MB) instead of PP-OCRv5 Latin (8 MB): one more of the
+    /// owner's reviewed spots right, +2.4 % time on ordinary documents (ADR-0105, ADR-0106).
+    pub fn new(models_dir: &Path, threads: Option<usize>, accurate: bool) -> Result<Self> {
+        // PP-OCRv5 Latin mobile (8 MB): +0.3 % time on ordinary documents, as good as PP-OCRv6
+        // medium (77 MB) on the owner's reviewed spots but one (ADR-0105); medium for trials.
+        let (rec, dict) = if accurate {
+            ("pp-ocrv6_medium_rec.onnx", "ppocrv6_dict.txt")
+        } else {
+            ("latin_pp-ocrv5_mobile_rec.onnx", "ppocrv5_latin_dict.txt")
+        };
+        let (rec, dict) = (models_dir.join(rec), models_dir.join(dict));
+        for f in [&rec, &dict] {
+            anyhow::ensure!(f.exists(), "Paddle model file missing: {}", f.display());
+        }
+        let mut builder = oar_ocr::predictors::TextRecognitionPredictor::builder().dict_path(&dict);
+        if let Some(n) = threads {
+            builder = builder.with_ort_config(OrtSessionConfig::new().with_intra_threads(n));
+        }
+        let rec = builder
+            .build(rec.as_path())
+            .context("PaddleOCR line reader init")?;
+        Ok(Self { rec })
+    }
+
+    /// The text of each line image.
+    pub fn read(&self, lines: &[GrayImage]) -> Result<Vec<String>> {
+        if lines.is_empty() {
+            return Ok(Vec::new());
+        }
+        let rgb: Vec<image::RgbImage> = lines
+            .iter()
+            .map(|l| image::DynamicImage::ImageLuma8(l.clone()).to_rgb8())
+            .collect();
+        Ok(self.rec.predict(rgb)?.texts)
+    }
+}
+
 /// Characters with boxes: Paddle's per-character boxes if there is one per character,
 /// else the line box divided evenly.
 fn glyphs(

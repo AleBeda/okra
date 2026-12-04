@@ -37,6 +37,8 @@ pub struct Options {
     pub mermaid: bool,
     /// Scanned pages straightened and laid out on a standard sheet (ADR-0059).
     pub deskew: bool,
+    /// Speed or accuracy (ADR-0106).
+    pub preset: crate::pipeline::Preset,
     /// Where the outputs go (ADR-0069).
     pub dirs: Dirs,
 }
@@ -595,6 +597,7 @@ pub fn run(
         let result = (|| {
             let mut plan = pipeline::plan(render, path, engines, opts.language)?;
             plan.deskew = opts.deskew;
+            plan.preset = opts.preset;
             let total = plan.info.pages();
             let mut pages = Vec::with_capacity(total);
             for i in 0..total {

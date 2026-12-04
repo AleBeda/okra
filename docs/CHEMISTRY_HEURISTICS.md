@@ -47,6 +47,9 @@ date: add a row for every heuristic tried, kept or not.
 | 19 | 12-03 | `Y` as a garbled `¹` (`RY,` → `R¹,`) after any group letter | All-caps words (`MEMORY`, `CARRY`) counted as labels and opened the chemistry gate on an electronics patent (US4041467; nothing rewritten: no raised digit) | Narrowed (#20) |
 | 20 | 12-03 | … `Y` only after a free-standing `R`/`Q` (word start, `(`, `-`, or right after another label: `R°RY®` is `R⁹R¹⁰`); dropping `Y` altogether lost 5 right `R¹` and one `R⁹R¹⁰` in two documents | `MEMORY`, `CARRY` no longer labels; every `RY` repair kept (outputs identical to before) | Kept |
 
+| 21 | 12-04 | **Non-prose spots read again with PaddleOCR** (ADR-0105; all text pages, not chemistry only): lines with a likely misread symbol word re-read by PaddleOCR, merged word by word | In chemistry: NMR couplings `J=8.42` (read `/=8.42`, `7=12.01`), `δ` for `8`/`5`, `μm`, `1-methyl-1H-pyrazol` (`14-pyrazol`), `c-Kit` (`c¢-Kit`), `cis` (`c¢is`), `-(CH2)m-N=C=D`; okra's own sub- and superscript repairs are protected from it | Kept: PP-OCRv5 Latin in `fast`, PP-OCRv6 medium in `accurate` (ADR-0106) |
+| 22 | 12-04 | **Owner's reviews of four EP scans** (silver truth): okra's leading chemistry errors are `l→i` in names (43: `alkyi`, `chioroform`, `dimethyiformamide`), `l→!` (`ethy!`), `l→t` (`thiazote`), braces for brackets in names (`{3-…}`), names split at line ends (`2- methoxyethyl`) | Next: chemical names decomposed into their parts (owner's idea, like German compounds) to repair such slips | Queued |
+
 ## Where Markush text stands
 
 | Document | Labels repaired | Checked on the page images | Left as read |

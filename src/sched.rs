@@ -561,6 +561,7 @@ fn prepare(shared: &Shared, item: Item, engines: &mut Engines) {
         Ok(mut p) => {
             p.mermaid = shared.opts().mermaid;
             p.deskew = shared.opts().deskew;
+            p.preset = shared.opts().preset;
             Arc::new(p)
         }
         Err(e) => return failed(shared, item, &path, &hash, e),

@@ -28,6 +28,8 @@ pub struct Settings {
     pub mermaid: bool,
     /// Scanned pages straightened, cleaned and laid out on a standard sheet (ADR-0059).
     pub deskew: bool,
+    /// Speed or accuracy (ADR-0106): `fast` or `accurate`.
+    pub preset: crate::pipeline::Preset,
     /// Terminal UI: the window size (columns, rows) at the last quit, asked for at the next
     /// start; 0 = none saved yet (ADR-0044).
     pub window_cols: u16,
@@ -53,6 +55,7 @@ impl Default for Settings {
             log_height: 8,
             mermaid: false,
             deskew: true,
+            preset: crate::pipeline::Preset::Fast,
             window_cols: 0,
             window_rows: 0,
             pdf_dir: String::new(),
@@ -144,6 +147,7 @@ mod tests {
             log_height: 12,
             mermaid: true,
             deskew: true,
+            preset: crate::pipeline::Preset::Accurate,
             window_cols: 120,
             window_rows: 40,
             pdf_dir: "/out".into(),

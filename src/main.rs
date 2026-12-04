@@ -65,6 +65,10 @@ struct Cli {
     /// Leave scanned pages as they are (no straightening, cropping, resizing).
     #[arg(long, help_heading = "Terminal UI options")]
     no_deskew: bool,
+    /// Speed or accuracy: `fast` for everyday transcription, `accurate` for archiving (adds
+    /// costlier passes, slower) [default: fast].
+    #[arg(long, value_enum, help_heading = "Terminal UI options")]
+    preset: Option<pipeline::Preset>,
     /// Directory for the OCR'd PDF [default: the input file's folder]; relative paths are
     /// relative to each input file's folder (as for the next three).
     #[arg(long, value_name = "DIR", help_heading = "Terminal UI options")]
@@ -140,6 +144,10 @@ enum Command {
         /// Leave scanned pages as they are (no straightening, cropping, resizing).
         #[arg(long)]
         no_deskew: bool,
+        /// Speed or accuracy: `fast` (everyday) or `accurate` (archiving: costlier passes,
+        /// slower) [default: fast].
+        #[arg(long, value_enum)]
+        preset: Option<pipeline::Preset>,
         /// Directory for the OCR'd PDF [default: the input file's folder]; relative paths are
         /// relative to each input file's folder (as for the next three).
         #[arg(long, value_name = "DIR")]
@@ -200,6 +208,10 @@ enum Command {
         /// Leave scanned pages as they are (no straightening, cropping, resizing).
         #[arg(long)]
         no_deskew: bool,
+        /// Speed or accuracy: `fast` (everyday) or `accurate` (archiving: costlier passes,
+        /// slower) [default: fast].
+        #[arg(long, value_enum)]
+        preset: Option<pipeline::Preset>,
         /// Directory for the OCR'd PDF [default: the input file's folder]; relative paths are
         /// relative to each input file's folder (as for the next three).
         #[arg(long, value_name = "DIR")]
@@ -397,6 +409,9 @@ fn main() -> Result<()> {
             if cli.no_deskew {
                 session.deskew = false;
             }
+            if let Some(p) = cli.preset {
+                session.preset = p;
+            }
             if let Some(m) = cli.md_name {
                 session.md_name = m;
             }
@@ -433,6 +448,7 @@ fn main() -> Result<()> {
             cores: n,
             mermaid,
             no_deskew,
+            preset,
             pdf_dir,
             originals_dir,
             txt_dir,
@@ -452,6 +468,7 @@ fn main() -> Result<()> {
             let (tessdata, models) = (tessdata.or(cli.tessdata), models.or(cli.models));
             let (state, n) = (state.or(cli.state), n.or(cli.cores));
             let (mermaid, no_deskew) = (mermaid || cli.mermaid, no_deskew || cli.no_deskew);
+            let preset = preset.or(cli.preset).unwrap_or_default();
             let render = Render::start()?;
             match output {
                 Some(output) => {
@@ -471,6 +488,7 @@ fn main() -> Result<()> {
                         workers,
                         mermaid,
                         !no_deskew,
+                        preset,
                         !no_progress,
                     )?
                 }
@@ -482,6 +500,7 @@ fn main() -> Result<()> {
                         retry: Retry::default(),
                         mermaid,
                         deskew: !no_deskew,
+                        preset,
                         dirs: outputs,
                     };
                     let (sched, events) =
@@ -640,6 +659,7 @@ fn main() -> Result<()> {
             cores: n,
             mermaid,
             no_deskew,
+            preset,
             pdf_dir,
             originals_dir,
             txt_dir,
@@ -658,6 +678,7 @@ fn main() -> Result<()> {
             let (tessdata, models) = (tessdata.or(cli.tessdata), models.or(cli.models));
             let (state, n) = (state.or(cli.state), n.or(cli.cores));
             let (mermaid, no_deskew) = (mermaid || cli.mermaid, no_deskew || cli.no_deskew);
+            let preset = preset.or(cli.preset).unwrap_or_default();
             let opts = job::Options {
                 language: lang_of(lang)?,
                 txt,
@@ -665,6 +686,7 @@ fn main() -> Result<()> {
                 retry: Retry::default(),
                 mermaid,
                 deskew: !no_deskew,
+                preset,
                 dirs: outputs,
             };
             let (sched, events) =
@@ -998,6 +1020,7 @@ fn process_to(
     workers: usize,
     mermaid: bool,
     deskew: bool,
+    preset: pipeline::Preset,
     show_progress: bool,
 ) -> Result<()> {
     let mut bars = Bars::new(show_progress);
@@ -1008,6 +1031,7 @@ fn process_to(
     let mut plan = pipeline::plan(render, input, engines, language)?;
     plan.mermaid = mermaid;
     plan.deskew = deskew;
+    plan.preset = preset;
     let planned = start.elapsed();
     let total = plan.info.pages();
     // Time per page, summed over the workers: in the OCR engines, and in all.

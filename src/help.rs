@@ -249,6 +249,10 @@ pub const KEYS: &[(Option<&str>, &str)] = &[
         "deskew scanned pages on / off: straightened, borders cropped, laid out on Letter (US) or A4",
     ),
     (
+        Some("s"),
+        "preset fast / accurate: accurate adds costlier passes for archiving (slower)",
+    ),
+    (
         Some("a"),
         "add a directory or pattern (Tab completes; ~ = home, foo* · foo/* · foo/** inside foo · foo/**/ foo too)",
     ),

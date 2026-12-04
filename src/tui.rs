@@ -365,6 +365,9 @@ fn carry(before: &Settings, after: &Settings, mut saved: Settings) -> Settings {
     if before.mermaid != after.mermaid {
         saved.mermaid = after.mermaid;
     }
+    if before.preset != after.preset {
+        saved.preset = after.preset;
+    }
     saved
 }
 
@@ -377,6 +380,7 @@ pub fn options(s: &Settings) -> job::Options {
         retry: fsops::Retry::default(),
         mermaid: s.mermaid,
         deskew: s.deskew,
+        preset: s.preset,
         dirs: job::Dirs {
             pdf: s.pdf_dir.clone(),
             orig: s.orig_dir.clone(),
@@ -741,6 +745,12 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
         KeyCode::Char('m') => v.settings.md = !v.settings.md,
         KeyCode::Char('g') => v.settings.mermaid = !v.settings.mermaid,
         KeyCode::Char('w') => v.settings.deskew = !v.settings.deskew,
+        KeyCode::Char('s') => {
+            v.settings.preset = match v.settings.preset {
+                crate::pipeline::Preset::Fast => crate::pipeline::Preset::Accurate,
+                crate::pipeline::Preset::Accurate => crate::pipeline::Preset::Fast,
+            }
+        }
         KeyCode::Char('n') => {
             v.settings.md_name = match v.settings.md_name {
                 MdName::Md => MdName::MdTxt,
@@ -1222,8 +1232,9 @@ fn settings_line(v: &View) -> Line<'static> {
         ("t", "txt", on(s.txt).to_string()),
         ("m", "md", on(s.md).to_string()),
         ("n", "md name", name.to_string()),
-        ("g", "mermaid charts", on(s.mermaid).to_string()),
+        ("g", "mermaid", on(s.mermaid).to_string()),
         ("w", "deskew", on(s.deskew).to_string()),
+        ("s", "preset", s.preset.name().to_string()),
         ("+/-", "cores", s.effective_cores().to_string()),
     ];
     let mut spans = vec![Span::raw(" ")];
@@ -1678,7 +1689,7 @@ mod tests {
         assert!(all.contains(" Settings "), "{all}");
         assert!(
             all.contains(
-                "l language auto · t txt on · m md on · n md name X.md · g mermaid charts off · w deskew on · +/- cores 1"
+                "l language auto · t txt on · m md on · n md name X.md · g mermaid off · w deskew on · s preset fast · +/- cores 1"
             ),
             "{all}"
         );

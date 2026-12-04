@@ -49,6 +49,39 @@ pub struct Summary {
     pub kind_evidence: String,
 }
 
+/// Speed against accuracy (ADR-0106, owner: day-to-day transcription for LLMs wants speed,
+/// archiving many documents wants accuracy). A heuristic costing about 1 % of time or less on
+/// ordinary documents runs in every preset; a costlier one only in `Accurate`.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Default,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    clap::ValueEnum,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum Preset {
+    /// Fast: everyday transcription.
+    #[default]
+    Fast,
+    /// Accurate: costlier passes too (the non-prose spots read with PaddleOCR PP-OCRv6
+    /// medium instead of PP-OCRv5 Latin).
+    Accurate,
+}
+
+impl Preset {
+    pub fn name(self) -> &'static str {
+        match self {
+            Preset::Fast => "fast",
+            Preset::Accurate => "accurate",
+        }
+    }
+}
+
 /// What `plan` found out about a document: page kinds and its language.
 #[derive(Debug, Clone)]
 pub struct Plan {
@@ -67,6 +100,8 @@ pub struct Plan {
     pub deskew: bool,
     /// The sheet for that: US Letter for US documents, A4 otherwise.
     pub sheet: deskew::Sheet,
+    /// Speed or accuracy (ADR-0106).
+    pub preset: Preset,
 }
 
 /// A scan with a text overlay (ADR-0037, ADR-0040). Its own text is redrawn as images and
@@ -142,6 +177,7 @@ pub fn plan(
         kind_evidence,
         deskew: false,
         sheet,
+        preset: Preset::Fast,
     })
 }
 
@@ -347,6 +383,15 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
     if !plan.forced && pre.evidence.text_page && pre.drawing.is_none() {
         foreign_paragraphs(engines, lang, &image, &mut text)?;
     }
+    // Non-prose lines (Greek letters, formulas, symbol names) read again with PaddleOCR and
+    // merged word by word (ADR-0105). Text pages of Latin languages only.
+    if lang.is_latin()
+        && pre.evidence.text_page
+        && pre.drawing.is_none()
+        && std::env::var_os("OKRA_NO_SPOTS").is_none()
+    {
+        paddle_spots(engines, &image, &mut text, plan.preset);
+    }
     // Subscripts of chemical formulas that OCR garbled (`Ci-Cs` → `C₁-C₆`), read again
     // glyph by glyph (PLAN item 12).
     formula_subscripts(engines, lang, &image, &mut text)?;
@@ -471,6 +516,99 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         })
     });
     Ok(Page::Ocr(layout, lang, overlay, normalized))
+}
+
+/// The non-prose lines of a page (`repair::spots::spot_line`) read again by PaddleOCR and
+/// merged with Tesseract's words (`repair::spots::merge`). Returns the lines changed; without
+/// PaddleOCR's models the page stays as it is.
+fn paddle_spots(
+    engines: &mut Engines,
+    image: &image::GrayImage,
+    text: &mut PageText,
+    preset: Preset,
+) -> usize {
+    use repair::spots;
+    // The spot lines and their crops, read in one batch.
+    let mut at: Vec<(usize, usize)> = Vec::new();
+    let mut crops: Vec<image::GrayImage> = Vec::new();
+    for (pi, p) in text.paragraphs.iter().enumerate() {
+        for (li, line) in p.lines.iter().enumerate() {
+            if !spots::spot_line(line.words.iter().map(|w| w.text.as_str())) {
+                continue;
+            }
+            let (x0, y0, x1, y1) = line
+                .words
+                .iter()
+                .fold((f32::MAX, f32::MAX, 0f32, 0f32), |b, w| {
+                    (b.0.min(w.x0), b.1.min(w.y0), b.2.max(w.x1), b.3.max(w.y1))
+                });
+            let pad = ((y1 - y0) * 0.3).max(4.0);
+            let x = (x0 - 2.0 * pad).max(0.0) as u32;
+            let y = (y0 - pad).max(0.0) as u32;
+            let w = ((x1 + 2.0 * pad) as u32)
+                .min(image.width())
+                .saturating_sub(x);
+            let h = ((y1 + pad) as u32).min(image.height()).saturating_sub(y);
+            if w < 10 || h < 6 {
+                continue;
+            }
+            at.push((pi, li));
+            crops.push(image::imageops::crop_imm(image, x, y, w, h).to_image());
+        }
+    }
+    let Ok(read) = engines.read_lines(&crops, preset == Preset::Accurate) else {
+        return 0;
+    };
+    let mut changed = 0;
+    for ((pi, li), paddle) in at.into_iter().zip(read) {
+        let line = &mut text.paragraphs[pi].lines[li];
+        let paddle: Vec<String> = paddle.split_whitespace().map(str::to_string).collect();
+        let tess: Vec<String> = line.words.iter().map(|w| w.text.clone()).collect();
+        let Some(merged) = spots::merge(&tess, &paddle) else {
+            if std::env::var_os("OKRA_DEBUG_SPOTS").is_some() {
+                let why: Vec<&String> = tess.iter().filter(|t| spots::symbol_token(t)).collect();
+                eprintln!("spot unchanged: {why:?}");
+            }
+            continue;
+        };
+        if std::env::var_os("OKRA_DEBUG_SPOTS").is_some() {
+            eprintln!("spot: {} | {}", tess.join(" "), merged.join(" "));
+        }
+        if merged.len() == line.words.len() {
+            for (word, t) in line.words.iter_mut().zip(merged) {
+                word.text = t;
+            }
+        } else {
+            // Another word count: the line's box shared out by the words' lengths.
+            let (x0, y0, x1, y1) = line
+                .words
+                .iter()
+                .fold((f32::MAX, f32::MAX, 0f32, 0f32), |b, w| {
+                    (b.0.min(w.x0), b.1.min(w.y0), b.2.max(w.x1), b.3.max(w.y1))
+                });
+            let total: usize = merged.iter().map(|t| t.chars().count() + 1).sum();
+            let style = line.words[0].style;
+            let mut x = x0;
+            line.words = merged
+                .into_iter()
+                .map(|t| {
+                    let share = (x1 - x0) * (t.chars().count() + 1) as f32 / total as f32;
+                    let word = ocr::Word {
+                        text: t,
+                        x0: x,
+                        y0,
+                        x1: x + share,
+                        y1,
+                        style,
+                    };
+                    x += share;
+                    word
+                })
+                .collect();
+        }
+        changed += 1;
+    }
+    changed
 }
 
 /// Paragraphs of a Latin page written in another Latin language (`lang::foreign_language`),

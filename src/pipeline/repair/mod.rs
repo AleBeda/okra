@@ -3,6 +3,8 @@
 //! - `fixups`: recurring Tesseract misreads in patents and the evidence for keeping real
 //!   hyphens at line ends (ADR-0033).
 //! - `formulas`: small-formula repairs (`log,(4` → `log₂(4`).
+//! - `spots`: non-prose lines (Greek, formulas, symbol names) read again with PaddleOCR and
+//!   merged word by word (`At2` → `Δt2`).
 //! - `runtogether`: words OCR ran together, split with the document's evidence
 //!   (`Accordingto` → `According to`, `6is` → `6 is`, `1s` → `is`).
 //! - `subscripts`: subscripts of chemical formulas read again from the image (`Ci-Cs` →
@@ -12,6 +14,7 @@
 pub mod fixups;
 pub mod formulas;
 pub mod runtogether;
+pub mod spots;
 pub mod step_numbers;
 pub mod subscripts;
 pub mod superscripts;
