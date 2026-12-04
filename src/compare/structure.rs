@@ -76,7 +76,7 @@ pub fn paragraph_numbers(text: &str) -> Vec<u32> {
 }
 
 /// okra's claim markers `[[claim N]]` (and `[[claim N, …]]`).
-fn okra_claims(text: &str) -> Vec<u32> {
+pub fn okra_claims(text: &str) -> Vec<u32> {
     let mut out = Vec::new();
     let mut rest = text;
     while let Some(i) = rest.find("[[claim ") {

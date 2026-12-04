@@ -487,15 +487,23 @@ fn list(paths: &[PathBuf]) -> String {
 }
 
 /// `N pages with text over an image` when the file has such pages (edrex edits, drawing
-/// labels; ADR-0037).
+/// labels; ADR-0037), the born-digital pages whose line numbers were made stencils
+/// (ADR-0107), and what is wrong with the numbering (`check the text: …`).
 fn edrex(summary: &crate::pipeline::Summary) -> String {
     let overlay = match summary.overlay_pages {
         0 => String::new(),
         n => format!("; {n} pages with text over an image"),
     };
-    match summary.reordered_pages {
+    let reordered = match summary.reordered_pages {
         0 => overlay,
         n => format!("{overlay}; line numbers no longer text on {n} born-digital pages"),
+    };
+    match summary.numbering.is_empty() {
+        true => reordered,
+        false => format!(
+            "{reordered}; check the text: {}",
+            summary.numbering.join("; ")
+        ),
     }
 }
 
@@ -543,7 +551,11 @@ pub fn record(
                     backup.display()
                 ),
                 Outcome::TextOnly { summary, .. } => {
-                    format!("{} pages, born-digital: text files only", summary.pages)
+                    format!(
+                        "{} pages, born-digital: text files only{}",
+                        summary.pages,
+                        edrex(summary)
+                    )
                 }
                 Outcome::SavedAside { summary, aside, .. } => format!(
                     "{} pages, {} OCR'd, language {}{}; open in another program: saved as {}",

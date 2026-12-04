@@ -431,6 +431,10 @@ pub fn leading_number(text: &str) -> Option<u32> {
         "Patentansprüche",
         "PATENTANSPRÜCHE",
         "Patentanspriiche",
+        // CJK headings OCR ran into claim 1 (`权利要求书 1. 一种…`: WO 2025/255847 A1).
+        "权利要求书",
+        "特許請求の範囲",
+        "청구범위",
         "Revendications",
         "REVENDICATIONS",
     ]

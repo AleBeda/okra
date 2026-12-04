@@ -3,4 +3,6 @@
 
 pub mod claims;
 pub mod drawings;
+pub mod embodiments;
+pub mod numbering;
 pub mod paranum;

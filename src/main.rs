@@ -1008,6 +1008,9 @@ fn report(summary: &Summary, seconds: Option<f32>, bars: &Bars) {
         summary.language.lang,
         summary.language.evidence.join("; ")
     ));
+    for n in &summary.numbering {
+        bars.println(&format!("  check the text: {n}"));
+    }
     if summary.reordered_pages > 0 {
         bars.println(&format!(
             "  line numbers no longer text on {} born-digital pages (--reorder-pdf)",

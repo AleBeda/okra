@@ -46,6 +46,8 @@ pub struct Summary {
     pub flowcharts: usize,
     /// Born-digital pages whose printed line numbers were made stencils (ADR-0107).
     pub reordered_pages: usize,
+    /// What is wrong with the paragraph and claim numbering (`patent::numbering::check`).
+    pub numbering: Vec<String>,
     /// The document's kind and why (`kind`).
     pub kind: kind::Kind,
     pub kind_evidence: String,
@@ -1523,9 +1525,16 @@ pub fn assemble(
         mermaid: plan.mermaid,
         kind: plan.kind,
     };
+    let text = txt::render(&contents, &source, &opts);
     if let Some(path) = output_txt {
-        std::fs::write(path, txt::render(&contents, &source, &opts))?;
+        std::fs::write(path, &text)?;
     }
+    // Numbering as a sanity check (owner): gaps, doubles, order, in patent documents.
+    let numbering = if plan.kind.patent() {
+        patent::numbering::check(&text)
+    } else {
+        Vec::new()
+    };
     if let Some(path) = output_md {
         std::fs::write(path, md::render(&contents, &source, &opts))?;
     }
@@ -1551,6 +1560,7 @@ pub fn assemble(
         ocr_pages,
         born_digital_pages: pages.len() - ocr_pages,
         reordered_pages,
+        numbering,
         overlay_pages: plan
             .info
             .kinds

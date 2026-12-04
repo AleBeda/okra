@@ -134,6 +134,7 @@ fn log(at: i64, path: &str, event: &str, detail: &str) -> LogEntry {
 fn busy() -> View {
     let home = "/Users/you/Patents";
     View {
+        flash: None,
         settings: Settings {
             dirs: vec![
                 format!("{home}/Inbox").into(),
@@ -229,6 +230,7 @@ fn busy() -> View {
 /// The first start: nothing watched yet.
 fn first() -> View {
     View {
+        flash: None,
         settings: Settings {
             cores: 12,
             ..Settings::default()

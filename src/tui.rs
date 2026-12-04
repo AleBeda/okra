@@ -47,6 +47,9 @@ pub enum Focus {
 /// What the screen shows; separate from the terminal so drawing can be tested.
 pub struct View {
     pub settings: Settings,
+    /// The setting just changed (its key in the settings rows) and when: its value flashes
+    /// twice, as feedback for settings with no other visible effect.
+    pub flash: Option<(&'static str, Instant)>,
     pub status: Status,
     pub log: Vec<LogEntry>,
     pub paused: bool,
@@ -150,6 +153,7 @@ pub fn run(
     let dir_counts = counts(&resolved, session.dirs.len());
     let log = sched.log(LOG_ENTRIES);
     let mut view = View {
+        flash: None,
         settings: session,
         status: sched.status(),
         log,
@@ -217,7 +221,9 @@ pub fn run(
             let size = terminal.size()?;
             (view.rows, view.cols) = (size.height, size.width);
             terminal.draw(|f| draw(f, &view))?;
-            if !event::poll(Duration::from_millis(200))? {
+            // Redrawn often while a setting's value flashes, without waiting on keys longer.
+            let wait = if flashing(&view) { 50 } else { 200 };
+            if !event::poll(Duration::from_millis(wait))? {
                 continue;
             }
             let key = match event::read()? {
@@ -251,6 +257,9 @@ pub fn run(
                 }
                 if std::mem::take(&mut view.recheck) {
                     watcher.rehand();
+                }
+                if let Some(key) = changed_setting(&before, &view.settings) {
+                    view.flash = Some((key, Instant::now()));
                 }
                 if view.settings != before {
                     if let Some(now) = apply(&before, &view.settings, sched, &mut watcher) {
@@ -1221,7 +1230,7 @@ fn dest_line(v: &View) -> Line<'static> {
         ("T", "txt to", shown(&s.txt_dir)),
         ("M", "md to", shown(&s.md_dir)),
     ];
-    keyed_items(&items)
+    keyed_items(&items, None)
 }
 
 /// The settings pane's first two rows: the text outputs, then the processing.
@@ -1246,11 +1255,48 @@ fn settings_lines(v: &View) -> [Line<'static>; 2] {
         ("r", "reorder PDF", on(s.reorder_pdf).to_string()),
         ("+/-", "cores", s.effective_cores().to_string()),
     ];
-    [keyed_items(&items), keyed_items(&processing)]
+    [
+        keyed_items(&items, flash_on(v)),
+        keyed_items(&processing, flash_on(v)),
+    ]
+}
+
+/// How long a changed setting's value flashes, and each on or off phase: on, off, on, off.
+const FLASH: Duration = Duration::from_millis(600);
+const FLASH_PHASE: u128 = 150;
+
+/// True while a changed setting's value flashes.
+fn flashing(v: &View) -> bool {
+    v.flash.is_some_and(|(_, at)| at.elapsed() < FLASH)
+}
+
+/// The setting key whose value is shown highlighted now (the on phases of a flash).
+fn flash_on(v: &View) -> Option<&'static str> {
+    let (key, at) = v.flash?;
+    let t = at.elapsed();
+    (t < FLASH && (t.as_millis() / FLASH_PHASE).is_multiple_of(2)).then_some(key)
+}
+
+/// The settings-row key of the setting that differs between `before` and `after`, if one does.
+fn changed_setting(before: &Settings, after: &Settings) -> Option<&'static str> {
+    [
+        (before.language != after.language, "l"),
+        (before.txt != after.txt, "t"),
+        (before.md != after.md, "m"),
+        (before.md_name != after.md_name, "n"),
+        (before.mermaid != after.mermaid, "c"),
+        (before.deskew != after.deskew, "d"),
+        (before.preset != after.preset, "p"),
+        (before.reorder_pdf != after.reorder_pdf, "r"),
+        (before.cores != after.cores, "+/-"),
+    ]
+    .into_iter()
+    .find_map(|(changed, key)| changed.then_some(key))
 }
 
 /// Settings with their keys in one row: `l language auto · t txt on · …`.
-fn keyed_items(items: &[(&'static str, &str, String)]) -> Line<'static> {
+/// `flash`: the key whose value is shown highlighted (reversed) now.
+fn keyed_items(items: &[(&'static str, &str, String)], flash: Option<&str>) -> Line<'static> {
     let mut spans = vec![Span::raw(" ")];
     for (i, (key, what, value)) in items.iter().enumerate() {
         if i > 0 {
@@ -1258,10 +1304,13 @@ fn keyed_items(items: &[(&'static str, &str, String)]) -> Line<'static> {
         }
         spans.push(Span::styled(*key, key_style()));
         spans.push(Span::raw(format!(" {what} ")));
-        spans.push(Span::styled(
-            value.clone(),
-            Style::new().add_modifier(Modifier::BOLD),
-        ));
+        let style = Style::new().add_modifier(Modifier::BOLD);
+        let style = if flash == Some(*key) {
+            style.add_modifier(Modifier::REVERSED)
+        } else {
+            style
+        };
+        spans.push(Span::styled(value.clone(), style));
     }
     Line::from(spans)
 }
@@ -1505,6 +1554,7 @@ mod tests {
 
     fn view() -> View {
         View {
+            flash: None,
             settings: Settings {
                 dirs: vec!["/data/inbox".into(), "/data/later".into()],
                 ..Settings::default()
@@ -1691,6 +1741,36 @@ mod tests {
         assert_eq!(buf[(0, 30 - 7 - 12)].symbol(), "┌");
         let row: String = (0..100).map(|x| buf[(x, 28)].symbol()).collect();
         assert!(row.contains("resize:"), "{row}");
+    }
+
+    #[test]
+    fn a_changed_setting_flashes_twice() {
+        let before = Settings::default();
+        let mut after = before.clone();
+        after.reorder_pdf = true;
+        assert_eq!(changed_setting(&before, &after), Some("r"));
+        assert_eq!(changed_setting(&before, &before), None);
+        let mut v = view();
+        let now = Instant::now();
+        let at = |ms: u64| Some(("r", now - Duration::from_millis(ms)));
+        let phases: Vec<bool> = [10, 160, 310, 460, 700]
+            .iter()
+            .map(|&ms| {
+                v.flash = at(ms);
+                flash_on(&v).is_some()
+            })
+            .collect();
+        assert_eq!(phases, [true, false, true, false, false]);
+        v.flash = at(10);
+        assert!(flashing(&v));
+        let [_, processing] = settings_lines(&v);
+        let reversed: Vec<&str> = processing
+            .spans
+            .iter()
+            .filter(|s| s.style.add_modifier.contains(Modifier::REVERSED))
+            .map(|s| s.content.as_ref())
+            .collect();
+        assert_eq!(reversed, ["off"]);
     }
 
     #[test]

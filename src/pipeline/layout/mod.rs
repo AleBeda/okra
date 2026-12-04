@@ -809,6 +809,11 @@ fn running_lines(pages: &mut [Option<&mut PageLayout>]) {
                 .filter(|(.., k)| {
                     k.chars().filter(|c| c.is_alphabetic()).count() >= 3
                         || !k.is_empty() && k.chars().all(|c| c == '#')
+                        // An application or file number (`24943010.9` under the header of
+                        // each page of an EP translation: it ran into the first body line and
+                        // broke paragraphs across pages; owner, EP 24943010 description).
+                        || k.chars().filter(|&c| c == '#').count() >= 6
+                            && k.chars().all(|c| "#.,/- ".contains(c))
                 })
                 .collect()
         })

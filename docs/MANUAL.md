@@ -9,7 +9,7 @@ Contents: [Why okra](#why-okra) · [Installation](#installation) · [First run](
 Patent work runs on PDFs that are hard to use as they come: scans without text, scans with a poor old text layer, born-digital files whose text is fine but laid out for print. okra deals with them in bulk:
 
 - **Searchable PDFs.** Each scanned `X.pdf` gets an invisible text layer, so you can search and copy from it in any PDF reader. The pages look as before; skewed scans are straightened. The original is kept, unchanged, as `ORIGINALS/X.ORIG.pdf`.
-- **Clean text for reading, citing and AI tools.** `X.txt` (and/or `X.md`) holds the text in reading order: columns in sequence, paragraphs joined across lines and pages, line numbers and running headers removed, with markers where printed pages and columns begin (`[[page 5]]`, `[[col. 9]]`) so a passage can still be cited. Claims are tagged (`[[claim 3]]`) with a claim tree; drawing sheets get a line naming their figures and reference signs; tables, formulas and code are marked. Flowcharts can be redrawn as Mermaid charts. See the [showcase](SHOWCASE.md) for real examples.
+- **Clean text for reading, citing and AI tools.** `X.txt` (and/or `X.md`) holds the text in reading order: columns in sequence, paragraphs joined across lines and pages, line numbers and running headers removed, with markers where printed pages and columns begin (`[[page 5]]`, `[[col. 9]]`) so a passage can still be cited. Claims are tagged (`[[claim 3]]`) with a claim tree, and numbered embodiments where the description explains them in detail (`[[embodiment 2]]`); drawing sheets get a line naming their figures and reference signs; tables, formulas and code are marked. Flowcharts can be redrawn as Mermaid charts. See the [showcase](SHOWCASE.md) for real examples.
 - **Hands-off.** Drop files into a watched folder (or have a download tool do it) and okra picks them up, processes them in the order you set, and remembers what it has done.
 - **Many languages.** English, German, French (Tesseract); Chinese, Japanese, Korean (PaddleOCR). The language is detected per document and checked per page.
 - **Private.** Everything runs on your computer; no file leaves it.
@@ -39,7 +39,7 @@ From top to bottom:
 - **Queue**: the files waiting or being processed, each with its progress.
 - **All work**: one progress bar for everything known: pages done this session against those still to do.
 - **Log**: what okra did, newest last; it is kept between sessions.
-- **Settings**: the current settings, each with the key that changes it (in bold: its value).
+- **Settings**: the current settings, each with the key that changes it (in bold: its value). A value you change flashes twice, so you see the key took effect.
 - **The key line**: the keys you can press now.
 
 **Moving around.** `Tab` moves the focus from pane to pane (Directories → Queue → Log); the focused pane has a coloured border. In it, `↑` `↓` `PgUp` `PgDn` `Home` `End` (or the mouse wheel) scroll; in Directories they select a folder. Long lines can be panned sideways with `←` `→` or Shift+wheel; `Tab` brings the pane back to its left edge. `R` enters resize mode, where the arrow keys move the dividers between the panes (`Esc` when done). `?` opens the full help:
@@ -101,7 +101,7 @@ Each line is one event, with the file and the details:
 
 | Event | Meaning |
 |---|---|
-| `done` | the file was processed: pages, how many were OCR'd, the language, where the original went, the processing time and the time since it was queued; born-digital files: "text files only" |
+| `done` | the file was processed: pages, how many were OCR'd, the language, where the original went, the processing time and the time since it was queued; born-digital files: "text files only"; numbering problems found by the [numbering check](#text-outputs-txt-and-md) ("check the text: …") |
 | `failed` | an attempt failed, with the reason; a file is tried twice, then left alone until it changes (or until you forget it) |
 | `skip` | the file is okra's own output (it carries okra's marker) |
 | `dismissed` | the file left the queue unprocessed (queue cleared, folder removed) |
@@ -128,8 +128,12 @@ The pane shows how many folders an entry stands for (`→ 14 dirs`). New folders
 
 Two text files can be written for each PDF; `t` and `m` switch them on and off:
 
-- **`X.txt`**: plain text in reading order, with `[[markers]]` for printed pages and columns, claims, drawing sheets, tables and formulas. The first line says what the file is and how to read its markers.
+- **`X.txt`**: plain text in reading order, with `[[markers]]` for printed pages and columns, claims, embodiments, drawing sheets, tables and formulas. The first line says what the file is and how to read its markers.
 - **`X.md`**: the same as Markdown: headings, tables and code formatted, the markers in backticks. Easier to read in an editor and well suited to AI tools.
+
+**Embodiments.** Where a description numbers its embodiments explicitly (`Embodiment 1`, `第2実施形態`, `实施例3`, `실시예 4`: typical of Asian applicants), `[[embodiment N]]` marks the one place where embodiment N is explained in detail: its headline if it has one (Japanese publications head each embodiment), else its first mention after the list of drawings. Mentions elsewhere (the list of drawings, "as in Embodiment 1") are not marked, so searching for `[[embodiment 2]]` finds that spot alone.
+
+**Numbering check.** Paragraph and claim numbers run 1, 2, 3 … by rule, so okra checks them in every patent document. Where a number is missing, okra first looks for it between its neighbours (a paragraph number with damaged brackets, `.0177]`, or claims run together on one line) and starts the paragraph or claim there. What is still missing, doubled or out of order is reported after the file (`check the text: paragraph numbers: 0206 missing`) and in the log, so you know which outputs to look at.
 
 `n` chooses the Markdown file's name: `X.md`, `X.md.txt` or `X_md.txt`. The content is the same; the `.txt` endings help where a tool or a web upload accepts only `.txt` files, or where `.md` files would open in an app you don't want. `X.md.txt` keeps both hints; `X_md.txt` suits tools that are confused by two dots.
 

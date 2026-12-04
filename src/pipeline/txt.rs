@@ -18,8 +18,12 @@ use crate::pipeline::kind::Kind;
 use crate::pipeline::layout::{PageLayout, digital::cjk, pages::PageNumber};
 use crate::pipeline::repair::fixups;
 use crate::pipeline::{
-    content::code, content::footnotes, content::formulas, content::sections, content::tables,
-    patent::claims,
+    content::code,
+    content::footnotes,
+    content::formulas,
+    content::sections,
+    content::tables,
+    patent::{claims, embodiments},
 };
 use crate::version::VERSION;
 
@@ -73,6 +77,9 @@ pub fn declaration(source: &str, paragraphs: &[Paragraph], markdown: bool) -> St
     }
     if used(|m| matches!(m, Marker::Claim(_))) {
         say("[[claim N]] marks where claim N begins.");
+    }
+    if used(|m| matches!(m, Marker::Embodiment(_))) {
+        say("[[embodiment N]] marks where the description explains embodiment N in detail.");
     }
     if used(|m| matches!(m, Marker::ClaimTree)) {
         say(
@@ -144,6 +151,8 @@ pub enum Marker {
     Claim(u32),
     /// A claim set's dependencies follow (ADR-0043).
     ClaimTree,
+    /// Where embodiment N is explained in detail (`patent::embodiments`).
+    Embodiment(u32),
     /// A display formula, with its printed number (`pipeline::formulas`).
     Formula(Option<String>),
     /// A footnote moved after the paragraph it interrupted (`pipeline::footnotes`).
@@ -184,6 +193,7 @@ impl Marker {
             Marker::Column(c) => format!("[[col. {c}]]"),
             Marker::Claim(n) => format!("[[claim {n}]]"),
             Marker::ClaimTree => "[[claim tree]]".into(),
+            Marker::Embodiment(n) => format!("[[embodiment {n}]]"),
             Marker::Formula(Some(n)) => format!("[[formula ({n})]]"),
             Marker::Formula(None) => "[[formula]]".into(),
             Marker::Section(Some(n)) => format!("[[section {n}]]"),
@@ -830,9 +840,413 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
     }
     if opts.kind.patent() {
         join_lone_labels(&mut out);
+        restore_label_brackets(&mut out);
+        split_damaged_labels(&mut out);
+        split_run_together_claims(&mut out);
+        split_trailing_headlines(&mut out);
         tag_claims(&mut out, mermaid);
+        tag_embodiments(&mut out);
     }
     out
+}
+
+/// An embodiment's headline OCR ran into the end of the paragraph before (`… can be reduced.
+/// Embodiment 3.`, EP 1 725 046 B1) made a paragraph of its own.
+fn split_trailing_headlines(paragraphs: &mut Vec<Paragraph>) {
+    let mut i = 0;
+    while i < paragraphs.len() {
+        if !paragraphs[i].raw
+            && let Some(at) = embodiments::trailing_headline(&paragraphs[i].text)
+        {
+            let p = &mut paragraphs[i];
+            let rest = p.text[at..].to_string();
+            let kept = p.text[..at].matches(MARK).count();
+            let moved = p.markers.split_off(kept.min(p.markers.len()));
+            p.text = p.text[..at].trim_end().to_string();
+            paragraphs.insert(
+                i + 1,
+                Paragraph {
+                    text: rest,
+                    markers: moved,
+                    raw: false,
+                },
+            );
+            i += 1;
+        }
+        i += 1;
+    }
+}
+
+/// `[[embodiment N]]` where the description explains embodiment N in detail (owner): in the
+/// detailed description (from its heading, `DESCRIPTION OF EMBODIMENTS`, `具体实施方式`…, else
+/// after the list of drawings) up to the claims, at embodiment N's headline if it has one
+/// (Japanese publications head each embodiment: owner), else at its first explicit mention
+/// (`Embodiment 1`, `第2実施形態`), numbered 1, 2, 3 … in order; at least two, or none (a lone
+/// `embodiment 1` elsewhere is no numbering).
+fn tag_embodiments(paragraphs: &mut [Paragraph]) {
+    let visible: Vec<String> = paragraphs
+        .iter()
+        .map(|p| {
+            if p.raw {
+                String::new()
+            } else {
+                p.text.replace(MARK, "").trim().to_string()
+            }
+        })
+        .collect();
+    let claims = paragraphs
+        .iter()
+        .position(|p| {
+            p.markers
+                .iter()
+                .any(|m| matches!(m, Marker::Claim(_) | Marker::ClaimTree))
+        })
+        .unwrap_or(paragraphs.len());
+    let figure_item = |t: &str| {
+        let t = t
+            .split_once(' ')
+            .filter(|(first, _)| crate::pipeline::patent::numbering::label(first).is_some())
+            .map_or(t, |(_, rest)| rest)
+            .trim_start_matches(['[', '【']);
+        ["FIG", "Fig", "図", "图", "圖", "도 ", "도"]
+            .iter()
+            .any(|f| t.starts_with(f))
+    };
+    let start = match visible[..claims]
+        .iter()
+        .position(|t| embodiments::detailed_heading(t))
+    {
+        Some(h) => h + 1,
+        // No heading: after the last item of the list of drawings, if there is one.
+        None => {
+            let first = visible[..claims].iter().position(|t| figure_item(t));
+            match first {
+                Some(f) => {
+                    f + visible[f..claims]
+                        .iter()
+                        .take_while(|t| figure_item(t))
+                        .count()
+                }
+                None => 0,
+            }
+        }
+    };
+    let mut found: Vec<(usize, u32)> = Vec::new();
+    let mut from = start;
+    for n in 1.. {
+        let range = from..claims;
+        let head = range
+            .clone()
+            .find(|&i| embodiments::headline(&visible[i]) == Some(n));
+        let first = range
+            .clone()
+            .find(|&i| embodiments::mentions(&visible[i]).contains(&n));
+        let Some(at) = head.or(first) else { break };
+        found.push((at, n));
+        from = at + 1;
+    }
+    if found.len() < 2 {
+        return;
+    }
+    for (at, n) in found {
+        let p = &mut paragraphs[at];
+        // A headline whose opening bracket went to the paragraph number (`[0097] 第2実施形態]`):
+        // given back (`[0097] [第2実施形態]`).
+        if let Some(label) = p
+            .text
+            .replace(MARK, "")
+            .split_whitespace()
+            .next()
+            .map(str::to_string)
+            && crate::pipeline::patent::numbering::label(&label).is_some()
+            && let Some(at_label) = p.text.find(&label)
+        {
+            let after = at_label + label.len();
+            let rest = p.text[after..].trim_start();
+            if let Some(close) = rest.find([']', '】', '）', ')'])
+                && close <= 40
+                && !rest[..close].contains(['[', '【', '（', '('])
+                && embodiments::mentions(&rest[..close]) == [n]
+            {
+                let open = match rest[close..].chars().next() {
+                    Some('】') => '【',
+                    Some('）') => '（',
+                    Some(')') => '(',
+                    _ => '[',
+                };
+                let at_rest = p.text.len() - rest.len();
+                p.text.insert(at_rest, open);
+            }
+        }
+        let rest = p.text.trim_start_matches([MARK, ' ']).to_string();
+        let lead = p.text.len() - rest.len();
+        let lead = p.text[..lead].chars().filter(|&c| c == MARK).count();
+        p.text = format!("{} {rest}", marks(lead + 1));
+        p.markers.insert(lead, Marker::Embodiment(n));
+    }
+}
+
+/// Paragraph numbers that lost their brackets at a paragraph's start (`0096`, `[0102`:
+/// most labels of the Japanese WO pamphlet of EP 17830981) written with them again, in the
+/// document's style, when the document numbers its paragraphs so: at least two intact labels
+/// of that width, or at least five such starts in increasing order.
+fn restore_label_brackets(paragraphs: &mut [Paragraph]) {
+    use crate::pipeline::patent::numbering::{bare_label, label};
+    let first = |p: &Paragraph| {
+        p.text
+            .replace(MARK, "")
+            .split_whitespace()
+            .next()
+            .unwrap_or_default()
+            .to_string()
+    };
+    let intact: Vec<(String, usize)> = paragraphs
+        .iter()
+        .filter(|p| !p.raw)
+        .filter_map(|p| {
+            let t = first(p);
+            label(&t).map(|(_, w)| (t, w))
+        })
+        .collect();
+    let bare: Vec<(usize, u32, usize)> = paragraphs
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| !p.raw)
+        .filter_map(|(i, p)| bare_label(&first(p)).map(|(n, w)| (i, n, w)))
+        .collect();
+    for width in [4, 5] {
+        let style = intact
+            .iter()
+            .find(|(_, w)| *w == width)
+            .map(|(t, _)| t.clone());
+        let ours: Vec<&(usize, u32, usize)> = bare.iter().filter(|b| b.2 == width).collect();
+        let increasing = ours.windows(2).filter(|w| w[1].1 > w[0].1).count();
+        let enough = intact.iter().filter(|(_, w)| *w == width).count() >= 2
+            || (ours.len() >= 5 && increasing + 1 >= ours.len() * 4 / 5);
+        if !enough {
+            continue;
+        }
+        let (open, close) = match style.as_deref().and_then(|s| s.chars().next()) {
+            Some('【') => ("【", "】"),
+            Some('(') => ("(", ")"),
+            _ => ("[", "]"),
+        };
+        for &&(i, n, w) in &ours {
+            let p = &mut paragraphs[i];
+            let token = first(p);
+            if let Some(at) = p.text.find(&token) {
+                p.text
+                    .replace_range(at..at + token.len(), &format!("{open}{n:0w$}{close}"));
+            }
+        }
+    }
+}
+
+/// A paragraph number missing between its neighbours looked for between them as OCR may
+/// have misread its brackets (`.0177]` for `[0177]`, `numbering::damaged_label`): where it
+/// follows the end of a sentence, the paragraph is split there and the label written as its
+/// neighbours are; at a paragraph's start the label is repaired (owner: double-check gaps in
+/// the numbering; KR 10-1444091 B1 ran paragraph 0177 into 0176). Four- or five-digit labels
+/// only.
+fn split_damaged_labels(paragraphs: &mut Vec<Paragraph>) {
+    use crate::pipeline::patent::numbering::{damaged_label, label};
+    let visible = |p: &Paragraph| p.text.replace(MARK, "").trim().to_string();
+    // The last numbered paragraph: (index, number, width, its label token).
+    let mut last: Option<(usize, u32, usize, String)> = None;
+    let mut i = 0;
+    while i < paragraphs.len() {
+        let v = visible(&paragraphs[i]);
+        let Some((m, width)) = (!paragraphs[i].raw).then(|| label(&v)).flatten() else {
+            i += 1;
+            continue;
+        };
+        let token = v.split_whitespace().next().unwrap_or_default().to_string();
+        if let Some((from, n, w, ref neighbour)) = last
+            && w == width
+            && width >= 4
+            && m > n + 1
+            && let Some((at, start)) = (from..i).find_map(|j| {
+                find_damaged(&paragraphs[j].text, n + 1, width, damaged_label).map(|s| (j, s))
+            })
+        {
+            let digits = format!("{:0width$}", n + 1);
+            let open: String = neighbour
+                .chars()
+                .take_while(|c| !c.is_ascii_digit())
+                .collect();
+            let close: String = neighbour
+                .chars()
+                .skip_while(|c| !c.is_ascii_digit())
+                .skip_while(|c| c.is_ascii_digit())
+                .collect();
+            let fixed = format!("{open}{digits}{close}");
+            let p = &paragraphs[at];
+            let end = start
+                + p.text[start..]
+                    .find(char::is_whitespace)
+                    .unwrap_or(p.text.len() - start);
+            i = split_paragraph(paragraphs, at, start, end, &fixed);
+            last = Some((i, n + 1, width, fixed));
+            i += 1;
+            continue;
+        }
+        last = Some((i, m, width, token));
+        i += 1;
+    }
+}
+
+/// Paragraph `at` split at byte `start`: its text before stays, `label` and the text from
+/// `end` on become a new paragraph after it, with the markers that were there. When nothing
+/// but markers comes before, the label is put in place (`start..end` replaced) instead.
+/// Returns the index of the paragraph that now starts with `label`.
+fn split_paragraph(
+    paragraphs: &mut Vec<Paragraph>,
+    at: usize,
+    start: usize,
+    end: usize,
+    label: &str,
+) -> usize {
+    let p = &mut paragraphs[at];
+    let before = p.text[..start].trim_end().to_string();
+    let rest = &p.text[end..];
+    let after = if rest.is_empty() || rest.starts_with(char::is_whitespace) {
+        rest.to_string()
+    } else {
+        format!(" {rest}")
+    };
+    if before.replace(MARK, "").trim().is_empty() {
+        let gap = if before.is_empty() { "" } else { " " };
+        p.text = format!("{before}{gap}{label}{after}");
+        return at;
+    }
+    let kept = before.matches(MARK).count();
+    let moved = p.markers.split_off(kept.min(p.markers.len()));
+    p.text = before;
+    paragraphs.insert(
+        at + 1,
+        Paragraph {
+            text: format!("{label}{after}"),
+            markers: moved,
+            raw: false,
+        },
+    );
+    at + 1
+}
+
+/// Claims run together into the claim before (`청구항3 삭제청구항4 삭제청구항5 제1항에…`:
+/// deleted claims on one line, KR 10-1444091 B1), split where a missing claim's label stands
+/// inside the claims between its neighbours: `청구항N` (KR), `【請求項N】` (JP), or `N.`
+/// after the end of a sentence and before a capital or CJK text (owner: double-check gaps in
+/// the numbering).
+fn split_run_together_claims(paragraphs: &mut Vec<Paragraph>) {
+    for _ in 0..200 {
+        let visible: Vec<String> = paragraphs
+            .iter()
+            .map(|p| {
+                if p.raw {
+                    String::new()
+                } else {
+                    p.text.replace(MARK, "").trim_start().to_string()
+                }
+            })
+            .collect();
+        let texts: Vec<&str> = visible.iter().map(String::as_str).collect();
+        let sets = claims::claim_sets(&texts);
+        let found = sets.iter().find_map(|set| {
+            set.windows(2).find_map(|w| {
+                let ((i, n), (j, m)) = (w[0], w[1]);
+                (m > n + 1)
+                    .then(|| {
+                        (i..j).find_map(|k| {
+                            claim_label_inside(&paragraphs[k].text, n + 1).map(|r| (k, r))
+                        })
+                    })
+                    .flatten()
+            })
+        });
+        let Some((at, (start, end, label))) = found else {
+            return;
+        };
+        split_paragraph(paragraphs, at, start, end, &label);
+    }
+}
+
+/// Where claim `k`'s label stands inside `text` (not at its start): byte range of the label
+/// and the label as written (with a space after).
+fn claim_label_inside(text: &str, k: u32) -> Option<(usize, usize, String)> {
+    let not_digit_after = |i: usize| !text[i..].starts_with(|c: char| c.is_ascii_digit());
+    for label in [format!("청구항{k}"), format!("【請求項{k}】")] {
+        let mut from = 0;
+        while let Some(i) = text[from..].find(&label).map(|i| i + from) {
+            let end = i + label.len();
+            if i > 0 && not_digit_after(end) && !text[..i].replace(MARK, "").trim().is_empty() {
+                return Some((i, end, label));
+            }
+            from = end;
+        }
+    }
+    // `N.` after a sentence's end, before a capital or CJK text.
+    let label = format!("{k}.");
+    let mut prev: Option<&str> = None;
+    let mut offset = 0;
+    let tokens: Vec<&str> = text.split_inclusive(char::is_whitespace).collect();
+    for (t, token) in tokens.iter().enumerate() {
+        let word = token.trim_end();
+        let start = offset;
+        offset += token.len();
+        if word == label
+            && prev.is_some_and(|p| p.ends_with(['.', ';']))
+            && tokens
+                .get(t + 1)
+                .and_then(|n| n.chars().next())
+                .is_some_and(|c| {
+                    c.is_uppercase()
+                        || ('\u{3040}'..='\u{9FFF}').contains(&c)
+                        || ('\u{AC00}'..='\u{D7AF}').contains(&c)
+                })
+        {
+            return Some((start, start + word.len(), label.clone()));
+        }
+        if !word.is_empty() {
+            prev = Some(word);
+        }
+    }
+    None
+}
+
+/// Byte offset in `text` of a token that is paragraph number `k` misread (`is_damaged`) or
+/// bare, at the text's start (after markers) or after the end of a sentence (`.`, `:`, `;`,
+/// `)`, `。` …).
+fn find_damaged(
+    text: &str,
+    k: u32,
+    width: usize,
+    is_damaged: impl Fn(&str, u32, usize) -> bool,
+) -> Option<usize> {
+    let mut prev: Option<&str> = None;
+    let mut offset = 0;
+    for token in text.split_inclusive(char::is_whitespace) {
+        let word = token.trim_end();
+        let start = offset;
+        offset += token.len();
+        if word.is_empty() {
+            continue;
+        }
+        let boundary = match prev {
+            None => true,
+            Some(p) => {
+                p.chars().all(|c| c == MARK)
+                    || p.ends_with(['.', ':', ';', ')', '。', '！', '？', '」', '）'])
+            }
+        };
+        // The bare number too (`0098 第2実施形態では`), only where exactly it is missing.
+        let bare = word == format!("{k:0width$}");
+        if boundary && (is_damaged(word, k, width) || bare) {
+            return Some(start);
+        }
+        prev = Some(word);
+    }
+    None
 }
 
 /// A claim or paragraph number alone as a paragraph (`1.`, `[0012]`: the label pass found it
@@ -1150,6 +1564,57 @@ pub fn render(pages: &[PageContent], source: &str, opts: &Options) -> String {
 
 #[cfg(test)]
 pub(crate) mod tests {
+
+    fn para(t: &str) -> Paragraph {
+        Paragraph {
+            text: t.to_string(),
+            markers: Vec::new(),
+            raw: false,
+        }
+    }
+
+    #[test]
+    fn a_damaged_paragraph_label_starts_its_paragraph_again() {
+        let mut p = vec![
+            para("[0176] First sentence. .0177] Second paragraph text."),
+            para("[0178] Third."),
+        ];
+        split_damaged_labels(&mut p);
+        let t: Vec<&str> = p.iter().map(|p| p.text.as_str()).collect();
+        assert_eq!(
+            t,
+            [
+                "[0176] First sentence.",
+                "[0177] Second paragraph text.",
+                "[0178] Third."
+            ]
+        );
+        // A plain number in a sentence stays.
+        let mut p = vec![para("[0010] It is 0011 mm. Next."), para("[0012] x")];
+        split_damaged_labels(&mut p);
+        assert_eq!(p.len(), 2);
+    }
+
+    #[test]
+    fn claims_run_together_are_split_at_the_missing_label() {
+        let mut p = vec![
+            para("Claims"),
+            para("1. A device comprising a part."),
+            para("2. The device of claim 1. 3. The device of claim 2, wherein x."),
+            para("4. The device of claim 3."),
+        ];
+        split_run_together_claims(&mut p);
+        let t: Vec<&str> = p.iter().map(|p| p.text.as_str()).collect();
+        assert_eq!(
+            t[2..],
+            [
+                "2. The device of claim 1.",
+                "3. The device of claim 2, wherein x.",
+                "4. The device of claim 3."
+            ]
+        );
+    }
+
     use super::*;
 
     #[test]

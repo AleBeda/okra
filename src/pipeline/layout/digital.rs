@@ -142,18 +142,48 @@ pub(crate) fn extent(l: &Line) -> (f32, f32, f32, f32) {
 
 /// Groups lines into blocks: a new block starts when the line doesn't continue the previous
 /// one downwards in the same column (it starts above it, or doesn't overlap it
-/// horizontally) or after a paragraph gap.
+/// horizontally), after a paragraph gap, or at a CJK paragraph's first-line indent: a line
+/// of CJK text indented one to four characters past the line before, the line after it back
+/// at that edge (Chinese descriptions mark paragraphs only so: WO 2025/255847 A1 ran each
+/// page into one paragraph; a hanging indent, later lines indented, is the other shape).
 pub(crate) fn blocks(lines: Vec<Line>) -> Vec<Paragraph> {
+    let extents: Vec<(f32, f32, f32, f32)> = lines.iter().map(extent).collect();
+    let cjk = |l: &Line| {
+        let text: String = l.words.iter().map(|w| w.text.as_str()).collect();
+        let n = text.chars().filter(|c| !c.is_whitespace()).count().max(1);
+        let c = text
+            .chars()
+            .filter(|&c| {
+                ('\u{3040}'..='\u{9FFF}').contains(&c) || ('\u{AC00}'..='\u{D7AF}').contains(&c)
+            })
+            .count();
+        2 * c >= n
+    };
+    let breaks: Vec<bool> = (0..lines.len())
+        .map(|k| {
+            if k == 0 || !cjk(&lines[k]) || !cjk(&lines[k - 1]) {
+                return false;
+            }
+            let (p, e) = (extents[k - 1], extents[k]);
+            let h = (p.3 - p.1).max(e.3 - e.1);
+            let step = e.0 - p.0;
+            let back = extents
+                .get(k + 1)
+                .is_none_or(|n| (n.0 - p.0).abs() < 0.6 * h && n.1 > e.1);
+            (1.2 * h..=4.5 * h).contains(&step) && back
+        })
+        .collect();
     let mut out: Vec<Paragraph> = Vec::new();
     let mut prev: Option<(f32, f32, f32, f32)> = None;
-    for l in lines {
-        let e = extent(&l);
-        let start = prev.is_none_or(|p| {
-            let h = (p.3 - p.1).max(e.3 - e.1);
-            let below = e.1 >= p.1 + 0.5 * h;
-            let overlap = e.0 < p.2 && e.2 > p.0;
-            !below || !overlap || e.1 - p.3 > BLOCK_GAP * h
-        });
+    for (k, l) in lines.into_iter().enumerate() {
+        let e = extents[k];
+        let start = breaks[k]
+            || prev.is_none_or(|p| {
+                let h = (p.3 - p.1).max(e.3 - e.1);
+                let below = e.1 >= p.1 + 0.5 * h;
+                let overlap = e.0 < p.2 && e.2 > p.0;
+                !below || !overlap || e.1 - p.3 > BLOCK_GAP * h
+            });
         if start {
             out.push(Paragraph::default());
         }
