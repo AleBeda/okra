@@ -27,19 +27,30 @@ const CHART_SLACK: usize = if cfg!(target_os = "linux") { 1 } else { 0 };
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// The first words that differ, with a few around them: `expected … | got …`.
-fn first_difference(got: &str, expected: &str) -> String {
+/// Up to `max` passages where the words differ, with two words of context each:
+/// `expected … → got …`.
+fn differences(got: &str, expected: &str, max: usize) -> String {
     let (g, e): (Vec<&str>, Vec<&str>) = (
         got.split_whitespace().collect(),
         expected.split_whitespace().collect(),
     );
-    let k = g
-        .iter()
-        .zip(&e)
-        .position(|(a, b)| a != b)
-        .unwrap_or(g.len().min(e.len()));
-    let around = |w: &[&str]| w[k.saturating_sub(4)..(k + 6).min(w.len())].join(" ");
-    format!("expected `{}` | got `{}`", around(&e), around(&g))
+    let ops = similar::capture_diff_slices(similar::Algorithm::Patience, &e, &g);
+    let mut out = Vec::new();
+    for op in ops.iter().filter(|o| o.tag() != similar::DiffTag::Equal) {
+        let (a, b) = (op.old_range(), op.new_range());
+        let ctx = |w: &[&str], r: std::ops::Range<usize>| {
+            let lo = r.start.saturating_sub(2);
+            let hi = (r.end + 2).min(w.len());
+            w[lo..hi].join(" ")
+        };
+        out.push(format!("  `{}` → `{}`", ctx(&e, a), ctx(&g, b)));
+    }
+    let n = out.len();
+    out.truncate(max);
+    if n > max {
+        out.push(format!("  … {} more", n - max));
+    }
+    out.join("\n")
 }
 
 /// okra's markers in order (`[[page 3]]`, `[[claim 2]]` …) and the number of mermaid charts.
@@ -114,6 +125,7 @@ fn public_documents_match_their_expected_text() {
     pdfs.sort();
     assert!(!pdfs.is_empty(), "no PDFs in {}", public.display());
     let mut failures = Vec::new();
+    let mut notes: Vec<String> = Vec::new();
     for pdf in &pdfs {
         let stem = pdf.file_stem().unwrap().to_string_lossy().to_string();
         let dest = out.join(format!("{stem}.pdf"));
@@ -162,11 +174,32 @@ fn public_documents_match_their_expected_text() {
                 if f1 < MIN_WORD_F1 {
                     failures.push(format!("{stem}.{ext}: word F1 {f1:.4} < {MIN_WORD_F1}"));
                 }
-                eprintln!(
-                    "{stem}.{ext}: not identical; word F1 {f1:.4}; first difference: {}",
-                    first_difference(&got, &expected)
+                let note = format!(
+                    "{stem}.{ext}: not identical; word F1 {f1:.4}\n{}",
+                    differences(&got, &expected, 20)
                 );
+                eprintln!("{note}");
+                notes.push(note);
             }
+        }
+    }
+    // On GitHub the notes also go to the run's summary page, shown even when the test passes
+    // (a passing test's output is hidden from the log).
+    if let Some(summary) = std::env::var_os("GITHUB_STEP_SUMMARY")
+        && !notes.is_empty()
+    {
+        use std::io::Write;
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open(summary)
+        {
+            let _ = writeln!(
+                f,
+                "### Public set on {}\n\n```\n{}\n```\n",
+                std::env::consts::OS,
+                notes.join("\n")
+            );
         }
     }
     if failures.is_empty() {
