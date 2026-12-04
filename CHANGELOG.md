@@ -13,6 +13,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 ### Changed
 - Terminal UI: the system's folder browser opens with **Ctrl+O** (was `o`), as in the add-folder field.
 - Terminal UI: the settings pane has a third row (text outputs; processing; output folders).
+- Terminal UI keys: each setting's key is now the first letter of its label: **c** charts (was `g`), **d** deskew (was `w`), **p** preset (was `s`), **r** reorder PDF (was `b`); **Space** pauses and resumes (was `p`), **R** enters resize mode (was `r`). Ctrl with a letter no longer changes a setting.
 ### Fixed
 - Words OCR ran together are split when the document itself writes them apart (`Accordingto`, `Forexample`, `ofthe`, `6is a diagram`), and `1s` is read as `is` where a word is meant.
 - A paragraph whose first line repeats at the top of several pages no longer loses that line (it was taken for a running header).

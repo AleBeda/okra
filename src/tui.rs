@@ -562,7 +562,7 @@ fn resize(key: KeyCode, s: &mut Settings, rows: u16, cols: u16) -> bool {
         percent.clamp(SPLIT_MIN, SPLIT_MAX)
     };
     match key {
-        KeyCode::Esc | KeyCode::Enter | KeyCode::Char('r') => return true,
+        KeyCode::Esc | KeyCode::Enter | KeyCode::Char('R') => return true,
         KeyCode::Left => s.split = step(-1),
         KeyCode::Right => s.split = step(1),
         KeyCode::Up => s.log_height = (s.log_height + 1).min(max_log(rows)),
@@ -641,12 +641,18 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
         None => {}
     }
     let n = v.settings.dirs.len();
+    // Ctrl with a letter is no setting key (Ctrl+C would toggle charts): only Ctrl+O counts.
+    if key.modifiers.contains(KeyModifiers::CONTROL)
+        && matches!(key.code, KeyCode::Char(c) if c != 'o')
+    {
+        return true;
+    }
     match key.code {
         KeyCode::Char('q') => return false,
         KeyCode::Tab => next_pane(v),
         KeyCode::Left => pan(v, -PAN_KEY),
         KeyCode::Right => pan(v, PAN_KEY),
-        KeyCode::Char('p') => {
+        KeyCode::Char(' ') => {
             v.paused = !v.paused;
             sched.set_cap(if v.paused {
                 0
@@ -664,7 +670,7 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
         KeyCode::Char('L') => v.prompt = Some(Prompt::Confirm(Action::ClearLog)),
         KeyCode::Char('D') => v.prompt = Some(Prompt::Confirm(Action::ClearDirs)),
         KeyCode::Char('F') => v.prompt = Some(Prompt::Confirm(Action::ForgetFiles)),
-        KeyCode::Char('r') => v.prompt = Some(Prompt::Resize),
+        KeyCode::Char('R') => v.prompt = Some(Prompt::Resize),
         KeyCode::Char('a') => {
             v.prompt = Some(Prompt::Dir {
                 edit: LineEdit::default(),
@@ -748,10 +754,10 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
         }
         KeyCode::Char('t') => v.settings.txt = !v.settings.txt,
         KeyCode::Char('m') => v.settings.md = !v.settings.md,
-        KeyCode::Char('g') => v.settings.mermaid = !v.settings.mermaid,
-        KeyCode::Char('w') => v.settings.deskew = !v.settings.deskew,
-        KeyCode::Char('b') => v.settings.reorder_pdf = !v.settings.reorder_pdf,
-        KeyCode::Char('s') => {
+        KeyCode::Char('c') => v.settings.mermaid = !v.settings.mermaid,
+        KeyCode::Char('d') => v.settings.deskew = !v.settings.deskew,
+        KeyCode::Char('r') => v.settings.reorder_pdf = !v.settings.reorder_pdf,
+        KeyCode::Char('p') => {
             v.settings.preset = match v.settings.preset {
                 crate::pipeline::Preset::Fast => crate::pipeline::Preset::Accurate,
                 crate::pipeline::Preset::Accurate => crate::pipeline::Preset::Fast,
@@ -1099,8 +1105,8 @@ pub fn draw(f: &mut Frame, v: &View) {
         Some(Prompt::Dest { .. }) => ("Enter ok (empty: the input file's folder; a relative path is relative to it) · Esc cancel · Tab complete · ^O browse".into(), true),
         None if !v.message.is_empty() => (v.message.clone(), false),
         None => (match v.focus {
-            Focus::Dirs => "? help · a add · ^O browse · e edit · x remove · K/J move · ←→ pan · D clear dirs · Q clear queue · L clear log · F forget · p pause · r resize · Tab pane · q quit",
-            Focus::Queue | Focus::Log => "? help · ↑↓/PgUp/PgDn/Home/End scroll · ←→/shift-wheel pan · Q clear queue · L clear log · F forget · a add dir · p pause · r resize · Tab pane · q quit",
+            Focus::Dirs => "? help · a add · ^O browse · e edit · x remove · K/J move · ←→ pan · D clear dirs · Q clear queue · L clear log · F forget · Space pause · R resize · Tab pane · q quit",
+            Focus::Queue | Focus::Log => "? help · ↑↓/PgUp/PgDn/Home/End scroll · ←→/shift-wheel pan · Q clear queue · L clear log · F forget · a add dir · Space pause · R resize · Tab pane · q quit",
         }.into(), true),
     };
     // The directory prompt takes the first line; its hints the second.
@@ -1232,12 +1238,12 @@ fn settings_lines(v: &View) -> [Line<'static>; 2] {
         ("t", "txt", on(s.txt).to_string()),
         ("m", "md", on(s.md).to_string()),
         ("n", "md name", name.to_string()),
-        ("g", "mermaid", on(s.mermaid).to_string()),
+        ("c", "charts", on(s.mermaid).to_string()),
     ];
     let processing = [
-        ("w", "deskew", on(s.deskew).to_string()),
-        ("s", "preset", s.preset.name().to_string()),
-        ("b", "reorder PDF", on(s.reorder_pdf).to_string()),
+        ("d", "deskew", on(s.deskew).to_string()),
+        ("p", "preset", s.preset.name().to_string()),
+        ("r", "reorder PDF", on(s.reorder_pdf).to_string()),
         ("+/-", "cores", s.effective_cores().to_string()),
     ];
     [keyed_items(&items), keyed_items(&processing)]
@@ -1696,11 +1702,11 @@ mod tests {
         let all = rows.join("\n");
         assert!(all.contains(" Settings "), "{all}");
         assert!(
-            all.contains("l language auto · t txt on · m md on · n md name X.md · g mermaid off"),
+            all.contains("l language auto · t txt on · m md on · n md name X.md · c charts off"),
             "{all}"
         );
         assert!(
-            all.contains("w deskew on · s preset fast · b reorder PDF off · +/- cores 1"),
+            all.contains("d deskew on · p preset fast · r reorder PDF off · +/- cores 1"),
             "{all}"
         );
         // Keys highlighted in the help line.
