@@ -2,7 +2,7 @@
 
 okra turns patent PDFs, scanned or born-digital, into searchable PDFs and clean text, by itself, for every PDF that lands in the folders you tell it to watch. This manual walks through it from the first start; the screens are okra's own (version 0.7.4; the files shown are examples).
 
-Contents: [Why okra](#why-okra) · [Installation](#installation) · [First run](#first-run-the-terminal-ui) · [Watching folders](#watching-folders) · [Processing and progress](#processing-files-and-progress) · [Parallel and in turn](#what-runs-in-parallel-and-what-in-turn) · [Cores](#cores) · [The log](#the-log) · [Folder patterns](#folder-patterns) · [Text outputs](#text-outputs-txt-and-md) · [Mermaid and other options](#mermaid-charts-and-other-options) · [Clearing and forgetting](#clearing-the-queue-and-the-log-forgetting-files) · [Command line](#the-command-line) · [Settings, state and log files](#settings-state-and-log-files) · [Feedback](#feedback)
+Contents: [Why okra](#why-okra) · [Installation](#installation) · [First run](#first-run-the-terminal-ui) · [Watching folders](#watching-folders) · [Processing and progress](#processing-files-and-progress) · [Parallel and in turn](#what-runs-in-parallel-and-what-in-turn) · [Cores](#cores) · [The log](#the-log) · [Folder patterns](#folder-patterns) · [Text outputs](#text-outputs-txt-and-md) · [Mermaid and other options](#mermaid-charts-and-other-options) · [Clearing and forgetting](#clearing-the-queue-and-the-log-forgetting-files) · [Command line](#the-command-line) · [Comparing with another text](#comparing-okra-with-another-text-experimental) · [Settings, state and log files](#settings-state-and-log-files) · [Feedback](#feedback)
 
 ## Why okra
 
@@ -172,6 +172,7 @@ okra watch DIR ...                    watch folders without the UI, until Ctrl-C
 okra stitch FILES... -o all.md.txt    several text files in one collection
 okra forget FILE ...                  forget these files (processed again when seen)
 okra forget --all                     forget every processed, failed and dismissed file
+okra compare OKRA.txt OTHER           compare okra's text with another text of the document
 okra --help, okra COMMAND --help      all options
 ```
 
@@ -191,6 +192,60 @@ The options match the UI's settings, for that run only (the settings file keeps 
 Options can come before or after the command: `okra --text md process X.pdf`. `process` and `watch` show progress bars in the terminal (`--no-progress` keeps only the messages). `watch` follows the same priority rules as the UI: the first folder first.
 
 `okra stitch` puts text files into one collection for upload limits: it starts with a note that it is a composite and an index of its documents, and each document stands between its own BEGIN and END lines. A folder gives its text files; `--max-size 2MB` splits the collection into parts, each complete in itself.
+
+## Comparing okra with another text (experimental)
+
+`okra compare` sets okra's text of a document against another text of the same document: the text layer a patent office put in its PDF, the office's XML, a plain text, or an older okra output. Neither side is taken as right. It shows where the two differ, so you can judge them against the scan and measure which text has fewer errors.
+
+**Quick start**, with a scanned publication and the office's version of it:
+
+```
+okra process EP0000655B1.pdf -o okra/EP0000655B1.pdf          okra reads a copy (the download stays as it is)
+okra compare okra/EP0000655B1.txt EP0000655B1.pdf --summary   okra against the office's text layer
+okra compare okra/EP0000655B1.txt EP0000655B1.xml --summary   okra against the office's XML
+```
+
+The other text can be:
+
+- **a PDF with a text layer**: the office's OCR over its scan (Espacenet, the European Publication Server, USPTO);
+- **office XML**: the EPO's, USPTO's and WIPO's full-text XML and the EPO's OPS full text; paragraph numbers and claims are read from the markup, the bibliographic data left out;
+- **a plain text** (`.txt`), or **another okra output** (`.txt` or `.md`).
+
+Compare scanned documents only. A typeset PDF (the EPO's are typeset from about 1998) carries real text, which okra takes as it is, so the comparison would set the office's text against itself.
+
+**The summary** (`--summary`, or the end of the full output) gives, for each side:
+
+- the **claims**, set by set (a European B1 has English, German and French claims), and the **paragraph numbers**, each checked for gaps, numbers twice and numbers out of order: numbering runs 1, 2, 3 … by rule, so these are errors without any reference;
+- the **page furniture and leftovers**: running headers, page and column numbers, margin line numbers left in the text, drawing sheets. They are not compared, but counted, because left in a text they mislead readers and language models;
+- the **agreement**: the share of words the two texts have in common, and the differences by kind: a character (`tbe`/`the`), a word split or joined (`illus trated`), other words, text only on one side, a longer passage, text moved elsewhere. Notation alone (`R¹`/`R1`, curly or straight quotes) is no difference.
+
+Without `--summary`, every difference is listed first, with its page and a few words of context on each side. `--html summary.html` writes the summary as a page with charts. Drawing sheets are left out, as there is no one right text of a figure; `--drawings` compares them too.
+
+**Judging the differences against the scan.** `--review review.html` writes a page to open in a browser:
+
+- each difference shows both readings and the snippet of the scan where it is, the differing words outlined; *(nothing here)* marks a side without words at that place;
+- keys: **1** first right, **2** second right, **3** both wrong, **0** can't tell, **←** back;
+- the page keeps the tally and estimates each side's errors: its share of the differences (with a 95 % range) and its number of errors in the whole document;
+- by default it shows a random sample of 100 differences, in random order, so you can stop at any point; `--sample 300` for another number, `--sample all` for every difference in reading order;
+- your decisions are kept in the browser: reopen the page to continue. **Save decisions** downloads them as a file (named after the document); **Load decisions…** continues from such a file in another browser or on another computer.
+
+The snippets come from a PDF with a text layer over the scan: the other text, if it is one, else okra's PDF next to its text (`X.pdf` beside `X.txt`), or the one given with `--scan`.
+
+**What the decisions are for.** `--decisions FILE` adds them to the summary: how often each side was right where they differ, each side's error share and its estimated number of errors. With decisions saved for an older okra version, the summary instead re-checks each decided spot in the new text: fixed, still wrong, still right, newly wrong. Over time the decisions become a set of checked spots for every new version.
+
+**okra's errors, by cause.** `--errors errors.tsv` writes the first text's errors grouped by cause, the most frequent first (`l→i`, `ü→ii`, a word split, lost text …), with where they occur (front page, claims, description) and examples, then every error, tab-separated (for a spreadsheet). With `--decisions` they are the differences judged wrong; without, automatic hints: places where the first text has a non-word and the other an English word (`typicaily` / `typically`).
+
+**Several documents in one report.** List them in a text file, one document a line, the two texts and optionally the decisions file, separated by a tab (paths relative to the list; `#` starts a comment):
+
+```
+# okra's text        the office's text             decisions (optional)
+okra/EP0000655B1.txt EP0000655B1.pdf               EP0000655B1-pdf.decisions.json
+okra/EP0014057B1.txt EP0014057B1.xml
+```
+
+`okra compare --pairs list.tsv --html report.html` compares each pair on its own and reports them together: a row per document and the totals over all of them (agreement, differences by kind, claim and paragraph-number faults, furniture left in, and over the reviewed documents each side's errors per 1,000 words).
+
+Everything runs on your computer: no text or scan leaves it.
 
 ## Settings, state and log files
 

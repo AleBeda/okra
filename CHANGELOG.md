@@ -2,11 +2,9 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.8.1] — 2026-12-04
 ### Added
-- `okra compare --errors FILE`: the first text's errors grouped by cause (`l→i`, `ü→ii` …), most frequent first: those judged wrong on the review page, or automatic hints; decisions saved for an older okra version are re-checked spot by spot (fixed, still wrong, newly wrong).
-- `okra compare --pairs LIST`: one report over several documents (a row each, pooled totals, `--html` for a page with charts).
-- `okra compare FIRST SECOND`: compares okra's text of a document with another text of it (a patent office's text layer, a plain text, another okra output): the differences with page and context, and with `--summary` paragraph numbers and claims on each side, page furniture and margin line numbers left in, agreement and differences by kind; `--html FILE` writes the summary as a page with charts and the list of differences; `--review FILE` writes a page to settle a random sample of the differences (`--sample N`, or `all` in reading order) against the scan, one key per verdict, with each side's estimated errors; decisions can be saved and loaded again, and `--decisions FILE` folds them into the summary. The other text can also be a patent office's XML (EPO, USPTO, WIPO, OPS full text). Drawing sheets are left out unless `--drawings`.
+- `okra compare` (experimental): sets okra's text of a document against another text of it — a patent office's text layer in its PDF, the office's XML (EPO, USPTO, WIPO, OPS full text), a plain text or another okra output — without taking either as right. It lists the differences with page and context and sums them up: claims set by set and paragraph numbers on each side (gaps, doubles, order), page furniture and margin line numbers left in, agreement and differences by kind (`--summary`, `--html` for a page with charts). `--review` writes a page to judge the differences against snippets of the scan, one key each, estimating each side's errors; decisions are saved and loaded again, and `--decisions` adds them to the summary (or re-checks the decided spots in a newer okra output). `--errors` lists the first text's errors by cause (`l→i`, `ü→ii` …), `--pairs` reports several documents together. See the manual's "Comparing okra with another text".
 
 ### Fixed
 - A paragraph in another language than its page (an English patent's German and French claims, a German letterhead in an English letter) is read with its own language's model: umlauts, accents and lost claims come back.
