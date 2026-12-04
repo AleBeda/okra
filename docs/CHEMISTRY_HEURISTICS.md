@@ -24,31 +24,30 @@ date: add a row for every heuristic tried, kept or not.
 
 ## The heuristics, in order
 
-| # | Date | Heuristic | Effect (measured or observed) | Kept? |
-|---|---|---|---|---|
-| 1 | 11-26 | `log,(` (subscript 2 read as a comma) left as read | A guess could be wrong elsewhere | Not repaired (then #4) |
-| 2 | 11-28 | **Formula lines tagged** `[[formula (N)]]`: a line set apart (indented, or numbered at the right), not prose, with a relation or operator | Display formulas marked so readers check them; eval scores unchanged | Kept |
-| 3 | 11-29 | **Multi-line formulas as one region** (fractions, sums, matrices across blocks; lone equation numbers) | ICASSP paper: ten equations as ten tagged blocks; a chart axis no longer passes | Kept |
-| 4 | 12-01 | `log` + one stray mark + `(` → `log₂(` / `logₑ(` / `log₁₀(` by the mark (owner: the base is 2, e or 10 in the vast majority of cases) | US5913228's `log₂` lines right | Kept |
-| 5 | 12-02 | Enlarging the formula word before OCR (1×, 3×, 5×) | `Cy-C3`, `Cy-Cs`: no better; subscripts are 15–26 px tall at 300 dpi | Dropped |
-| 6 | 12-02 | PaddleOCR (`chi_sim`) on formula words | All 39 trial ranges right, two-digit ones too; but loads an ONNX model for Latin documents | Not adopted; candidate for a `--chem` option (owner) |
-| 7 | 12-02 | **Subscripts read again glyph by glyph** (`repair::subscripts`): for words that look like garbled formulas (carbon ranges; `CH`/`NH`/`SO`/`CF`/`CO`/`Cl` + a mark), glyphs 0.5–0.85 as tall as the word's tallest, on its baseline, each read alone as a digit at 2×, 3×, 4×; kept only when the readings agree and one reaches confidence 85 | 427 formula words corrected in the six chemistry patents (`C₁-C₆` 85×, `C₁-C₄` 47×, `NH₂`, `SO₂Cl₂`, `NH₄OH`, `CH₃CN`, `CF₃` …); no wrong digit found on the page images; no other file changed | Kept |
-| 8 | 12-02 | Glyphs as low as 0.4 of the word's height counted as subscripts | A comma read as `3` (`CF₃CO₂,`) | Changed to 0.5 (part of #7) |
-| 9 | 12-02 | A two-digit subscript read as one word | Digits right, but confidences 0–46 even for a clean `1`: no check possible | Dropped |
-| 10 | 12-02 | A position rule against commas | Excluded this document's low subscripts | Dropped |
-| 11 | 12-02 | Skipping the word's last mark as punctuation | In `C3-C,` the `,` is the subscript 6 | Dropped |
-| 12 | 12-02 | A confidence threshold alone | Drops every correct `4` (Times' small 4: 97 at 2×, 14 at 3×) | Dropped (agreement across scales kept) |
-| 13 | 12-02 | **A number takes as many marks as it has digits** (`C,-C,,` is `C₁-C₂₀`) | No spurious comma after `C₁-C₂₀` (200× in US 2010/0282467 A1) | Kept |
-| 14 | 12-02 | A full-size `C1-C6` (capacitors) left alone | No subscripts there: unchanged | Kept (by design of #7) |
-| 15 | 12-03 | **Superscripts of R-group labels read again glyph by glyph** (`repair::superscripts`): `R`/`Q` + one or two marks (`R’`, `R%`, `R®`, `R?`, `NR®R’`); glyphs 0.4–0.75 as tall as a capital, at the capitals' top and well above the baseline, read alone as digits (same agreement rule as #7) | ≈ 350 labels in three documents (US 2010/0282467 A1 ≈ 230, WO2005011681A1 ≈ 120: `R¹`–`R¹⁰`, `Q¹`, `Q²`, `R¹R²C=CR³R⁴`); no wrong digit on the page images; real primes (`NR′R″`) kept | Kept |
-| 16 | 12-03 | Chemistry pages only: three chemistry words (`alkyl`, `aryl` …) | WO2005011681A1's group list page (no such words) not repaired: 50 labels left | Widened (#17) |
-| 17 | 12-03 | … or four group labels with a non-digit mark on the page | 17 labels left there; no file outside chemistry changed (full-size `R1`, `R2` don't count) | Kept |
-| 18 | 12-03 | **R subscripts** (`Rs`, `Ry` → `R₅`) through #7, on chemistry pages only (`Rs` is a series resistor elsewhere) | 15 × `R₅` in US12304903B2, matching the drawings' `R₅` | Kept |
-| 19 | 12-03 | `Y` as a garbled `¹` (`RY,` → `R¹,`) after any group letter | All-caps words (`MEMORY`, `CARRY`) counted as labels and opened the chemistry gate on an electronics patent (US4041467; nothing rewritten: no raised digit) | Narrowed (#20) |
-| 20 | 12-03 | … `Y` only after a free-standing `R`/`Q` (word start, `(`, `-`, or right after another label: `R°RY®` is `R⁹R¹⁰`); dropping `Y` altogether lost 5 right `R¹` and one `R⁹R¹⁰` in two documents | `MEMORY`, `CARRY` no longer labels; every `RY` repair kept (outputs identical to before) | Kept |
-
-| 21 | 12-04 | **Non-prose spots read again with PaddleOCR** (ADR-0105; all text pages, not chemistry only): lines with a likely misread symbol word re-read by PaddleOCR, merged word by word | In chemistry: NMR couplings `J=8.42` (read `/=8.42`, `7=12.01`), `δ` for `8`/`5`, `μm`, `1-methyl-1H-pyrazol` (`14-pyrazol`), `c-Kit` (`c¢-Kit`), `cis` (`c¢is`), `-(CH2)m-N=C=D`; okra's own sub- and superscript repairs are protected from it | Kept: PP-OCRv5 Latin in `fast`, PP-OCRv6 medium in `accurate` (ADR-0106) |
-| 22 | 12-04 | **Owner's reviews of four EP scans** (silver truth): okra's leading chemistry errors are `l→i` in names (43: `alkyi`, `chioroform`, `dimethyiformamide`), `l→!` (`ethy!`), `l→t` (`thiazote`), braces for brackets in names (`{3-…}`), names split at line ends (`2- methoxyethyl`) | Next: chemical names decomposed into their parts (owner's idea, like German compounds) to repair such slips | Queued |
+| # | Heuristic | Effect (measured or observed) | Kept? |
+|---|---|---|---|
+| 1 | `log,(` (subscript 2 read as a comma) left as read | A guess could be wrong elsewhere | Not repaired (then #4) |
+| 2 | **Formula lines tagged** `[[formula (N)]]`: a line set apart (indented, or numbered at the right), not prose, with a relation or operator | Display formulas marked so readers check them; eval scores unchanged | Kept |
+| 3 | **Multi-line formulas as one region** (fractions, sums, matrices across blocks; lone equation numbers) | ICASSP paper: ten equations as ten tagged blocks; a chart axis no longer passes | Kept |
+| 4 | `log` + one stray mark + `(` → `log₂(` / `logₑ(` / `log₁₀(` by the mark (owner: the base is 2, e or 10 in the vast majority of cases) | US5913228's `log₂` lines right | Kept |
+| 5 | Enlarging the formula word before OCR (1×, 3×, 5×) | `Cy-C3`, `Cy-Cs`: no better; subscripts are 15–26 px tall at 300 dpi | Dropped |
+| 6 | PaddleOCR (`chi_sim`) on formula words | All 39 trial ranges right, two-digit ones too; but loads an ONNX model for Latin documents | Not adopted; candidate for a `--chem` option (owner) |
+| 7 | **Subscripts read again glyph by glyph** (`repair::subscripts`): for words that look like garbled formulas (carbon ranges; `CH`/`NH`/`SO`/`CF`/`CO`/`Cl` + a mark), glyphs 0.5–0.85 as tall as the word's tallest, on its baseline, each read alone as a digit at 2×, 3×, 4×; kept only when the readings agree and one reaches confidence 85 | 427 formula words corrected in the six chemistry patents (`C₁-C₆` 85×, `C₁-C₄` 47×, `NH₂`, `SO₂Cl₂`, `NH₄OH`, `CH₃CN`, `CF₃` …); no wrong digit found on the page images; no other file changed | Kept |
+| 8 | Glyphs as low as 0.4 of the word's height counted as subscripts | A comma read as `3` (`CF₃CO₂,`) | Changed to 0.5 (part of #7) |
+| 9 | A two-digit subscript read as one word | Digits right, but confidences 0–46 even for a clean `1`: no check possible | Dropped |
+| 10 | A position rule against commas | Excluded this document's low subscripts | Dropped |
+| 11 | Skipping the word's last mark as punctuation | In `C3-C,` the `,` is the subscript 6 | Dropped |
+| 12 | A confidence threshold alone | Drops every correct `4` (Times' small 4: 97 at 2×, 14 at 3×) | Dropped (agreement across scales kept) |
+| 13 | **A number takes as many marks as it has digits** (`C,-C,,` is `C₁-C₂₀`) | No spurious comma after `C₁-C₂₀` (200× in US 2010/0282467 A1) | Kept |
+| 14 | A full-size `C1-C6` (capacitors) left alone | No subscripts there: unchanged | Kept (by design of #7) |
+| 15 | **Superscripts of R-group labels read again glyph by glyph** (`repair::superscripts`): `R`/`Q` + one or two marks (`R’`, `R%`, `R®`, `R?`, `NR®R’`); glyphs 0.4–0.75 as tall as a capital, at the capitals' top and well above the baseline, read alone as digits (same agreement rule as #7) | ≈ 350 labels in three documents (US 2010/0282467 A1 ≈ 230, WO2005011681A1 ≈ 120: `R¹`–`R¹⁰`, `Q¹`, `Q²`, `R¹R²C=CR³R⁴`); no wrong digit on the page images; real primes (`NR′R″`) kept | Kept |
+| 16 | Chemistry pages only: three chemistry words (`alkyl`, `aryl` …) | WO2005011681A1's group list page (no such words) not repaired: 50 labels left | Widened (#17) |
+| 17 | … or four group labels with a non-digit mark on the page | 17 labels left there; no file outside chemistry changed (full-size `R1`, `R2` don't count) | Kept |
+| 18 | **R subscripts** (`Rs`, `Ry` → `R₅`) through #7, on chemistry pages only (`Rs` is a series resistor elsewhere) | 15 × `R₅` in US12304903B2, matching the drawings' `R₅` | Kept |
+| 19 | `Y` as a garbled `¹` (`RY,` → `R¹,`) after any group letter | All-caps words (`MEMORY`, `CARRY`) counted as labels and opened the chemistry gate on an electronics patent (US4041467; nothing rewritten: no raised digit) | Narrowed (#20) |
+| 20 | … `Y` only after a free-standing `R`/`Q` (word start, `(`, `-`, or right after another label: `R°RY®` is `R⁹R¹⁰`); dropping `Y` altogether lost 5 right `R¹` and one `R⁹R¹⁰` in two documents | `MEMORY`, `CARRY` no longer labels; every `RY` repair kept (outputs identical to before) | Kept |
+| 21 | **Non-prose spots read again with PaddleOCR** (ADR-0105; all text pages, not chemistry only): lines with a likely misread symbol word re-read by PaddleOCR, merged word by word | In chemistry: NMR couplings `J=8.42` (read `/=8.42`, `7=12.01`), `δ` for `8`/`5`, `μm`, `1-methyl-1H-pyrazol` (`14-pyrazol`), `c-Kit` (`c¢-Kit`), `cis` (`c¢is`), `-(CH2)m-N=C=D`; okra's own sub- and superscript repairs are protected from it | Kept: PP-OCRv5 Latin in `fast`, PP-OCRv6 medium in `accurate` (ADR-0106) |
+| 22 | **Owner's reviews of four EP scans** (silver truth): okra's leading chemistry errors are `l→i` in names (43: `alkyi`, `chioroform`, `dimethyiformamide`), `l→!` (`ethy!`), `l→t` (`thiazote`), braces for brackets in names (`{3-…}`), names split at line ends (`2- methoxyethyl`) | Next: chemical names decomposed into their parts (owner's idea, like German compounds) to repair such slips | Queued |
 
 ## Where Markush text stands
 
@@ -100,3 +99,23 @@ No measurable cost without chemistry, so the repairs always run: no `--chem` swi
   visible error. Every kept rule writes a digit only when sure, else leaves the word as read.
 - **Rules that looked general broke on one document** (#10, #11, #12): the samples differ in
   fonts (Times' small `4`), subscript height and punctuation; each rule was tried on all six.
+
+## Appendix: where the kept heuristics are
+
+Each kept heuristic of the table above with the commit that introduced it (`git show HASH`)
+and where it is implemented now (line numbers as of the commit that last updated this
+appendix; later changes move them).
+
+| # | Commit | Where |
+|---|---|---|
+| 2 | ce6d806 | `src/pipeline/content/formulas.rs:117` |
+| 3 | a8ef924 | `src/pipeline/content/formulas.rs:201` |
+| 4 | bd3c11e | `src/pipeline/repair/formulas.rs:22` |
+| 7 | dd59efc | `src/pipeline/repair/subscripts.rs:30` |
+| 13 | f19afa7 | `src/pipeline/repair/subscripts.rs:166` |
+| 14 | dd59efc | `src/pipeline/repair/subscripts.rs:59` |
+| 15 | ee501d7 | `src/pipeline/repair/superscripts.rs:93` |
+| 17 | ee501d7 | `src/pipeline/repair/superscripts.rs:50` |
+| 18 | ee501d7 | `src/pipeline/repair/subscripts.rs:44` |
+| 20 | 53f9a15 | `src/pipeline/repair/superscripts.rs:15` |
+| 21 | e318385 | `src/pipeline/repair/spots.rs:101` |

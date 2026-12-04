@@ -1,0 +1,110 @@
+# Paragraph and claim numbers: what was tried
+
+A record of every heuristic tried for reading paragraph numbers, claim numbers and numbered
+embodiments in patent documents, in the order tried, with its measured effect and whether it was
+kept (owner, 2026-12-04). Compiled from the decision records (ADR-0006, ADR-0011, ADR-0019,
+ADR-0043, ADR-0058, ADR-0071, ADR-0072, ADR-0103, ADR-0108, ADR-0112, ADR-0113) and PROGRESS. Keep
+it up to date: add a row for every heuristic tried, kept or not.
+
+## Scope and how effects were measured
+
+- **Paragraph numbers** (`[0012]`, `[00395]`, WO-style `[48]`, JP `【0012】`) are kept as printed
+  (ADR-0019) and start their paragraphs; **claim numbers** (`1.`, `Claim 1`, `【請求項1】`,
+  `청구항1`, `[Revendication 1]`) start claims tagged `[[claim N]]` with a claim tree (ADR-0043).
+  Both run 1, 2, 3 … by rule, so a gap, a double or a number out of order is an error without
+  any reference: the numbering check (#27) reports them.
+- **Embodiments** numbered explicitly (`Embodiment 2`, `第2実施形態`) get `[[embodiment N]]`
+  where each is explained in detail (#33).
+- **Measured with:** the owner's true claim counts for 25 documents (`tests/derived/claims.tsv`;
+  `scripts/regress.sh` prints found/expected), the corpus regression (140–190 files over time),
+  okra's numbering check over the regression outputs, the owner's reviews against the EPO's XML
+  (EP 0 197 648 B1), and `okra compare`'s structure summary.
+
+## The heuristics, in order
+
+| # | Heuristic | Effect (measured or observed) | Kept? |
+|---|---|---|---|
+| 1 | **Paragraph numbers recognised and kept as printed**: 1–5 digits in `[…]` or `【…】`, full-width digits too; never normalised | `[48]` stays `[48]`, `[0048]` stays `[0048]` | Kept |
+| 2 | **Misread numbers repaired from the sequence** (`O`→`0`, `I`/`l`→`1`), only within two character edits of the value the neighbours imply | Numbers that break the sequence repaired; correct ones never touched | Kept |
+| 3 | **A paragraph number starts a paragraph** | Paragraphs joined by OCR separated at their numbers | Kept |
+| 4 | **A lone number on its own line** goes with the text after it | Numbers printed in a hanging column stay with their paragraph | Kept |
+| 5 | **Claims tagged** (`[[claim N]]`): runs numbered 1, 2, 3 … (up to two missing numbers tolerated; a new 1 is another set), counted after a claims heading or with back-references | US5913228 1–25, EP3614251 A1 1–15, B1 1–11 ×3, JP2024177045 A 1–10, CN 17 of 20, KR 11 of 13; no wrong tags | Kept |
+| 6 | **A claim number after a sentence end starts a paragraph** | CN claims no longer joined (`…停用。 10 .根据权利要求9…`) | Kept |
+| 7 | **FR hanging claim labels** `[Revendication N]` (two OCR words) joined into one label beside their text | FR 3 147 484 A1: 0 → 9 claims | Kept |
+| 8 | A claim number read with a comma (`4, The`) continues a run when it is the next number and a capital follows | EP17830981 CLMS: claim 4 back | Kept |
+| 9 | **Numbered documents:** a block after a numbered one that starts without a number continues it (not a claim, item or heading) | Split-off description paragraphs on three edrex files 10 → 2, 143 → 30, 58 → 12; no words lost | Kept |
+| 10 | **A claims heading glued to claim 1** (`Claims 1. A mobile robot`, `CLAIMS:`, `Patentansprüche`, `Revendications`) no longer hides it | EP24819479: 15 claims tagged | Kept |
+| 11 | **Margin re-read for claim labels**: the strip left of the body's edge read again as one block; `N.`, `[N]`, `【N】`, and a bare `N` only aligned with an `N.` of the strip | EP13817261 A2 3 → 46, EDREXFINAL 0 → 37, EP14896903 A1 7 → 16/20 | Kept |
+| 12 | **Labels attached, never inserted**: each to the front of the text line beside it; a label beside no line is dropped | A page's last claim no longer goes to the footer; no `9.` from a cover page | Kept |
+| 13 | **Hanging `N.`** in the margin or at a first-line indent (a lone bare `N` when aligned with the page's labels) | A word `100.` wrapped at a column's end stays (a column gap away) | Kept |
+| 14 | **Claim runs**: a document labels its claims one way; OCR damage counts only as the next expected number in a claim that refers back (`1.` for `11.`, `. The`, `36 The`, `4, The`, or the run's opening words) | All 25 documents with the owner's counts exact | Kept |
+| 15 | `[N]` (1–3 digits) as a claim number | 36 false claims in WO2015020283 (KR WO publications number paragraphs `[1]`, `[2]`) | Rejected |
+| 16 | **CJK sentence ends** (`。！？：；．`) end paragraphs; a page starting with a claim is never joined to the page before | HK40075306B 0 → 17/17 claims, HK40068085A 17 → 20/20 | Kept |
+| 17 | **KR/TW claim labels are never page furniture** (`청구항 ##` recurring at page tops); `請求項N】` with its `【` lost | KR and TW claims kept | Kept |
+| 18 | **Last gaps**: `. An optical …` as claim 1 before claim 2; unnumbered paragraphs that start with a capital and refer back fill a gap of exactly as many numbers | CLMSABEX claim 1, HWA 2017 claim 28 | Kept |
+| 19 | **Bracketless paragraph numbers** (`0001]` → `[0001]`, word level) | KR paragraph-number recall 0 → 0.91–1.0 | Kept |
+| 20 | A paragraph naming a claim in its first 100 characters as a claim start (owner's suggestion) | Examination documents ("The subject-matter of claim 2 …") got false claim trees; KR clauses became claims | Rejected |
+| 21 | **A paragraph's first line at a page top is no running header** (words, half the width, a lowercase word follows) | Three lost paragraph openings back (owner's review); 11 corpus files gain lines | Kept |
+| 22 | **Claim numbers in a two-column scan's gutter**: a label strip read at every column's left edge | EP 0 197 648 B1: claim markers 9 → 26 (owner's review: 19 spots "only in the XML") | Kept |
+| 23 | **Labels in a strip's line-number column dropped** (three or more bare multiples of 5 in line) | A US grant's `30` read as `5.` gone; two French claims lost a stray `25.` | Kept |
+| 24 | **A lone label joined to the next paragraph** when that has no number and the label continues the numbering (1, or at most two past the last) | EP 0 197 648 B1's German claim 1; without the numbering condition a stray `31.` broke WO2005011681's claims | Kept (with the condition) |
+| 25 | **OCR's form of the German claims heading** (`Patentanspriiche`, `-ansprueche`) | The German claim set recognised | Kept |
+| 26 | **Application numbers and dated footers as running lines** (six digits or more with `. , / -`: `24943010.9`, `1 09.07.2026`, `4,041,467`) | EP 24943010 description: 50 stray numbers gone, paragraph 0021 whole again; footers and headers gone in three more files | Kept |
+| 27 | **Numbering check**: paragraph and claim numbers missing, doubled or out of order, reported after the file and in the log | Flags 31 of 168 corpus files; the rest of this table's last rows came from what it found | Kept |
+| 28 | **Damaged label double-check**: a missing number looked for between its neighbours as OCR misread it (`.0177]`, `[0097`, a bare `0097` after a sentence end, `。` included); the paragraph starts there | KR 10-1444091 B1: 0177 back; JP pamphlet (EP17830981): gaps from about 30 ranges to 16 | Kept |
+| 29 | **Run-together claims split** where a missing claim's label stands inside the claim before (`청구항N`, `【請求項N】`, `N.` after a sentence end before a capital) | KR 10-1444091 B1: 11 → 15 claims (deleted claims 4, 5, 13, 14 on one line); US12116349 claim 52 back | Kept |
+| 30 | **Lost label brackets restored** at a paragraph start (`0096`, `[0102` → `[0096]`, `[0102]`), with two intact labels of that width or five such starts in order | JP pamphlet (EP17830981): paragraph numbers 4 → 119; FR A1s +1 to +3 each | Kept |
+| 31 | **CJK paragraphs at first-line indents** (a CJK line indented 1.2–4.5 characters, the next back at the edge; a hanging indent is the other shape) | WO 2025/255847 A1 (Chinese): one paragraph per page before; seven CN/HK/JP corpus files gain paragraph breaks | Kept |
+| 32 | **CJK claims headings glued to claim 1** (`权利要求书 1. 一种…`, `特許請求の範囲`, `청구범위`) | WO 2025/255847 A1: 0 → 18 claims | Kept |
+| 33 | **`[[embodiment N]]`** at each explicitly numbered embodiment's headline (Japanese publications head them: owner), else at its first mention in the detailed description (from its heading, else after the list of drawings) up to the claims; numbered in order, at least two | EP 24943010: 5 at their detailed parts; EP 1 725 046 B1: 9 on their headlines; JP pamphlet: 4 on their headlines; no other corpus file tagged | Kept |
+| 34 | **Embodiment headlines glued to the paragraph before** split off (`… can be reduced. Embodiment 3.`, after a section heading too); a headline's opening bracket lost to the paragraph number given back (`[0097] [第2実施形態]`) | EP 1 725 046 B1: nine headlines on their own | Kept |
+
+## Where the corpus stands
+
+Okra's numbering check over the 190 regression outputs (2026-12-04) still flags some files. Most
+are documents without a full numbering of their own: amended descriptions and claims, replies that
+quote a few paragraphs, partial documents, reference lists. The rest are paragraphs whose number
+OCR lost completely, usually beside formulas or images (EP 1 725 046 B1: 0266), and paragraph
+numbers in a Japanese pamphlet whose brackets and spaces OCR lost together. Each report names the
+numbers, so such a file can be checked by hand.
+
+## Appendix: where the kept heuristics are
+
+Each kept heuristic of the table above with the commit that introduced it (`git show HASH`) and
+where it is implemented now (line numbers as of the commit that last updated this appendix; later
+changes move them).
+
+| # | Commit | Where |
+|---|---|---|
+| 1 | d8b3711 | `src/pipeline/patent/paranum.rs:26` |
+| 2 | d8b3711 | `src/pipeline/patent/paranum.rs:59` |
+| 3 | d8b3711 | `src/pipeline/layout/paragraphs.rs:201` |
+| 4 | d8b3711 | `src/pipeline/layout/paragraphs.rs:171` |
+| 5 | 9b03828 | `src/pipeline/patent/claims.rs:52` |
+| 6 | cddf5c8 | `src/pipeline/layout/paragraphs.rs:194` |
+| 7 | 27bd854 | `src/pipeline/layout/paragraphs.rs:56` |
+| 8 | 27bd854 | `src/pipeline/patent/claims.rs:52` |
+| 9 | 2461544 | `src/pipeline/layout/mod.rs:415` |
+| 10 | 2461544 | `src/pipeline/patent/claims.rs:427` |
+| 11 | 12cff7c | `src/pipeline/mod.rs:781` |
+| 12 | 12cff7c | `src/pipeline/mod.rs:932` |
+| 13 | 12cff7c | `src/pipeline/layout/paragraphs.rs:42` |
+| 14 | 12cff7c | `src/pipeline/patent/claims.rs:52` |
+| 16 | 325f6bf | `src/pipeline/layout/paragraphs.rs:396` |
+| 17 | 12cff7c | `src/pipeline/patent/claims.rs:164` |
+| 18 | 12cff7c | `src/pipeline/patent/claims.rs:52` |
+| 19 | 0271be1 | `src/pipeline/repair/fixups.rs:13` |
+| 21 | de5ff6e | `src/pipeline/layout/mod.rs:723` |
+| 22 | 1d128c0 | `src/pipeline/mod.rs:781` |
+| 23 | 1d128c0 | `src/pipeline/mod.rs:853` |
+| 24 | 1d128c0 | `src/pipeline/txt.rs:1258` |
+| 25 | 1d128c0 | `src/pipeline/patent/claims.rs:18` |
+| 26 | b10d272 | `src/pipeline/layout/mod.rs:812` |
+| 27 | b10d272 | `src/pipeline/patent/numbering.rs:98` |
+| 28 | b10d272 | `src/pipeline/txt.rs:1051` |
+| 29 | b10d272 | `src/pipeline/txt.rs:1141` |
+| 30 | b10d272 | `src/pipeline/txt.rs:993` |
+| 31 | b10d272 | `src/pipeline/layout/digital.rs:149` |
+| 32 | b10d272 | `src/pipeline/patent/claims.rs:434` |
+| 33 | b10d272 | `src/pipeline/txt.rs:886` |
+| 34 | b10d272 | `src/pipeline/patent/embodiments.rs:187` |
