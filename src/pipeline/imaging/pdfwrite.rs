@@ -28,6 +28,9 @@ pub struct Layer<'a> {
     /// The page's own visible text as stencils (overlay pages, ADR-0040): all its text is
     /// removed and these are drawn instead, so only the layer is text.
     pub masks: &'a [TextMask],
+    /// Printed line numbers as stencils, their text already removed (born-digital pages with
+    /// `--reorder-pdf`, ADR-0107): drawn, the page's other text kept.
+    pub numbers: &'a [TextMask],
     /// A new page image and its size in points (a straightened scan, ADR-0059): it
     /// replaces the page's content, at that size.
     pub page_image: Option<(&'a image::GrayImage, (f32, f32))>,
@@ -39,13 +42,15 @@ pub struct Layer<'a> {
 /// Copies `input` to `output`, adding a text layer to each listed page. Old invisible
 /// text on those pages (earlier OCR) is removed first (ADR-0002); edit marks drawn as
 /// text are redrawn as lines, so they stay visible but are no text (ADR-0037).
-pub fn write(input: &Path, layers: &[Layer], output: &Path) -> Result<()> {
+/// Returns on how many pages printed line numbers (`Layer::numbers`) were taken out.
+pub fn write(input: &Path, layers: &[Layer], output: &Path) -> Result<usize> {
     // Nothing to add (all pages born-digital): the file stays as it is (ADR-0015).
     if layers.is_empty() {
         std::fs::copy(input, output)
             .with_context(|| format!("cannot write {}", output.display()))?;
-        return Ok(());
+        return Ok(0);
     }
+    let mut numbered = 0;
     let mut doc =
         Document::load(input).with_context(|| format!("cannot parse {}", input.display()))?;
     let font = add_font(&mut doc);
@@ -64,8 +69,24 @@ pub fn write(input: &Path, layers: &[Layer], output: &Path) -> Result<()> {
         }
         let overlay = !layer.masks.is_empty();
         strip_text(&mut doc, page_id, !layer.marks.is_empty(), overlay)?;
-        if !layer.marks.is_empty() || overlay {
-            draw_overlay(&mut doc, page_id, layer.marks, layer.masks)?;
+        // Line numbers: drawn as stencils only where their text could be taken out.
+        let numbers: Vec<TextMask> = if layer.numbers.is_empty() {
+            Vec::new()
+        } else {
+            let boxes: Vec<[f32; 4]> = layer.numbers.iter().map(|m| m.bbox).collect();
+            let hit = strip_at(&mut doc, page_id, &boxes)?;
+            layer
+                .numbers
+                .iter()
+                .zip(hit)
+                .filter(|(_, h)| *h)
+                .map(|(m, _)| m.clone())
+                .collect()
+        };
+        numbered += usize::from(!numbers.is_empty());
+        if !layer.marks.is_empty() || overlay || !numbers.is_empty() {
+            let masks = [layer.masks, &numbers[..]].concat();
+            draw_overlay(&mut doc, page_id, layer.marks, &masks)?;
         }
         add_layer(&mut doc, page_id, font, layer.text)?;
     }
@@ -73,7 +94,7 @@ pub fn write(input: &Path, layers: &[Layer], output: &Path) -> Result<()> {
     doc.compress();
     doc.save(output)
         .with_context(|| format!("cannot write {}", output.display()))?;
-    Ok(())
+    Ok(numbered)
 }
 
 /// Replaces a page's content with `img` filling a page of `size` points (ADR-0059): a new
@@ -300,6 +321,140 @@ fn filter_text(
         })
         .collect();
     (kept, removed)
+}
+
+/// A PDF matrix [a b c d e f]; points are row vectors (p' = p × M).
+type Matrix = [f32; 6];
+
+const IDENTITY: Matrix = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+
+/// `m` × `n`: first `m`, then `n`.
+fn mul(m: Matrix, n: Matrix) -> Matrix {
+    [
+        m[0] * n[0] + m[1] * n[2],
+        m[0] * n[1] + m[1] * n[3],
+        m[2] * n[0] + m[3] * n[2],
+        m[2] * n[1] + m[3] * n[3],
+        m[4] * n[0] + m[5] * n[2] + n[4],
+        m[4] * n[1] + m[5] * n[3] + n[5],
+    ]
+}
+
+/// Removes the text-showing operators whose text origin lies in one of `boxes` (left,
+/// bottom, right, top in user space, widened by a point): a born-digital page's printed line
+/// numbers (ADR-0107). Everything else stays as it was, byte for byte in meaning: the text
+/// matrix and the transformation matrix are followed only to place each operator. An
+/// operator followed on its line by more text without a new position is kept, as removing
+/// it would shift that text. Top-level content only. Returns per box whether its text went.
+fn strip_at(doc: &mut Document, page_id: ObjectId, boxes: &[[f32; 4]]) -> Result<Vec<bool>> {
+    let mut hit = vec![false; boxes.len()];
+    let Ok(content) = Content::decode(&doc.get_page_content(page_id)) else {
+        return Ok(hit);
+    };
+    let ops = content.operations;
+    let num = |o: &Object| {
+        o.as_float()
+            .ok()
+            .or_else(|| o.as_i64().ok().map(|i| i as f32))
+    };
+    let nums = |op: &lopdf::content::Operation| -> Vec<f32> {
+        op.operands.iter().filter_map(num).collect()
+    };
+    // Per show operator: its index, its origin, and whether the text after it on the line
+    // (within the text object) starts at a new position.
+    let mut shows: Vec<(usize, (f32, f32), bool)> = Vec::new();
+    let (mut ctm, mut stack) = (IDENTITY, Vec::new());
+    let (mut tm, mut tlm, mut leading) = (IDENTITY, IDENTITY, 0.0f32);
+    let mut placed = true; // a new position since the last show
+    for (i, op) in ops.iter().enumerate() {
+        let next_line = |tlm: &mut Matrix, tm: &mut Matrix, tx: f32, ty: f32| {
+            *tlm = mul([1.0, 0.0, 0.0, 1.0, tx, ty], *tlm);
+            *tm = *tlm;
+        };
+        match op.operator.as_str() {
+            "q" => stack.push(ctm),
+            "Q" => ctm = stack.pop().unwrap_or(IDENTITY),
+            "cm" => {
+                if let [a, b, c, d, e, f] = nums(op)[..] {
+                    ctm = mul([a, b, c, d, e, f], ctm);
+                }
+            }
+            "BT" => {
+                (tm, tlm, placed) = (IDENTITY, IDENTITY, true);
+            }
+            "ET" => {
+                if let Some(last) = shows.last_mut() {
+                    last.2 = true;
+                }
+            }
+            "Tm" => {
+                if let [a, b, c, d, e, f] = nums(op)[..] {
+                    (tm, tlm, placed) = ([a, b, c, d, e, f], [a, b, c, d, e, f], true);
+                }
+            }
+            "Td" | "TD" => {
+                if let [tx, ty] = nums(op)[..] {
+                    if op.operator == "TD" {
+                        leading = -ty;
+                    }
+                    next_line(&mut tlm, &mut tm, tx, ty);
+                    placed = true;
+                }
+            }
+            "TL" => leading = nums(op).first().copied().unwrap_or(leading),
+            "T*" => {
+                next_line(&mut tlm, &mut tm, 0.0, -leading);
+                placed = true;
+            }
+            "Tj" | "TJ" | "'" | "\"" => {
+                if op.operator != "Tj" && op.operator != "TJ" {
+                    next_line(&mut tlm, &mut tm, 0.0, -leading);
+                    placed = true;
+                }
+                if let Some(last) = shows.last_mut() {
+                    last.2 |= placed;
+                }
+                let o = mul(tm, ctm);
+                shows.push((i, (o[4], o[5]), false));
+                placed = false;
+            }
+            _ => {}
+        }
+    }
+    if let Some(last) = shows.last_mut() {
+        last.2 = true;
+    }
+    let mut drop = vec![false; ops.len()];
+    for (i, (x, y), free) in shows {
+        let inside = boxes
+            .iter()
+            .position(|&[l, b, r, t]| x >= l - 1.0 && x <= r + 1.0 && y >= b - 1.0 && y <= t + 1.0);
+        if let (Some(k), true) = (inside, free) {
+            drop[i] = true;
+            hit[k] = true;
+        }
+    }
+    if !drop.contains(&true) {
+        return Ok(hit);
+    }
+    // `'` moves to the next line before showing, `"` also sets the spacing: those effects stay.
+    let mut kept = Vec::with_capacity(ops.len());
+    for (op, gone) in ops.into_iter().zip(drop) {
+        if !gone {
+            kept.push(op);
+            continue;
+        }
+        use lopdf::content::Operation;
+        if op.operator == "\"" && op.operands.len() == 3 {
+            kept.push(Operation::new("Tw", vec![op.operands[0].clone()]));
+            kept.push(Operation::new("Tc", vec![op.operands[1].clone()]));
+        }
+        if op.operator == "'" || op.operator == "\"" {
+            kept.push(Operation::new("T*", vec![]));
+        }
+    }
+    doc.change_page_content(page_id, Content { operations: kept }.encode()?)?;
+    Ok(hit)
 }
 
 /// Mark colour for redrawn crosses: edrex's `#c0c0f0`.

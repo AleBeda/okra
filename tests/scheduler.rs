@@ -46,6 +46,7 @@ fn start(dir: &Path, runtime: &Path, cap: usize) -> (Scheduler, std::sync::mpsc:
             mermaid: false,
             deskew: false,
             preset: Default::default(),
+            reorder_pdf: false,
             dirs: Default::default(),
         },
         tessdata: runtime.join("tessdata"),

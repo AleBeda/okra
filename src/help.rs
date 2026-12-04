@@ -253,6 +253,10 @@ pub const KEYS: &[(Option<&str>, &str)] = &[
         "preset fast / accurate: accurate adds costlier passes for archiving (slower)",
     ),
     (
+        Some("b"),
+        "reorder PDF on / off: line numbers no longer text in the PDF, so passages copy without them (born-digital PDFs rewritten too)",
+    ),
+    (
         Some("a"),
         "add a directory or pattern (Tab completes; ~ = home, foo* · foo/* · foo/** inside foo · foo/**/ foo too)",
     ),

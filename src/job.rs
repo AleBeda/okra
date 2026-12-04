@@ -39,6 +39,8 @@ pub struct Options {
     pub deskew: bool,
     /// Speed or accuracy (ADR-0106).
     pub preset: crate::pipeline::Preset,
+    /// Line numbers no longer text in the PDF; born-digital PDFs rewritten (ADR-0107).
+    pub reorder_pdf: bool,
     /// Where the outputs go (ADR-0069).
     pub dirs: Dirs,
 }
@@ -487,9 +489,13 @@ fn list(paths: &[PathBuf]) -> String {
 /// `N pages with text over an image` when the file has such pages (edrex edits, drawing
 /// labels; ADR-0037).
 fn edrex(summary: &crate::pipeline::Summary) -> String {
-    match summary.overlay_pages {
+    let overlay = match summary.overlay_pages {
         0 => String::new(),
         n => format!("; {n} pages with text over an image"),
+    };
+    match summary.reordered_pages {
+        0 => overlay,
+        n => format!("{overlay}; line numbers no longer text on {n} born-digital pages"),
     }
 }
 
@@ -598,6 +604,7 @@ pub fn run(
             let mut plan = pipeline::plan(render, path, engines, opts.language)?;
             plan.deskew = opts.deskew;
             plan.preset = opts.preset;
+            plan.reorder_pdf = opts.reorder_pdf;
             let total = plan.info.pages();
             let mut pages = Vec::with_capacity(total);
             for i in 0..total {
@@ -671,7 +678,8 @@ pub fn finish(plan: &Plan, pages: Vec<Page>, hash: &str, opts: &Options) -> Resu
             texts.push(dest);
         }
     }
-    if summary.ocr_pages == 0 {
+    // Born-digital and nothing changed in the PDF (`--reorder-pdf` changes line numbers).
+    if summary.ocr_pages == 0 && summary.reordered_pages == 0 {
         return Ok(Outcome::TextOnly { summary, texts });
     }
 

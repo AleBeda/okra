@@ -99,6 +99,7 @@ const HEADINGS: &[&str] = &[
     "the invention claimed is",
     "claims",
     "patentansprüche",
+    "patentanspriiche",
     "ansprüche",
     "revendications",
     "請求の範囲",

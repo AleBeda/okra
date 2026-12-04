@@ -368,6 +368,9 @@ fn carry(before: &Settings, after: &Settings, mut saved: Settings) -> Settings {
     if before.preset != after.preset {
         saved.preset = after.preset;
     }
+    if before.reorder_pdf != after.reorder_pdf {
+        saved.reorder_pdf = after.reorder_pdf;
+    }
     saved
 }
 
@@ -381,6 +384,7 @@ pub fn options(s: &Settings) -> job::Options {
         mermaid: s.mermaid,
         deskew: s.deskew,
         preset: s.preset,
+        reorder_pdf: s.reorder_pdf,
         dirs: job::Dirs {
             pdf: s.pdf_dir.clone(),
             orig: s.orig_dir.clone(),
@@ -746,6 +750,7 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
         KeyCode::Char('m') => v.settings.md = !v.settings.md,
         KeyCode::Char('g') => v.settings.mermaid = !v.settings.mermaid,
         KeyCode::Char('w') => v.settings.deskew = !v.settings.deskew,
+        KeyCode::Char('b') => v.settings.reorder_pdf = !v.settings.reorder_pdf,
         KeyCode::Char('s') => {
             v.settings.preset = match v.settings.preset {
                 crate::pipeline::Preset::Fast => crate::pipeline::Preset::Accurate,
@@ -948,9 +953,9 @@ fn dirs_width(split: f32, cols: u16) -> u16 {
     (split.clamp(SPLIT_MIN, SPLIT_MAX) / 100.0 * f32::from(cols)).round() as u16
 }
 const LOG_MIN: u16 = 3;
-/// Rows of the fixed parts (header 1, overall bar 3, settings pane 4, two help lines) and
+/// Rows of the fixed parts (header 1, overall bar 3, settings pane 5, two help lines) and
 /// the queue's minimum 6.
-const FIXED_ROWS: u16 = 16;
+const FIXED_ROWS: u16 = 17;
 
 /// The tallest log pane that leaves the other panes their minimum (`rows` = terminal height).
 fn max_log(rows: u16) -> u16 {
@@ -967,7 +972,7 @@ pub fn draw(f: &mut Frame, v: &View) {
         Constraint::Min(6),
         Constraint::Length(3),
         Constraint::Length(log_height),
-        Constraint::Length(4),
+        Constraint::Length(5),
         Constraint::Length(HELP_LINES as u16),
     ])
     .areas(f.area());
@@ -1071,8 +1076,13 @@ pub fn draw(f: &mut Frame, v: &View) {
     scrollbar(f, log, log_top, shown, v.log.len());
 
     f.render_widget(
-        Paragraph::new(vec![settings_line(v), dest_line(v)])
-            .block(Block::new().borders(Borders::ALL).title(" Settings ")),
+        Paragraph::new(
+            settings_lines(v)
+                .into_iter()
+                .chain([dest_line(v)])
+                .collect::<Vec<_>>(),
+        )
+        .block(Block::new().borders(Borders::ALL).title(" Settings ")),
         settings_area,
     );
     let (help, keyed) = match &v.prompt {
@@ -1205,22 +1215,11 @@ fn dest_line(v: &View) -> Line<'static> {
         ("T", "txt to", shown(&s.txt_dir)),
         ("M", "md to", shown(&s.md_dir)),
     ];
-    let mut spans = vec![Span::raw(" ")];
-    for (i, (key, what, value)) in items.into_iter().enumerate() {
-        if i > 0 {
-            spans.push(Span::raw(" · "));
-        }
-        spans.push(Span::styled(key, key_style()));
-        spans.push(Span::raw(format!(" {what} ")));
-        spans.push(Span::styled(
-            value,
-            Style::new().add_modifier(Modifier::BOLD),
-        ));
-    }
-    Line::from(spans)
+    keyed_items(&items)
 }
 
-fn settings_line(v: &View) -> Line<'static> {
+/// The settings pane's first two rows: the text outputs, then the processing.
+fn settings_lines(v: &View) -> [Line<'static>; 2] {
     let s = &v.settings;
     let on = |b: bool| if b { "on" } else { "off" };
     let name = match s.md_name {
@@ -1234,19 +1233,27 @@ fn settings_line(v: &View) -> Line<'static> {
         ("m", "md", on(s.md).to_string()),
         ("n", "md name", name.to_string()),
         ("g", "mermaid", on(s.mermaid).to_string()),
+    ];
+    let processing = [
         ("w", "deskew", on(s.deskew).to_string()),
         ("s", "preset", s.preset.name().to_string()),
+        ("b", "reorder PDF", on(s.reorder_pdf).to_string()),
         ("+/-", "cores", s.effective_cores().to_string()),
     ];
+    [keyed_items(&items), keyed_items(&processing)]
+}
+
+/// Settings with their keys in one row: `l language auto · t txt on · …`.
+fn keyed_items(items: &[(&'static str, &str, String)]) -> Line<'static> {
     let mut spans = vec![Span::raw(" ")];
-    for (i, (key, what, value)) in items.into_iter().enumerate() {
+    for (i, (key, what, value)) in items.iter().enumerate() {
         if i > 0 {
             spans.push(Span::raw(" · "));
         }
-        spans.push(Span::styled(key, key_style()));
+        spans.push(Span::styled(*key, key_style()));
         spans.push(Span::raw(format!(" {what} ")));
         spans.push(Span::styled(
-            value,
+            value.clone(),
             Style::new().add_modifier(Modifier::BOLD),
         ));
     }
@@ -1673,9 +1680,9 @@ mod tests {
         t.draw(|f| draw(f, &v)).unwrap();
         let buf = t.backend().buffer();
         // The queue pane starts at 25% of the width; the log pane is 12 rows above the
-        // settings pane (4 rows) and the help lines (2).
+        // settings pane (5 rows) and the help lines (2).
         assert_eq!(buf[(25, 1)].symbol(), "┌");
-        assert_eq!(buf[(0, 30 - 6 - 12)].symbol(), "┌");
+        assert_eq!(buf[(0, 30 - 7 - 12)].symbol(), "┌");
         let row: String = (0..100).map(|x| buf[(x, 28)].symbol()).collect();
         assert!(row.contains("resize:"), "{row}");
     }
@@ -1689,9 +1696,11 @@ mod tests {
         let all = rows.join("\n");
         assert!(all.contains(" Settings "), "{all}");
         assert!(
-            all.contains(
-                "l language auto · t txt on · m md on · n md name X.md · g mermaid off · w deskew on · s preset fast · +/- cores 1"
-            ),
+            all.contains("l language auto · t txt on · m md on · n md name X.md · g mermaid off"),
+            "{all}"
+        );
+        assert!(
+            all.contains("w deskew on · s preset fast · b reorder PDF off · +/- cores 1"),
             "{all}"
         );
         // Keys highlighted in the help line.

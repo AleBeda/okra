@@ -6,14 +6,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 ### Added
 - `--preset fast | accurate` (also key **s** in the terminal UI and `preset` in the settings): `fast` (the default) for everyday transcription, `accurate` for archiving, with costlier passes.
 - Formulas, Greek letters and symbol names in scans: lines Tesseract likely misread (`At2` for `Δt2`, `Arl` for `Ar1`, `0.5%(…)` for `0.5×(…)`, `3um` for `3μm`, NMR `/=8.42` for `J=8.42`) are read again with PaddleOCR and corrected word by word; ordinary words stay as read.
+- `--reorder-pdf` (also key **b** in the terminal UI and `reorder_pdf` in the settings; off by default): the line numbers in a PDF's margin or gutter are no longer text, so a passage can be highlighted and copied without them, in every viewer (macOS Preview included). They look the same. Applies to born-digital PDFs too, which are then rewritten (the original is kept as `X.ORIG.pdf`).
 - `okra compare` review page: key **4** records that the snippet is missing or doesn't show the place (counted apart, left out of the estimates); a progress bar at the top.
 
 
 ### Changed
 - Terminal UI: the system's folder browser opens with **Ctrl+O** (was `o`), as in the add-folder field.
+- Terminal UI: the settings pane has a third row (text outputs; processing; output folders).
 ### Fixed
 - Words OCR ran together are split when the document itself writes them apart (`Accordingto`, `Forexample`, `ofthe`, `6is a diagram`), and `1s` is read as `is` where a word is meant.
 - A paragraph whose first line repeats at the top of several pages no longer loses that line (it was taken for a running header).
+- Claim numbers in the gutter of two-column scans (the right column's claims, the German claims of an EP publication) are no longer lost, and a claims heading OCR read as `Patentanspriiche` is recognised.
 - `okra compare`: review snippets are found again where paragraph numbers or line-end hyphens stood in the way, show whole lines of the text column, and outline the difference in red (also where okra repaired the word, or has no text there).
 - `okra compare`: five-digit paragraph numbers (`[00395]`, newer EP publications) are measured as structure, not counted as differences (they made up most differences, and most review verdicts, on such a publication).
 

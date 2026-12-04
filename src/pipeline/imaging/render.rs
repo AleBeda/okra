@@ -41,6 +41,7 @@ enum Request {
         Reply<Vec<crate::pipeline::content::vflow::VPath>>,
     ),
     TextMasks(PathBuf, usize, Reply<Vec<raster::TextMask>>),
+    NumberMasks(PathBuf, usize, Vec<[f32; 4]>, Reply<Vec<raster::TextMask>>),
     Glyphs(PathBuf, usize, Reply<(Vec<Glyph>, u32, u32)>),
     Text(PathBuf, usize, Reply<String>),
     Close(PathBuf),
@@ -108,6 +109,16 @@ impl Render {
     /// Page `index`'s visible text as stencils (`raster::text_masks`).
     pub fn text_masks(&self, path: &Path, index: usize) -> Result<Vec<raster::TextMask>> {
         self.ask(|r| Request::TextMasks(path.into(), index, r))
+    }
+
+    /// Stencils of the printed line numbers at `boxes` (ADR-0107, `raster::number_masks`).
+    pub fn number_masks(
+        &self,
+        path: &Path,
+        index: usize,
+        boxes: Vec<[f32; 4]>,
+    ) -> Result<Vec<raster::TextMask>> {
+        self.ask(|r| Request::NumberMasks(path.into(), index, boxes, r))
     }
 
     /// Boxes of page `index`'s edit marks drawn as text (`raster::mark_boxes`).
@@ -185,6 +196,10 @@ fn serve(rx: Receiver<Request>, ready: Sender<Result<(), String>>) {
             }
             Request::TextMasks(path, index, reply) => {
                 let r = raster::text_masks(&pdfium, &path, index);
+                let _ = reply.send(r.map_err(err));
+            }
+            Request::NumberMasks(path, index, boxes, reply) => {
+                let r = raster::number_masks(&pdfium, &path, index, &boxes);
                 let _ = reply.send(r.map_err(err));
             }
             Request::Marks(path, index, reply) => {

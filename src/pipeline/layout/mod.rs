@@ -87,9 +87,10 @@ pub struct PageLayout {
 }
 
 impl PageLayout {
-    /// The text for the PDF layer: body in reading order, then headers, footers and line
-    /// numbers.
-    pub fn to_page_text(&self) -> PageText {
+    /// The page's text for the PDF layer: the body in reading order, then the running lines
+    /// and, with `line_numbers`, the printed line numbers (without: not text at all, so no
+    /// viewer selects them with a passage, ADR-0107).
+    pub fn to_page_text(&self, line_numbers: bool) -> PageText {
         let mut paragraphs: Vec<Paragraph> = self
             .body
             .iter()
@@ -101,7 +102,7 @@ impl PageLayout {
             self.header
                 .iter()
                 .chain(&self.footer)
-                .chain(&self.removed)
+                .chain(self.removed.iter().filter(|_| line_numbers))
                 .map(|l| Paragraph {
                     lines: vec![l.clone()],
                 }),

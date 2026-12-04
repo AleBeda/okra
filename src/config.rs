@@ -30,6 +30,9 @@ pub struct Settings {
     pub deskew: bool,
     /// Speed or accuracy (ADR-0106): `fast` or `accurate`.
     pub preset: crate::pipeline::Preset,
+    /// Line numbers (margin, gutter) no longer text in the PDF, so a passage is selected and
+    /// copied without them; born-digital PDFs are rewritten too (ADR-0107).
+    pub reorder_pdf: bool,
     /// Terminal UI: the window size (columns, rows) at the last quit, asked for at the next
     /// start; 0 = none saved yet (ADR-0044).
     pub window_cols: u16,
@@ -56,6 +59,7 @@ impl Default for Settings {
             mermaid: false,
             deskew: true,
             preset: crate::pipeline::Preset::Fast,
+            reorder_pdf: false,
             window_cols: 0,
             window_rows: 0,
             pdf_dir: String::new(),
@@ -148,6 +152,7 @@ mod tests {
             mermaid: true,
             deskew: true,
             preset: crate::pipeline::Preset::Accurate,
+            reorder_pdf: true,
             window_cols: 120,
             window_rows: 40,
             pdf_dir: "/out".into(),

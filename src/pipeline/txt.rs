@@ -829,9 +829,64 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
         tag_run_in(&mut out);
     }
     if opts.kind.patent() {
+        join_lone_labels(&mut out);
         tag_claims(&mut out, mermaid);
     }
     out
+}
+
+/// A claim or paragraph number alone as a paragraph (`1.`, `[0012]`: the label pass found it
+/// but its text line went elsewhere) put in front of the next paragraph, when the next one
+/// has no number of its own and the label continues the numbering: 1, or at most two past
+/// the last number before it (EP 0 197 648 B1: `1.` above `Verfahren, um …`, so the German
+/// claims went unrecognised, owner's review; a stray `31.` among claims 17–18 of
+/// WO2005011681 stays as it is).
+fn join_lone_labels(paragraphs: &mut Vec<Paragraph>) {
+    let visible = |p: &Paragraph| p.text.replace(MARK, "").trim().to_string();
+    // The number of a label (`12.`, `[0012]`) or of a paragraph starting with one.
+    let number = |t: &str| -> Option<(u32, bool)> {
+        let (digits, alone) = if let Some(r) = t.strip_prefix('[') {
+            let end = r.find(']')?;
+            (&r[..end], end + 2 == t.len())
+        } else {
+            let end = t.find(|c: char| !c.is_ascii_digit())?;
+            if !t[end..].starts_with('.') {
+                return None;
+            }
+            (&t[..end], end + 1 == t.len())
+        };
+        let n =
+            (!digits.is_empty() && digits.len() <= 5 && digits.bytes().all(|b| b.is_ascii_digit()))
+                .then(|| digits.parse().ok())??;
+        Some((n, alone))
+    };
+    let mut last: Option<u32> = None;
+    let mut i = 0;
+    while i + 1 < paragraphs.len() {
+        let (a, b) = (visible(&paragraphs[i]), visible(&paragraphs[i + 1]));
+        let label = number(&a);
+        if let Some((n, true)) = label
+            && !paragraphs[i].raw
+            && !paragraphs[i + 1].raw
+            && !b.is_empty()
+            && number(&b).is_none()
+            && (n == 1 || last.is_some_and(|l| l < n && n <= l + 2))
+        {
+            let first = paragraphs.remove(i);
+            let next = &mut paragraphs[i];
+            next.text = format!("{} {}", first.text.trim_end(), next.text.trim_start());
+            let mut markers = first.markers;
+            markers.append(&mut next.markers);
+            next.markers = markers;
+            last = Some(n);
+            i += 1;
+            continue;
+        }
+        if let Some((n, _)) = label {
+            last = Some(n);
+        }
+        i += 1;
+    }
 }
 
 /// Marks paragraphs that start with a run-in label (`Abstract—…`, `Keywords: …`,

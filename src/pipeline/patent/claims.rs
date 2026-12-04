@@ -15,6 +15,11 @@ const HEADINGS: &[&str] = &[
     "patentansprüche",
     "schutzansprüche",
     "ansprüche",
+    // `ü` read as `ii` by OCR (EP 0 197 648 B1, owner's review), or written `ue`.
+    "patentanspriiche",
+    "patentansprueche",
+    "schutzanspriiche",
+    "anspriiche",
     "revendications",
     "特許請求の範囲",
     "청구범위",
@@ -425,6 +430,7 @@ pub fn leading_number(text: &str) -> Option<u32> {
         "CLAIMS",
         "Patentansprüche",
         "PATENTANSPRÜCHE",
+        "Patentanspriiche",
         "Revendications",
         "REVENDICATIONS",
     ]

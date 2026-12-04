@@ -27,12 +27,13 @@ fn main() -> anyhow::Result<()> {
         let page = doc.pages().get(page_no as i32 - 1)?;
         let img = raster::render_gray(&page, DPI)?;
         let ocr = Tesseract::new(&tessdata, "eng")?.recognize(&img, DPI)?;
-        layout::analyze(&ocr).to_page_text()
+        layout::analyze(&ocr).to_page_text(true)
     };
     let out = std::env::temp_dir().join(format!("okra-layer-check-{}.pdf", std::process::id()));
     pdfwrite::write(
         &input,
         &[pdfwrite::Layer {
+            numbers: &[],
             page: page_no,
             text: &text,
             marks: &[],

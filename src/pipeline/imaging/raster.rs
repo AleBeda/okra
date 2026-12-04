@@ -1,5 +1,6 @@
 //! Page rendering and page inspection with pdfium (pdfium-render; ADR-0012).
 
+use crate::pipeline::DPI;
 use crate::pipeline::layout::digital::Glyph;
 use crate::pipeline::ocr::Style;
 use anyhow::{Context, Result};
@@ -448,10 +449,16 @@ pub fn text_masks(pdfium: &Pdfium, path: &Path, index: usize) -> Result<Vec<Text
             }
         }
     }
-    let img = render_gray(&page, MASK_DPI)?;
-    let config = render_config(&page, MASK_DPI);
+    stencils(&page, &boxes)
+}
+
+/// The page as it now is (objects removed) rendered at `MASK_DPI`, cut into a stencil per box
+/// (left, bottom, right, top in PDF points).
+fn stencils(page: &PdfPage, boxes: &[[f32; 4]]) -> Result<Vec<TextMask>> {
+    let img = render_gray(page, MASK_DPI)?;
+    let config = render_config(page, MASK_DPI);
     let mut out = Vec::new();
-    for [l, b, r, t] in boxes {
+    for &[l, b, r, t] in boxes {
         // A little margin: glyph boxes can be tight.
         let (l, b, r, t) = (l - 0.5, b - 0.5, r + 0.5, t + 0.5);
         let (x0, y0) = page.points_to_pixels(PdfPoints::new(l), PdfPoints::new(t), &config)?;
@@ -504,6 +511,76 @@ pub fn render_scan_only(pdfium: &Pdfium, path: &Path, index: usize, dpi: u32) ->
         }
     }
     render_gray(&page, dpi)
+}
+
+/// Which of the page's objects are printed line numbers (ADR-0107): text objects of digits
+/// only whose centre lies in one of `boxes`, the layout's line numbers (pixels at `DPI`,
+/// left, top, right, bottom), widened by half a box's height. Text inside form XObjects is
+/// not reached (not a top-level object).
+fn number_objects(page: &PdfPage, boxes: &[[f32; 4]]) -> Result<Vec<bool>> {
+    let config = render_config(page, DPI);
+    let text = page.text().ok();
+    let mut out = Vec::new();
+    for o in page.objects().iter() {
+        let hit = (|| {
+            let t = o.as_text_object()?;
+            let s = text
+                .as_ref()
+                .map_or_else(|| t.text(), |text| text.for_object(t));
+            let s = s.trim();
+            if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            let b = o.bounds().ok()?;
+            let (x0, y0) = page.points_to_pixels(b.left(), b.top(), &config).ok()?;
+            let (x1, y1) = page.points_to_pixels(b.right(), b.bottom(), &config).ok()?;
+            let (cx, cy) = ((x0 + x1) as f32 / 2.0, (y0 + y1) as f32 / 2.0);
+            boxes
+                .iter()
+                .any(|&[l, t, r, b]| {
+                    let m = (b - t) / 2.0;
+                    cx >= l - m && cx <= r + m && cy >= t - m && cy <= b + m
+                })
+                .then_some(())
+        })()
+        .is_some();
+        out.push(hit);
+    }
+    Ok(out)
+}
+
+/// Stencils of the printed line numbers on page `index` (ADR-0107): the text objects
+/// `number_objects` finds, drawn alone, as `text_masks` draws an overlay page's text.
+pub fn number_masks(
+    pdfium: &Pdfium,
+    path: &Path,
+    index: usize,
+    boxes: &[[f32; 4]],
+) -> Result<Vec<TextMask>> {
+    let doc = open(pdfium, path)?;
+    let mut page = doc.pages().get(index as i32)?;
+    page.set_content_regeneration_strategy(PdfPageContentRegenerationStrategy::Manual);
+    let numbers = number_objects(&page, boxes)?;
+    let mut found = Vec::new();
+    let objects = page.objects_mut();
+    for i in (0..objects.len()).rev() {
+        let Ok(o) = objects.get(i) else { continue };
+        match o.bounds() {
+            Ok(b) if numbers.get(i).copied().unwrap_or(false) => found.push([
+                b.left().value,
+                b.bottom().value,
+                b.right().value,
+                b.top().value,
+            ]),
+            _ => {
+                objects.remove_object_at_index(i)?;
+            }
+        }
+    }
+    if found.is_empty() {
+        return Ok(Vec::new());
+    }
+    stencils(&page, &found)
 }
 
 /// Visible text characters (not whitespace) and the area of the largest image (points²)

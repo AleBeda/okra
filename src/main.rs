@@ -69,6 +69,10 @@ struct Cli {
     /// costlier passes, slower) [default: fast].
     #[arg(long, value_enum, help_heading = "Terminal UI options")]
     preset: Option<pipeline::Preset>,
+    /// Take the line numbers (margin or gutter) out of the PDF's text, so a passage can be
+    /// selected and copied without them; born-digital PDFs are rewritten too (original kept).
+    #[arg(long, help_heading = "Terminal UI options")]
+    reorder_pdf: bool,
     /// Directory for the OCR'd PDF [default: the input file's folder]; relative paths are
     /// relative to each input file's folder (as for the next three).
     #[arg(long, value_name = "DIR", help_heading = "Terminal UI options")]
@@ -148,6 +152,10 @@ enum Command {
         /// slower) [default: fast].
         #[arg(long, value_enum)]
         preset: Option<pipeline::Preset>,
+        /// Take the line numbers (margin or gutter) out of the PDF's text, so a passage can be
+        /// selected and copied without them; born-digital PDFs are rewritten too.
+        #[arg(long)]
+        reorder_pdf: bool,
         /// Directory for the OCR'd PDF [default: the input file's folder]; relative paths are
         /// relative to each input file's folder (as for the next three).
         #[arg(long, value_name = "DIR")]
@@ -212,6 +220,10 @@ enum Command {
         /// slower) [default: fast].
         #[arg(long, value_enum)]
         preset: Option<pipeline::Preset>,
+        /// Take the line numbers (margin or gutter) out of the PDF's text, so a passage can be
+        /// selected and copied without them; born-digital PDFs are rewritten too.
+        #[arg(long)]
+        reorder_pdf: bool,
         /// Directory for the OCR'd PDF [default: the input file's folder]; relative paths are
         /// relative to each input file's folder (as for the next three).
         #[arg(long, value_name = "DIR")]
@@ -412,6 +424,9 @@ fn main() -> Result<()> {
             if let Some(p) = cli.preset {
                 session.preset = p;
             }
+            if cli.reorder_pdf {
+                session.reorder_pdf = true;
+            }
             if let Some(m) = cli.md_name {
                 session.md_name = m;
             }
@@ -449,6 +464,7 @@ fn main() -> Result<()> {
             mermaid,
             no_deskew,
             preset,
+            reorder_pdf,
             pdf_dir,
             originals_dir,
             txt_dir,
@@ -469,6 +485,7 @@ fn main() -> Result<()> {
             let (state, n) = (state.or(cli.state), n.or(cli.cores));
             let (mermaid, no_deskew) = (mermaid || cli.mermaid, no_deskew || cli.no_deskew);
             let preset = preset.or(cli.preset).unwrap_or_default();
+            let reorder_pdf = reorder_pdf || cli.reorder_pdf;
             let render = Render::start()?;
             match output {
                 Some(output) => {
@@ -489,6 +506,7 @@ fn main() -> Result<()> {
                         mermaid,
                         !no_deskew,
                         preset,
+                        reorder_pdf,
                         !no_progress,
                     )?
                 }
@@ -501,6 +519,7 @@ fn main() -> Result<()> {
                         mermaid,
                         deskew: !no_deskew,
                         preset,
+                        reorder_pdf,
                         dirs: outputs,
                     };
                     let (sched, events) =
@@ -660,6 +679,7 @@ fn main() -> Result<()> {
             mermaid,
             no_deskew,
             preset,
+            reorder_pdf,
             pdf_dir,
             originals_dir,
             txt_dir,
@@ -679,6 +699,7 @@ fn main() -> Result<()> {
             let (state, n) = (state.or(cli.state), n.or(cli.cores));
             let (mermaid, no_deskew) = (mermaid || cli.mermaid, no_deskew || cli.no_deskew);
             let preset = preset.or(cli.preset).unwrap_or_default();
+            let reorder_pdf = reorder_pdf || cli.reorder_pdf;
             let opts = job::Options {
                 language: lang_of(lang)?,
                 txt,
@@ -687,6 +708,7 @@ fn main() -> Result<()> {
                 mermaid,
                 deskew: !no_deskew,
                 preset,
+                reorder_pdf,
                 dirs: outputs,
             };
             let (sched, events) =
@@ -986,6 +1008,12 @@ fn report(summary: &Summary, seconds: Option<f32>, bars: &Bars) {
         summary.language.lang,
         summary.language.evidence.join("; ")
     ));
+    if summary.reordered_pages > 0 {
+        bars.println(&format!(
+            "  line numbers no longer text on {} born-digital pages (--reorder-pdf)",
+            summary.reordered_pages
+        ));
+    }
     if summary.overlay_pages > 0 {
         bars.println(&format!(
             "  {} pages with text drawn over an image (an edrex file's edits, a drawing's labels): merged with the OCR",
@@ -1021,6 +1049,7 @@ fn process_to(
     mermaid: bool,
     deskew: bool,
     preset: pipeline::Preset,
+    reorder_pdf: bool,
     show_progress: bool,
 ) -> Result<()> {
     let mut bars = Bars::new(show_progress);
@@ -1032,6 +1061,7 @@ fn process_to(
     plan.mermaid = mermaid;
     plan.deskew = deskew;
     plan.preset = preset;
+    plan.reorder_pdf = reorder_pdf;
     let planned = start.elapsed();
     let total = plan.info.pages();
     // Time per page, summed over the workers: in the OCR engines, and in all.

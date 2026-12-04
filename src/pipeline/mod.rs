@@ -44,6 +44,8 @@ pub struct Summary {
     /// Drawing sheets (ADR-0041) and flowcharts written as mermaid (ADR-0042).
     pub drawing_sheets: usize,
     pub flowcharts: usize,
+    /// Born-digital pages whose printed line numbers were made stencils (ADR-0107).
+    pub reordered_pages: usize,
     /// The document's kind and why (`kind`).
     pub kind: kind::Kind,
     pub kind_evidence: String,
@@ -102,6 +104,9 @@ pub struct Plan {
     pub sheet: deskew::Sheet,
     /// Speed or accuracy (ADR-0106).
     pub preset: Preset,
+    /// Line numbers no longer text in the PDF (ADR-0107): left out of the OCR text layer, and
+    /// on born-digital pages redrawn as stencils.
+    pub reorder_pdf: bool,
 }
 
 /// A scan with a text overlay (ADR-0037, ADR-0040). Its own text is redrawn as images and
@@ -178,6 +183,7 @@ pub fn plan(
         deskew: false,
         sheet,
         preset: Preset::Fast,
+        reorder_pdf: false,
     })
 }
 
@@ -795,48 +801,104 @@ fn margin_labels(
         return Ok(None);
     }
     starts.sort_by(f32::total_cmp);
-    let left = starts[starts.len() / 10];
-    if left < 120.0 {
-        return Ok(None);
-    }
     heights.sort_by(f32::total_cmp);
     let h = heights[heights.len() / 2];
-    // The strip reaches a few characters past the edge: a claim number at the edge itself
-    // (`44.` before indented text) is dropped by automatic segmentation too (EP13817261 A2,
-    // the last claim of a page). Only tokens starting within a character of the edge count.
-    let right = (left + 3.0 * h).min(image.width() as f32);
-    let strip = image::imageops::crop_imm(image, 0, 0, right as u32, image.height()).to_image();
-    let Some(read) = engines.recognize_block(lang, &strip, DPI)? else {
+    // The columns' left edges: groups of line starts (a gap of several lines' height between
+    // groups), each with enough lines. A two-column page has two: the second column's claim
+    // numbers stand in the gutter beside the line numbers, where automatic segmentation drops
+    // them too (EP 0 197 648 B1: claims 6–9 and the German claims, owner's review).
+    let mut groups: Vec<Vec<f32>> = Vec::new();
+    for &x in &starts {
+        match groups.last_mut() {
+            Some(g) if x - g.last().copied().unwrap_or(x) <= 8.0 * h => g.push(x),
+            _ => groups.push(vec![x]),
+        }
+    }
+    let edges: Vec<f32> = groups
+        .iter()
+        .filter(|g| g.len() >= 5)
+        .map(|g| g[g.len() / 10])
+        .collect();
+    let Some(&first) = edges.first() else {
         return Ok(None);
     };
-    let paragraphs: Vec<ocr::Paragraph> = read
-        .paragraphs
-        .into_iter()
-        .flat_map(|p| p.lines)
-        .filter_map(|l| {
-            let words: Vec<ocr::Word> = l
-                .words
+    let mut paragraphs: Vec<ocr::Paragraph> = Vec::new();
+    for (k, &left) in edges.iter().enumerate() {
+        // The first column's strip starts at the page edge (a margin of its own needed); a
+        // later column's strip takes in the gutter.
+        let x0 = if k == 0 {
+            if first < 120.0 {
+                continue;
+            }
+            0.0
+        } else {
+            (left - 8.0 * h).max(edges[k - 1] + h)
+        };
+        // The strip reaches a few characters past the edge: a claim number at the edge itself
+        // (`44.` before indented text) is dropped by automatic segmentation too (EP13817261
+        // A2, the last claim of a page). Only tokens starting within a character of the edge
+        // count.
+        let right = (left + 3.0 * h).min(image.width() as f32);
+        if right <= x0 + h {
+            continue;
+        }
+        let strip =
+            image::imageops::crop_imm(image, x0 as u32, 0, (right - x0) as u32, image.height())
+                .to_image();
+        let Some(read) = engines.recognize_block(lang, &strip, DPI)? else {
+            continue;
+        };
+        // The strip's line-number column, if it has one: three or more bare multiples of 5
+        // (`10`, `15`) in line. A label there is a line number read with a stop (`30` as
+        // `5.` beside a US grant's claim 9: US 12,800,000 B2).
+        let mut numbers: Vec<f32> = read
+            .paragraphs
+            .iter()
+            .flat_map(|p| &p.lines)
+            .flat_map(|l| &l.words)
+            .filter(|w| layout::linenum::value(w).is_some())
+            .map(|w| w.x0 + x0)
+            .collect();
+        numbers.sort_by(f32::total_cmp);
+        let column = numbers
+            .get(numbers.len() / 2)
+            .copied()
+            .filter(|&m| numbers.iter().filter(|&&x| (x - m).abs() < h).count() >= 3);
+        paragraphs.extend(
+            read.paragraphs
                 .into_iter()
-                .filter(|w| w.x0 < left + h)
-                .map(|mut w| {
-                    // `4,`: a claim number's full stop read as a comma.
-                    if let Some(n) = w.text.strip_suffix(',')
-                        && bare_number(n)
-                    {
-                        w.text = format!("{n}.");
-                    }
-                    if matches!(w.text.as_str(), "l." | "I.") {
-                        w.text = "1.".into();
-                    }
-                    w
-                })
-                .filter(|w| margin_label(&w.text) || bare_number(&w.text))
-                .collect();
-            (!words.is_empty()).then(|| ocr::Paragraph {
-                lines: vec![ocr::Line { words }],
-            })
-        })
-        .collect();
+                .flat_map(|p| p.lines)
+                .filter_map(|l| {
+                    let words: Vec<ocr::Word> = l
+                        .words
+                        .into_iter()
+                        .map(|mut w| {
+                            w.x0 += x0;
+                            w.x1 += x0;
+                            w
+                        })
+                        .filter(|w| w.x0 < left + h && (k == 0 || w.x0 > left - 6.0 * h))
+                        .map(|mut w| {
+                            // `4,`: a claim number's full stop read as a comma.
+                            if let Some(n) = w.text.strip_suffix(',')
+                                && bare_number(n)
+                            {
+                                w.text = format!("{n}.");
+                            }
+                            if matches!(w.text.as_str(), "l." | "I.") {
+                                w.text = "1.".into();
+                            }
+                            w
+                        })
+                        .filter(|w| margin_label(&w.text) || bare_number(&w.text))
+                        .filter(|w| column.is_none_or(|c| (w.x0 - c).abs() >= h))
+                        .collect();
+                    (!words.is_empty()).then(|| ocr::Paragraph {
+                        lines: vec![ocr::Line { words }],
+                    })
+                }),
+        );
+    }
     // A bare number (`36`, printed without its full stop) only aligned with labels: the
     // same column holds `35.` and `37.`; gutter line numbers (`5`, `10`) stand apart.
     let label_xs: Vec<f32> = paragraphs
@@ -1316,6 +1378,29 @@ pub fn chart_page(
     Ok(Some(f.to_mermaid()))
 }
 
+/// The born-digital pages' printed line numbers as stencils (index, stencils; ADR-0107).
+fn digital_numbers(plan: &Plan, pages: &[Page]) -> Result<Vec<(usize, Vec<raster::TextMask>)>> {
+    let mut numbered = Vec::new();
+    for (i, p) in pages.iter().enumerate() {
+        let Page::Digital(l) = p else { continue };
+        let boxes: Vec<[f32; 4]> = l
+            .removed
+            .iter()
+            .flat_map(|l| &l.words)
+            .filter(|w| !w.text.is_empty() && w.text.bytes().all(|b| b.is_ascii_digit()))
+            .map(|w| [w.x0, w.y0, w.x1, w.y1])
+            .collect();
+        if boxes.is_empty() {
+            continue;
+        }
+        let masks = Render::start()?.number_masks(&plan.path, i, boxes)?;
+        if !masks.is_empty() {
+            numbered.push((i, masks));
+        }
+    }
+    Ok(numbered)
+}
+
 /// Stage 3: the document-level pass (ADR-0017/0019/0027), the PDF with its text layer and
 /// the text outputs.
 pub fn assemble(
@@ -1360,7 +1445,7 @@ pub fn assemble(
         .filter_map(|(i, p)| match p {
             Page::Ocr(l, _, o, n) => Some((
                 i as u32 + 1,
-                l.to_page_text(),
+                l.to_page_text(!plan.reorder_pdf),
                 o.as_ref(),
                 n.as_deref(),
                 l.evidence.rotated,
@@ -1368,18 +1453,39 @@ pub fn assemble(
             Page::Digital(_) | Page::Extracted(_) => None,
         })
         .collect();
-    let layers: Vec<pdfwrite::Layer> = texts
+    let mut layers: Vec<pdfwrite::Layer> = texts
         .iter()
         .map(|(n, t, o, z, r)| pdfwrite::Layer {
             page: *n,
             text: t,
             marks: o.map_or(&[][..], |o| &o.marks[..]),
             masks: o.map_or(&[][..], |o| &o.masks[..]),
+            numbers: &[],
             page_image: z.map(|z| (&z.image, z.size)),
             rotate: *r,
         })
         .collect();
-    pdfwrite::write(&plan.path, &layers, output_pdf)?;
+    let ocr_pages = layers.len();
+    // `--reorder-pdf` (ADR-0107): born-digital pages' printed line numbers drawn as
+    // stencils, their text taken out.
+    let numbered = if plan.reorder_pdf {
+        digital_numbers(plan, &pages)?
+    } else {
+        Vec::new()
+    };
+    let empty = PageText::default();
+    for (index, masks) in &numbered {
+        layers.push(pdfwrite::Layer {
+            page: *index as u32 + 1,
+            text: &empty,
+            marks: &[],
+            masks: &[],
+            numbers: masks,
+            page_image: None,
+            rotate: 0,
+        });
+    }
+    let reordered_pages = pdfwrite::write(&plan.path, &layers, output_pdf)?;
 
     let contents: Vec<PageContent> = pages
         .iter()
@@ -1442,8 +1548,9 @@ pub fn assemble(
         .collect();
     Ok(Summary {
         pages: pages.len(),
-        ocr_pages: layers.len(),
-        born_digital_pages: pages.len() - layers.len(),
+        ocr_pages,
+        born_digital_pages: pages.len() - ocr_pages,
+        reordered_pages,
         overlay_pages: plan
             .info
             .kinds
