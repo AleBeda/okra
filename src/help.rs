@@ -126,7 +126,7 @@ macro_rules! help_os_patterns {
   okra/state.sqlite in ~/.local/share ($XDG_DATA_HOME), with okra.log next to
   it: per file the folder, when it was detected, started and finished, pages
   OCR'd or born-digital, dithering, language and the files written.
-- The folder chooser (o, Ctrl+O) needs zenity; without it, type the folder.
+- The folder chooser (Ctrl+O) needs zenity; without it, type the folder.
 "
     };
 }
@@ -257,7 +257,7 @@ pub const KEYS: &[(Option<&str>, &str)] = &[
         "add a directory or pattern (Tab completes; ~ = home, foo* · foo/* · foo/** inside foo · foo/**/ foo too)",
     ),
     (
-        Some("o"),
+        Some("^O"),
         "add a directory chosen in the system's folder browser",
     ),
     (
@@ -277,7 +277,7 @@ pub const KEYS: &[(Option<&str>, &str)] = &[
         Some("P O T M"),
         "where the OCR'd PDF, the originals, X.txt and the Markdown file go (empty: next to X.pdf)",
     ),
-    (None, "Directory field (a, o, e)"),
+    (None, "Directory field (a, ^O, e)"),
     (
         Some("← → Home End"),
         if cfg!(windows) {

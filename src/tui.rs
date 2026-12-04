@@ -678,8 +678,9 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
             edit.set(which.field(&mut v.settings));
             v.prompt = Some(Prompt::Dest { which, edit });
         }
-        // The system's folder chooser; its choice lands in the prompt to confirm.
-        KeyCode::Char('o') => {
+        // The system's folder chooser (Ctrl+O, owner; as in the add prompt); its choice lands
+        // in the prompt to confirm.
+        KeyCode::Char('o') if key.modifiers.contains(KeyModifiers::CONTROL) => {
             let picked = crate::browse::pick_folder(dirspec::home().as_deref());
             let text = match picked {
                 Ok(Some(p)) => p.display().to_string(),
@@ -1088,7 +1089,7 @@ pub fn draw(f: &mut Frame, v: &View) {
         Some(Prompt::Dest { .. }) => ("Enter ok (empty: the input file's folder; a relative path is relative to it) · Esc cancel · Tab complete · ^O browse".into(), true),
         None if !v.message.is_empty() => (v.message.clone(), false),
         None => (match v.focus {
-            Focus::Dirs => "? help · a add · o browse · e edit · x remove · K/J move · ←→ pan · D clear dirs · Q clear queue · L clear log · F forget · p pause · r resize · Tab pane · q quit",
+            Focus::Dirs => "? help · a add · ^O browse · e edit · x remove · K/J move · ←→ pan · D clear dirs · Q clear queue · L clear log · F forget · p pause · r resize · Tab pane · q quit",
             Focus::Queue | Focus::Log => "? help · ↑↓/PgUp/PgDn/Home/End scroll · ←→/shift-wheel pan · Q clear queue · L clear log · F forget · a add dir · p pause · r resize · Tab pane · q quit",
         }.into(), true),
     };

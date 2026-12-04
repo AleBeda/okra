@@ -8,6 +8,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - Formulas, Greek letters and symbol names in scans: lines Tesseract likely misread (`At2` for `Δt2`, `Arl` for `Ar1`, `0.5%(…)` for `0.5×(…)`, `3um` for `3μm`, NMR `/=8.42` for `J=8.42`) are read again with PaddleOCR and corrected word by word; ordinary words stay as read.
 - `okra compare` review page: key **4** records that the snippet is missing or doesn't show the place (counted apart, left out of the estimates); a progress bar at the top.
 
+
+### Changed
+- Terminal UI: the system's folder browser opens with **Ctrl+O** (was `o`), as in the add-folder field.
 ### Fixed
 - Words OCR ran together are split when the document itself writes them apart (`Accordingto`, `Forexample`, `ofthe`, `6is a diagram`), and `1s` is read as `is` where a word is meant.
 - A paragraph whose first line repeats at the top of several pages no longer loses that line (it was taken for a running header).
