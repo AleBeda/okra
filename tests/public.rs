@@ -5,21 +5,42 @@
 //! `OKRA_BLESS=1 cargo test --release --test public` rewrites the expected files; review the
 //! diff before committing. Needs the runtime files (`scripts/fetch-runtime.sh`).
 //!
-//! The expected files come from macOS on Apple silicon, where the comparison is exact. On
-//! other machines Tesseract's network computes with other SIMD instructions and reads a few
-//! characters differently (barcode noise, dot leaders), so there okra's markers and the
-//! mermaid charts must be the same and the words must agree to 99 % (ADR-0064). On Linux
-//! (experimental) a document's chart count may differ by one: a borderline drawing read
-//! slightly differently there passes or fails the chart test (ADR-0096).
+//! The expected files come from macOS on Apple silicon. On other machines Tesseract's network
+//! computes with other SIMD instructions and reads a few characters differently (barcode
+//! noise, dot leaders), so there okra's markers and the mermaid charts must be the same and
+//! the words must agree to 99 % (ADR-0064). On Apple silicon too a few words may differ since
+//! PaddleOCR re-reads symbol spots (ADR-0105): ONNX Runtime computes with each chip
+//! generation's own instructions (CI's runner is not the owner's M3), so there the words must
+//! agree to 99.9 %. On Linux (experimental) a document's chart count may differ by one: a
+//! borderline drawing read slightly differently there passes or fails the chart test
+//! (ADR-0096).
 
-/// The comparison is exact where the expected files were made.
-const EXACT: bool = cfg!(all(target_os = "macos", target_arch = "aarch64"));
-const MIN_WORD_F1: f64 = 0.99;
+/// Words that must agree where the expected files were made (Apple silicon), and elsewhere.
+const MIN_WORD_F1: f64 = if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+    0.999
+} else {
+    0.99
+};
 /// How far a document's number of mermaid charts may differ from the expected one.
 const CHART_SLACK: usize = if cfg!(target_os = "linux") { 1 } else { 0 };
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+
+/// The first words that differ, with a few around them: `expected … | got …`.
+fn first_difference(got: &str, expected: &str) -> String {
+    let (g, e): (Vec<&str>, Vec<&str>) = (
+        got.split_whitespace().collect(),
+        expected.split_whitespace().collect(),
+    );
+    let k = g
+        .iter()
+        .zip(&e)
+        .position(|(a, b)| a != b)
+        .unwrap_or(g.len().min(e.len()));
+    let around = |w: &[&str]| w[k.saturating_sub(4)..(k + 6).min(w.len())].join(" ");
+    format!("expected `{}` | got `{}`", around(&e), around(&g))
+}
 
 /// okra's markers in order (`[[page 3]]`, `[[claim 2]]` …) and the number of mermaid charts.
 fn structure(text: &str) -> (Vec<String>, usize) {
@@ -118,7 +139,7 @@ fn public_documents_match_their_expected_text() {
             let expected = std::fs::read_to_string(&expected_path)
                 .unwrap_or_else(|_| panic!("missing {}", expected_path.display()));
             let (got, expected) = (body(&got), body(&expected));
-            if !EXACT && got != expected {
+            if got != expected {
                 let f1 = word_f1(&got, &expected);
                 let (sg, se) = (structure(&got), structure(&expected));
                 if sg.1.abs_diff(se.1) > CHART_SLACK {
@@ -142,31 +163,9 @@ fn public_documents_match_their_expected_text() {
                     failures.push(format!("{stem}.{ext}: word F1 {f1:.4} < {MIN_WORD_F1}"));
                 }
                 eprintln!(
-                    "{stem}.{ext}: not identical (expected on this machine); word F1 {f1:.4}"
+                    "{stem}.{ext}: not identical; word F1 {f1:.4}; first difference: {}",
+                    first_difference(&got, &expected)
                 );
-                continue;
-            }
-            if got != expected {
-                let line = got
-                    .lines()
-                    .zip(expected.lines())
-                    .position(|(a, b)| a != b)
-                    .unwrap_or(got.lines().count().min(expected.lines().count()));
-                let show = |t: &str| {
-                    t.lines()
-                        .nth(line)
-                        .unwrap_or("(end)")
-                        .chars()
-                        .take(200)
-                        .collect::<String>()
-                };
-                failures.push(format!(
-                    "{stem}.{ext}: first difference at line {}\n  expected: {}\n  got:      {}\n  (output kept in {})",
-                    line + 2,
-                    show(&expected),
-                    show(&got),
-                    out.display()
-                ));
             }
         }
     }
