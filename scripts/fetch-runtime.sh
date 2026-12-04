@@ -23,8 +23,21 @@ fetch() { [[ -f $cache/tessdata/$1.traineddata ]] || curl -sSfL -o "$cache/tessd
 fetch eng tessdata; fetch deu tessdata_best; fetch fra tessdata_best
 # osd: script detection for the language decision (ADR-0021)
 fetch osd tessdata
+# Without tests/models (CI): PaddleOCR's Latin line model alone (8 MB), for the non-prose spots
+# (ADR-0105) every Latin document passes through; checked against packaging/runtime.sha256.
+models=tests/models
+if [[ ! -d $models ]]; then
+  models=$cache/models; mkdir -p "$models"
+  ms="https://www.modelscope.cn/api/v1/models/greatv/oar-ocr/repo?Revision=master&FilePath="
+  for f in latin_pp-ocrv5_mobile_rec.onnx ppocrv5_latin_dict.txt; do
+    [[ -f $models/$f ]] || curl -sSfL --retry 3 -o "$models/$f" "$ms$f"
+    want=$(tr -d '\r' < packaging/runtime.sha256 | awk -v f="models/$f" '$2 == f {print $1}')
+    got=$( (shasum -a 256 "$models/$f" 2>/dev/null || sha256sum "$models/$f") | cut -d' ' -f1)
+    [[ $got == "$want" ]] || { echo "checksum mismatch: $f" >&2; mv "$models/$f" "$models/$f.TO_BE_DELETED"; exit 1; }
+  done
+fi
 for d in target/debug target/release; do
   mkdir -p "$d"; cp "$cache/$(basename $lib)" "$d/"; rm -rf "$d/tessdata"; cp -R "$cache/tessdata" "$d/"
-  if [[ -d tests/models ]]; then ln -sfn "$PWD/tests/models" "$d/models"; fi
+  ln -sfn "$PWD/$models" "$d/models"
 done
 echo "runtime files installed in target/debug and target/release"

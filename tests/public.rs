@@ -5,22 +5,17 @@
 //! `OKRA_BLESS=1 cargo test --release --test public` rewrites the expected files; review the
 //! diff before committing. Needs the runtime files (`scripts/fetch-runtime.sh`).
 //!
-//! The expected files come from macOS on Apple silicon. On other machines Tesseract's network
-//! computes with other SIMD instructions and reads a few characters differently (barcode
-//! noise, dot leaders), so there okra's markers and the mermaid charts must be the same and
-//! the words must agree to 99 % (ADR-0064). On Apple silicon too a few words may differ since
-//! PaddleOCR re-reads symbol spots (ADR-0105): ONNX Runtime computes with each chip
-//! generation's own instructions (CI's runner is not the owner's M3), so there the words must
-//! agree to 99.9 %. On Linux (experimental) a document's chart count may differ by one: a
-//! borderline drawing read slightly differently there passes or fails the chart test
-//! (ADR-0096).
+//! The expected files come from macOS on Apple silicon, where the comparison is exact. On
+//! other machines Tesseract's network computes with other SIMD instructions and reads a few
+//! characters differently (barcode noise, dot leaders), so there okra's markers and the
+//! mermaid charts must be the same and the words must agree to 99 % (ADR-0064). On Linux
+//! (experimental) a document's chart count may differ by one: a borderline drawing read
+//! slightly differently there passes or fails the chart test (ADR-0096). Needs PaddleOCR's
+//! Latin line model for the non-prose spots (ADR-0105; `fetch-runtime.sh` gets it).
 
-/// Words that must agree where the expected files were made (Apple silicon), and elsewhere.
-const MIN_WORD_F1: f64 = if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-    0.999
-} else {
-    0.99
-};
+/// The comparison is exact where the expected files were made.
+const EXACT: bool = cfg!(all(target_os = "macos", target_arch = "aarch64"));
+const MIN_WORD_F1: f64 = 0.99;
 /// How far a document's number of mermaid charts may differ from the expected one.
 const CHART_SLACK: usize = if cfg!(target_os = "linux") { 1 } else { 0 };
 
@@ -151,7 +146,12 @@ fn public_documents_match_their_expected_text() {
             let expected = std::fs::read_to_string(&expected_path)
                 .unwrap_or_else(|_| panic!("missing {}", expected_path.display()));
             let (got, expected) = (body(&got), body(&expected));
-            if got != expected {
+            if got != expected && EXACT {
+                failures.push(format!(
+                    "{stem}.{ext}: not identical\n{}",
+                    differences(&got, &expected, 20)
+                ));
+            } else if got != expected {
                 let f1 = word_f1(&got, &expected);
                 let (sg, se) = (structure(&got), structure(&expected));
                 if sg.1.abs_diff(se.1) > CHART_SLACK {
