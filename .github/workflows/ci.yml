@@ -33,3 +33,7 @@ jobs:
       - run: scripts/fetch-runtime.sh
         shell: bash
       - run: cargo test
+      - name: Public set differences
+        if: always()
+        run: cat target/public-notes.txt || true
+        shell: bash

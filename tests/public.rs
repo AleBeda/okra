@@ -183,8 +183,9 @@ fn public_documents_match_their_expected_text() {
             }
         }
     }
-    // On GitHub the notes also go to the run's summary page, shown even when the test passes
-    // (a passing test's output is hidden from the log).
+    // The notes also go to `target/public-notes.txt` (CI prints it into the log) and on
+    // GitHub to the run's summary page: a passing test's output is hidden from the log.
+    let _ = std::fs::write("target/public-notes.txt", notes.join("\n"));
     if let Some(summary) = std::env::var_os("GITHUB_STEP_SUMMARY")
         && !notes.is_empty()
     {
