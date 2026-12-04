@@ -21,7 +21,7 @@ Patent work runs on PDFs that are hard to use as they come: scans without text, 
 3. First start:
    - **macOS:** files downloaded with a browser are quarantined, and macOS refuses to open unsigned programs. Remove the quarantine once, in the terminal: `xattr -dr com.apple.quarantine /path/to/the/okra/folder`.
    - **Windows:** if SmartScreen says it protected your PC, click *More info*, then *Run anyway* (or, before unzipping, right-click the zip → *Properties* → tick *Unblock*). On some PCs the first start takes several seconds while Windows checks the program.
-   - **Linux:** nothing to do. The folder chooser (`o` in the UI) uses `zenity`; without it, okra asks you to type the folder's path.
+   - **Linux:** nothing to do. The folder chooser (`Ctrl+O` in the UI) uses `zenity`; without it, okra asks you to type the folder's path.
 4. Start it from a terminal in that folder: `./okra` (macOS, Linux) or `okra` (Windows). A terminal window of at least 110 × 34 characters is best; okra asks for one and remembers the size. Windows Terminal ignores such requests: set *Launch size* in its profile settings (for example 120 × 40).
 
 To update, unzip the new version and use it instead; your settings and okra's memory of processed files stay where they are (see [Settings, state and log files](#settings-state-and-log-files)).
@@ -54,7 +54,7 @@ Press `a` to add a folder: type its path (`~` is your home folder, `Tab` complet
 
 ![Adding a directory: the path ~/Patents/Inbox typed in the directory field](manual/add-directory.svg)
 
-Or press `o` to pick a folder in the system's folder browser; its choice lands in the same field for you to confirm (`Esc` in the browser means "no folder after all").
+Or press `Ctrl+O` to pick a folder in the system's folder browser; its choice lands in the same field for you to confirm (`Esc` in the browser means "no folder after all").
 
 okra then watches the folder: every PDF already in it that okra hasn't processed is queued, and new ones are queued as they arrive, once they stop changing (a file still being copied or downloaded is left until it is complete). Only the folder itself is watched, not its subfolders; for those, see [Folder patterns](#folder-patterns).
 
@@ -143,6 +143,7 @@ Two text files can be written for each PDF; `t` and `m` switch them on and off:
   - the **claim tree**: which claim depends on which, drawn from the claim texts;
   - **flowcharts and block diagrams** on drawing sheets, redrawn as charts: boxes with their numbers and texts, arrows, Yes/No labels. This is a machine reading of a drawing: simple charts on clean scans usually come out right, complex ones may be partial. Each chart starts with a comment saying so; check important charts against the drawing.
 - **`w` — deskew.** On by default: scanned pages are straightened, their dark borders cropped, and laid out on US Letter (US documents) or A4. Off: pages stay as scanned (OCR still runs).
+- **`s` — preset.** `fast` (the default) for everyday transcription, for instance to give the text to a language model; `accurate` for archiving, where accuracy matters more than time: it adds passes that cost more (today, formulas, Greek letters and symbol names are read again with a larger recognition model). Every improvement that costs about 1 % of time or less runs in both.
 - **`l` — language.** `auto` (detected per document, checked per page), or one language for every file: when you know all files are, say, German, this saves a little time and avoids rare mistakes on mixed documents.
 
 ## Clearing the queue and the log, forgetting files
@@ -186,6 +187,7 @@ The options match the UI's settings, for that run only (the settings file keeps 
 | `--md-name md\|md.txt\|_md.txt` | Markdown file name |
 | `--mermaid` | Mermaid charts |
 | `--no-deskew` | deskew off |
+| `--preset fast\|accurate` | preset |
 | `--pdf-dir`, `--originals-dir`, `--txt-dir`, `--md-dir DIR` | where the files go |
 | `--dir DIR` (UI only, repeatable) | watched folders for this session |
 
