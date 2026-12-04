@@ -199,15 +199,15 @@ pub fn tokens(side: &Cleaned) -> Vec<Token> {
     out
 }
 
-/// `[0012]`, `(0012)`, `【0012】`.
-fn is_paragraph_number(w: &str) -> bool {
+/// `[0012]`, `(0012)`, `【0012】`, and five digits (`[00395]`, newer EP publications).
+pub(super) fn is_paragraph_number(w: &str) -> bool {
     let w = w.trim_end_matches([',', '.', ':']);
     let inner = w
         .strip_prefix('[')
         .and_then(|x| x.strip_suffix(']'))
         .or_else(|| w.strip_prefix('(').and_then(|x| x.strip_suffix(')')))
         .or_else(|| w.strip_prefix('【').and_then(|x| x.strip_suffix('】')));
-    inner.is_some_and(|x| x.len() == 4 && x.chars().all(|c| c.is_ascii_digit()))
+    inner.is_some_and(|x| (4..=5).contains(&x.len()) && x.chars().all(|c| c.is_ascii_digit()))
 }
 
 /// CJK text has no spaces: each CJK character is a word of its own.

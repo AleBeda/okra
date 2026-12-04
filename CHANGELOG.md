@@ -2,6 +2,10 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+### Fixed
+- `okra compare`: five-digit paragraph numbers (`[00395]`, newer EP publications) are measured as structure, not counted as differences (they made up most differences, and most review verdicts, on such a publication).
+
 ## [0.8.1] — 2026-12-04
 ### Added
 - `okra compare` (experimental): sets okra's text of a document against another text of it — a patent office's text layer in its PDF, the office's XML (EPO, USPTO, WIPO, OPS full text), a plain text or another okra output — without taking either as right. It lists the differences with page and context and sums them up: claims set by set and paragraph numbers on each side (gaps, doubles, order), page furniture and margin line numbers left in, agreement and differences by kind (`--summary`, `--html` for a page with charts). `--review` writes a page to judge the differences against snippets of the scan, one key each, estimating each side's errors; decisions are saved and loaded again, and `--decisions` adds them to the summary (or re-checks the decided spots in a newer okra output). `--errors` lists the first text's errors by cause (`l→i`, `ü→ii` …), `--pairs` reports several documents together. See the manual's "Comparing okra with another text".

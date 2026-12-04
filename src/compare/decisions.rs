@@ -154,9 +154,10 @@ pub fn load(path: &std::path::Path, c: &Comparison) -> Result<Review> {
     })
 }
 
-/// Keys of a reading's words (as the alignment compares them).
+/// Keys of a reading's words, as the alignment compares them (paragraph numbers left out).
 fn keys(s: &str) -> Vec<String> {
     s.split_whitespace()
+        .filter(|w| !super::align::is_paragraph_number(w))
         .map(super::align::key)
         .filter(|k| !k.is_empty())
         .collect()

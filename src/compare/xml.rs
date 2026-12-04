@@ -68,10 +68,13 @@ pub fn text(xml: &str) -> Result<String> {
                         in_par = true;
                         if name == "p"
                             && section == Section::Description
-                            && let Some(n) =
-                                attr(&e, "num").and_then(|n| n.trim().parse::<u32>().ok())
+                            && let Some(n) = attr(&e, "num").map(|n| n.trim().to_string())
+                            && !n.is_empty()
+                            && n.chars().all(|c| c.is_ascii_digit())
                         {
-                            current.push_str(&format!("[{n:04}] "));
+                            // As the office numbers it: `0012`, or five digits `00395`.
+                            let n = if n.len() < 4 { format!("{n:0>4}") } else { n };
+                            current.push_str(&format!("[{n}] "));
                         }
                     }
                     "claim" if section == Section::Claims => {

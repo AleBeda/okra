@@ -48,7 +48,7 @@ pub fn measure(side: &Side) -> Structure {
     }
 }
 
-/// Paragraph numbers: four digits in brackets, parentheses or lenticular brackets at the
+/// Paragraph numbers: four or five digits in brackets, parentheses or lenticular brackets at the
 /// start of a line, where a paragraph begins (`(1990)` in a citation is no paragraph number).
 pub fn paragraph_numbers(text: &str) -> Vec<u32> {
     let mut out = Vec::new();
@@ -61,12 +61,12 @@ pub fn paragraph_numbers(text: &str) -> Vec<u32> {
             Some('【') => '】',
             _ => continue,
         };
-        let digits: String = c.clone().take(4).collect();
-        // In parentheses only with a leading zero: `(1302), the DPS displays` is a reference
-        // numeral at a line start, `(0012)` a paragraph number.
-        if digits.len() == 4
-            && digits.chars().all(|d| d.is_ascii_digit())
-            && c.nth(4) == Some(close)
+        // Four or five digits (`[00395]` in newer EP publications); in parentheses only with
+        // a leading zero: `(1302), the DPS displays` is a reference numeral at a line start,
+        // `(0012)` a paragraph number.
+        let digits: String = c.clone().take_while(|d| d.is_ascii_digit()).collect();
+        if (4..=5).contains(&digits.len())
+            && c.nth(digits.len()) == Some(close)
             && (close != ')' || digits.starts_with('0'))
         {
             out.push(digits.parse().unwrap());
@@ -251,9 +251,9 @@ mod tests {
     fn paragraph_numbers_in_three_bracket_styles() {
         assert_eq!(
             paragraph_numbers(
-                "[0001] a\n(0002) b\n【0003】 c (1990)\n[12345]\n(001)\n`[0004]` d\n(1302), the DPS"
+                "[0001] a\n(0002) b\n【0003】 c (1990)\n[123456]\n(001)\n`[0004]` d\n(1302), the DPS\n[00005] e"
             ),
-            vec![1, 2, 3, 4]
+            vec![1, 2, 3, 4, 5]
         );
     }
 
