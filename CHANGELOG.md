@@ -3,10 +3,12 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.9.0] — 2026-12-04
 ### Added
-- `--preset fast | accurate` (also key **s** in the terminal UI and `preset` in the settings): `fast` (the default) for everyday transcription, `accurate` for archiving, with costlier passes.
+- `--preset fast | accurate` (also key **p** in the terminal UI and `preset` in the settings): `fast` (the default) for everyday transcription, `accurate` for archiving, with costlier passes.
 - Formulas, Greek letters and symbol names in scans: lines Tesseract likely misread (`At2` for `Δt2`, `Arl` for `Ar1`, `0.5%(…)` for `0.5×(…)`, `3um` for `3μm`, NMR `/=8.42` for `J=8.42`) are read again with PaddleOCR and corrected word by word; ordinary words stay as read.
-- `--reorder-pdf` (also key **b** in the terminal UI and `reorder_pdf` in the settings; off by default): the line numbers in a PDF's margin or gutter are no longer text, so a passage can be highlighted and copied without them, in every viewer (macOS Preview included). They look the same. Applies to born-digital PDFs too, which are then rewritten (the original is kept as `X.ORIG.pdf`).
+- `--reorder-pdf` (also key **r** in the terminal UI and `reorder_pdf` in the settings; off by default): the line numbers in a PDF's margin or gutter are no longer text, so a passage can be highlighted and copied without them, in every viewer (macOS Preview included). They look the same. Applies to born-digital PDFs too, which are then rewritten (the original is kept as `X.ORIG.pdf`).
 - `[[embodiment N]]` in the text files: where the description explains an explicitly numbered embodiment in detail (`Embodiment 2`, `第2実施形態`, `实施例3`, `실시예 4`), at its headline or its first mention after the list of drawings; mentions elsewhere are not marked.
 - Numbering check: paragraph and claim numbers missing, doubled or out of order are reported after each patent document (`check the text: …`) and in the log. Before that, okra looks for a missing number between its neighbours and starts the paragraph or claim there.
 - `okra compare` review page: key **4** records that the snippet is missing or doesn't show the place (counted apart, left out of the estimates); a progress bar at the top.
