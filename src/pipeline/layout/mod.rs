@@ -715,6 +715,48 @@ fn rule_margins(pages: &mut [Option<&mut PageLayout>]) {
     }
 }
 
+/// Whether line `i` of a block is part of a paragraph running on rather than a running line:
+/// at the top, a line with words, at least half as wide as the block's next line, which
+/// follows at normal line spacing and starts in lowercase (the sentence goes on); at the bottom, the line itself starts in lowercase right under the
+/// block's line before it.
+fn runs_on(lines: &[Line], i: usize, top: bool) -> bool {
+    let extent = |l: &Line| {
+        let y0 = l.words.iter().map(|w| w.y0).fold(f32::MAX, f32::min);
+        let y1 = l.words.iter().map(|w| w.y1).fold(f32::MIN, f32::max);
+        (y0, y1)
+    };
+    // Starts with a lowercase word of two letters or more (a stray mark read as `o` is none).
+    let lower = |l: &Line| {
+        l.words.first().is_some_and(|w| {
+            let letters: Vec<char> = w.text.chars().filter(|c| c.is_alphabetic()).collect();
+            letters.len() >= 2 && letters[0].is_lowercase()
+        })
+    };
+    let close = |upper: &Line, under: &Line| {
+        let (a0, a1) = extent(upper);
+        let (b0, _) = extent(under);
+        b0 - a1 < (a1 - a0).max(1.0)
+    };
+    // A paragraph's line has words and runs across the column; a page number (`59`) or a
+    // short header above a sentence continued from the previous page doesn't.
+    let width = |l: &Line| {
+        let x0 = l.words.iter().map(|w| w.x0).fold(f32::MAX, f32::min);
+        let x1 = l.words.iter().map(|w| w.x1).fold(f32::MIN, f32::max);
+        (x1 - x0).max(0.0)
+    };
+    let wordy = |l: &Line| l.text().chars().filter(|c| c.is_alphabetic()).count() >= 3;
+    if top {
+        lines.get(i + 1).is_some_and(|next| {
+            lower(next)
+                && close(&lines[i], next)
+                && wordy(&lines[i])
+                && width(&lines[i]) * 2.0 >= width(next)
+        })
+    } else {
+        i > 0 && lower(&lines[i]) && close(&lines[i - 1], &lines[i])
+    }
+}
+
 /// Share of the page height, at the top and the bottom, where running lines are looked for.
 const RUNNING_BAND: f32 = 0.15;
 
@@ -758,6 +800,10 @@ fn running_lines(pages: &mut [Option<&mut PageLayout>]) {
                     crate::pipeline::patent::claims::leading_number(&l.body[b].lines[i].text())
                         .is_none()
                 })
+                // Nor a line of a paragraph running on: a page beginning `With reference to
+                // the first aspect, in some implementations of the first aspect, the` three
+                // times lost that line from the paragraph (owner's review, EP description).
+                .filter(|&(b, i, t)| !runs_on(&l.body[b].lines, i, t))
                 .map(|(b, i, t)| (b, i, t, running::key(&l.body[b].lines[i].text())))
                 .filter(|(.., k)| {
                     k.chars().filter(|c| c.is_alphabetic()).count() >= 3

@@ -44,13 +44,15 @@ pub struct Recheck {
     pub not_found: usize,
 }
 
-/// Verdict counts: first right, second right, both wrong, can't tell.
+/// Verdict counts: first right, second right, both wrong, can't tell, snippet not useful
+/// (missing, or not showing the place: left out of the estimates like can't tell).
 #[derive(Default, Clone, Copy, Debug, PartialEq)]
 pub struct Counts {
     pub first: usize,
     pub second: usize,
     pub both: usize,
     pub unsure: usize,
+    pub bad_snippet: usize,
 }
 
 impl Counts {
@@ -116,6 +118,7 @@ pub fn load(path: &std::path::Path, c: &Comparison) -> Result<Review> {
             "first" => c.first += 1,
             "second" => c.second += 1,
             "both_wrong" => c.both += 1,
+            "bad_snippet" => c.bad_snippet += 1,
             _ => c.unsure += 1,
         };
         slot(&mut counts);
@@ -132,7 +135,9 @@ pub fn load(path: &std::path::Path, c: &Comparison) -> Result<Review> {
         .enumerate()
         .map(|(i, k)| (*k, per[i], totals[i]))
         .collect();
-    let exhaustive = same && counts.decided() + counts.unsure >= diffs.len() && !diffs.is_empty();
+    let exhaustive = same
+        && counts.decided() + counts.unsure + counts.bad_snippet >= diffs.len()
+        && !diffs.is_empty();
     let verdicts = if same {
         file.decisions
             .iter()
@@ -396,6 +401,7 @@ mod tests {
             second,
             both: 0,
             unsure: 0,
+            bad_snippet: 0,
         };
         let by_kind = vec![(Kind::Character, c(8, 2), 100), (Kind::Word, c(2, 8), 20)];
         let e = estimate(&by_kind, c(10, 10), Counts::first_wrong, 120);

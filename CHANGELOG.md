@@ -3,7 +3,13 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- `okra compare` review page: key **4** records that the snippet is missing or doesn't show the place (counted apart, left out of the estimates); a progress bar at the top.
+
 ### Fixed
+- Words OCR ran together are split when the document itself writes them apart (`Accordingto`, `Forexample`, `ofthe`, `6is a diagram`), and `1s` is read as `is` where a word is meant.
+- A paragraph whose first line repeats at the top of several pages no longer loses that line (it was taken for a running header).
+- `okra compare`: review snippets are found again where paragraph numbers or line-end hyphens stood in the way, show whole lines of the text column, and outline the difference in red (also where okra repaired the word, or has no text there).
 - `okra compare`: five-digit paragraph numbers (`[00395]`, newer EP publications) are measured as structure, not counted as differences (they made up most differences, and most review verdicts, on such a publication).
 
 ## [0.8.1] — 2026-12-04

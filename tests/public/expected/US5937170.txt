@@ -1,4 +1,4 @@
-<!-- US5937170.pdf as text, by okra 0.8.0. [[page N]] marks where printed page N begins and [[col. N]] where printed column N begins; paragraphs and hyphenated words run on across them. [[drawing sheet N/M]] is a drawing sheet: its figures ([[FIG. N]]), its reference signs with the terms the description gives them, and its other words. [[claim N]] marks where claim N begins. [[claim tree]] before a claim set gives its dependencies (`1 ← 2, 3` means claims 2 and 3 refer back to claim 1; a claim never right of an arrow is independent). -->
+<!-- US5937170.pdf as text, by okra 0.8.1. [[page N]] marks where printed page N begins and [[col. N]] where printed column N begins; paragraphs and hyphenated words run on across them. [[drawing sheet N/M]] is a drawing sheet: its figures ([[FIG. N]]), its reference signs with the terms the description gives them, and its other words. [[claim N]] marks where claim N begins. [[claim tree]] before a claim set gives its dependencies (`1 ← 2, 3` means claims 2 and 3 refer back to claim 1; a claim never right of an arrow is independent). -->
 
 [[page 1]] AR YO0 D0 Ol
 
@@ -209,7 +209,7 @@ As a function of the one command set determination, the bridge driver translates
 
 This translation can be understood with reference to FIG. 3, which shows processor-assertable address space LAS divided into four segments, L.00, LO1, L.10, and .11, where the two numerical parts of a reference correspond to the two most significant bits for processor-assertable addresses in a segment. If there is to be no swizzling or snooping, the peripheral-accessible address range is translated to the corresponding range of segment 1.00. If there is to be no swizzling but snooping is enabled, the peripheral-accessible address range is translated to a corresponding range of segment LO1. If there is to be swizzling but no snooping, the translation is to a range of segment L.10. In the present case, there is swizzling and snooping, so the translation is to the corresponding range of segment L11.
 
-The processor-assertable address range, rather than the original peripheral-accessible address range, is conveyed to the SCSI driver, which in turn conveys it to SCSI controller SCS, at step S4. SCSI controller SCS assumes control of PCI bus BUS, in accordance with the latter’s protocol, and originates a data transfer indicating address range 1100010 ... 0to 1100100 . . . O to bridge circuit BDG, at step S5.
+The processor-assertable address range, rather than the original peripheral-accessible address range, is conveyed to the SCSI driver, which in turn conveys it to SCSI controller SCS, at step S4. SCSI controller SCS assumes control of PCI bus BUS, in accordance with the latter’s protocol, and originates a data transfer indicating address range 1100010 ... 0 to 1100100 . . . O to bridge circuit BDG, at step S5.
 
 Communications bridge BDG receives the origination information at its interface INF. Detection function DET extracts the processor-assertable address range from the original information. Mapping function MAP maps the logical address range to the product space of the peripheral-accessible addresses and the command set, at step S6.
 
@@ -274,7 +274,7 @@ b) having a communications bridge select a peripheral-accessible address range a
 
 c) completing said data transfer by accessing said peripheral-accessible address range and executing said data operation.
 
-[[claim 6]] 6. Amethod as recited in claim 5 further comprising a step of, before step a), having said microprocessor program said communications bridge to determine said function.
+[[claim 6]] 6. A method as recited in claim 5 further comprising a step of, before step a), having said microprocessor program said communications bridge to determine said function.
 
 [[claim 7]] 7. A method as recited in claim 5 wherein said set of data operations collectively include swizzling and not swizzling.
 

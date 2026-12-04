@@ -302,6 +302,7 @@ fn totals(rows: &[Row]) -> Totals {
             t.counts.second += c.second;
             t.counts.both += c.both;
             t.counts.unsure += c.unsure;
+            t.counts.bad_snippet += c.bad_snippet;
             t.errors[0] += e1;
             t.errors[1] += e2;
         }

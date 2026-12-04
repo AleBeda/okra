@@ -404,6 +404,8 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
         .map(|l| l.text())
         .collect();
     let counts = fixups::word_counts(lines.iter().map(String::as_str));
+    // Word pairs written side by side: the evidence for splitting words OCR ran together.
+    let pairs = crate::pipeline::repair::runtogether::pair_counts(lines.iter().map(String::as_str));
     // Monospace marks code unless the document is set mostly in it (decided once).
     let mono_code = code::mono_marks_code(
         pages
@@ -434,6 +436,10 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
             let joined = dehyphenate_keeping(&text, |stem, next| {
                 fixups::keep_hyphen(&counts, stem, next, by_halves)
             });
+            let english = crate::pipeline::lang::latin_language(&joined)
+                == Some(crate::pipeline::lang::Lang::Eng);
+            let joined =
+                crate::pipeline::repair::runtogether::repair(&joined, &counts, &pairs, english);
             out.push(Paragraph {
                 text: joined.split_whitespace().collect::<Vec<_>>().join(" "),
                 markers: std::mem::take(markers),

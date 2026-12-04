@@ -147,12 +147,13 @@ pub fn summary(c: &Comparison) -> String {
         let k = r.counts;
         let _ = writeln!(
             s,
-            "    {} decided: first right {}, second right {}, both wrong {}; can't tell {}",
+            "    {} decided: first right {}, second right {}, both wrong {}; can't tell {}, snippet not useful {}",
             k.decided(),
             k.first,
             k.second,
             k.both,
-            k.unsure
+            k.unsure,
+            k.bad_snippet
         );
         for (name, e) in [("first", &r.first), ("second", &r.second)] {
             let _ = writeln!(

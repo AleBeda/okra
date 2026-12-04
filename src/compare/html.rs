@@ -189,7 +189,7 @@ pub fn page(c: &Comparison) -> String {
         let _ = write!(
             s,
             "<h2>Review</h2><p class=\"sub\">{} differences decided against the scan{}: first right {}, \
-             second right {}, both wrong {}; can't tell {}.</p>",
+             second right {}, both wrong {}; can't tell {}; snippet not useful {}.</p>",
             k.decided(),
             if r.exhaustive {
                 " (all of them: the counts are exact)"
@@ -199,7 +199,8 @@ pub fn page(c: &Comparison) -> String {
             k.first,
             k.second,
             k.both,
-            k.unsure
+            k.unsure,
+            k.bad_snippet
         );
         let row = |name: &str, e: &super::decisions::Estimate, color: &str| {
             format!(

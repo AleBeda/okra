@@ -1,7 +1,7 @@
 //! The review page (`okra compare --review FILE`, PLAN item 14 step 3): a random sample of
 //! the differences, each with both readings and the snippet of the scan where it is, to be
 //! settled one key at a time (1: first right, 2: second right, 3: both wrong, 0: can't
-//! tell). The page keeps the tally and estimates each side's share of errors among the
+//! tell, 4: the snippet is missing or doesn't show the place: counted apart, owner). The page keeps the tally and estimates each side's share of errors among the
 //! differences (95 % Wilson interval) and extrapolates it to all of them, so a hundred
 //! keystrokes measure two transcriptions without a source of truth. Decisions stay in the
 //! browser (localStorage) and can be saved as JSON. Self-contained: snippets are embedded.
@@ -58,11 +58,8 @@ pub fn page(c: &Comparison, scan: Option<Scan>, sample: Option<usize>) -> Result
         let doc = raster::open(pdfium, path)?;
         let mut words = Vec::new();
         for (p, page) in doc.pages().iter().enumerate() {
-            for (w, b) in raster::text_words(&page, DPI)? {
-                let k = key(&w);
-                if !k.is_empty() {
-                    words.push((p, k, b));
-                }
+            for (w, b) in layer_words(raster::text_words(&page, DPI)?) {
+                words.push((p, key(&w), b));
             }
         }
         let mut by_key: HashMap<String, Vec<usize>> = HashMap::new();
@@ -164,6 +161,58 @@ pub fn fingerprint(c: &Comparison) -> String {
     h.finalize().to_hex()[..16].to_string()
 }
 
+/// A page's text-layer words as the comparison sees them: paragraph numbers left out (the
+/// comparison leaves them out too), a word hyphenated at a line end joined again (`pos-`
+/// `sible`), words without a key dropped.
+fn layer_words(raw: Vec<(String, [f32; 4])>) -> Vec<(String, [f32; 4])> {
+    let mut out: Vec<(String, [f32; 4])> = Vec::new();
+    let mut i = 0;
+    while i < raw.len() {
+        let (w, b) = &raw[i];
+        if super::align::is_paragraph_number(w) || key(w).is_empty() {
+            i += 1;
+            continue;
+        }
+        if w.ends_with('-')
+            && w.len() > 2
+            && let Some((next, nb)) = raw.get(i + 1)
+            && next.chars().next().is_some_and(|c| c.is_lowercase())
+            && nb[1] > b[3] - 2.0
+        {
+            // On the next line: the box is the first piece's (the snippet centres on it).
+            out.push((format!("{}{next}", &w[..w.len() - 1]), *b));
+            i += 2;
+            continue;
+        }
+        out.push((w.clone(), *b));
+        i += 1;
+    }
+    out
+}
+
+/// The wanted words walked along the layer from `start`, a stray word on either side skipped:
+/// for each wanted word the layer word it matched, if any.
+fn walk(layer: &Layer, start: usize, want: &[&str]) -> Vec<Option<usize>> {
+    let w = &layer.words;
+    let mut out = vec![None; want.len()];
+    let (mut i, mut j) = (0, start);
+    while i < want.len() && j < w.len() {
+        if w[j].1 == want[i] {
+            out[i] = Some(j);
+            i += 1;
+            j += 1;
+        } else if w.get(j + 1).is_some_and(|x| x.1 == want[i]) {
+            j += 1; // a stray word in the layer
+        } else if want.get(i + 1).is_some_and(|k| w[j].1 == *k) {
+            i += 1; // a word the layer lacks
+        } else {
+            i += 1;
+            j += 1;
+        }
+    }
+    out
+}
+
 /// `k` of `n` indices, in a random order that is the same on every run.
 fn pick(n: usize, k: usize) -> Vec<usize> {
     let mut v: Vec<usize> = (0..n).collect();
@@ -178,9 +227,8 @@ fn pick(n: usize, k: usize) -> Vec<usize> {
     v
 }
 
-/// Where a difference is on the scan: (page, box of the differing words if this side has
-/// any, box to centre the snippet on: those words, or the word where the other side's text
-/// would go). The side's words before, in and after the difference (six on each side) are
+/// Where a difference is on the scan: (page, box to outline: the differing words, or where
+/// the other side's text would go, box to show: the context's whole lines). The side's words before, in and after the difference (six on each side) are
 /// looked up in the layer, on the `expected` page when known (patent text repeats its
 /// phrases: `said storage device`); the window agreeing on most of them wins, if at least
 /// three in five agree.
@@ -207,11 +255,7 @@ fn locate(
             if !tried.insert(start) || expected.is_some_and(|p| layer.words[pos].0 != p) {
                 continue;
             }
-            let score = want
-                .iter()
-                .enumerate()
-                .filter(|(i, k)| layer.words.get(start + i).is_some_and(|x| x.1 == **k))
-                .count();
+            let score = walk(layer, start, &want).iter().flatten().count();
             if best.is_none_or(|b| score > b.1) {
                 best = Some((start, score));
             }
@@ -243,29 +287,73 @@ fn locate(
         }
         u
     };
-    let mid = start + (r.start - from)..start + (r.end - from);
-    let outline = if mid.is_empty() {
-        None
-    } else {
-        union(mid.clone())
+    // The layer words matched to the difference's own words, and to its neighbours.
+    let at = walk(layer, start, &want);
+    let (m0, m1) = (r.start - from, r.end - from);
+    let on_page = |i: &usize| layer.words[*i].0 == page;
+    let mid: Vec<usize> = at[m0..m1]
+        .iter()
+        .flatten()
+        .copied()
+        .filter(on_page)
+        .collect();
+    let before = at[..m0].iter().flatten().copied().filter(on_page).max();
+    let after = at[m1..].iter().flatten().copied().filter(on_page).min();
+    // What to outline: the difference's own words; where okra's text has words its PDF layer
+    // lacks (a repaired word) or none (text only on the other side), the layer's words
+    // between the neighbours; with nothing between, a marker right after the word before.
+    let outline = match (mid.iter().min(), mid.iter().max(), before, after) {
+        (Some(&lo), Some(&hi), ..) => union(lo..hi + 1),
+        (_, _, Some(b), Some(a)) if a > b + 1 => union(b + 1..a),
+        (_, _, Some(b), _) => layer
+            .words
+            .get(b)
+            .map(|w| [w.2[2] + 2.0, w.2[1], w.2[2] + 8.0, w.2[3]]),
+        (_, _, None, Some(a)) => layer
+            .words
+            .get(a)
+            .map(|w| [w.2[0] - 8.0, w.2[1], w.2[0] - 2.0, w.2[3]]),
+        _ => None,
     };
-    let focus = outline
-        .or_else(|| union(mid.start..mid.start + 1))
-        .or_else(|| union(mid.start.saturating_sub(1)..mid.start))
-        .or_else(|| union(start..start + want.len()))?;
-    Some((page, outline, focus))
+    // What to show: the context's lines, the width of the text column.
+    let context: Vec<usize> = at.iter().flatten().copied().filter(on_page).collect();
+    let lines = union(*context.iter().min()?..*context.iter().max()? + 1)?;
+    let lines = match outline {
+        Some(o) => [
+            lines[0].min(o[0]),
+            lines[1].min(o[1]),
+            lines[2].max(o[2]),
+            lines[3].max(o[3]),
+        ],
+        None => lines,
+    };
+    let (y0, y1) = (lines[1] - 40.0, lines[3] + 40.0);
+    let column = layer
+        .words
+        .iter()
+        .filter(|w| w.0 == page && (w.2[1] + w.2[3]) / 2.0 > y0 && (w.2[1] + w.2[3]) / 2.0 < y1)
+        .fold(lines, |c, w| {
+            [c[0].min(w.2[0]), c[1], c[2].max(w.2[2]), c[3]]
+        });
+    Some((page, outline, [column[0], y0, column[2], y1]))
 }
 
-/// The snippet: about five lines around the focus and half a column to each side (owner:
-/// enough context to judge), the differing words outlined, as a PNG data URL.
-fn snippet(page: &GrayImage, outline: Option<[f32; 4]>, focus: [f32; 4]) -> Result<String> {
+/// The snippet: the context's whole lines, the width of the text column, with a margin (owner:
+/// the whole sentence to judge; a long passage is cut to 12 lines around the outline), the
+/// difference outlined in red, as a PNG data URL.
+fn snippet(page: &GrayImage, outline: Option<[f32; 4]>, view: [f32; 4]) -> Result<String> {
     let (w, h) = page.dimensions();
-    // A long passage: its first lines only.
-    let f = [focus[0], focus[1], focus[2], focus[3].min(focus[1] + 90.0)];
-    let x0 = (f[0] - 450.0).max(0.0) as u32;
-    let y0 = (f[1] - 80.0).max(0.0) as u32;
-    let x1 = ((f[2] + 450.0) as u32).min(w).min(x0 + 1300);
-    let y1 = ((f[3] + 80.0) as u32).min(h).max(y0 + 1);
+    let max_h = 480.0;
+    let (mut top, mut bottom) = (view[1], view[3]);
+    if bottom - top > max_h {
+        let centre = outline.map_or(top + max_h / 2.0, |o| (o[1] + o[3]) / 2.0);
+        top = (centre - max_h / 2.0).max(view[1]);
+        bottom = top + max_h;
+    }
+    let x0 = (view[0] - 20.0).max(0.0) as u32;
+    let y0 = top.max(0.0) as u32;
+    let x1 = ((view[2] + 20.0) as u32).min(w);
+    let y1 = (bottom as u32).min(h).max(y0 + 1);
     let crop = image::imageops::crop_imm(page, x0, y0, x1.max(x0 + 1) - x0, y1 - y0).to_image();
     let mut rgb: RgbImage = image::DynamicImage::ImageLuma8(crop).to_rgb8();
     if let Some(o) = outline {
@@ -282,11 +370,11 @@ fn snippet(page: &GrayImage, outline: Option<[f32; 4]>, focus: [f32; 4]) -> Resu
     Ok(format!("data:image/png;base64,{}", base64(&png)))
 }
 
-/// A 2-pixel orange outline.
+/// A 3-pixel red outline.
 fn rect(img: &mut RgbImage, x0: u32, y0: u32, x1: u32, y1: u32) {
     let (w, h) = img.dimensions();
-    let c = Rgb([244, 114, 48]);
-    for t in 0..2 {
+    let c = Rgb([220, 30, 30]);
+    for t in 0..3 {
         for x in x0..x1.min(w) {
             for y in [y0 + t, y1.saturating_sub(t)] {
                 if y < h {
@@ -364,6 +452,9 @@ body { margin:0; }
 .wrap { max-width: 980px; margin: 0 auto; }
 h1 { font-size:20px; margin:0 0 2px; } .sub { color:var(--text-secondary); margin:0 0 16px; font-size:14px; }
 .card { background:var(--surface-2); border-radius:10px; padding:16px 18px; }
+.progress { display:flex; align-items:center; gap:12px; margin:0 0 14px; font-size:13px; color:var(--text-secondary); }
+.progress .track { flex:1; height:8px; border-radius:4px; background:var(--grid); overflow:hidden; }
+.progress .fill { height:100%; width:0; border-radius:4px; background:var(--series-1); transition: width .2s; }
 .meta { color:var(--text-secondary); font-size:13px; margin-bottom:10px; }
 .snip { background:#fff; border-radius:6px; padding:6px; text-align:center; margin-bottom:14px; }
 .snip img { max-width:100%; }
@@ -379,7 +470,7 @@ button { font:inherit; padding:8px 14px; border-radius:8px; border:1px solid var
 button:hover { border-color: var(--text-secondary); }
 button.on { outline: 2px solid var(--series-1); }
 kbd { font-family: ui-monospace, Menlo, monospace; font-size:12px; color:var(--text-secondary); margin-right:6px; }
-.tally { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-top:20px; }
+.tally { display:grid; grid-template-columns:repeat(5,1fr); gap:10px; margin-top:20px; }
 .t { background:var(--surface-2); border-radius:8px; padding:10px 12px; }
 .t .v { font-size:22px; font-weight:600; } .t .l { font-size:13px; color:var(--text-secondary); }
 .est { margin-top:14px; font-size:14px; }
@@ -390,6 +481,7 @@ kbd { font-family: ui-monospace, Menlo, monospace; font-size:12px; color:var(--t
 <h1>okra review</h1>
 <p class="sub"><span class="sw" style="background:var(--series-1)"></span>first: %FIRST% &nbsp;
 <span class="sw" style="background:var(--series-2)"></span>second: %SECOND% &nbsp;·&nbsp; %HOW%</p>
+<div class="progress"><div class="track"><div class="fill" id="bar"></div></div><span id="barlabel">0 of 0 decided</span></div>
 <div class="card">
   <div class="meta" id="meta"></div>
   <div class="snip" id="snip"></div>
@@ -400,6 +492,7 @@ kbd { font-family: ui-monospace, Menlo, monospace; font-size:12px; color:var(--t
     <button data-v="2"><kbd>2</kbd>second is right</button>
     <button data-v="3"><kbd>3</kbd>both wrong</button>
     <button data-v="0"><kbd>0</kbd>can't tell</button>
+    <button data-v="4"><kbd>4</kbd>snippet missing or not useful</button>
     <button id="back"><kbd>←</kbd>back</button>
   </div>
 </div>
@@ -408,6 +501,7 @@ kbd { font-family: ui-monospace, Menlo, monospace; font-size:12px; color:var(--t
   <div class="t"><div class="v" id="c2">0</div><div class="l">second right</div></div>
   <div class="t"><div class="v" id="c3">0</div><div class="l">both wrong</div></div>
   <div class="t"><div class="v" id="c0">0</div><div class="l">can't tell</div></div>
+  <div class="t"><div class="v" id="c4">0</div><div class="l">snippet not useful</div></div>
 </div>
 <div class="est" id="est"></div>
 <div class="foot"><button id="save">Save decisions (JSON)</button>
@@ -434,10 +528,13 @@ function show() {
   tally();
 }
 function tally() {
-  const c = {"0":0,"1":0,"2":0,"3":0}; for (const k in dec) c[dec[k]]++;
-  for (const v of ["0","1","2","3"]) $("c"+v).textContent = c[v];
+  const c = {"0":0,"1":0,"2":0,"3":0,"4":0}; for (const k in dec) c[dec[k]]++;
+  for (const v of ["0","1","2","3","4"]) $("c"+v).textContent = c[v];
   const n = c["1"] + c["2"] + c["3"];
-  $("prog").textContent = Object.keys(dec).length + " of " + ITEMS.length + " decided";
+  const done = ITEMS.filter(it => it.n in dec).length;
+  $("prog").textContent = done + " of " + ITEMS.length + " decided";
+  $("bar").style.width = (ITEMS.length ? 100 * done / ITEMS.length : 0) + "%";
+  $("barlabel").textContent = done + " of " + ITEMS.length + " decided (" + (ITEMS.length ? Math.round(100 * done / ITEMS.length) : 0) + " %)";
   if (!n) { $("est").innerHTML = ""; return; }
   const line = (name, k, color) => { const [p, lo, hi] = wilson(k, n);
     return "<div><b>" + name + "</b> wrong in " + Math.round(100*p) + " % of the differences (95 %: " + Math.round(100*lo) + "–" + Math.round(100*hi) +
@@ -449,10 +546,10 @@ function decide(v) { if (!ITEMS.length) return; dec[ITEMS[at].n] = v; localStora
   if (at < ITEMS.length - 1) at++; show(); }
 document.querySelectorAll("button[data-v]").forEach(b => b.onclick = () => decide(b.dataset.v));
 $("back").onclick = () => { if (at > 0) at--; show(); };
-document.addEventListener("keydown", e => { if (["0","1","2","3"].includes(e.key)) decide(e.key);
+document.addEventListener("keydown", e => { if (["0","1","2","3","4"].includes(e.key)) decide(e.key);
   else if (e.key === "ArrowLeft" || e.key === "Backspace") { if (at > 0) at--; show(); }
   else if (e.key === "ArrowRight") { if (at < ITEMS.length - 1) at++; show(); } });
-const NAMES = {"0":"cant_tell","1":"first","2":"second","3":"both_wrong"};
+const NAMES = {"0":"cant_tell","1":"first","2":"second","3":"both_wrong","4":"bad_snippet"};
 $("save").onclick = () => {
   const byN = {}; for (const it of ITEMS) byN[it.n] = it;
   // Readings and context too: they identify the spot in a later comparison (another okra
@@ -488,6 +585,20 @@ mod tests {
             decisions_name("EP78300185NWB1.XML"),
             "EP78300185NWB1-xml.decisions.json"
         );
+    }
+
+    #[test]
+    fn layer_words_join_hyphens_and_drop_paragraph_numbers() {
+        let b = |y: f32| [0.0, y, 10.0, y + 10.0];
+        let raw = vec![
+            ("[00034]".to_string(), b(0.0)),
+            ("a".to_string(), b(0.0)),
+            ("pos-".to_string(), b(0.0)),
+            ("sible".to_string(), b(14.0)),
+            ("way".to_string(), b(14.0)),
+        ];
+        let w: Vec<String> = layer_words(raw).into_iter().map(|x| x.0).collect();
+        assert_eq!(w, ["a", "possible", "way"]);
     }
 
     #[test]
