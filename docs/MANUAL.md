@@ -42,7 +42,7 @@ From top to bottom:
 - **Settings**: the current settings, each with the key that changes it (in bold: its value).
 - **The key line**: the keys you can press now.
 
-**Moving around.** `Tab` moves the focus from pane to pane (Directories → Queue → Log); the focused pane has a coloured border. In it, `↑` `↓` `PgUp` `PgDn` `Home` `End` (or the mouse wheel) scroll; in Directories they select a folder. Long lines can be panned sideways with `←` `→` or Shift+wheel; `Tab` brings the pane back to its left edge. `r` enters resize mode, where the arrow keys move the dividers between the panes (`Esc` when done). `?` opens the full help:
+**Moving around.** `Tab` moves the focus from pane to pane (Directories → Queue → Log); the focused pane has a coloured border. In it, `↑` `↓` `PgUp` `PgDn` `Home` `End` (or the mouse wheel) scroll; in Directories they select a folder. Long lines can be panned sideways with `←` `→` or Shift+wheel; `Tab` brings the pane back to its left edge. `R` enters resize mode, where the arrow keys move the dividers between the panes (`Esc` when done). `?` opens the full help:
 
 ![The help overlay over the terminal UI, listing what okra does and every key](manual/help.svg)
 
@@ -72,7 +72,7 @@ For each file okra:
 
 In the queue, each file shows its pages done out of its pages (`57/81`) with a bar; a file not yet started shows `(waiting)` until okra has looked at it. The *All work* bar and the ETA cover everything queued; the ETA learns from the pages done (scanned Latin pages, Asian pages and born-digital pages each at their own speed).
 
-`p` pauses: running pages finish, no new ones start; `p` again resumes. Quitting with `q` stops at once; unfinished files are picked up again at the next start.
+`Space` pauses: running pages finish, no new ones start; `Space` again resumes. Quitting with `q` stops at once; unfinished files are picked up again at the next start.
 
 ![Paused: the header says paused](manual/paused.svg)
 
@@ -133,17 +133,18 @@ Two text files can be written for each PDF; `t` and `m` switch them on and off:
 
 `n` chooses the Markdown file's name: `X.md`, `X.md.txt` or `X_md.txt`. The content is the same; the `.txt` endings help where a tool or a web upload accepts only `.txt` files, or where `.md` files would open in an app you don't want. `X.md.txt` keeps both hints; `X_md.txt` suits tools that are confused by two dots.
 
-**Where the files go.** By default everything goes next to `X.pdf`, and the original into an `ORIGINALS` folder there. With the focus on Directories, `P` `O` `T` `M` set a directory for the OCR'd PDF, the originals, `X.txt` and the Markdown file. A relative directory (`text`) is relative to each file's folder; an absolute one (`~/Patents/Text`) collects the files of all folders. Leave the field empty for "next to `X.pdf`".
+**Where the files go.** By default everything goes next to `X.pdf`, and the original into an `ORIGINALS` folder there. `P` `O` `T` `M` set a directory for the OCR'd PDF, the originals, `X.txt` and the Markdown file. A relative directory (`text`) is relative to each file's folder; an absolute one (`~/Patents/Text`) collects the files of all folders. Leave the field empty for "next to `X.pdf`".
 
 **One file for many** (`okra stitch`, command line only): several text or Markdown files in one collection file, for tools that accept few uploads; see [The command line](#the-command-line).
 
 ## Mermaid charts and other options
 
-- **`g` — Mermaid charts.** With this on, the text files get charts written in [Mermaid](https://mermaid.js.org/), which GitHub, many editors and AI tools draw as diagrams:
+- **`c` — Mermaid charts.** With this on, the text files get charts written in [Mermaid](https://mermaid.js.org/), which GitHub, many editors and AI tools draw as diagrams:
   - the **claim tree**: which claim depends on which, drawn from the claim texts;
   - **flowcharts and block diagrams** on drawing sheets, redrawn as charts: boxes with their numbers and texts, arrows, Yes/No labels. This is a machine reading of a drawing: simple charts on clean scans usually come out right, complex ones may be partial. Each chart starts with a comment saying so; check important charts against the drawing.
-- **`w` — deskew.** On by default: scanned pages are straightened, their dark borders cropped, and laid out on US Letter (US documents) or A4. Off: pages stay as scanned (OCR still runs).
-- **`s` — preset.** `fast` (the default) for everyday transcription, for instance to give the text to a language model; `accurate` for archiving, where accuracy matters more than time: it adds passes that cost more (today, formulas, Greek letters and symbol names are read again with a larger recognition model). Every improvement that costs about 1 % of time or less runs in both.
+- **`d` — deskew.** On by default: scanned pages are straightened, their dark borders cropped, and laid out on US Letter (US documents) or A4. Off: pages stay as scanned (OCR still runs).
+- **`p` — preset.** `fast` (the default) for everyday transcription, for instance to give the text to a language model; `accurate` for archiving, where accuracy matters more than time: it adds passes that cost more (today, formulas, Greek letters and symbol names are read again with a larger recognition model). Every improvement that costs about 1 % of time or less runs in both.
+- **`r` — reorder PDF.** Off by default. On: the line numbers okra finds in the margin or between the columns are no longer text in the PDF, so you can highlight or copy a passage without them, in any viewer (macOS Preview included). The page still shows the same digits; paragraph and claim numbers stay with their text. This applies to born-digital PDFs too, which okra otherwise leaves untouched: with this on, a born-digital PDF with line numbers is rewritten, and its original kept in `ORIGINALS` as for scans.
 - **`l` — language.** `auto` (detected per document, checked per page), or one language for every file: when you know all files are, say, German, this saves a little time and avoids rare mistakes on mixed documents.
 
 ## Clearing the queue and the log, forgetting files
@@ -188,6 +189,7 @@ The options match the UI's settings, for that run only (the settings file keeps 
 | `--mermaid` | Mermaid charts |
 | `--no-deskew` | deskew off |
 | `--preset fast\|accurate` | preset |
+| `--reorder-pdf` | reorder PDF on |
 | `--pdf-dir`, `--originals-dir`, `--txt-dir`, `--md-dir DIR` | where the files go |
 | `--dir DIR` (UI only, repeatable) | watched folders for this session |
 

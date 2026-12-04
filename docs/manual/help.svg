@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1023.99994" height="628" viewBox="0 0 1023.99994 628" font-family="SF Mono, Menlo, Consolas, 'DejaVu Sans Mono', monospace" font-size="14">
 <rect width="100%" height="100%" rx="6" fill="#1e2127"/>
-<text x="8.0" y="21.5" fill="#d7dae0" font-weight="bold" textLength="1008.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> okra 0.7.4 (built 2026-12-02 11:07:09 UTC) · running · cores 12 · ETA 0:04:20                                          </text>
+<text x="8.0" y="21.5" fill="#d7dae0" font-weight="bold" textLength="1008.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> okra 0.8.1 (built 2026-12-04 11:16:47 UTC) · running · cores 12 · ETA 0:04:20                                          </text>
 <text x="8.0" y="39.5" fill="#56b6c2" textLength="403.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┌ Directories (priority) ──────────────────────┐</text>
 <text x="411.2" y="39.5" fill="#d7dae0" textLength="604.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┌ Queue (4) ───────────────────────────────────────────────────────────┐</text>
 <text x="8.0" y="57.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <rect x="16.4" y="44.0" width="126.0" height="18" fill="#d7dae0"/>
 <text x="16.4" y="57.5" fill="#1e2127" textLength="126.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">1 /Users/you/Pa</text>
-<text x="142.4" y="57.5" fill="#56b6c2" textLength="739.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┌ okra 0.7.4 (built 2026-12-02 11:07:09 UTC) · help · Esc close ───────────────────────┐</text>
+<text x="142.4" y="57.5" fill="#56b6c2" textLength="739.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┌ okra 0.8.1 (built 2026-12-04 11:16:47 UTC) · help · Esc close ───────────────────────┐</text>
 <text x="881.6" y="57.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">               │</text>
 <text x="8.0" y="75.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="16.4" y="75.5" fill="#d7dae0" textLength="126.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">2 /Users/you/Pa</text>
@@ -68,101 +68,104 @@
 <text x="150.8" y="273.5" fill="#d7dae0" textLength="722.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">               (X.txt and X.md are settings: either, both or none)                    </text>
 <text x="873.2" y="273.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">║</text>
 <text x="881.6" y="273.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">               │</text>
-<text x="8.0" y="291.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
-<text x="142.4" y="291.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="8.0" y="291.5" fill="#56b6c2" textLength="142.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">└───────────────│</text>
 <text x="873.2" y="291.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">║</text>
-<text x="881.6" y="291.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">               │</text>
-<text x="8.0" y="309.5" fill="#56b6c2" textLength="142.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">└───────────────│</text>
+<text x="881.6" y="291.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">───────────────┘</text>
+<text x="8.0" y="309.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┌ All work ─────</text>
+<text x="142.4" y="309.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="150.8" y="309.5" fill="#d7dae0" textLength="722.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Languages: English, German, French (Tesseract); Chinese, Japanese, Korean            </text>
 <text x="873.2" y="309.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">║</text>
-<text x="881.6" y="309.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">───────────────┘</text>
-<text x="8.0" y="327.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┌ All work ─────</text>
+<text x="881.6" y="309.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">───────────────┐</text>
+<text x="8.0" y="327.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│███████████████</text>
 <text x="142.4" y="327.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="150.8" y="327.5" fill="#d7dae0" textLength="722.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> (PaddleOCR). The language is detected per document from the file name, the           </text>
 <text x="873.2" y="327.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">║</text>
-<text x="881.6" y="327.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">───────────────┐</text>
-<text x="8.0" y="345.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│███████████████</text>
+<text x="881.6" y="327.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">               │</text>
+<text x="8.0" y="345.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">└───────────────</text>
 <text x="142.4" y="345.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="150.8" y="345.5" fill="#d7dae0" textLength="722.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> script and the text, and checked per page; or set one language for all files.        </text>
 <text x="873.2" y="345.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">║</text>
-<text x="881.6" y="345.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">               │</text>
-<text x="8.0" y="363.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">└───────────────</text>
+<text x="881.6" y="345.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">───────────────┘</text>
+<text x="8.0" y="363.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┌ Log (5) ──────</text>
 <text x="142.4" y="363.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="873.2" y="363.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">║</text>
-<text x="881.6" y="363.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">───────────────┘</text>
-<text x="8.0" y="381.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┌ Log (5) ──────</text>
+<text x="881.6" y="363.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">───────────────┐</text>
+<text x="8.0" y="381.5" fill="#d7dae0" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="16.4" y="381.5" fill="#e5c07b" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">done     </text>
+<text x="92.0" y="381.5" fill="#d7dae0" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">US8867</text>
 <text x="142.4" y="381.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="150.8" y="381.5" fill="#d7dae0" textLength="722.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> The terminal UI (okra without a command) watches folders: new PDFs are               </text>
 <text x="873.2" y="381.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">║</text>
-<text x="881.6" y="381.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">───────────────┐</text>
+<text x="881.6" y="381.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">867847.ORIG.pdf│</text>
 <text x="8.0" y="399.5" fill="#d7dae0" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="16.4" y="399.5" fill="#e5c07b" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">done     </text>
-<text x="92.0" y="399.5" fill="#d7dae0" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">US8867</text>
+<text x="92.0" y="399.5" fill="#d7dae0" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">WO2024</text>
 <text x="142.4" y="399.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="150.8" y="399.5" fill="#d7dae0" textLength="722.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> processed once they stop changing; the first folder has priority. Pages of a         </text>
 <text x="873.2" y="399.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">║</text>
-<text x="881.6" y="399.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">867847.ORIG.pdf│</text>
+<text x="881.6" y="399.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">x/ORIGINALS/WO2│</text>
 <text x="8.0" y="417.5" fill="#d7dae0" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="16.4" y="417.5" fill="#e5c07b" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">done     </text>
-<text x="92.0" y="417.5" fill="#d7dae0" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">WO2024</text>
+<text x="92.0" y="417.5" fill="#d7dae0" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">JP7698</text>
 <text x="142.4" y="417.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="150.8" y="417.5" fill="#d7dae0" textLength="722.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> file are OCR'd in parallel on the cores allowed.                                     </text>
 <text x="873.2" y="417.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">║</text>
-<text x="881.6" y="417.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">x/ORIGINALS/WO2│</text>
+<text x="881.6" y="417.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">P7698797B2.ORIG│</text>
 <text x="8.0" y="435.5" fill="#d7dae0" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="16.4" y="435.5" fill="#e5c07b" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">done     </text>
-<text x="92.0" y="435.5" fill="#d7dae0" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">JP7698</text>
+<text x="92.0" y="435.5" fill="#d7dae0" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">XP_558</text>
 <text x="142.4" y="435.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="873.2" y="435.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">║</text>
-<text x="881.6" y="435.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">P7698797B2.ORIG│</text>
+<text x="881.6" y="435.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">               │</text>
 <text x="8.0" y="453.5" fill="#d7dae0" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
-<text x="16.4" y="453.5" fill="#e5c07b" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">done     </text>
-<text x="92.0" y="453.5" fill="#d7dae0" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">XP_558</text>
+<text x="16.4" y="453.5" fill="#e5c07b" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">skip     </text>
+<text x="92.0" y="453.5" fill="#d7dae0" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">US5913</text>
 <text x="142.4" y="453.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="159.2" y="453.5" fill="#d7dae0" font-weight="bold" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Keys</text>
 <text x="873.2" y="453.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">║</text>
 <text x="881.6" y="453.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">               │</text>
-<text x="8.0" y="471.5" fill="#d7dae0" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
-<text x="16.4" y="471.5" fill="#e5c07b" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">skip     </text>
-<text x="92.0" y="471.5" fill="#d7dae0" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">US5913</text>
+<text x="8.0" y="471.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│               </text>
 <text x="142.4" y="471.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="159.2" y="471.5" fill="#d7dae0" font-style="italic" textLength="92.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Everywhere</text>
 <text x="873.2" y="471.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">║</text>
 <text x="881.6" y="471.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">               │</text>
-<text x="8.0" y="489.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│               </text>
+<text x="8.0" y="489.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">└───────────────</text>
 <text x="142.4" y="489.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="184.4" y="489.5" fill="#56b6c2" font-weight="bold" textLength="201.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">?                       </text>
 <text x="386.0" y="489.5" fill="#d7dae0" textLength="487.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">this help (↑↓ PgUp/PgDn scroll, Esc close)                </text>
 <text x="873.2" y="489.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">║</text>
-<text x="881.6" y="489.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">               │</text>
-<text x="8.0" y="507.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">└───────────────</text>
+<text x="881.6" y="489.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">───────────────┘</text>
+<text x="8.0" y="507.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┌ Settings ─────</text>
 <text x="142.4" y="507.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="184.4" y="507.5" fill="#56b6c2" font-weight="bold" textLength="201.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Tab                     </text>
 <text x="386.0" y="507.5" fill="#d7dae0" textLength="487.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">next pane: Directories, Queue, Log                        </text>
 <text x="873.2" y="507.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">║</text>
-<text x="881.6" y="507.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">───────────────┘</text>
-<text x="8.0" y="525.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┌ Settings ─────</text>
+<text x="881.6" y="507.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">───────────────┐</text>
+<text x="8.0" y="525.5" fill="#d7dae0" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
+<text x="24.8" y="525.5" fill="#56b6c2" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">l</text>
+<text x="33.2" y="525.5" fill="#d7dae0" textLength="84.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> language </text>
+<text x="117.2" y="525.5" fill="#d7dae0" font-weight="bold" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">aut</text>
 <text x="142.4" y="525.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="184.4" y="525.5" fill="#56b6c2" font-weight="bold" textLength="201.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">↑↓ PgUp PgDn Home End   </text>
 <text x="386.0" y="525.5" fill="#d7dae0" textLength="487.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">scroll the pane (Directories: select); the mouse wheel to </text>
 <text x="873.2" y="525.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">║</text>
-<text x="881.6" y="525.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">───────────────┐</text>
+<text x="881.6" y="525.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">               │</text>
 <text x="8.0" y="543.5" fill="#d7dae0" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
-<text x="24.8" y="543.5" fill="#56b6c2" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">l</text>
-<text x="33.2" y="543.5" fill="#d7dae0" textLength="84.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> language </text>
-<text x="117.2" y="543.5" fill="#d7dae0" font-weight="bold" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">aut</text>
+<text x="24.8" y="543.5" fill="#56b6c2" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">d</text>
+<text x="33.2" y="543.5" fill="#d7dae0" textLength="67.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> deskew </text>
+<text x="100.4" y="543.5" fill="#d7dae0" font-weight="bold" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">on</text>
+<text x="117.2" y="543.5" fill="#d7dae0" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> · </text>
 <text x="142.4" y="543.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="184.4" y="543.5" fill="#56b6c2" font-weight="bold" textLength="201.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">← → ⇧+wheel             </text>
 <text x="386.0" y="543.5" fill="#d7dae0" textLength="487.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">pan the pane sideways for long lines (Tab: back to the le </text>
 <text x="873.2" y="543.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">║</text>
-<text x="890.0" y="543.5" fill="#d7dae0" font-weight="bold" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">12</text>
-<text x="906.8" y="543.5" fill="#d7dae0" textLength="109.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">            │</text>
+<text x="881.6" y="543.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">               │</text>
 <text x="8.0" y="561.5" fill="#d7dae0" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
 <text x="24.8" y="561.5" fill="#56b6c2" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">P</text>
 <text x="33.2" y="561.5" fill="#d7dae0" textLength="67.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> PDF to </text>
 <text x="100.4" y="561.5" fill="#d7dae0" font-weight="bold" textLength="42.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">(inpu</text>
 <text x="142.4" y="561.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
-<text x="184.4" y="561.5" fill="#56b6c2" font-weight="bold" textLength="201.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">p                       </text>
+<text x="184.4" y="561.5" fill="#56b6c2" font-weight="bold" textLength="201.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Space                   </text>
 <text x="386.0" y="561.5" fill="#d7dae0" textLength="487.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">pause / resume                                            </text>
 <text x="873.2" y="561.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">▼</text>
 <text x="881.6" y="561.5" fill="#d7dae0" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">               │</text>
