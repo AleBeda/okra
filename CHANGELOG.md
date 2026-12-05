@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.10.0] — 2026-12-06
 ### Added
 - Per-file log (`--log summary|detail`, settings key **g**): `X.okra.log` for each PDF in a `LOGS` folder (`--log-dir`, key **G**), with the pages, language, the paragraphs, claims, embodiments, tables and formulas found, the numbering check, the outputs and the times; *detail* adds each page's drawing sheet and charts (boxes, arrows, complete or which boxes are in doubt). `okra.log` gets the summary for every file.
 
