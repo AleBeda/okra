@@ -1,4 +1,4 @@
-<!-- FR_3147484_A1.pdf as text, by okra 0.8.1. [[page N]] marks where printed page N begins ([[cover page N]]: unnumbered front pages; the PDF page number where none is printed); paragraphs and hyphenated words run on across them. [[drawing sheet N/M]] is a drawing sheet: its figures ([[FIG. N]]), its reference signs with the terms the description gives them, and its other words. [[claim N]] marks where claim N begins. [[claim tree]] before a claim set gives its dependencies (`1 ← 2, 3` means claims 2 and 3 refer back to claim 1; a claim never right of an arrow is independent). [[formula (N)]] marks a display formula (numbered N if printed): its line(s) are as read, so symbols, sub- and superscripts, fractions and roots may be missing or wrong; check the PDF. -->
+<!-- FR_3147484_A1.pdf as text, by okra 0.9.0. [[page N]] marks where printed page N begins ([[cover page N]]: unnumbered front pages; the PDF page number where none is printed); paragraphs and hyphenated words run on across them. [[drawing sheet N/M]] is a drawing sheet: its figures ([[FIG. N]]), its reference signs with the terms the description gives them, and its other words. [[claim N]] marks where claim N begins. [[claim tree]] before a claim set gives its dependencies (`1 ← 2, 3` means claims 2 and 3 refer back to claim 1; a claim never right of an arrow is independent). [[formula (N)]] marks a display formula (numbered N if printed): its line(s) are as read, so symbols, sub- and superscripts, fractions and roots may be missing or wrong; check the PDF. -->
 
 [[cover page 1]] FR 3 147 484 - A1
 
@@ -218,9 +218,7 @@ Tableau 2. Estimation de la variation de l'espacement atomique Références
 
 [[page 13]] [Tableaux3]
 
-1 M. Paluszek, D. Avirovik, Y. Zhou, S. Kundu, A. Chopra, R. Montague, S. Priya, Compos. Magnétoélectriques, 2015, 297-327. 2 K. Malleron, À. Gensbittel, H. Talleb, Z. Ren, Microelectronics Journal Volume 88, June 2019, 184-189 3 Xianfeng Liang, Huaihao Chen, and Nian X., SunMater 9, 2021 041114 4 _ |Scott A. Mathews, Joseph Prestigiacomo., Journ. Of Magnetism and Magnetic Mat. 566, 2023, 170314 5 Ioan Alexandru Ivan, Joël Agnus, Pierre Lambert. Sensors and Actuators A-Physical, 177, 2012, 37-47 6 |Y. Zhou, S. Chul Yang, D. J. Apo, D. Maurya, S. Priya, Appl. Phys. Lett.2012, 101, 232905 7 F. Yang, Y. M. Wen, P. Li, M. Zheng, L. X. Bian, Sensors and Actuators À : Physical2008, 141, 129 8 _ |Wang Yuea,, Jiang Yi-jian, Optical Materials 23, 2003, 403—408 9 J. G. Wan, Z. Y. Li, Y. Wang, M. Zeng, G. H. Wang, J.-M. Liu, Appl. Phys. Lett.2005, 86, 202504 10 |Yan, Y. K., Y. Zhou, and S. Priya. 2013. “Giant Self-Biased Magnetoelectric Coupling in Co-fired Textured Layered Composites.” Applied Physics Letters 102 (5):052907. doi: 10.1063/1.4791685. 11 |Orpita Saha; Erik Andersen; Shad Roundy Wireless Power Transfer by Self-biased Magnetoelectric Laminate for Biomedical Implants, 2021/EEE 20th International Conference on Micro and Nanotechnology for Power Generation and
-
-Energy Conversion Applications (PowerMEMS) p.36
+1 M. Paluszek, D. Avirovik, Y. Zhou, S. Kundu, A. Chopra, R. Montague, S. Priya, Compos. Magnétoélectriques, 2015, 297-327. 2 K. Malleron, À. Gensbittel, H. Talleb, Z. Ren, Microelectronics Journal Volume 88, June 2019, 184-189 3 Xianfeng Liang, Huaihao Chen, and Nian X., SunMater 9, 2021 041114 4 _ |Scott A. Mathews, Joseph Prestigiacomo., Journ. Of Magnetism and Magnetic Mat. 566, 2023, 170314 5 Ioan Alexandru Ivan, Joël Agnus, Pierre Lambert. Sensors and Actuators A-Physical, 177, 2012, 37-47 6 |Y. Zhou, S. Chul Yang, D. J. Apo, D. Maurya, S. Priya, Appl. Phys. Lett.2012, 101, 232905 7 F. Yang, Y. M. Wen, P. Li, M. Zheng, L. X. Bian, Sensors and Actuators À : Physical2008, 141, 129 8 _ |Wang Yuea,, Jiang Yi-jian, Optical Materials 23, 2003, 403—408 9 J. G. Wan, Z. Y. Li, Y. Wang, M. Zeng, G. H. Wang, J.-M. Liu, Appl. Phys. Lett.2005, 86, 202504 10 |Yan, Y. K., Y. Zhou, and S. Priya. 2013. “Giant Self-Biased Magnetoelectric Coupling in Co-fired Textured Layered Composites.” Applied Physics Letters 102 (5):052907. doi: 10.1063/1.4791685. 11 |Orpita Saha; Erik Andersen; Shad Roundy Wireless Power Transfer by Self-biased Magnetoelectric Laminate for Biomedical Implants, 2021/EEE 20th International Conference on Micro and Nanotechnology for Power Generation and Energy Conversion Applications (PowerMEMS) p.36
 
 [[page 14]] Revendications
 
@@ -301,9 +299,7 @@ LIQUE FRANÇAISE ; ee, RAPPORT DE RECHERCHE N° d'entegistrement IEEE INSTITUT N
 
 DE LA PROPRIÉTÉ PRÉLIMINAIRE INDUSTRIELLE établi sur la base des dernières revendications FA 917940 déposées avant le commencement de la recherche FR 2303015
 
-DOCUMENTS CONSIDÉRÉS COMME PERTINENTS Revendication(s) | Classement attribué
-
-concernée(s) à l'invention par l'INPI Catégorie Citation du document avc ncication, en cas de besoin, x Timopheev A A ET AL: "Direct and converse 1-8 H10N 30/092 magnetoelectric effects in Metglas/LiNbO 3 H10N 35/80 /Metglas trilayers", H10N 39/00 r 3 juillet 2013 (2013-07-03), XP093084424,
+DOCUMENTS CONSIDÉRÉS COMME PERTINENTS Revendication(s) | Classement attribué concernée(s) à l'invention par l'INPI Catégorie Citation du document avc ncication, en cas de besoin, x Timopheev A A ET AL: "Direct and converse 1-8 H10N 30/092 magnetoelectric effects in Metglas/LiNbO 3 H10N 35/80 /Metglas trilayers", H10N 39/00 r 3 juillet 2013 (2013-07-03), XP093084424,
 
 DOI: 10.1063/1.4816400 Extrait de l'Internet: URL:https://arxiv.org/ftp/arxiv/papers/130 7/1307.0425.pdf
 

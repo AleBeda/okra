@@ -37,6 +37,8 @@ pub struct Block {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Evidence {
     pub text_page: bool,
+    /// Laid out from the PDF's own text (born-digital), not from OCR.
+    pub born_digital: bool,
     /// Most lines lie within one half of the page (two columns).
     pub columnar: bool,
     /// Printed column numbers (left, right) assigned to this page.
@@ -426,7 +428,40 @@ fn join_unnumbered(pages: &mut [Option<&mut PageLayout>]) -> usize {
             .filter(|l| l.drawing.is_none())
             .flat_map(|l| l.body.iter())
     };
-    let all = text_blocks().count();
+    // A born-digital page set with wide line spacing falls into a block per line, which would
+    // dilute the share (EP 24943010 description, born-digital: 407 numbered of 1533 blocks, so
+    // nothing was joined and paragraph 0021 broke after `includes:`): there only blocks that
+    // start a sentence (the block before ends one) count.
+    let ends_sentence = |b: &Block| {
+        b.lines.last().is_some_and(|l| {
+            l.text()
+                .trim_end()
+                .ends_with(['.', ':', ';', '!', '?', '。', '：', '；', '！', '？', '．'])
+        })
+    };
+    let blocks: Vec<&Block> = text_blocks().collect();
+    // Only for a born-digital document whose blocks are lines (median at most 1.5 lines: set
+    // with wide spacing); scans (OCR's blocks, EDREX pages with many one-line blocks among
+    // them) count all blocks, as before.
+    let mut sizes: Vec<usize> = blocks.iter().map(|b| b.lines.len()).collect();
+    sizes.sort_unstable();
+    let born_digital = pages
+        .iter()
+        .flatten()
+        .filter(|l| l.drawing.is_none() && l.evidence.text_page)
+        .all(|l| l.evidence.born_digital);
+    let lines_as_blocks = born_digital
+        && (sizes.get(sizes.len() / 2).is_some_and(|&m| m <= 1)
+            || (sizes.len() >= 2 && sizes[sizes.len() / 2 - 1] + sizes[sizes.len() / 2] <= 3));
+    let all = if lines_as_blocks {
+        blocks
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i == 0 || ends_sentence(blocks[i - 1]))
+            .count()
+    } else {
+        blocks.len()
+    };
     let numbered = text_blocks()
         .filter(|b| first_word(b).is_some_and(|w| paranum::is_paragraph_number(&w)))
         .count();
@@ -435,11 +470,43 @@ fn join_unnumbered(pages: &mut [Option<&mut PageLayout>]) -> usize {
     }
     let mut joined = 0;
     let mut seen_number = false;
+    // The block before ended mid-sentence: a full line of prose (eight words or more) without
+    // a sentence end. Not a heading (`Claims`, `Revendications`) nor a CJK line.
+    let mut open = false;
     for l in pages.iter_mut().flatten().filter(|l| l.drawing.is_none()) {
         for b in &mut l.body {
             let Some(w) = first_word(b) else { continue };
+            let was_open = open;
+            open = b.lines.last().is_some_and(|line| {
+                line.words.len() >= 8
+                    && !line.text().chars().any(|c| {
+                        ('\u{3040}'..='\u{9FFF}').contains(&c)
+                            || ('\u{AC00}'..='\u{D7AF}').contains(&c)
+                    })
+                    && !line
+                        .text()
+                        .trim_end()
+                        .ends_with(['.', ':', ';', '!', '?', '。', '：', '；', '！', '？', '．'])
+            });
             if paranum::is_paragraph_number(&w) {
                 seen_number = true;
+                continue;
+            }
+            // Mid-sentence, a block continues whatever its first word looks like: a line
+            // starting `(Image Signal Processor, ISP), …` or `100. The mobile …` (EP 24943010,
+            // born-digital) is no item nor claim.
+            // Not a paragraph label OCR damaged (`[002'9] The screen`, `[0075`): its own paragraph.
+            let label_like =
+                w.starts_with(['[', '【']) && w.chars().filter(char::is_ascii_digit).count() >= 3;
+            // Nor a heading (`DOCUMENTS CONSIDÉRÉS …`) or a search report's citation (`T
+            // Anonymous: …`, `X US …`): an all-capitals first word or a lone capital.
+            let letters: Vec<char> = w.chars().filter(|c| c.is_alphabetic()).collect();
+            let capitals = !letters.is_empty()
+                && letters.iter().all(|c| c.is_uppercase())
+                && w.chars().all(|c| c.is_alphabetic() || "-'’:".contains(c));
+            if seen_number && was_open && !label_like && !capitals && !b.continues {
+                b.continues = true;
+                joined += 1;
                 continue;
             }
             let item = w.starts_with(['(', '[', '【']) || w.ends_with(')');
@@ -720,6 +787,87 @@ fn rule_margins(pages: &mut [Option<&mut PageLayout>]) {
 /// at the top, a line with words, at least half as wide as the block's next line, which
 /// follows at normal line spacing and starts in lowercase (the sentence goes on); at the bottom, the line itself starts in lowercase right under the
 /// block's line before it.
+/// Words that end a line mid-phrase (`according to` / `Embodiment 3 …`).
+const RUNNING_ON_WORDS: &[&str] = &[
+    "to", "of", "the", "a", "an", "and", "or", "in", "on", "for", "with", "by", "from", "at", "as",
+    "is", "are", "that", "which",
+];
+
+/// True if `line` carries on the sentence of `prev`: `prev` ends without a sentence end and
+/// `line` starts with a lowercase letter, or `prev` ends with a word that needs more
+/// (`according to` / `Embodiment 3 of this application;`).
+fn continues_line(prev: &Line, line: &Line) -> bool {
+    let p = prev.text();
+    let p = p.trim_end();
+    let open = !p.ends_with(['.', ':', ';', '!', '?', '。', '：', '；', '！', '？', '．']);
+    let first = line.words.first().and_then(|w| w.text.chars().next());
+    let last = p.rsplit(' ').next().unwrap_or("").to_lowercase();
+    // A real word first (`o P : intermediate document` is a search report's legend).
+    let word_first = line
+        .words
+        .first()
+        .is_some_and(|w| w.text.chars().filter(|c| c.is_alphabetic()).count() >= 2);
+    open && line.words.len() >= 3
+        && word_first
+        && !furniture_like(line)
+        && (first.is_some_and(char::is_lowercase)
+            || (RUNNING_ON_WORDS.contains(&last.as_str())
+                && first.is_some_and(char::is_uppercase)
+                && line
+                    .words
+                    .iter()
+                    .filter(|w| w.text.chars().next().is_some_and(char::is_lowercase))
+                    .count()
+                    >= 2))
+}
+
+/// True if `line` looks like page furniture rather than prose: a token mixing digits and
+/// capitals (`P65031-WOEP`, `PCT/US2013/035486`), an all-capitals word (`EP`, `CHAPTER`,
+/// `IOMMU`), two numbers or more (`Sep. 19, 2024`, `16 of 18`), or five digits in a row.
+fn furniture_like(line: &Line) -> bool {
+    let mut numbers = 0;
+    for w in &line.words {
+        let t = w.text.as_str();
+        let digits = t.chars().filter(char::is_ascii_digit).count();
+        let upper = t.chars().filter(|c| c.is_uppercase()).count();
+        let letters = t.chars().filter(|c| c.is_alphabetic()).count();
+        let run = t
+            .split(|c: char| !c.is_ascii_digit())
+            .map(str::len)
+            .max()
+            .unwrap_or(0);
+        if (digits > 0 && upper > 0) || (letters >= 2 && upper == letters) || run >= 5 {
+            return true;
+        }
+        numbers += usize::from(digits > 0);
+    }
+    // A page reference (`page 2 of`, `Seite 3`).
+    let page_word = line.words.iter().any(|w| {
+        matches!(
+            w.text.to_lowercase().trim_end_matches(['.', ':']),
+            "page" | "seite" | "pagina" | "página"
+        )
+    });
+    numbers >= 2 || (page_word && numbers >= 1)
+}
+
+/// True if line `i` of a block belongs to a numbered paragraph: the block starts with a
+/// paragraph number and line `i` is its first line, or every line up to `i` runs on
+/// mid-sentence from the one before.
+fn numbered_line(lines: &[Line], i: usize) -> bool {
+    let numbered = lines
+        .first()
+        .and_then(|l| l.words.first())
+        .is_some_and(|w| paranum::is_paragraph_number(&w.text));
+    let open = |l: &Line| {
+        !l.text()
+            .trim_end()
+            .ends_with(['.', ':', ';', '!', '?', '。', '：', '；', '！', '？', '．'])
+    };
+    numbered
+        && (i == 0 || (lines[..i].iter().all(open) && continues_line(&lines[i - 1], &lines[i])))
+}
+
 fn runs_on(lines: &[Line], i: usize, top: bool) -> bool {
     let extent = |l: &Line| {
         let y0 = l.words.iter().map(|w| w.y0).fold(f32::MAX, f32::min);
@@ -766,13 +914,26 @@ const RUNNING_BAND: f32 = 0.15;
 /// (digits masked) recurs on enough pages move to the header or footer. Then pages without
 /// a page number get one from their header/footer lines, if those numbers form a sequence.
 /// A line must have letters or be only digits (`[0012]` alone is a paragraph number).
+/// A running-line candidate: block, line, at the top, protected (`running_lines`), key.
+type Candidate = (usize, usize, bool, bool, String);
+
 fn running_lines(pages: &mut [Option<&mut PageLayout>]) {
     let n = pages.iter().flatten().count();
     // Per page: (block, line, top?) of the candidates, and their keys.
-    let candidates: Vec<Vec<(usize, usize, bool, String)>> = pages
+    // Each page's last body line, for a page whose first line continues it.
+    let last_lines: Vec<Option<Line>> = pages
         .iter()
         .map(|p| {
+            p.as_ref()
+                .and_then(|l| l.body.iter().rev().find_map(|b| b.lines.last()).cloned())
+        })
+        .collect();
+    let candidates: Vec<Vec<Candidate>> = pages
+        .iter()
+        .enumerate()
+        .map(|(page, p)| {
             let Some(l) = p else { return Vec::new() };
+            let before = page.checked_sub(1).and_then(|k| last_lines[k].as_ref());
             let h = l.height as f32;
             let mut lines: Vec<(usize, usize, f32, f32)> = l
                 .body
@@ -805,7 +966,29 @@ fn running_lines(pages: &mut [Option<&mut PageLayout>]) {
                 // the first aspect, in some implementations of the first aspect, the` three
                 // times lost that line from the paragraph (owner's review, EP description).
                 .filter(|&(b, i, t)| !runs_on(&l.body[b].lines, i, t))
-                .map(|(b, i, t)| (b, i, t, running::key(&l.body[b].lines[i].text())))
+                // Nor a numbered paragraph's line: its first (`[00206] The following describes
+                // … step S104.`, a one-line paragraph at a page bottom, recurring with other
+                // step numbers on three pages), or one continuing a line of it mid-sentence
+                // (`… according` / `to Embodiment 1 of this application.` at a page top).
+                // EP 24943010 description, born-digital: four paragraphs lost, three cut.
+                // Lines of a numbered paragraph, or carrying on the sentence of the line before
+                // in reading order, are protected: still counted as candidates (so a header
+                // recurring on other pages is still found), but not removed here. Born-digital
+                // pages set with wide spacing make each line a block of its own, so the block
+                // rules above don't see them (`… according` / `to Embodiment 1 of this
+                // application.`; `[00206] The following describes … step S104.`; EP 24943010).
+                .map(|(b, i, t)| {
+                    // The page's first line continues the previous page's last.
+                    let prev = if i > 0 {
+                        l.body[b].lines.get(i - 1)
+                    } else {
+                        (0..b).rev().find_map(|k| l.body[k].lines.last()).or(before)
+                    };
+                    let protected = numbered_line(&l.body[b].lines, i)
+                        || prev.is_some_and(|p| continues_line(p, &l.body[b].lines[i]));
+                    (b, i, t, protected)
+                })
+                .map(|(b, i, t, p)| (b, i, t, p, running::key(&l.body[b].lines[i].text())))
                 .filter(|(.., k)| {
                     k.chars().filter(|c| c.is_alphabetic()).count() >= 3
                         || !k.is_empty() && k.chars().all(|c| c == '#')
@@ -833,8 +1016,8 @@ fn running_lines(pages: &mut [Option<&mut PageLayout>]) {
         let Some(l) = page else { continue };
         let mut moved: Vec<(usize, usize, bool)> = cs
             .iter()
-            .filter(|(.., k)| seen[k.as_str()] >= need)
-            .map(|&(b, i, t, _)| (b, i, t))
+            .filter(|(.., protected, k)| !*protected && seen[k.as_str()] >= need)
+            .map(|&(b, i, t, ..)| (b, i, t))
             .collect();
         // Remove from the end so indices stay valid.
         moved.sort_by_key(|m| std::cmp::Reverse((m.0, m.1)));
@@ -879,7 +1062,41 @@ fn confirm_margins(pages: &mut [Option<&mut PageLayout>]) -> Vec<String> {
         .flatten()
         .map(|l| l.header.iter().chain(&l.footer).map(Line::text).collect())
         .collect();
-    let keep = margins::repeated(&candidates);
+    let mut keep = margins::repeated(&candidates);
+    // A line next to the body that carries on a sentence is the paragraph's, not a running
+    // line, however often lines like it recur (`Embodiment 3 of this application.` under the
+    // header after `… according to` at the previous page's end; EP 24943010, born-digital).
+    let y_top = |l: &Line| l.words.iter().map(|w| w.y0).fold(f32::MAX, f32::min);
+    let last_body: Vec<Option<Line>> = pages
+        .iter()
+        .flatten()
+        .map(|l| l.body.iter().rev().find_map(|b| b.lines.last()).cloned())
+        .collect();
+    for (k, l) in pages.iter().flatten().enumerate() {
+        let n_header = l.header.len();
+        // The header line lowest on the page, after the previous page's last body line.
+        if let Some((i, line)) = l
+            .header
+            .iter()
+            .enumerate()
+            .max_by(|a, b| y_top(a.1).total_cmp(&y_top(b.1)))
+            && let Some(prev) = k.checked_sub(1).and_then(|j| last_body[j].as_ref())
+            && continues_line(prev, line)
+        {
+            keep[k][i] = false;
+        }
+        // The footer line highest on the page, after the page's own last body line.
+        if let Some((i, line)) = l
+            .footer
+            .iter()
+            .enumerate()
+            .min_by(|a, b| y_top(a.1).total_cmp(&y_top(b.1)))
+            && let Some(prev) = last_body[k].as_ref()
+            && continues_line(prev, line)
+        {
+            keep[k][n_header + i] = false;
+        }
+    }
     let mut restored = Vec::new();
     for (l, keep) in pages.iter_mut().flatten().zip(keep) {
         let n_header = l.header.len();
@@ -1172,5 +1389,77 @@ pub fn analyze(page: &PageText) -> PageLayout {
         drawing: None,
         flowcharts: Vec::new(),
         tables: Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pipeline::ocr::{Style, Word};
+
+    fn line(text: &str) -> Line {
+        Line {
+            words: text
+                .split_whitespace()
+                .enumerate()
+                .map(|(i, t)| Word {
+                    text: t.to_string(),
+                    x0: i as f32 * 50.0,
+                    y0: 0.0,
+                    x1: i as f32 * 50.0 + 40.0,
+                    y1: 10.0,
+                    style: Style::default(),
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn a_line_carrying_on_a_sentence_is_no_running_line() {
+        let prev = line("FIG. 11A and FIG. 11B are a third flowchart according");
+        assert!(continues_line(
+            &prev,
+            &line("to Embodiment 1 of this application.")
+        ));
+        let prev = line("a first flowchart of a message display method according to");
+        assert!(continues_line(
+            &prev,
+            &line("Embodiment 3 of this application.")
+        ));
+        // A header after a finished sentence, or a number after an open one, is furniture.
+        assert!(!continues_line(
+            &line("the end of a paragraph."),
+            &line("to Embodiment 1")
+        ));
+        assert!(!continues_line(
+            &line("the scenario recognition"),
+            &line("24943010.9")
+        ));
+        assert!(!continues_line(
+            &line("the scenario recognition"),
+            &line("P65031-WOEP English")
+        ));
+        // After a page ending `… to the`, a header is still a header.
+        let ended_on_the = line("which the first engine sends to the");
+        for header in [
+            "WO 2014/011266 PCT/US2013/035486",
+            "EP 1 058 924 B1",
+            "Sensors 2021, 21, 3580 16 of 18",
+            "amended",
+        ] {
+            assert!(!continues_line(&ended_on_the, &line(header)), "{header}");
+        }
+    }
+
+    #[test]
+    fn a_numbered_paragraphs_lines() {
+        let lines = [
+            line("[00207] FIG. 11A and FIG. 11B are a flowchart according"),
+            line("to Embodiment 1 of this application."),
+            line("P65031-WOEP English Translation"),
+        ];
+        assert!(numbered_line(&lines, 0));
+        assert!(numbered_line(&lines, 1));
+        assert!(!numbered_line(&lines, 2));
     }
 }

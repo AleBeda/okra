@@ -37,7 +37,14 @@ fn marginal(l: &Line, page_width: f32) -> bool {
     let width = (x1 - x0).max(1.0);
     // A bold line is a heading (`1 Introduction` at the top of an NPL page), not furniture.
     let bold = l.words.iter().all(|w| w.style.bold);
-    digit && !bold && (width < SHORT * page_width || covered / width < SPARSE)
+    // A line opening a numbered paragraph is body text, however sparse (EP 24943010,
+    // born-digital: `[00207] FIG. 11A …` and its last line joined the header group of three
+    // pages and were removed).
+    let numbered = l
+        .words
+        .first()
+        .is_some_and(|w| crate::pipeline::patent::paranum::is_paragraph_number(&w.text));
+    digit && !bold && !numbered && (width < SHORT * page_width || covered / width < SPARSE)
 }
 
 /// Number of lines, counted from the top (`extents` sorted by y), that form a header: the

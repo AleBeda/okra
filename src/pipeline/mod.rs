@@ -283,6 +283,7 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
                 .into_iter()
                 .collect();
             }
+            layout.evidence.born_digital = true;
             Page::Digital(layout)
         } else {
             Page::Extracted(render.text(path, index)?)
