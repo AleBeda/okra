@@ -86,6 +86,13 @@ struct Cli {
     /// Directory for the Markdown file [default: the input file's folder].
     #[arg(long, value_name = "DIR", help_heading = "Terminal UI options")]
     md_dir: Option<String>,
+    /// A log file per PDF, X.okra.log: `summary` (pages, language, counts, checks, outputs,
+    /// times) or `detail` (also each page: drawing sheets, charts, tables) [default: off].
+    #[arg(long, value_enum, help_heading = "Terminal UI options")]
+    log: Option<job::LogLevel>,
+    /// Directory for the per-file logs [default: LOGS].
+    #[arg(long, value_name = "DIR", help_heading = "Terminal UI options")]
+    log_dir: Option<String>,
     /// Settings file [default: okra/settings.toml in the user's config directory].
     #[arg(long, help_heading = "Terminal UI options")]
     settings: Option<PathBuf>,
@@ -169,6 +176,12 @@ enum Command {
         /// Directory for the Markdown file [default: the input file's folder].
         #[arg(long, value_name = "DIR")]
         md_dir: Option<String>,
+        /// A log file per PDF, X.okra.log: `summary` or `detail` [default: off].
+        #[arg(long, value_enum)]
+        log: Option<job::LogLevel>,
+        /// Directory for the per-file logs [default: LOGS].
+        #[arg(long, value_name = "DIR")]
+        log_dir: Option<String>,
         /// No progress bars (the messages stay); off anyway when stderr is not a terminal.
         #[arg(long)]
         no_progress: bool,
@@ -237,6 +250,12 @@ enum Command {
         /// Directory for the Markdown file [default: the input file's folder].
         #[arg(long, value_name = "DIR")]
         md_dir: Option<String>,
+        /// A log file per PDF, X.okra.log: `summary` or `detail` [default: off].
+        #[arg(long, value_enum)]
+        log: Option<job::LogLevel>,
+        /// Directory for the per-file logs [default: LOGS].
+        #[arg(long, value_name = "DIR")]
+        log_dir: Option<String>,
         /// No progress bars (the messages stay); off anyway when stderr is not a terminal.
         #[arg(long)]
         no_progress: bool,
@@ -427,6 +446,9 @@ fn main() -> Result<()> {
             if cli.reorder_pdf {
                 session.reorder_pdf = true;
             }
+            if let Some(l) = cli.log {
+                session.log = l;
+            }
             if let Some(m) = cli.md_name {
                 session.md_name = m;
             }
@@ -435,6 +457,7 @@ fn main() -> Result<()> {
                 (&cli.originals_dir, &mut session.orig_dir),
                 (&cli.txt_dir, &mut session.txt_dir),
                 (&cli.md_dir, &mut session.md_dir),
+                (&cli.log_dir, &mut session.log_dir),
             ] {
                 if let Some(d) = arg {
                     *field = d.clone();
@@ -469,6 +492,8 @@ fn main() -> Result<()> {
             originals_dir,
             txt_dir,
             md_dir,
+            log,
+            log_dir,
             no_progress,
         }) => {
             let outputs = job::Dirs {
@@ -478,7 +503,11 @@ fn main() -> Result<()> {
                     .unwrap_or_else(|| job::ORIGINALS.into()),
                 txt: txt_dir.or(cli.txt_dir.clone()).unwrap_or_default(),
                 md: md_dir.or(cli.md_dir.clone()).unwrap_or_default(),
+                log: log_dir
+                    .or(cli.log_dir.clone())
+                    .unwrap_or_else(|| job::LOGS.into()),
             };
+            let log = log.or(cli.log).unwrap_or_default();
             let language = lang_of(lang)?;
             let (txt, md) = text_outputs(text, md_name);
             let (tessdata, models) = (tessdata.or(cli.tessdata), models.or(cli.models));
@@ -507,6 +536,7 @@ fn main() -> Result<()> {
                         !no_deskew,
                         preset,
                         reorder_pdf,
+                        (log, &outputs),
                         !no_progress,
                     )?
                 }
@@ -520,6 +550,7 @@ fn main() -> Result<()> {
                         deskew: !no_deskew,
                         preset,
                         reorder_pdf,
+                        log,
                         dirs: outputs,
                     };
                     let (sched, events) =
@@ -684,6 +715,8 @@ fn main() -> Result<()> {
             originals_dir,
             txt_dir,
             md_dir,
+            log,
+            log_dir,
             no_progress,
         }) => {
             let outputs = job::Dirs {
@@ -693,7 +726,11 @@ fn main() -> Result<()> {
                     .unwrap_or_else(|| job::ORIGINALS.into()),
                 txt: txt_dir.or(cli.txt_dir.clone()).unwrap_or_default(),
                 md: md_dir.or(cli.md_dir.clone()).unwrap_or_default(),
+                log: log_dir
+                    .or(cli.log_dir.clone())
+                    .unwrap_or_else(|| job::LOGS.into()),
             };
+            let log = log.or(cli.log).unwrap_or_default();
             let (txt, md) = text_outputs(text, md_name);
             let (tessdata, models) = (tessdata.or(cli.tessdata), models.or(cli.models));
             let (state, n) = (state.or(cli.state), n.or(cli.cores));
@@ -709,6 +746,7 @@ fn main() -> Result<()> {
                 deskew: !no_deskew,
                 preset,
                 reorder_pdf,
+                log,
                 dirs: outputs,
             };
             let (sched, events) =
@@ -1053,8 +1091,10 @@ fn process_to(
     deskew: bool,
     preset: pipeline::Preset,
     reorder_pdf: bool,
+    log: (job::LogLevel, &job::Dirs),
     show_progress: bool,
 ) -> Result<()> {
+    let started_at = chrono::Local::now();
     let mut bars = Bars::new(show_progress);
     let name = input.display().to_string();
     let txt = txt.then(|| output.with_extension("txt"));
@@ -1136,5 +1176,30 @@ fn process_to(
         .map(|p| p.display().to_string())
         .collect();
     bars.println(&format!("  → {}", written.join(", ")));
+    // The per-file log, next to the output (its log folder), as for a file done in place.
+    if log.0 != job::LogLevel::Off {
+        let texts: Vec<PathBuf> = [txt, md].into_iter().flatten().collect();
+        let outcome = if summary.ocr_pages == 0 && summary.reordered_pages == 0 {
+            job::Outcome::TextOnly { summary, texts }
+        } else {
+            job::Outcome::Replaced {
+                summary,
+                backup: input.to_path_buf(),
+                texts,
+                output: output.to_path_buf(),
+            }
+        };
+        let times = job::Times {
+            work: start.elapsed(),
+            total: start.elapsed(),
+            detected: started_at,
+            started: started_at,
+        };
+        let text = job::file_log(input, Some(&outcome), None, Some(times), log.0);
+        let target = job::log_path(output, log.1);
+        job::write_log_at(&target, &text)
+            .with_context(|| format!("cannot write {}", target.display()))?;
+        bars.println(&format!("  log → {}", target.display()));
+    }
     Ok(())
 }

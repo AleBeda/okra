@@ -39,6 +39,8 @@ pub struct Options {
     pub deskew: bool,
     /// Speed or accuracy (ADR-0106).
     pub preset: crate::pipeline::Preset,
+    /// The per-file log (owner): off, summary or detail.
+    pub log: LogLevel,
     /// Line numbers no longer text in the PDF; born-digital PDFs rewritten (ADR-0107).
     pub reorder_pdf: bool,
     /// Where the outputs go (ADR-0069).
@@ -47,6 +49,42 @@ pub struct Options {
 
 /// The default originals directory, next to the files (ADR-0069).
 pub const ORIGINALS: &str = "ORIGINALS";
+
+/// The per-file logs' default folder, inside the input file's (owner: not to crowd it).
+pub const LOGS: &str = "LOGS";
+
+/// The per-file log (`X.okra.log`, owner): off, or at one of two levels of detail.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Default,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    clap::ValueEnum,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum LogLevel {
+    #[default]
+    Off,
+    /// What `okra.log` gets for the file: pages, language, counts, checks, outputs, times.
+    Summary,
+    /// Also each page: its kind, a drawing sheet's figures and reference signs, each chart
+    /// with its boxes and arrows as okra judged them, tables.
+    Detail,
+}
+
+impl LogLevel {
+    pub fn name(self) -> &'static str {
+        match self {
+            LogLevel::Off => "off",
+            LogLevel::Summary => "summary",
+            LogLevel::Detail => "detail",
+        }
+    }
+}
 
 /// Where the outputs go (owner, ADR-0069): the OCR'd PDF, the original (`X.ORIG.pdf`), the
 /// text file and the Markdown file. Each `""` (the input file's folder), relative (to it)
@@ -57,6 +95,8 @@ pub struct Dirs {
     pub orig: String,
     pub txt: String,
     pub md: String,
+    /// The per-file logs (`LOGS`).
+    pub log: String,
 }
 
 impl Default for Dirs {
@@ -66,6 +106,7 @@ impl Default for Dirs {
             orig: ORIGINALS.into(),
             txt: String::new(),
             md: String::new(),
+            log: LOGS.into(),
         }
     }
 }
@@ -436,6 +477,49 @@ pub fn report(
     if s.flowcharts > 0 {
         line("flowcharts", format!("{} written as mermaid", s.flowcharts));
     }
+    let f = &s.figures;
+    let mut text = Vec::new();
+    if f.paragraphs > 0 {
+        text.push(format!("{} numbered paragraphs", f.paragraphs));
+    }
+    if !f.claim_sets.is_empty() {
+        let sets: Vec<String> = f.claim_sets.iter().map(usize::to_string).collect();
+        text.push(match sets.len() {
+            1 => format!("{} claims", sets[0]),
+            _ => format!("claims in {} sets ({})", sets.len(), sets.join(" + ")),
+        });
+    }
+    for (n, what) in [
+        (f.embodiments, "numbered embodiments"),
+        (f.tables, "tables"),
+        (f.formulas, "formulas"),
+    ] {
+        if n > 0 {
+            text.push(format!("{n} {what}"));
+        }
+    }
+    if !text.is_empty() {
+        line("text", text.join(", "));
+    }
+    if s.kind.patent() {
+        line(
+            "numbering",
+            if s.numbering.is_empty() {
+                "paragraph and claim numbers complete and in order".into()
+            } else {
+                format!("check the text: {}", s.numbering.join("; "))
+            },
+        );
+    }
+    if s.reordered_pages > 0 {
+        line(
+            "line numbers",
+            format!(
+                "no longer text on {} born-digital pages (--reorder-pdf)",
+                s.reordered_pages
+            ),
+        );
+    }
     match outcome {
         Some(Outcome::Replaced {
             backup,
@@ -475,6 +559,66 @@ pub fn report(
     out
 }
 
+/// Writes `text` to `target`, creating its folder.
+pub fn write_log_at(target: &Path, text: &str) -> std::io::Result<()> {
+    if let Some(dir) = target.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    std::fs::write(target, text)
+}
+
+/// The per-file log for `path`: `X.okra.log` in the log folder (`LOGS` by default).
+pub fn log_path(path: &Path, dirs: &Dirs) -> PathBuf {
+    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+    Dirs::resolve(&dirs.log, path).join(format!("{stem}.okra.log"))
+}
+
+/// The per-file log's text (owner): the file's block as in `okra.log`, and at the detail
+/// level each page (`Summary::details`).
+pub fn file_log(
+    path: &Path,
+    outcome: Option<&Outcome>,
+    failure: Option<(u32, &str)>,
+    times: Option<Times>,
+    level: LogLevel,
+) -> String {
+    let mut out = report(path, outcome, failure, times);
+    let summary = match outcome {
+        Some(
+            Outcome::Replaced { summary, .. }
+            | Outcome::TextOnly { summary, .. }
+            | Outcome::SavedAside { summary, .. },
+        ) => Some(summary),
+        _ => None,
+    };
+    if level == LogLevel::Detail
+        && let Some(s) = summary
+        && !s.details.is_empty()
+    {
+        out += "  pages
+";
+        for d in &s.details {
+            out += &format!(
+                "    {d}
+"
+            );
+        }
+    }
+    out
+}
+
+/// Writes the per-file log, replacing an earlier one; best effort (a log never stops the
+/// work), a failure noted in the log file.
+fn write_file_log(state: &State, path: &Path, dirs: &Dirs, text: &str) {
+    let target = log_path(path, dirs);
+    if let Err(e) = write_log_at(&target, text) {
+        state.note(&format!(
+            "  per-file log not written ({}): {e}\n",
+            target.display()
+        ));
+    }
+}
+
 fn list(paths: &[PathBuf]) -> String {
     if paths.is_empty() {
         return "none (turned off)".into();
@@ -507,12 +651,14 @@ fn edrex(summary: &crate::pipeline::Summary) -> String {
     }
 }
 
+/// `log`: the per-file log's level and the output folders it goes by.
 pub fn record(
     path: &Path,
     hash: &str,
     result: Result<Outcome>,
     state: &State,
     times: Option<Times>,
+    log: (LogLevel, &Dirs),
 ) -> Result<Outcome> {
     let shown = path.display().to_string();
     match result {
@@ -577,6 +723,10 @@ pub fn record(
             }
             state.log(Some(&shown), "done", &detail)?;
             state.note(&report(path, Some(&outcome), None, times));
+            if log.0 != LogLevel::Off {
+                let text = file_log(path, Some(&outcome), None, times, log.0);
+                write_file_log(state, path, log.1, &text);
+            }
             Ok(outcome)
         }
         Err(e) => {
@@ -588,6 +738,10 @@ pub fn record(
                 &format!("attempt {attempts}: {error}"),
             )?;
             state.note(&report(path, None, Some((attempts, &error)), times));
+            if log.0 != LogLevel::Off {
+                let text = file_log(path, None, Some((attempts, &error)), times, log.0);
+                write_file_log(state, path, log.1, &text);
+            }
             Ok(Outcome::Failed { error, attempts })
         }
     }
@@ -626,7 +780,7 @@ pub fn run(
             finish(&plan, pages, &hash, opts)
         })();
         render.close(path);
-        match record(path, &hash, result, state, None)? {
+        match record(path, &hash, result, state, None, (opts.log, &opts.dirs))? {
             Outcome::Failed { attempts, .. } if attempts < MAX_ATTEMPTS => continue,
             outcome => return Ok(outcome),
         }
@@ -873,7 +1027,11 @@ pub fn swap_and_record(
     dirs: &Dirs,
 ) -> Result<Outcome> {
     match swap_in(path, hash, aside, &Dirs::resolve(&dirs.orig, path)) {
-        Ok(o @ Outcome::SwappedIn { .. }) => record(path, hash, Ok(o), state, None),
+        // A swap writes no per-file log: the log of the processing that made `X.OKRA.pdf`
+        // stands.
+        Ok(o @ Outcome::SwappedIn { .. }) => {
+            record(path, hash, Ok(o), state, None, (LogLevel::Off, dirs))
+        }
         Ok(o) => Ok(o),
         Err(e) => {
             let error = format!("{e:#}");

@@ -11,6 +11,7 @@ pub mod md;
 pub mod ocr;
 pub mod patent;
 pub mod repair;
+pub mod report;
 pub mod txt;
 
 use anyhow::Result;
@@ -48,6 +49,11 @@ pub struct Summary {
     pub reordered_pages: usize,
     /// What is wrong with the paragraph and claim numbering (`patent::numbering::check`).
     pub numbering: Vec<String>,
+    /// Counts in the finished text (`report::figures`).
+    pub figures: report::Figures,
+    /// Per page, for the per-file log's detail level: its kind and language, its drawing
+    /// sheet, charts and tables (`page_details`).
+    pub details: Vec<String>,
     /// The document's kind and why (`kind`).
     pub kind: kind::Kind,
     pub kind_evidence: String,
@@ -1404,6 +1410,121 @@ fn digital_numbers(plan: &Plan, pages: &[Page]) -> Result<Vec<(usize, Vec<raster
     Ok(numbered)
 }
 
+/// The per-file log's detail lines (owner): each page's kind, a language other than the
+/// document's, and what okra found on it: a drawing sheet's figures and reference signs,
+/// each chart with its boxes and arrows as okra judged them, tables.
+fn page_details(pages: &[Page], lang: Lang) -> Vec<String> {
+    // Per page: its line (`page 3 (printed 2): scan`) and what okra found on it.
+    let mut entries: Vec<(usize, String, String, Vec<String>)> = Vec::new();
+    for (i, p) in pages.iter().enumerate() {
+        let (layout, kind) = match p {
+            Page::Ocr(l, page_lang, overlay, _) => {
+                let mut kind = if overlay.is_some() {
+                    "scan with text drawn over it".to_string()
+                } else {
+                    "scan".to_string()
+                };
+                if *page_lang != lang {
+                    kind += &format!(", read in {page_lang}");
+                }
+                if l.evidence.dithered {
+                    kind += ", dithered (thickened before OCR)";
+                }
+                if l.evidence.rotated != 0 {
+                    kind += &format!(", turned {}°", l.evidence.rotated);
+                }
+                (Some(l), kind)
+            }
+            Page::Digital(l) => (Some(l), "born-digital".to_string()),
+            Page::Extracted(_) => (
+                None,
+                "born-digital, text extracted without layout".to_string(),
+            ),
+        };
+        let printed = match layout.and_then(|l| l.page_label.as_ref()) {
+            Some(layout::pages::PageNumber::Printed(n)) => n.clone(),
+            _ => String::new(),
+        };
+        let mut found = Vec::new();
+        if let Some(l) = layout {
+            if let Some(sheet) = &l.drawing {
+                let label = sheet
+                    .label
+                    .map(|(a, b)| format!(" {a}/{b}"))
+                    .unwrap_or_default();
+                let figures = if sheet.figures.is_empty() {
+                    "no figure label".to_string()
+                } else {
+                    sheet.figures.join(", ")
+                };
+                let n = |k: usize, one: &str, many: &str| {
+                    format!("{k} {}", if k == 1 { one } else { many })
+                };
+                found.push(format!(
+                    "drawing sheet{label}: {figures}; {} ({} with the description's terms), {}",
+                    n(sheet.numerals.len(), "reference sign", "reference signs"),
+                    sheet.legend.len(),
+                    n(sheet.words.len(), "other word", "other words")
+                ));
+            }
+            // A chart's figure: its title, else the sheet's one figure when it has one chart.
+            let only = match (&l.drawing, l.flowcharts.len()) {
+                (Some(sheet), 1) if sheet.figures.len() == 1 => Some(sheet.figures[0].as_str()),
+                _ => None,
+            };
+            for chart in &l.flowcharts {
+                let title = chart
+                    .strip_prefix("---\ntitle: ")
+                    .and_then(|r| r.split('\n').next())
+                    .or(only);
+                if let Some(line) = report::chart_line(title, chart) {
+                    found.push(format!("chart {line}"));
+                }
+            }
+            if !l.tables.is_empty() {
+                found.push(format!("{} tables", l.tables.len()));
+            }
+        }
+        entries.push((i + 1, printed, kind, found));
+    }
+    // Runs of plain pages of one kind on one line (`pages 1–51 (printed 1–51): born-digital`).
+    let mut out = Vec::new();
+    let mut k = 0;
+    while k < entries.len() {
+        let (first, printed, kind, found) = &entries[k];
+        let mut last = k;
+        if found.is_empty() {
+            while last + 1 < entries.len()
+                && entries[last + 1].3.is_empty()
+                && entries[last + 1].2 == *kind
+            {
+                last += 1;
+            }
+        }
+        let printed_end = &entries[last].1;
+        let label = if last == k {
+            let p = if printed.is_empty() {
+                String::new()
+            } else {
+                format!(" (printed {printed})")
+            };
+            format!("page {first}{p}")
+        } else {
+            let p = match (printed.is_empty(), printed_end.is_empty()) {
+                (false, false) => format!(" (printed {printed}–{printed_end})"),
+                _ => String::new(),
+            };
+            format!("pages {first}–{}{p}", entries[last].0)
+        };
+        out.push(format!("{label}: {kind}"));
+        for f in found {
+            out.push(format!("  {f}"));
+        }
+        k = last + 1;
+    }
+    out
+}
+
 /// Stage 3: the document-level pass (ADR-0017/0019/0027), the PDF with its text layer and
 /// the text outputs.
 pub fn assemble(
@@ -1562,6 +1683,8 @@ pub fn assemble(
         born_digital_pages: pages.len() - ocr_pages,
         reordered_pages,
         numbering,
+        figures: report::figures(&text),
+        details: page_details(&pages, plan.language.lang),
         overlay_pages: plan
             .info
             .kinds

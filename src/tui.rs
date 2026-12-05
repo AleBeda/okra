@@ -90,11 +90,14 @@ pub enum Prompt {
     Resize,
     /// The help overlay, scrolled to this line (ADR-0036).
     Help(usize),
-    /// Typing an output directory (ADR-0069).
+    /// Typing an output directory (ADR-0069); `back`: the settings overlay's row to return to.
     Dest {
         which: Dest,
         edit: LineEdit,
+        back: Option<usize>,
     },
+    /// The settings overlay (owner: settings behind `s`), with its selected row.
+    Settings(usize),
 }
 
 /// The output directories (ADR-0069), set with P, O, T, M.
@@ -104,6 +107,8 @@ pub enum Dest {
     Originals,
     Txt,
     Md,
+    /// The per-file logs.
+    Log,
 }
 
 impl Dest {
@@ -113,6 +118,17 @@ impl Dest {
             Dest::Originals => "originals directory",
             Dest::Txt => "txt directory",
             Dest::Md => "md directory",
+            Dest::Log => "logs directory",
+        }
+    }
+
+    fn get(self, s: &Settings) -> &str {
+        match self {
+            Dest::Pdf => &s.pdf_dir,
+            Dest::Originals => &s.orig_dir,
+            Dest::Txt => &s.txt_dir,
+            Dest::Md => &s.md_dir,
+            Dest::Log => &s.log_dir,
         }
     }
 
@@ -122,6 +138,7 @@ impl Dest {
             Dest::Originals => &mut s.orig_dir,
             Dest::Txt => &mut s.txt_dir,
             Dest::Md => &mut s.md_dir,
+            Dest::Log => &mut s.log_dir,
         }
     }
 }
@@ -380,6 +397,12 @@ fn carry(before: &Settings, after: &Settings, mut saved: Settings) -> Settings {
     if before.reorder_pdf != after.reorder_pdf {
         saved.reorder_pdf = after.reorder_pdf;
     }
+    if before.log != after.log {
+        saved.log = after.log;
+    }
+    if before.log_dir != after.log_dir {
+        saved.log_dir = after.log_dir.clone();
+    }
     saved
 }
 
@@ -394,11 +417,13 @@ pub fn options(s: &Settings) -> job::Options {
         deskew: s.deskew,
         preset: s.preset,
         reorder_pdf: s.reorder_pdf,
+        log: s.log,
         dirs: job::Dirs {
             pdf: s.pdf_dir.clone(),
             orig: s.orig_dir.clone(),
             txt: s.txt_dir.clone(),
             md: s.md_dir.clone(),
+            log: s.log_dir.clone(),
         },
     }
 }
@@ -591,21 +616,30 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
             }
             return true;
         }
-        Some(Prompt::Dest { which, mut edit }) => {
+        Some(Prompt::Dest {
+            which,
+            mut edit,
+            back,
+        }) => {
             match key.code {
                 // As typed: empty is the input file's folder, a relative path is relative
                 // to it (checked when a file is written).
                 KeyCode::Enter => {
-                    *which.field(&mut v.settings) = unescape_path(&edit.text()).trim().to_string()
+                    *which.field(&mut v.settings) = unescape_path(&edit.text()).trim().to_string();
+                    v.prompt = back.map(Prompt::Settings);
                 }
-                KeyCode::Esc => {}
+                KeyCode::Esc => v.prompt = back.map(Prompt::Settings),
                 // The line editing, completion, browser and clipboard of the directory prompt.
                 _ => {
                     if dir_key(key, &mut edit, None, v) {
-                        v.prompt = Some(Prompt::Dest { which, edit });
+                        v.prompt = Some(Prompt::Dest { which, edit, back });
                     }
                 }
             }
+            return true;
+        }
+        Some(Prompt::Settings(sel)) => {
+            v.prompt = settings_key(key, sel, v);
             return true;
         }
         Some(Prompt::Help(top)) => {
@@ -669,12 +703,6 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
                 v.settings.effective_cores()
             });
         }
-        KeyCode::Char('+') => {
-            v.settings.cores = (v.settings.effective_cores() + 1).min(config::available_cores())
-        }
-        KeyCode::Char('-') => {
-            v.settings.cores = v.settings.effective_cores().saturating_sub(1).max(1)
-        }
         KeyCode::Char('Q') => v.prompt = Some(Prompt::Confirm(Action::ClearQueue)),
         KeyCode::Char('L') => v.prompt = Some(Prompt::Confirm(Action::ClearLog)),
         KeyCode::Char('D') => v.prompt = Some(Prompt::Confirm(Action::ClearDirs)),
@@ -685,17 +713,6 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
                 edit: LineEdit::default(),
                 replace: None,
             })
-        }
-        KeyCode::Char(c @ ('P' | 'O' | 'T' | 'M')) => {
-            let which = match c {
-                'P' => Dest::Pdf,
-                'O' => Dest::Originals,
-                'T' => Dest::Txt,
-                _ => Dest::Md,
-            };
-            let mut edit = LineEdit::default();
-            edit.set(which.field(&mut v.settings));
-            v.prompt = Some(Prompt::Dest { which, edit });
         }
         // The system's folder chooser (Ctrl+O, owner; as in the add prompt); its choice lands
         // in the prompt to confirm.
@@ -754,31 +771,8 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
             v.settings.dirs.remove(v.selected);
             v.selected = v.selected.min(v.settings.dirs.len().saturating_sub(1));
         }
-        KeyCode::Char('l') => {
-            let i = LANGUAGES
-                .iter()
-                .position(|l| *l == v.settings.language)
-                .unwrap_or(0);
-            v.settings.language = LANGUAGES[(i + 1) % LANGUAGES.len()].into();
-        }
-        KeyCode::Char('t') => v.settings.txt = !v.settings.txt,
-        KeyCode::Char('m') => v.settings.md = !v.settings.md,
-        KeyCode::Char('c') => v.settings.mermaid = !v.settings.mermaid,
-        KeyCode::Char('d') => v.settings.deskew = !v.settings.deskew,
-        KeyCode::Char('r') => v.settings.reorder_pdf = !v.settings.reorder_pdf,
-        KeyCode::Char('p') => {
-            v.settings.preset = match v.settings.preset {
-                crate::pipeline::Preset::Fast => crate::pipeline::Preset::Accurate,
-                crate::pipeline::Preset::Accurate => crate::pipeline::Preset::Fast,
-            }
-        }
-        KeyCode::Char('n') => {
-            v.settings.md_name = match v.settings.md_name {
-                MdName::Md => MdName::MdTxt,
-                MdName::MdTxt => MdName::UnderscoreMdTxt,
-                MdName::UnderscoreMdTxt => MdName::Md,
-            }
-        }
+        // The settings (owner: behind `s`, so a stray key never changes one).
+        KeyCode::Char('s') => v.prompt = Some(Prompt::Settings(0)),
         _ => {}
     }
     true
@@ -968,9 +962,9 @@ fn dirs_width(split: f32, cols: u16) -> u16 {
     (split.clamp(SPLIT_MIN, SPLIT_MAX) / 100.0 * f32::from(cols)).round() as u16
 }
 const LOG_MIN: u16 = 3;
-/// Rows of the fixed parts (header 1, overall bar 3, settings pane 5, two help lines) and
-/// the queue's minimum 6.
-const FIXED_ROWS: u16 = 17;
+/// Rows of the fixed parts (header 1, overall bar 3, status bar 1, two help lines) and the
+/// queue's minimum 6.
+const FIXED_ROWS: u16 = 13;
 
 /// The tallest log pane that leaves the other panes their minimum (`rows` = terminal height).
 fn max_log(rows: u16) -> u16 {
@@ -982,12 +976,12 @@ pub fn draw(f: &mut Frame, v: &View) {
         .settings
         .log_height
         .clamp(LOG_MIN, max_log(f.area().height));
-    let [header, middle, overall, log, settings_area, help_area] = Layout::vertical([
+    let [header, middle, overall, log, status_area, help_area] = Layout::vertical([
         Constraint::Length(1),
         Constraint::Min(6),
         Constraint::Length(3),
         Constraint::Length(log_height),
-        Constraint::Length(5),
+        Constraint::Length(1),
         Constraint::Length(HELP_LINES as u16),
     ])
     .areas(f.area());
@@ -1090,15 +1084,10 @@ pub fn draw(f: &mut Frame, v: &View) {
     );
     scrollbar(f, log, log_top, shown, v.log.len());
 
+    // The status bar: the active settings (owner), set off from the key lines below.
     f.render_widget(
-        Paragraph::new(
-            settings_lines(v)
-                .into_iter()
-                .chain([dest_line(v)])
-                .collect::<Vec<_>>(),
-        )
-        .block(Block::new().borders(Borders::ALL).title(" Settings ")),
-        settings_area,
+        Paragraph::new(status_line(v)).style(status_style()),
+        status_area,
     );
     let (help, keyed) = match &v.prompt {
         Some(Prompt::Dir { .. }) => {
@@ -1111,11 +1100,12 @@ pub fn draw(f: &mut Frame, v: &View) {
         Some(Prompt::Resize) => ("resize: ←/→ vertical divider · ↑/↓ horizontal divider · Esc done".into(), false),
         Some(Prompt::Confirm(a)) => (format!("{} · Y confirms, any other key cancels", confirm_text(*a)), false),
         Some(Prompt::Help(_)) => ("Esc close · ↑↓/PgUp/PgDn/Home/End scroll".into(), true),
+        Some(Prompt::Settings(_)) => ("↑↓ select · Space/Enter/→ change · ← back · letter jumps and changes · Esc close".into(), true),
         Some(Prompt::Dest { .. }) => ("Enter ok (empty: the input file's folder; a relative path is relative to it) · Esc cancel · Tab complete · ^O browse".into(), true),
         None if !v.message.is_empty() => (v.message.clone(), false),
         None => (match v.focus {
-            Focus::Dirs => "? help · a add · ^O browse · e edit · x remove · K/J move · ←→ pan · D clear dirs · Q clear queue · L clear log · F forget · Space pause · R resize · Tab pane · q quit",
-            Focus::Queue | Focus::Log => "? help · ↑↓/PgUp/PgDn/Home/End scroll · ←→/shift-wheel pan · Q clear queue · L clear log · F forget · a add dir · Space pause · R resize · Tab pane · q quit",
+            Focus::Dirs => "? help · s settings · a add · ^O browse · e edit · x remove · K/J move · ←→ pan · D clear dirs · Q clear queue · L clear log · F forget · Space pause · R resize · Tab pane · q quit",
+            Focus::Queue | Focus::Log => "? help · s settings · ↑↓/PgUp/PgDn/Home/End scroll · ←→/shift-wheel pan · Q clear queue · L clear log · F forget · a add dir · Space pause · R resize · Tab pane · q quit",
         }.into(), true),
     };
     // The directory prompt takes the first line; its hints the second.
@@ -1131,7 +1121,7 @@ pub fn draw(f: &mut Frame, v: &View) {
                 HELP_LINES - 1,
             )
         }
-        Some(Prompt::Dest { which, edit }) => {
+        Some(Prompt::Dest { which, edit, .. }) => {
             let label = format!("{}: ", which.label());
             (
                 Some(field_line(&label, edit, help_area.width as usize)),
@@ -1157,6 +1147,9 @@ pub fn draw(f: &mut Frame, v: &View) {
     f.render_widget(Paragraph::new(lines), help_area);
     if let Some(Prompt::Help(top)) = v.prompt {
         draw_help(f, top);
+    }
+    if let Some(Prompt::Settings(sel)) = v.prompt {
+        draw_settings(f, v, sel);
     }
 }
 
@@ -1213,52 +1206,310 @@ fn keyed_line(line: &str) -> Line<'static> {
     Line::from(spans)
 }
 
-/// The settings with their keys: `l language auto · t txt on · …`.
-/// The output directories (ADR-0069), keyed like the settings above them.
-fn dest_line(v: &View) -> Line<'static> {
-    let s = &v.settings;
-    let shown = |d: &str| {
-        if d.trim().is_empty() {
-            "(input folder)".to_string()
-        } else {
-            d.to_string()
-        }
-    };
-    let items = [
-        ("P", "PDF to", shown(&s.pdf_dir)),
-        ("O", "originals to", shown(&s.orig_dir)),
-        ("T", "txt to", shown(&s.txt_dir)),
-        ("M", "md to", shown(&s.md_dir)),
-    ];
-    keyed_items(&items, None)
+/// A row of the settings overlay (owner's order: Processing, with cores and preset first
+/// and the language; Text outputs; Per-file log; Where the files go).
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Row {
+    Cores,
+    Preset,
+    Deskew,
+    Reorder,
+    Language,
+    Txt,
+    Md,
+    MdName,
+    Charts,
+    Log,
+    Dest(Dest),
 }
 
-/// The settings pane's first two rows: the text outputs, then the processing.
-fn settings_lines(v: &View) -> [Line<'static>; 2] {
-    let s = &v.settings;
-    let on = |b: bool| if b { "on" } else { "off" };
-    let name = match s.md_name {
+const ROWS: [Row; 15] = [
+    Row::Cores,
+    Row::Preset,
+    Row::Deskew,
+    Row::Reorder,
+    Row::Language,
+    Row::Txt,
+    Row::Md,
+    Row::MdName,
+    Row::Charts,
+    Row::Log,
+    Row::Dest(Dest::Pdf),
+    Row::Dest(Dest::Originals),
+    Row::Dest(Dest::Txt),
+    Row::Dest(Dest::Md),
+    Row::Dest(Dest::Log),
+];
+
+impl Row {
+    /// The group heading shown above this row, if it starts a group.
+    fn heading(self) -> Option<&'static str> {
+        match self {
+            Row::Cores => Some("Processing"),
+            Row::Txt => Some("Text outputs"),
+            Row::Log => Some("Per-file log"),
+            Row::Dest(Dest::Pdf) => Some("Where the files go"),
+            _ => None,
+        }
+    }
+
+    fn key(self) -> &'static str {
+        match self {
+            Row::Cores => "+/-",
+            Row::Preset => "p",
+            Row::Deskew => "d",
+            Row::Reorder => "r",
+            Row::Language => "l",
+            Row::Txt => "t",
+            Row::Md => "m",
+            Row::MdName => "n",
+            Row::Charts => "c",
+            Row::Log => "g",
+            Row::Dest(Dest::Pdf) => "P",
+            Row::Dest(Dest::Originals) => "O",
+            Row::Dest(Dest::Txt) => "T",
+            Row::Dest(Dest::Md) => "M",
+            Row::Dest(Dest::Log) => "G",
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Row::Cores => "cores",
+            Row::Preset => "preset",
+            Row::Deskew => "deskew",
+            Row::Reorder => "reorder PDF",
+            Row::Language => "language",
+            Row::Txt => "txt",
+            Row::Md => "md",
+            Row::MdName => "md name",
+            Row::Charts => "charts",
+            Row::Log => "log",
+            Row::Dest(Dest::Pdf) => "PDF to",
+            Row::Dest(Dest::Originals) => "originals to",
+            Row::Dest(Dest::Txt) => "txt to",
+            Row::Dest(Dest::Md) => "md to",
+            Row::Dest(Dest::Log) => "logs to",
+        }
+    }
+
+    fn value(self, s: &Settings) -> String {
+        let on = |b: bool| if b { "on" } else { "off" }.to_string();
+        let dir = |d: &str| {
+            if d.trim().is_empty() {
+                "(input folder)".to_string()
+            } else {
+                d.to_string()
+            }
+        };
+        match self {
+            Row::Cores => s.effective_cores().to_string(),
+            Row::Preset => s.preset.name().to_string(),
+            Row::Deskew => on(s.deskew),
+            Row::Reorder => on(s.reorder_pdf),
+            Row::Language => s.language.clone(),
+            Row::Txt => on(s.txt),
+            Row::Md => on(s.md),
+            Row::MdName => md_name(s.md_name).to_string(),
+            Row::Charts => on(s.mermaid),
+            Row::Log => s.log.name().to_string(),
+            Row::Dest(d) => dir(d.get(s)),
+        }
+    }
+
+    /// Changes the setting one step (`forward`; back for cores and the cycles), or for an
+    /// output folder opens its field (returning to row `sel`).
+    fn change(self, v: &mut View, forward: bool, sel: usize) -> Option<Prompt> {
+        let s = &mut v.settings;
+        match self {
+            Row::Cores => {
+                let n = s.effective_cores();
+                s.cores = if forward {
+                    (n + 1).min(config::available_cores())
+                } else {
+                    n.saturating_sub(1).max(1)
+                };
+            }
+            Row::Preset => {
+                s.preset = match s.preset {
+                    crate::pipeline::Preset::Fast => crate::pipeline::Preset::Accurate,
+                    crate::pipeline::Preset::Accurate => crate::pipeline::Preset::Fast,
+                }
+            }
+            Row::Deskew => s.deskew = !s.deskew,
+            Row::Reorder => s.reorder_pdf = !s.reorder_pdf,
+            Row::Language => {
+                let i = LANGUAGES.iter().position(|l| *l == s.language).unwrap_or(0);
+                let n = LANGUAGES.len();
+                let j = if forward {
+                    (i + 1) % n
+                } else {
+                    (i + n - 1) % n
+                };
+                s.language = LANGUAGES[j].into();
+            }
+            Row::Txt => s.txt = !s.txt,
+            Row::Md => s.md = !s.md,
+            Row::MdName => {
+                s.md_name = match (s.md_name, forward) {
+                    (MdName::Md, true) | (MdName::UnderscoreMdTxt, false) => MdName::MdTxt,
+                    (MdName::MdTxt, true) | (MdName::Md, false) => MdName::UnderscoreMdTxt,
+                    (MdName::UnderscoreMdTxt, true) | (MdName::MdTxt, false) => MdName::Md,
+                }
+            }
+            Row::Charts => s.mermaid = !s.mermaid,
+            Row::Log => {
+                use crate::job::LogLevel::{Detail, Off, Summary};
+                s.log = match (s.log, forward) {
+                    (Off, true) | (Detail, false) => Summary,
+                    (Summary, true) | (Off, false) => Detail,
+                    (Detail, true) | (Summary, false) => Off,
+                }
+            }
+            Row::Dest(which) => {
+                let mut edit = LineEdit::default();
+                edit.set(which.field(s));
+                return Some(Prompt::Dest {
+                    which,
+                    edit,
+                    back: Some(sel),
+                });
+            }
+        }
+        Some(Prompt::Settings(sel))
+    }
+}
+
+fn md_name(m: MdName) -> &'static str {
+    match m {
         MdName::Md => "X.md",
         MdName::MdTxt => "X.md.txt",
         MdName::UnderscoreMdTxt => "X_md.txt",
+    }
+}
+
+/// A key in the settings overlay; the prompt that follows (`None`: closed).
+fn settings_key(key: KeyEvent, sel: usize, v: &mut View) -> Option<Prompt> {
+    let last = ROWS.len() - 1;
+    match key.code {
+        KeyCode::Esc | KeyCode::Char('s' | 'q') => None,
+        KeyCode::Up | KeyCode::Char('k') => Some(Prompt::Settings(sel.saturating_sub(1))),
+        KeyCode::Down | KeyCode::Char('j') => Some(Prompt::Settings((sel + 1).min(last))),
+        KeyCode::Home => Some(Prompt::Settings(0)),
+        KeyCode::End => Some(Prompt::Settings(last)),
+        KeyCode::Char(' ') | KeyCode::Enter | KeyCode::Right => ROWS[sel].change(v, true, sel),
+        KeyCode::Left => ROWS[sel].change(v, false, sel),
+        KeyCode::Char('+') => Row::Cores.change(v, true, 0),
+        KeyCode::Char('-') => Row::Cores.change(v, false, 0),
+        KeyCode::Char(c) => match ROWS.iter().position(|r| r.key() == c.to_string()) {
+            Some(i) => ROWS[i].change(v, true, i),
+            None => Some(Prompt::Settings(sel)),
+        },
+        _ => Some(Prompt::Settings(sel)),
+    }
+}
+
+/// The settings overlay, centred: groups with their rows (key, label, value), the selected
+/// row marked, a changed value flashing.
+fn draw_settings(f: &mut Frame, v: &View, sel: usize) {
+    let flash = flash_on(v);
+    let mut lines: Vec<Line> = Vec::new();
+    for (i, row) in ROWS.iter().enumerate() {
+        if let Some(h) = row.heading() {
+            if !lines.is_empty() {
+                lines.push(Line::default());
+            }
+            lines.push(Line::styled(
+                h.to_string(),
+                Style::new().add_modifier(Modifier::BOLD),
+            ));
+        }
+        let mark = if i == sel { "▶ " } else { "  " };
+        let value_style = Style::new().add_modifier(Modifier::BOLD);
+        let value_style = if flash == Some(row.key()) {
+            value_style.add_modifier(Modifier::REVERSED)
+        } else {
+            value_style
+        };
+        let mut line = Line::from(vec![
+            Span::raw(mark),
+            Span::styled(format!("{:<4}", row.key()), key_style()),
+            Span::raw(format!("{:<14}", row.label())),
+            Span::styled(row.value(&v.settings), value_style),
+        ]);
+        if i == sel {
+            line = line.style(Style::new().add_modifier(Modifier::UNDERLINED));
+        }
+        lines.push(line);
+    }
+    let area = f.area();
+    let w = area.width.saturating_sub(4).min(60);
+    let h = (lines.len() as u16 + 2).min(area.height.saturating_sub(2));
+    let popup = Rect {
+        x: area.x + (area.width - w) / 2,
+        y: area.y + (area.height.saturating_sub(h)) / 2,
+        width: w,
+        height: h,
     };
-    let items = [
-        ("l", "language", s.language.clone()),
-        ("t", "txt", on(s.txt).to_string()),
-        ("m", "md", on(s.md).to_string()),
-        ("n", "md name", name.to_string()),
-        ("c", "charts", on(s.mermaid).to_string()),
-    ];
-    let processing = [
-        ("d", "deskew", on(s.deskew).to_string()),
-        ("p", "preset", s.preset.name().to_string()),
-        ("r", "reorder PDF", on(s.reorder_pdf).to_string()),
-        ("+/-", "cores", s.effective_cores().to_string()),
-    ];
-    [
-        keyed_items(&items, flash_on(v)),
-        keyed_items(&processing, flash_on(v)),
-    ]
+    f.render_widget(Clear, popup);
+    f.render_widget(
+        Paragraph::new(lines).block(
+            Block::new()
+                .borders(Borders::ALL)
+                .border_style(Style::new().fg(Color::Cyan))
+                .padding(Padding::horizontal(1))
+                .title(" Settings · Esc close "),
+        ),
+        popup,
+    );
+}
+
+/// The status bar's style: light text on dark grey (owner: set off from the key lines).
+fn status_style() -> Style {
+    Style::new().fg(Color::White).bg(Color::DarkGray)
+}
+
+/// The active settings, briefly (owner): on/off settings only when on, valued ones always,
+/// output folders only when not the default; cores are in the header.
+fn status_line(v: &View) -> Line<'static> {
+    let s = &v.settings;
+    let mut items: Vec<String> = vec![s.language.clone()];
+    if s.txt {
+        items.push("txt".into());
+    }
+    if s.md {
+        items.push(format!("md ({})", md_name(s.md_name)));
+    }
+    if s.mermaid {
+        items.push("charts".into());
+    }
+    if s.deskew {
+        items.push("deskew".into());
+    }
+    items.push(s.preset.name().into());
+    if s.reorder_pdf {
+        items.push("reorder PDF".into());
+    }
+    if s.log != crate::job::LogLevel::Off {
+        items.push(format!("log {}", s.log.name()));
+    }
+    for (what, dir, default) in [
+        ("PDF", &s.pdf_dir, ""),
+        ("originals", &s.orig_dir, crate::job::ORIGINALS),
+        ("txt", &s.txt_dir, ""),
+        ("md", &s.md_dir, ""),
+        ("logs", &s.log_dir, crate::job::LOGS),
+    ] {
+        if dir.trim() != default {
+            let shown = if dir.trim().is_empty() {
+                "(input folder)"
+            } else {
+                dir.as_str()
+            };
+            items.push(format!("{what} → {shown}"));
+        }
+    }
+    Line::from(format!(" {}", items.join(" · ")))
 }
 
 /// How long a changed setting's value flashes, and each on or off phase: on, off, on, off.
@@ -1289,30 +1540,15 @@ fn changed_setting(before: &Settings, after: &Settings) -> Option<&'static str> 
         (before.preset != after.preset, "p"),
         (before.reorder_pdf != after.reorder_pdf, "r"),
         (before.cores != after.cores, "+/-"),
+        (before.log != after.log, "g"),
+        (before.pdf_dir != after.pdf_dir, "P"),
+        (before.orig_dir != after.orig_dir, "O"),
+        (before.txt_dir != after.txt_dir, "T"),
+        (before.md_dir != after.md_dir, "M"),
+        (before.log_dir != after.log_dir, "G"),
     ]
     .into_iter()
     .find_map(|(changed, key)| changed.then_some(key))
-}
-
-/// Settings with their keys in one row: `l language auto · t txt on · …`.
-/// `flash`: the key whose value is shown highlighted (reversed) now.
-fn keyed_items(items: &[(&'static str, &str, String)], flash: Option<&str>) -> Line<'static> {
-    let mut spans = vec![Span::raw(" ")];
-    for (i, (key, what, value)) in items.iter().enumerate() {
-        if i > 0 {
-            spans.push(Span::raw(" · "));
-        }
-        spans.push(Span::styled(*key, key_style()));
-        spans.push(Span::raw(format!(" {what} ")));
-        let style = Style::new().add_modifier(Modifier::BOLD);
-        let style = if flash == Some(*key) {
-            style.add_modifier(Modifier::REVERSED)
-        } else {
-            style
-        };
-        spans.push(Span::styled(value.clone(), style));
-    }
-    Line::from(spans)
 }
 
 /// The help overlay's text (ADR-0036): overview, keys, commands, notes (`crate::help`).
@@ -1736,9 +1972,9 @@ mod tests {
         t.draw(|f| draw(f, &v)).unwrap();
         let buf = t.backend().buffer();
         // The queue pane starts at 25% of the width; the log pane is 12 rows above the
-        // settings pane (5 rows) and the help lines (2).
+        // status bar (1 row) and the help lines (2).
         assert_eq!(buf[(25, 1)].symbol(), "┌");
-        assert_eq!(buf[(0, 30 - 7 - 12)].symbol(), "┌");
+        assert_eq!(buf[(0, 30 - 3 - 12)].symbol(), "┌");
         let row: String = (0..100).map(|x| buf[(x, 28)].symbol()).collect();
         assert!(row.contains("resize:"), "{row}");
     }
@@ -1763,32 +1999,80 @@ mod tests {
         assert_eq!(phases, [true, false, true, false, false]);
         v.flash = at(10);
         assert!(flashing(&v));
-        let [_, processing] = settings_lines(&v);
-        let reversed: Vec<&str> = processing
-            .spans
-            .iter()
-            .filter(|s| s.style.add_modifier.contains(Modifier::REVERSED))
-            .map(|s| s.content.as_ref())
+        // In the overlay, the changed value is shown reversed.
+        v.prompt = Some(Prompt::Settings(0));
+        let mut t = Terminal::new(TestBackend::new(100, 40)).unwrap();
+        t.draw(|f| draw(f, &v)).unwrap();
+        let buf = t.backend().buffer();
+        let reversed: String = (0..40)
+            // The overlay: 60 columns centred (the selected directory row is reversed too).
+            .flat_map(|y| (20..80).map(move |x| (x, y)))
+            .filter(|&(x, y)| buf[(x, y)].modifier.contains(Modifier::REVERSED))
+            .map(|(x, y)| buf[(x, y)].symbol().to_string())
             .collect();
-        assert_eq!(reversed, ["off"]);
+        assert_eq!(reversed.trim(), "off");
     }
 
     #[test]
-    fn settings_pane_shows_keys_and_values_and_keys_are_highlighted() {
+    fn the_per_file_log_settings_are_saved() {
+        let before = Settings::default();
+        let mut after = before.clone();
+        after.log = crate::job::LogLevel::Detail;
+        after.log_dir = "~/Logs".into();
+        let saved = carry(&before, &after, Settings::default());
+        assert_eq!(saved.log, crate::job::LogLevel::Detail);
+        assert_eq!(saved.log_dir, "~/Logs");
+    }
+
+    #[test]
+    fn status_bar_and_settings_overlay() {
         let mut v = view();
         v.settings.md = true;
         v.settings.cores = 1; // every machine has one (cores are capped)
+        // The status bar: active settings only, no cores (they are in the header).
         let rows = screen(&v, 120, 30);
         let all = rows.join("\n");
-        assert!(all.contains(" Settings "), "{all}");
         assert!(
-            all.contains("l language auto · t txt on · m md on · n md name X.md · c charts off"),
+            all.contains(" auto · txt · md (X.md) · deskew · fast "),
             "{all}"
         );
         assert!(
-            all.contains("d deskew on · p preset fast · r reorder PDF off · +/- cores 1"),
+            !all.contains("reorder PDF") && !all.contains("cores 1 ·"),
             "{all}"
         );
+        // The overlay: groups in the owner's order, keys and values.
+        v.prompt = Some(Prompt::Settings(0));
+        let rows = screen(&v, 120, 40);
+        let all = rows.join("\n");
+        let at = |t: &str| all.find(t).unwrap_or_else(|| panic!("{t}: {all}"));
+        assert!(at("Processing") < at("+/- cores") && at("+/- cores") < at("p   preset"));
+        assert!(at("l   language") < at("Text outputs") && at("Text outputs") < at("Per-file log"));
+        assert!(at("g   log") < at("Where the files go") && at("G   logs to") > at("M   md to"));
+        // Keys: Down selects, a letter jumps and changes, Esc closes.
+        let key = |c: KeyCode| KeyEvent::new(c, KeyModifiers::NONE);
+        assert_eq!(
+            settings_key(key(KeyCode::Down), 0, &mut v),
+            Some(Prompt::Settings(1))
+        );
+        assert_eq!(
+            settings_key(key(KeyCode::Char('r')), 0, &mut v),
+            Some(Prompt::Settings(3))
+        );
+        assert!(v.settings.reorder_pdf);
+        assert_eq!(
+            settings_key(key(KeyCode::Char('g')), 0, &mut v),
+            Some(Prompt::Settings(9))
+        );
+        assert_eq!(v.settings.log, crate::job::LogLevel::Summary);
+        assert!(matches!(
+            settings_key(key(KeyCode::Char('G')), 0, &mut v),
+            Some(Prompt::Dest {
+                which: Dest::Log,
+                back: Some(14),
+                ..
+            })
+        ));
+        assert_eq!(settings_key(key(KeyCode::Esc), 3, &mut v), None);
         // Keys highlighted in the help line.
         let line = keyed_line("? help · a add · …");
         let styled: Vec<(&str, bool)> = line

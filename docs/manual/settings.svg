@@ -1,0 +1,191 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1023.99994" height="628" viewBox="0 0 1023.99994 628" font-family="SF Mono, Menlo, Consolas, 'DejaVu Sans Mono', monospace" font-size="14">
+<rect width="100%" height="100%" rx="6" fill="#1e2127"/>
+<text x="8.0" y="21.5" fill="#d7dae0" font-weight="bold" textLength="1008.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> okra 0.9.1 (built 2026-12-05 19:46:45 UTC) · running · cores 12 · ETA 0:04:20                                          </text>
+<text x="8.0" y="39.5" fill="#56b6c2" textLength="403.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┌ Directories (priority) ──────────────────────┐</text>
+<text x="411.2" y="39.5" fill="#d7dae0" textLength="604.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┌ Queue (4) ───────────────────────────────────────────────────────────┐</text>
+<text x="8.0" y="57.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<rect x="16.4" y="44.0" width="386.4" height="18" fill="#d7dae0"/>
+<text x="16.4" y="57.5" fill="#1e2127" textLength="386.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">1 /Users/you/Patents/Inbox                    </text>
+<text x="402.8" y="57.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="411.2" y="57.5" fill="#d7dae0" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<rect x="419.6" y="44.0" width="411.6" height="18" fill="#98c379"/>
+<text x="419.6" y="57.5" fill="#282c34" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">US20240313554A1.pdf 57/81                        </text>
+<text x="831.2" y="57.5" fill="#d7dae0" textLength="184.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">                     │</text>
+<text x="8.0" y="75.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="16.4" y="75.5" fill="#d7dae0" textLength="386.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">2 /Users/you/Patents/Archive/**  → 14 dirs    </text>
+<text x="402.8" y="75.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="411.2" y="75.5" fill="#d7dae0" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<rect x="419.6" y="62.0" width="226.8" height="18" fill="#98c379"/>
+<text x="419.6" y="75.5" fill="#282c34" textLength="226.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">EP4290319B1.pdf 9/23       </text>
+<text x="646.4" y="75.5" fill="#d7dae0" textLength="369.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">                                           │</text>
+<text x="8.0" y="93.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="402.8" y="93.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="411.2" y="93.5" fill="#d7dae0" textLength="604.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│KR20250078468A.pdf 0/32                                               │</text>
+<text x="8.0" y="111.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="260.0" y="111.5" fill="#56b6c2" textLength="504.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┌ Settings · Esc close ────────────────────────────────────┐</text>
+<text x="764.0" y="111.5" fill="#d7dae0" textLength="252.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">                             │</text>
+<text x="8.0" y="129.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="260.0" y="129.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="276.8" y="129.5" fill="#d7dae0" font-weight="bold" textLength="84.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Processing</text>
+<text x="755.6" y="129.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="764.0" y="129.5" fill="#d7dae0" textLength="252.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">                             │</text>
+<text x="8.0" y="147.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="260.0" y="147.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="293.6" y="147.5" fill="#56b6c2" font-weight="bold" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">+/- </text>
+<text x="327.2" y="147.5" fill="#d7dae0" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">cores         </text>
+<text x="444.8" y="147.5" fill="#d7dae0" font-weight="bold" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">12</text>
+<text x="755.6" y="147.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="764.0" y="147.5" fill="#d7dae0" textLength="252.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">                             │</text>
+<text x="8.0" y="165.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="260.0" y="165.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="293.6" y="165.5" fill="#56b6c2" font-weight="bold" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">p   </text>
+<text x="327.2" y="165.5" fill="#d7dae0" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">preset        </text>
+<text x="444.8" y="165.5" fill="#d7dae0" font-weight="bold" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">fast</text>
+<text x="755.6" y="165.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="764.0" y="165.5" fill="#d7dae0" textLength="252.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">                             │</text>
+<text x="8.0" y="183.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="260.0" y="183.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="268.4" y="183.5" fill="#d7dae0" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ▶ </text>
+<text x="293.6" y="183.5" fill="#56b6c2" font-weight="bold" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">d   </text>
+<text x="327.2" y="183.5" fill="#d7dae0" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">deskew        </text>
+<text x="444.8" y="183.5" fill="#d7dae0" font-weight="bold" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">on</text>
+<text x="755.6" y="183.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="764.0" y="183.5" fill="#d7dae0" textLength="252.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">                             │</text>
+<text x="8.0" y="201.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="260.0" y="201.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="293.6" y="201.5" fill="#56b6c2" font-weight="bold" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">r   </text>
+<text x="327.2" y="201.5" fill="#d7dae0" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">reorder PDF   </text>
+<text x="444.8" y="201.5" fill="#d7dae0" font-weight="bold" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">off</text>
+<text x="755.6" y="201.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="764.0" y="201.5" fill="#d7dae0" textLength="252.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">                             │</text>
+<text x="8.0" y="219.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="260.0" y="219.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="293.6" y="219.5" fill="#56b6c2" font-weight="bold" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">l   </text>
+<text x="327.2" y="219.5" fill="#d7dae0" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">language      </text>
+<text x="444.8" y="219.5" fill="#d7dae0" font-weight="bold" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">auto</text>
+<text x="755.6" y="219.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="764.0" y="219.5" fill="#d7dae0" textLength="252.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">                             │</text>
+<text x="8.0" y="237.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="260.0" y="237.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="755.6" y="237.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="764.0" y="237.5" fill="#d7dae0" textLength="252.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">                             │</text>
+<text x="8.0" y="255.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="260.0" y="255.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="276.8" y="255.5" fill="#d7dae0" font-weight="bold" textLength="100.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Text outputs</text>
+<text x="755.6" y="255.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="764.0" y="255.5" fill="#d7dae0" textLength="252.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">                             │</text>
+<text x="8.0" y="273.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="260.0" y="273.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="293.6" y="273.5" fill="#56b6c2" font-weight="bold" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">t   </text>
+<text x="327.2" y="273.5" fill="#d7dae0" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">txt           </text>
+<text x="444.8" y="273.5" fill="#d7dae0" font-weight="bold" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">on</text>
+<text x="755.6" y="273.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="764.0" y="273.5" fill="#d7dae0" textLength="252.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">                             │</text>
+<text x="8.0" y="291.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="260.0" y="291.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="293.6" y="291.5" fill="#56b6c2" font-weight="bold" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">m   </text>
+<text x="327.2" y="291.5" fill="#d7dae0" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">md            </text>
+<text x="444.8" y="291.5" fill="#d7dae0" font-weight="bold" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">on</text>
+<text x="755.6" y="291.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="764.0" y="291.5" fill="#d7dae0" textLength="252.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">                             │</text>
+<text x="8.0" y="309.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="260.0" y="309.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="293.6" y="309.5" fill="#56b6c2" font-weight="bold" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">n   </text>
+<text x="327.2" y="309.5" fill="#d7dae0" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">md name       </text>
+<text x="444.8" y="309.5" fill="#d7dae0" font-weight="bold" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">X.md</text>
+<text x="755.6" y="309.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="764.0" y="309.5" fill="#d7dae0" textLength="252.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">                             │</text>
+<text x="8.0" y="327.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="260.0" y="327.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="293.6" y="327.5" fill="#56b6c2" font-weight="bold" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">c   </text>
+<text x="327.2" y="327.5" fill="#d7dae0" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">charts        </text>
+<text x="444.8" y="327.5" fill="#d7dae0" font-weight="bold" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">off</text>
+<text x="755.6" y="327.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="764.0" y="327.5" fill="#d7dae0" textLength="252.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">                             │</text>
+<text x="8.0" y="345.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="260.0" y="345.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="755.6" y="345.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="764.0" y="345.5" fill="#d7dae0" textLength="252.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">                             │</text>
+<text x="8.0" y="363.5" fill="#56b6c2" textLength="260.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">└─────────────────────────────│</text>
+<text x="276.8" y="363.5" fill="#d7dae0" font-weight="bold" textLength="100.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Per-file log</text>
+<text x="755.6" y="363.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="764.0" y="363.5" fill="#d7dae0" textLength="252.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">─────────────────────────────┘</text>
+<text x="8.0" y="381.5" fill="#d7dae0" textLength="252.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┌ All work ───────────────────</text>
+<text x="260.0" y="381.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="293.6" y="381.5" fill="#56b6c2" font-weight="bold" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">g   </text>
+<text x="327.2" y="381.5" fill="#d7dae0" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">log           </text>
+<text x="444.8" y="381.5" fill="#d7dae0" font-weight="bold" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">off</text>
+<text x="755.6" y="381.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="764.0" y="381.5" fill="#d7dae0" textLength="252.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">─────────────────────────────┐</text>
+<text x="8.0" y="399.5" fill="#d7dae0" textLength="252.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│█████████████████████████████</text>
+<text x="260.0" y="399.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="755.6" y="399.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="764.0" y="399.5" fill="#d7dae0" textLength="252.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">                             │</text>
+<text x="8.0" y="417.5" fill="#d7dae0" textLength="252.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">└─────────────────────────────</text>
+<text x="260.0" y="417.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="276.8" y="417.5" fill="#d7dae0" font-weight="bold" textLength="151.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Where the files go</text>
+<text x="755.6" y="417.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="764.0" y="417.5" fill="#d7dae0" textLength="252.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">─────────────────────────────┘</text>
+<text x="8.0" y="435.5" fill="#d7dae0" textLength="252.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┌ Log (5) ────────────────────</text>
+<text x="260.0" y="435.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="293.6" y="435.5" fill="#56b6c2" font-weight="bold" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">P   </text>
+<text x="327.2" y="435.5" fill="#d7dae0" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">PDF to        </text>
+<text x="444.8" y="435.5" fill="#d7dae0" font-weight="bold" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">(input folder)</text>
+<text x="755.6" y="435.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="764.0" y="435.5" fill="#d7dae0" textLength="252.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">─────────────────────────────┐</text>
+<text x="8.0" y="453.5" fill="#d7dae0" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="16.4" y="453.5" fill="#e5c07b" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">done     </text>
+<text x="92.0" y="453.5" fill="#d7dae0" textLength="168.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">US8867847.pdf  62 pa</text>
+<text x="260.0" y="453.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="293.6" y="453.5" fill="#56b6c2" font-weight="bold" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">O   </text>
+<text x="327.2" y="453.5" fill="#d7dae0" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">originals to  </text>
+<text x="444.8" y="453.5" fill="#d7dae0" font-weight="bold" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">ORIGINALS</text>
+<text x="755.6" y="453.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="764.0" y="453.5" fill="#d7dae0" textLength="252.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">/ORIGINALS/US8867847.ORIG.pdf│</text>
+<text x="8.0" y="471.5" fill="#d7dae0" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="16.4" y="471.5" fill="#e5c07b" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">done     </text>
+<text x="92.0" y="471.5" fill="#d7dae0" textLength="168.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">WO2024238178A1.pdf  </text>
+<text x="260.0" y="471.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="293.6" y="471.5" fill="#56b6c2" font-weight="bold" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">T   </text>
+<text x="327.2" y="471.5" fill="#d7dae0" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">txt to        </text>
+<text x="444.8" y="471.5" fill="#d7dae0" font-weight="bold" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">(input folder)</text>
+<text x="755.6" y="471.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="764.0" y="471.5" fill="#d7dae0" textLength="252.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">u/Patents/Inbox/ORIGINALS/WO2│</text>
+<text x="8.0" y="489.5" fill="#d7dae0" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="16.4" y="489.5" fill="#e5c07b" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">done     </text>
+<text x="92.0" y="489.5" fill="#d7dae0" textLength="168.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">JP7698797B2.pdf  17 </text>
+<text x="260.0" y="489.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="293.6" y="489.5" fill="#56b6c2" font-weight="bold" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">M   </text>
+<text x="327.2" y="489.5" fill="#d7dae0" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">md to         </text>
+<text x="444.8" y="489.5" fill="#d7dae0" font-weight="bold" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">(input folder)</text>
+<text x="755.6" y="489.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="764.0" y="489.5" fill="#d7dae0" textLength="252.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">ox/ORIGINALS/JP7698797B2.ORIG│</text>
+<text x="8.0" y="507.5" fill="#d7dae0" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="16.4" y="507.5" fill="#e5c07b" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">done     </text>
+<text x="92.0" y="507.5" fill="#d7dae0" textLength="168.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">XP_55854535.pdf  215</text>
+<text x="260.0" y="507.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="293.6" y="507.5" fill="#56b6c2" font-weight="bold" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">G   </text>
+<text x="327.2" y="507.5" fill="#d7dae0" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">logs to       </text>
+<text x="444.8" y="507.5" fill="#d7dae0" font-weight="bold" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">LOGS</text>
+<text x="755.6" y="507.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="764.0" y="507.5" fill="#d7dae0" textLength="252.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">min 55 s)                    │</text>
+<text x="8.0" y="525.5" fill="#d7dae0" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="16.4" y="525.5" fill="#e5c07b" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">skip     </text>
+<text x="92.0" y="525.5" fill="#d7dae0" textLength="168.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">US5913228.pdf  okra </text>
+<text x="260.0" y="525.5" fill="#56b6c2" textLength="504.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">└──────────────────────────────────────────────────────────┘</text>
+<text x="764.0" y="525.5" fill="#d7dae0" textLength="252.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">                             │</text>
+<text x="8.0" y="543.5" fill="#d7dae0" textLength="1008.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│                                                                                                                      │</text>
+<text x="8.0" y="561.5" fill="#d7dae0" textLength="1008.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘</text>
+<rect x="8.0" y="566.0" width="1008.0" height="18" fill="#7f848e"/>
+<text x="8.0" y="579.5" fill="#dcdfe4" textLength="1008.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> auto · txt · md (X.md) · deskew · fast                                                                                 </text>
+<text x="8.0" y="597.5" fill="#56b6c2" font-weight="bold" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">↑↓</text>
+<text x="24.8" y="597.5" fill="#d7dae0" textLength="84.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> select · </text>
+<text x="108.8" y="597.5" fill="#56b6c2" font-weight="bold" textLength="109.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Space/Enter/→</text>
+<text x="218.0" y="597.5" fill="#d7dae0" textLength="84.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> change · </text>
+<text x="302.0" y="597.5" fill="#56b6c2" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">←</text>
+<text x="310.4" y="597.5" fill="#d7dae0" textLength="67.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> back · </text>
+<text x="377.6" y="597.5" fill="#56b6c2" font-weight="bold" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">letter</text>
+<text x="428.0" y="597.5" fill="#d7dae0" textLength="176.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> jumps and changes · </text>
+<text x="604.4" y="597.5" fill="#56b6c2" font-weight="bold" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Esc</text>
+<text x="629.6" y="597.5" fill="#d7dae0" textLength="386.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> close                                        </text>
+</svg>

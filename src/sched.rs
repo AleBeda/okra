@@ -705,6 +705,7 @@ fn finish(shared: &Shared, item: Item) {
         result,
         &shared.state(),
         times(shared, item.file),
+        (shared.opts().log, &shared.opts().dirs),
     );
     match recorded {
         Ok(Outcome::Failed { attempts, error }) if attempts < MAX_ATTEMPTS => {
@@ -740,6 +741,7 @@ fn failed(shared: &Shared, item: Item, path: &Path, hash: &str, error: anyhow::E
         Err(error),
         &shared.state(),
         times(shared, item.file),
+        (shared.opts().log, &shared.opts().dirs),
     );
     match recorded {
         Ok(Outcome::Failed { attempts, error }) if attempts < MAX_ATTEMPTS => {

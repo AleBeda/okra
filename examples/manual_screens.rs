@@ -265,6 +265,8 @@ fn main() -> anyhow::Result<()> {
     paused.paused = true;
     let mut log_focus = busy();
     log_focus.focus = Focus::Log;
+    let mut settings = busy();
+    settings.prompt = Some(Prompt::Settings(2));
     let screens: Vec<(&str, View)> = vec![
         ("first-start", first()),
         ("add-directory", adding),
@@ -273,6 +275,7 @@ fn main() -> anyhow::Result<()> {
         ("log-focus", log_focus),
         ("confirm-clear-queue", confirm),
         ("help", help),
+        ("settings", settings),
     ];
     for (name, view) in screens {
         let mut t = Terminal::new(TestBackend::new(COLS, ROWS))?;

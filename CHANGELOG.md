@@ -3,6 +3,11 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- Per-file log (`--log summary|detail`, settings key **g**): `X.okra.log` for each PDF in a `LOGS` folder (`--log-dir`, key **G**), with the pages, language, the paragraphs, claims, embodiments, tables and formulas found, the numbering check, the outputs and the times; *detail* adds each page's drawing sheet and charts (boxes, arrows, complete or which boxes are in doubt). `okra.log` gets the summary for every file.
+
+### Changed
+- Terminal UI: the settings are behind **s**, in an overlay grouped as processing, text outputs, per-file log and where the files go (`↑↓`, `Space`/`Enter`, or each setting's key; `Esc` closes). The main screen keeps only actions, and a status bar above the key lines shows the active settings.
 
 ## [0.9.1] — 2026-12-05
 ### Fixed

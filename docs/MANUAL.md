@@ -39,10 +39,10 @@ From top to bottom:
 - **Queue**: the files waiting or being processed, each with its progress.
 - **All work**: one progress bar for everything known: pages done this session against those still to do.
 - **Log**: what okra did, newest last; it is kept between sessions.
-- **Settings**: the current settings, each with the key that changes it (in bold: its value). A value you change flashes twice, so you see the key took effect.
-- **The key line**: the keys you can press now.
+- **The status bar** (light on dark grey): the active settings in brief: the language, the text outputs, what is switched on, the preset, and the output folders that are not the default. The number of cores is in the header.
+- **The key lines**: the keys you can press now.
 
-**Moving around.** `Tab` moves the focus from pane to pane (Directories → Queue → Log); the focused pane has a coloured border. In it, `↑` `↓` `PgUp` `PgDn` `Home` `End` (or the mouse wheel) scroll; in Directories they select a folder. Long lines can be panned sideways with `←` `→` or Shift+wheel; `Tab` brings the pane back to its left edge. `R` enters resize mode, where the arrow keys move the dividers between the panes (`Esc` when done). `?` opens the full help:
+**Moving around.** `Tab` moves the focus from pane to pane (Directories → Queue → Log); the focused pane has a coloured border. In it, `↑` `↓` `PgUp` `PgDn` `Home` `End` (or the mouse wheel) scroll; in Directories they select a folder. Long lines can be panned sideways with `←` `→` or Shift+wheel; `Tab` brings the pane back to its left edge. `R` enters resize mode, where the arrow keys move the dividers between the panes (`Esc` when done). `s` opens the settings (see [Settings](#settings)). `?` opens the full help:
 
 ![The help overlay over the terminal UI, listing what okra does and every key](manual/help.svg)
 
@@ -89,9 +89,24 @@ okra splits files into pages and keeps every core busy:
 
 Moving a folder up or down (`K`, `J`) re-ranks its queued files at once.
 
+## Settings
+
+`s` opens the settings over the screen; `Esc` (or `s`) closes it. `↑` `↓` select a setting, `Space`, `Enter` or `→` change it (`←` goes back: fewer cores, the previous value). Each setting also has its own key, which selects and changes it in one go. Changes apply at once and are saved; the changed value flashes twice.
+
+![The settings: processing, text outputs, per-file log and where the files go, each with its key and value](manual/settings.svg)
+
+| Group | Settings (key) |
+|---|---|
+| Processing | cores (`+` `-`), preset (`p`), deskew (`d`), reorder PDF (`r`), language (`l`) |
+| Text outputs | txt (`t`), md (`m`), md name (`n`), charts (`c`) |
+| Per-file log | log (`g`): off, summary, detail |
+| Where the files go | PDF (`P`), originals (`O`), txt (`T`), md (`M`), logs (`G`) |
+
+The main screen keeps only actions (adding folders, pausing, clearing, quitting), so a stray key never changes a setting.
+
 ## Cores
 
-okra uses as many cores as the machine has, unless told otherwise. `+` and `-` change the number while it runs (the header shows it); the setting is saved. Use fewer when you want the computer for other work: okra's pages run at full speed on each core it may use, so leaving two or three free keeps everything else responsive. On the command line, `--cores N` does the same for that run.
+okra uses as many cores as the machine has, unless told otherwise. In the settings, `+` and `-` change the number while it runs (the header shows it); the setting is saved. Use fewer when you want the computer for other work: okra's pages run at full speed on each core it may use, so leaving two or three free keeps everything else responsive. On the command line, `--cores N` does the same for that run.
 
 ## The log
 
@@ -126,7 +141,7 @@ The pane shows how many folders an entry stands for (`→ 14 dirs`). New folders
 
 ## Text outputs (.txt and .md)
 
-Two text files can be written for each PDF; `t` and `m` switch them on and off:
+Two text files can be written for each PDF; in the settings, `t` and `m` switch them on and off:
 
 - **`X.txt`**: plain text in reading order, with `[[markers]]` for printed pages and columns, claims, embodiments, drawing sheets, tables and formulas. The first line says what the file is and how to read its markers.
 - **`X.md`**: the same as Markdown: headings, tables and code formatted, the markers in backticks. Easier to read in an editor and well suited to AI tools.
@@ -135,13 +150,17 @@ Two text files can be written for each PDF; `t` and `m` switch them on and off:
 
 **Numbering check.** Paragraph and claim numbers run 1, 2, 3 … by rule, so okra checks them in every patent document. Where a number is missing, okra first looks for it between its neighbours (a paragraph number with damaged brackets, `.0177]`, or claims run together on one line) and starts the paragraph or claim there. What is still missing, doubled or out of order is reported after the file (`check the text: paragraph numbers: 0206 missing`) and in the log, so you know which outputs to look at.
 
-`n` chooses the Markdown file's name: `X.md`, `X.md.txt` or `X_md.txt`. The content is the same; the `.txt` endings help where a tool or a web upload accepts only `.txt` files, or where `.md` files would open in an app you don't want. `X.md.txt` keeps both hints; `X_md.txt` suits tools that are confused by two dots.
+In the settings, `n` chooses the Markdown file's name: `X.md`, `X.md.txt` or `X_md.txt`. The content is the same; the `.txt` endings help where a tool or a web upload accepts only `.txt` files, or where `.md` files would open in an app you don't want. `X.md.txt` keeps both hints; `X_md.txt` suits tools that are confused by two dots.
 
-**Where the files go.** By default everything goes next to `X.pdf`, and the original into an `ORIGINALS` folder there. `P` `O` `T` `M` set a directory for the OCR'd PDF, the originals, `X.txt` and the Markdown file. A relative directory (`text`) is relative to each file's folder; an absolute one (`~/Patents/Text`) collects the files of all folders. Leave the field empty for "next to `X.pdf`".
+**Where the files go.** By default everything goes next to `X.pdf`, and the original into an `ORIGINALS` folder there. In the settings, `P` `O` `T` `M` `G` set a directory for the OCR'd PDF, the originals, `X.txt`, the Markdown file and the per-file logs (`LOGS` by default). A relative directory (`text`) is relative to each file's folder; an absolute one (`~/Patents/Text`) collects the files of all folders. Leave the field empty for "next to `X.pdf`".
+
+**Per-file log.** With the log on (settings: `g`; `--log summary` or `--log detail` on the command line), okra writes `X.okra.log` for each PDF into the `LOGS` folder next to it. *Summary*: where the file was found, when it was detected, started and finished, its pages (scanned, born-digital, drawing sheets), the language and how it was decided, the numbered paragraphs, claims, embodiments, tables and formulas found, the numbering check's result, and what was written where. *Detail* adds each page: its kind, a drawing sheet's figures and reference signs, and each chart with its boxes and arrows, and whether it is complete by okra's rule (every box connected and readable) or which boxes are in doubt. The general log file, `okra.log`, gets the summary for every file in any case. A log is replaced when its file is processed again.
 
 **One file for many** (`okra stitch`, command line only): several text or Markdown files in one collection file, for tools that accept few uploads; see [The command line](#the-command-line).
 
 ## Mermaid charts and other options
+
+These are in the settings (`s`), each with its key.
 
 - **`c` — Mermaid charts.** With this on, the text files get charts written in [Mermaid](https://mermaid.js.org/), which GitHub, many editors and AI tools draw as diagrams:
   - the **claim tree**: which claim depends on which, drawn from the claim texts;
@@ -194,7 +213,8 @@ The options match the UI's settings, for that run only (the settings file keeps 
 | `--no-deskew` | deskew off |
 | `--preset fast\|accurate` | preset |
 | `--reorder-pdf` | reorder PDF on |
-| `--pdf-dir`, `--originals-dir`, `--txt-dir`, `--md-dir DIR` | where the files go |
+| `--log summary\|detail` | per-file log |
+| `--pdf-dir`, `--originals-dir`, `--txt-dir`, `--md-dir`, `--log-dir DIR` | where the files go |
 | `--dir DIR` (UI only, repeatable) | watched folders for this session |
 
 Options can come before or after the command: `okra --text md process X.pdf`. `process` and `watch` show progress bars in the terminal (`--no-progress` keeps only the messages). `watch` follows the same priority rules as the UI: the first folder first.

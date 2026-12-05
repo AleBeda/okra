@@ -169,7 +169,7 @@ macro_rules! help_notes {
 ",
             $crate::help_os_open!(),
             "- Scanned pages are straightened, their dark borders cropped, and laid out on US
-  Letter (US documents) or A4 (deskew: key d, --no-deskew); OCR uses that page.
+  Letter (US documents) or A4 (deskew: s then d, --no-deskew); OCR uses that page.
 - PDFs that already have visible text (born-digital) are not modified; only
   their text files are written.
 - An old invisible OCR layer is replaced by okra's.
@@ -235,26 +235,9 @@ pub const KEYS: &[(Option<&str>, &str)] = &[
         "pan the pane sideways for long lines (Tab: back to the left edge)",
     ),
     (Some("Space"), "pause / resume"),
-    (Some("+ -"), "more / fewer cores"),
-    (Some("l"), "language: auto, or one for all files"),
-    (Some("t"), "write X.txt on / off"),
-    (Some("m"), "write the Markdown file on / off"),
-    (Some("n"), "Markdown file name: X.md, X.md.txt, X_md.txt"),
     (
-        Some("c"),
-        "mermaid charts on / off: claim trees, and flowcharts and block diagrams on drawing sheets",
-    ),
-    (
-        Some("d"),
-        "deskew scanned pages on / off: straightened, borders cropped, laid out on Letter (US) or A4",
-    ),
-    (
-        Some("p"),
-        "preset fast / accurate: accurate adds costlier passes for archiving (slower)",
-    ),
-    (
-        Some("r"),
-        "reorder PDF on / off: line numbers no longer text in the PDF, so passages copy without them (born-digital PDFs rewritten too)",
+        Some("s"),
+        "settings: the overlay below (Esc closes); the line above the keys shows the active ones",
     ),
     (
         Some("a"),
@@ -278,8 +261,37 @@ pub const KEYS: &[(Option<&str>, &str)] = &[
     (Some("K J"), "move it up / down (priority)"),
     (Some("D"), "clear all directories"),
     (
-        Some("P O T M"),
-        "where the OCR'd PDF, the originals, X.txt and the Markdown file go (empty: next to X.pdf)",
+        None,
+        "Settings (s): ↑↓ select, Space/Enter/→ change, ← back, Esc close; or a key:",
+    ),
+    (Some("+ -"), "more / fewer cores"),
+    (
+        Some("p"),
+        "preset fast / accurate: accurate adds costlier passes for archiving (slower)",
+    ),
+    (
+        Some("d"),
+        "deskew scanned pages on / off: straightened, borders cropped, laid out on Letter (US) or A4",
+    ),
+    (
+        Some("r"),
+        "reorder PDF on / off: line numbers no longer text in the PDF, so passages copy without them (born-digital PDFs rewritten too)",
+    ),
+    (Some("l"), "language: auto, or one for all files"),
+    (Some("t"), "write X.txt on / off"),
+    (Some("m"), "write the Markdown file on / off"),
+    (Some("n"), "Markdown file name: X.md, X.md.txt, X_md.txt"),
+    (
+        Some("c"),
+        "mermaid charts on / off: claim trees, and flowcharts and block diagrams on drawing sheets",
+    ),
+    (
+        Some("g"),
+        "per-file log off / summary / detail: X.okra.log with counts, checks and (detail) each page",
+    ),
+    (
+        Some("P O T M G"),
+        "where the OCR'd PDF, the originals, X.txt, the Markdown file and the logs go (empty: next to X.pdf)",
     ),
     (None, "Directory field (a, ^O, e)"),
     (
@@ -307,8 +319,28 @@ mod tests {
     #[test]
     fn guide_mentions_every_key_and_command() {
         for k in [
-            "?", "Tab", "Space", "l", "t", "m", "n", "c", "d", "p", "r", "a", "Q", "L", "F", "R",
-            "q", "x", "D", "P O T M",
+            "?",
+            "Tab",
+            "Space",
+            "s",
+            "l",
+            "t",
+            "m",
+            "n",
+            "c",
+            "d",
+            "p",
+            "r",
+            "g",
+            "a",
+            "Q",
+            "L",
+            "F",
+            "R",
+            "q",
+            "x",
+            "D",
+            "P O T M G",
         ] {
             assert!(KEYS.iter().any(|(key, _)| *key == Some(k)), "{k}");
         }

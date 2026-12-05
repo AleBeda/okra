@@ -189,7 +189,7 @@ Each drawing sheet gets a `[[drawing sheet N/M]]` line with its figure labels as
 
 ## Flowcharts as Mermaid
 
-With [`--mermaid`](MANUAL.md#mermaid-charts-and-other-options) (terminal UI: `c`), flowcharts and block diagrams on drawing sheets are written as Mermaid charts after the sheet's line, and GitHub and many editors draw them. Each box keeps its printed number (`300: …`). On scans the boxes, numbers and arrows of simple charts usually come out right, while box texts are only as good as the scan; labels on arrows such as Yes/No are often missing, and large charts may come out partial. Born-digital drawings are read from the PDF's own shapes and text.
+With [`--mermaid`](MANUAL.md#mermaid-charts-and-other-options) (terminal UI: `c` in the settings, `s`), flowcharts and block diagrams on drawing sheets are written as Mermaid charts after the sheet's line, and GitHub and many editors draw them. Each box keeps its printed number (`300: …`). On scans the boxes, numbers and arrows of simple charts usually come out right, while box texts are only as good as the scan; labels on arrows such as Yes/No are often missing, and large charts may come out partial. Born-digital drawings are read from the PDF's own shapes and text.
 
 ![US 8,867,847 B2, FIG. 3: nine steps joined by arrows](showcase/us8867847-fig3.png)
 
