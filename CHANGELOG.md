@@ -4,6 +4,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 
+## [0.9.1] — 2026-12-05
+### Fixed
+- Born-digital PDFs set with wide line spacing (the EPO's translations): one-line paragraphs at page tops and bottoms no longer vanish as running headers or footers, a paragraph's last line at a page top is no longer cut off, and a paragraph is no longer split after a line ending in a colon (EP 24943010: four paragraphs lost and six cut in 0.9.0, none now).
+- Lines that recur at page bottoms but are part of the text are kept; paragraphs split at a line starting with a reference numeral or a parenthesis (`100. The …`, `(ISP), a …`) are joined again.
+
 ## [0.9.0] — 2026-12-04
 ### Added
 - `--preset fast | accurate` (also key **p** in the terminal UI and `preset` in the settings): `fast` (the default) for everyday transcription, `accurate` for archiving, with costlier passes.

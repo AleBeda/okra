@@ -58,6 +58,11 @@ it up to date: add a row for every heuristic tried, kept or not.
 | 32 | **CJK claims headings glued to claim 1** (`权利要求书 1. 一种…`, `特許請求の範囲`, `청구범위`) | WO 2025/255847 A1: 0 → 18 claims | Kept |
 | 33 | **`[[embodiment N]]`** at each explicitly numbered embodiment's headline (Japanese publications head them: owner), else at its first mention in the detailed description (from its heading, else after the list of drawings) up to the claims; numbered in order, at least two | EP 24943010: 5 at their detailed parts; EP 1 725 046 B1: 9 on their headlines; JP pamphlet: 4 on their headlines; no other corpus file tagged | Kept |
 | 34 | **Embodiment headlines glued to the paragraph before** split off (`… can be reduced. Embodiment 3.`, after a section heading too); a headline's opening bracket lost to the paragraph number given back (`[0097] [第2実施形態]`) | EP 1 725 046 B1: nine headlines on their own | Kept |
+| 35 | **A line opening a numbered paragraph is never header or footer** (margin group, running lines) | EP 24943010 (born-digital): paragraphs 0206, 0229, 0230, 0286 back (one-line paragraphs recurring at page bottoms) | Kept |
+| 36 | **A top or bottom line carrying on the sentence before it is text** (the line before open; this one lowercase, or after *to*/*of*/… a capital with two lowercase words; never furniture-like), the previous page's last line counting | EP 24943010: 0207, 0230, 0241, 0287, 0288 whole again; EP 25168970: recurring page-bottom lines kept | Kept |
+| 37 | Protected lines dropped from the repetition count | A header recurring on other pages fell below three pages and stayed everywhere (`Vossius & Partner`) | Rejected (protected lines count, only their removal is skipped) |
+| 38 | **The share for joining unnumbered blocks counts sentence starts** where a born-digital document's blocks are lines | EP 24943010: 0021 whole (407 numbered of 1533 line-blocks before); for every document it took claims printed without a full stop (claim 36, `S.`) | Kept, born-digital line-blocks only |
+| 39 | **A block after an open full line of prose continues it** whatever its first word (`(ISP), a …`, `100. The …`), not a damaged paragraph label | Split paragraphs joined in 23 corpus files, no word changed; first without the conditions it joined headings' claims, Korean words and `[002'9]` | Kept (with the conditions) |
 
 ## Where the corpus stands
 
@@ -108,3 +113,7 @@ changes move them).
 | 32 | b10d272 | `src/pipeline/patent/claims.rs:434` |
 | 33 | b10d272 | `src/pipeline/txt.rs:886` |
 | 34 | b10d272 | `src/pipeline/patent/embodiments.rs:187` |
+| 35 | e4469cb | `src/pipeline/layout/margins.rs:40` |
+| 36 | e4469cb | `src/pipeline/layout/mod.rs:799` |
+| 38 | e4469cb | `src/pipeline/layout/mod.rs:431` |
+| 39 | e4469cb | `src/pipeline/layout/mod.rs:495` |
