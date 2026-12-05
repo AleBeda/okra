@@ -12,6 +12,7 @@ pub mod clean;
 pub mod decisions;
 pub mod errors;
 pub mod html;
+pub mod patterns;
 pub mod report;
 pub mod review;
 pub mod structure;

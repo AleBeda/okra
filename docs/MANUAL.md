@@ -255,6 +255,7 @@ Without `--summary`, every difference is listed first, with its page and a few w
 - keys: **1** first right, **2** second right, **3** both wrong, **0** can't tell, **←** back;
 - the page keeps the tally and estimates each side's errors: its share of the differences (with a 95 % range) and its number of errors in the whole document;
 - by default it shows a random sample of 100 differences, in random order, so you can stop at any point; `--sample 300` for another number, `--sample all` for every difference in reading order;
+- differences of the same pattern are shown only a few times: three samples by default (`--per-pattern 10` for more, `--per-pattern all` for every one). A pattern is the same differing words (`step` / `Step`), with punctuation around them ignored; words differing only in case count as one pattern by the letter that changes (every `said` / `Said`, `space` / `Space` is "case: s → S"). Each sample then stands for its whole pattern, shown as *stands for 116 of its 347*, and the estimates count it so; their 95 % range reflects how few samples there really are;
 - your decisions are kept in the browser: reopen the page to continue. **Save decisions** downloads them as a file (named after the document); **Load decisions…** continues from such a file in another browser or on another computer.
 
 The snippets come from a PDF with a text layer over the scan: the other text, if it is one, else okra's PDF next to its text (`X.pdf` beside `X.txt`), or the one given with `--scan`.

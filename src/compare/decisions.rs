@@ -147,12 +147,25 @@ pub fn load(path: &std::path::Path, c: &Comparison) -> Result<Review> {
         Vec::new()
     };
     let recheck = (!same).then(|| recheck(&file.decisions, &c.alignment.tokens[0]));
+    // For this very comparison, by discrepancy pattern (the review shows a few samples of
+    // each: they stand for the whole pattern); else by kind.
+    let (first, second) = if same {
+        (
+            by_pattern(c, &verdicts, &by_kind, counts, Counts::first_wrong),
+            by_pattern(c, &verdicts, &by_kind, counts, Counts::second_wrong),
+        )
+    } else {
+        (
+            estimate(&by_kind, counts, Counts::first_wrong, diffs.len()),
+            estimate(&by_kind, counts, Counts::second_wrong, diffs.len()),
+        )
+    };
     Ok(Review {
         same_comparison: same,
         verdicts,
         recheck,
-        first: estimate(&by_kind, counts, Counts::first_wrong, diffs.len()),
-        second: estimate(&by_kind, counts, Counts::second_wrong, diffs.len()),
+        first,
+        second,
         counts,
         by_kind,
         exhaustive,
@@ -287,12 +300,92 @@ fn estimate(
     }
 }
 
+/// A side's errors estimated by discrepancy pattern: each decided pattern's share of errors
+/// times its size, an undecided pattern its kind's share (or the pooled one) times its size;
+/// the interval from the effective number of decided samples (`patterns::effective_n`).
+fn by_pattern(
+    c: &Comparison,
+    verdicts: &[(usize, String)],
+    by_kind: &[(Kind, Counts, usize)],
+    pooled: Counts,
+    wrong: fn(&Counts) -> usize,
+) -> Estimate {
+    use super::patterns::{effective_n, pattern, sizes};
+    let al = &c.alignment;
+    let total = al.differences.len();
+    let sizes = sizes(al);
+    let mut per: std::collections::HashMap<String, Counts> = Default::default();
+    let mut seen = std::collections::HashSet::new();
+    for (i, v) in verdicts {
+        let Some(d) = al.differences.get(*i) else {
+            continue;
+        };
+        if !seen.insert(*i) {
+            continue;
+        }
+        let e = per.entry(pattern(al, d)).or_default();
+        match v.as_str() {
+            "first" => e.first += 1,
+            "second" => e.second += 1,
+            "both_wrong" => e.both += 1,
+            "bad_snippet" => e.bad_snippet += 1,
+            _ => e.unsure += 1,
+        }
+    }
+    let pooled_share = if pooled.decided() > 0 {
+        wrong(&pooled) as f64 / pooled.decided() as f64
+    } else {
+        0.0
+    };
+    let kind_share = |k: Kind| {
+        by_kind
+            .iter()
+            .find(|(x, ..)| *x == k)
+            .filter(|(_, c, _)| c.decided() > 0)
+            .map_or(pooled_share, |(_, c, _)| {
+                wrong(c) as f64 / c.decided() as f64
+            })
+    };
+    let mut errors = 0.0;
+    let mut weights = Vec::new();
+    let mut kinds: std::collections::HashMap<String, Kind> = Default::default();
+    for d in &al.differences {
+        kinds.entry(pattern(al, d)).or_insert(d.kind);
+    }
+    for (p, size) in &sizes {
+        match per.get(p).filter(|c| c.decided() > 0) {
+            Some(c) => {
+                errors += *size as f64 * wrong(c) as f64 / c.decided() as f64;
+                let w = *size as f64 / c.decided() as f64;
+                weights.extend(std::iter::repeat_n(w, c.decided()));
+            }
+            None => errors += *size as f64 * kind_share(kinds[p]),
+        }
+    }
+    let p = if total > 0 {
+        errors / total as f64
+    } else {
+        0.0
+    };
+    let n = effective_n(&weights);
+    let (_, lo, hi) = wilson_f(p * n, n);
+    Estimate {
+        share: (p, lo, hi),
+        errors: (errors, lo * total as f64, hi * total as f64),
+    }
+}
+
 /// Share k/n with its 95 % Wilson interval.
 pub fn wilson(k: usize, n: usize) -> (f64, f64, f64) {
-    if n == 0 {
+    wilson_f(k as f64, n as f64)
+}
+
+/// `wilson` for weighted counts (an effective number of samples).
+pub fn wilson_f(k: f64, n: f64) -> (f64, f64, f64) {
+    if n <= 0.0 {
         return (0.0, 0.0, 0.0);
     }
-    let (k, n, z) = (k as f64, n as f64, 1.96_f64);
+    let z = 1.96_f64;
     let p = k / n;
     let d = 1.0 + z * z / n;
     let centre = (p + z * z / (2.0 * n)) / d;

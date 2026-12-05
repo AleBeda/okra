@@ -40,13 +40,23 @@ pub struct Scan<'a> {
 }
 
 /// Writes the review page: `sample` differences in random order (reproducible), or with
-/// `None` all of them in reading order, with snippets from `scan`.
-pub fn page(c: &Comparison, scan: Option<Scan>, sample: Option<usize>) -> Result<String> {
+/// `None` all of them in reading order, at most `per` of each discrepancy pattern (owner;
+/// `None`: all), with snippets from `scan`. Each item carries its pattern's weight.
+pub fn page(
+    c: &Comparison,
+    scan: Option<Scan>,
+    sample: Option<usize>,
+    per: Option<usize>,
+) -> Result<String> {
     let al = &c.alignment;
-    let picked = match sample {
-        Some(k) => pick(al.differences.len(), k),
-        None => (0..al.differences.len()).collect(),
+    let n = al.differences.len();
+    let order = match sample {
+        Some(_) => pick(n, n),
+        None => (0..n).collect(),
     };
+    let picks = super::patterns::sample(al, &order, per, sample);
+    let picked: Vec<usize> = picks.iter().map(|p| p.index).collect();
+    let pattern_count = super::patterns::sizes(al).len();
     let mut snippets: HashMap<usize, String> = HashMap::new();
     if let Some(Scan {
         path,
@@ -99,11 +109,15 @@ pub fn page(c: &Comparison, scan: Option<Scan>, sample: Option<usize>) -> Result
                 .map(|t| c.cleaned[s].pages[t.page].0.clone())
                 .unwrap_or_default()
         };
+        let p = &picks[k];
         let _ = write!(
             items,
-            "{}{{\"n\":{},\"kind\":{},\"page\":{},\"a\":{},\"b\":{},\"img\":{}}}",
+            "{}{{\"n\":{},\"w\":{:.6},\"size\":{},\"pat\":{},\"kind\":{},\"page\":{},\"a\":{},\"b\":{},\"img\":{}}}",
             if k > 0 { "," } else { "" },
             n + 1,
+            p.weight,
+            p.size,
+            js(&p.pattern),
             js(d.kind.name()),
             js(&format!("{} | {}", page(0, &d.a), page(1, &d.b))),
             side(0, &d.a),
@@ -115,13 +129,23 @@ pub fn page(c: &Comparison, scan: Option<Scan>, sample: Option<usize>) -> Result
     let [a, b] = &c.sides;
     let print = fingerprint(c);
     let id = format!("okra-review:{print}");
+    let per_text = match per {
+        Some(m) => format!(
+            ", at most {m} of each of their {pattern_count} patterns (each sample stands for its pattern)"
+        ),
+        None => String::new(),
+    };
     let how = match sample {
         Some(_) => format!(
-            "a random sample of {} of the {} differences",
+            "a random sample of {} of the {} differences{per_text}",
             picked.len(),
             al.differences.len()
         ),
-        None => format!("all {} differences, in reading order", al.differences.len()),
+        None => format!(
+            "{} of the {} differences, in reading order{per_text}",
+            picked.len(),
+            al.differences.len()
+        ),
     };
     Ok(TEMPLATE
         .replace("%TITLE%", &esc(&a.label))
@@ -521,7 +545,8 @@ function wilson(k, n) { if (!n) return [0,0,0]; const z=1.96, p=k/n, d=1+z*z/n;
 function show() {
   if (!ITEMS.length) { $("meta").textContent = "No differences."; return; }
   const it = ITEMS[at];
-  $("meta").textContent = (at+1) + " of " + ITEMS.length + " · difference #" + it.n + " · " + it.kind + " · " + it.page;
+  $("meta").textContent = (at+1) + " of " + ITEMS.length + " · difference #" + it.n + " · " + it.kind + " · " + it.page +
+    (it.size > 1 ? " · pattern " + it.pat.replace(/^[a-z ]+: /, "") + ", stands for " + Math.round(it.w) + " of its " + it.size : "");
   $("snip").innerHTML = it.img ? '<img alt="scan" src="' + it.img + '">' : '<div class="noimg">No snippet: the words were not found on the scan.</div>';
   $("ra").innerHTML = reading(it.a); $("rb").innerHTML = reading(it.b);
   document.querySelectorAll("button[data-v]").forEach(b => b.classList.toggle("on", dec[it.n] === b.dataset.v));
@@ -530,17 +555,23 @@ function show() {
 function tally() {
   const c = {"0":0,"1":0,"2":0,"3":0,"4":0}; for (const k in dec) c[dec[k]]++;
   for (const v of ["0","1","2","3","4"]) $("c"+v).textContent = c[v];
+  // Weighted: each sample stands for its pattern; the interval uses the effective number
+  // of samples (Kish), so a few samples standing for many differences count as a few.
+  const W = {"1":0,"2":0,"3":0}; const ws = [];
+  for (const it of ITEMS) { const v = dec[it.n]; if (v === "1" || v === "2" || v === "3") { W[v] += it.w; ws.push(it.w); } }
+  const wsum = ws.reduce((a, b) => a + b, 0), wsq = ws.reduce((a, b) => a + b*b, 0);
+  const neff = wsq > 0 ? wsum * wsum / wsq : 0;
   const n = c["1"] + c["2"] + c["3"];
   const done = ITEMS.filter(it => it.n in dec).length;
   $("prog").textContent = done + " of " + ITEMS.length + " decided";
   $("bar").style.width = (ITEMS.length ? 100 * done / ITEMS.length : 0) + "%";
   $("barlabel").textContent = done + " of " + ITEMS.length + " decided (" + (ITEMS.length ? Math.round(100 * done / ITEMS.length) : 0) + " %)";
   if (!n) { $("est").innerHTML = ""; return; }
-  const line = (name, k, color) => { const [p, lo, hi] = wilson(k, n);
+  const line = (name, kw, color) => { const p0 = wsum ? kw / wsum : 0; const [, lo, hi] = wilson(p0 * neff, neff); const p = p0;
     return "<div><b>" + name + "</b> wrong in " + Math.round(100*p) + " % of the differences (95 %: " + Math.round(100*lo) + "–" + Math.round(100*hi) +
       " %) ≈ " + Math.round(p*TOTAL) + " of " + TOTAL + " (" + Math.round(lo*TOTAL) + "–" + Math.round(hi*TOTAL) + ")</div>" +
       '<div class="bar"><div style="width:' + (100*p) + '%;background:' + color + '"></div></div>'; };
-  $("est").innerHTML = line("First", c["2"] + c["3"], "var(--series-1)") + line("Second", c["1"] + c["3"], "var(--series-2)");
+  $("est").innerHTML = line("First", W["2"] + W["3"], "var(--series-1)") + line("Second", W["1"] + W["3"], "var(--series-2)");
 }
 function decide(v) { if (!ITEMS.length) return; dec[ITEMS[at].n] = v; localStorage.setItem(KEY, JSON.stringify(dec));
   if (at < ITEMS.length - 1) at++; show(); }

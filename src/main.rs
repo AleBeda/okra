@@ -317,6 +317,10 @@ enum Command {
         /// difference in reading order.
         #[arg(long, default_value = "100", value_name = "N|all")]
         sample: String,
+        /// Samples of each discrepancy pattern on the review page (the same differing words,
+        /// `said` → `Said`: each sample then stands for its pattern), or `all`.
+        #[arg(long, default_value = "3", value_name = "N|all")]
+        per_pattern: String,
         /// PDF with a text layer over the scan, for the review snippets [default: an input
         /// that is a PDF, else okra's output PDF next to its text].
         #[arg(long, value_name = "PDF")]
@@ -575,6 +579,7 @@ fn main() -> Result<()> {
             html,
             review,
             sample,
+            per_pattern,
             scan,
             drawings,
             decisions,
@@ -647,6 +652,13 @@ fn main() -> Result<()> {
                             format!("--sample takes a number or `all`, not `{n}`")
                         })?),
                     };
+                let per =
+                    match per_pattern.as_str() {
+                        "all" => None,
+                        n => Some(n.parse::<usize>().ok().filter(|&n| n > 0).with_context(
+                            || format!("--per-pattern takes a number above 0 or `all`, not `{n}`"),
+                        )?),
+                    };
                 let page = okra::compare::review::page(
                     &c,
                     scan.as_ref().zip(pdfium.as_ref()).map(|((p, s), pdf)| {
@@ -658,6 +670,7 @@ fn main() -> Result<()> {
                         }
                     }),
                     sample,
+                    per,
                 )?;
                 std::fs::write(path, page)
                     .with_context(|| format!("cannot write {}", path.display()))?;
