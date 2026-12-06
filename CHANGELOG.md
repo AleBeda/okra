@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.10.2] — 2026-12-06
 ### Fixed
 - Roman numerals misread by OCR are repaired where they number something: `formula Vil` → `formula VII`, `formula Il, lll, IV` → `II, III, IV`, `Chapter Il` → `Chapter II`, `Group |` → `Group I`. Lowercase numerals such as `(iii)` stay as they are.
 - Formula leftovers in chemistry documents: the label R5 read as `RS` (`NHRS` → `NHR⁵`), a subscript 2 read as a comma (`NSO,R3` → `NSO₂R3`, `NNO,,` → `NNO₂,`), and dashes in formula chains (`—A—-B` → `-A-B`).
