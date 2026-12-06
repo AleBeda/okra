@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.11.0] — 2026-12-06
 ### Added
 - The per-file log is also written as JSON, `X.okra.json` beside `X.okra.log`, for statistics over a batch: pages, language, counts, the numbering check, times and outputs (at the detail level each page too).
 

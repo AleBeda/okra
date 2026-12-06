@@ -296,3 +296,4 @@
 - 2026-12-06: **ADR-0122** claims: the owner's "claims column" (ADR-0071 open point) has no case in the corpus; four other causes of missing claims fixed (KR `청구항 N`, after markers, `N,`, noise mark): six files, all right.
 - 2026-12-06: **ADR-0123** per-file log as JSON (`X.okra.json` beside `X.okra.log`, whenever the log is on); manual, CLI and settings help updated.
 - 2026-12-06: **ADR-0124** dust and scratches in the degradation series (`scripts/dirt.py`): Latin scripts lose 4–5 points at medium, 10–13 at heavy; CJK under 1. Performance page and chart updated locally, waiting for the owner's review (not pushed). New PLAN item: dirt robustness for Latin scans.
+- 2026-12-06: **0.11.0** released (owner): lost paragraph numbers (ADR-0121), missing claims (ADR-0122), JSON log (ADR-0123).
