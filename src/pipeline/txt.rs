@@ -723,15 +723,30 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                                     *text += &format!("\n{}\n{MARK}", rows.join("\n"));
                                 } else if !written[t] {
                                     written[t] = true;
+                                    // A paragraph number printed left of the table's first
+                                    // row (KR: `[0043]` before `탐지 작업 | 접근`): the
+                                    // paragraph that is the table, its number kept before it.
+                                    let table = sanitize(&tables::pipe_table(page_tables[t]));
+                                    if let Some(token) = text[0].split_whitespace().next()
+                                        && crate::pipeline::patent::numbering::label(token)
+                                            .is_some()
+                                        && !table.contains(token)
+                                    {
+                                        let m = marks(pending.len());
+                                        out.push(Paragraph {
+                                            text: format!("{m} {token}").trim_start().to_string(),
+                                            markers: std::mem::take(&mut pending),
+                                            raw: false,
+                                        });
+                                    }
                                     last_table = Some((out.len(), cols));
                                     pending.push(Marker::Table);
                                     let mut markers = std::mem::take(&mut pending);
                                     markers.push(Marker::EndTable);
                                     out.push(Paragraph {
                                         text: format!(
-                                            "{}\n{}\n{MARK}",
+                                            "{}\n{table}\n{MARK}",
                                             marks(markers.len() - 1),
-                                            sanitize(&tables::pipe_table(page_tables[t]))
                                         ),
                                         markers,
                                         raw: false,
@@ -1304,7 +1319,14 @@ fn join_lone_labels(paragraphs: &mut Vec<Paragraph>) {
     while i + 1 < paragraphs.len() {
         let (a, b) = (visible(&paragraphs[i]), visible(&paragraphs[i + 1]));
         let label = number(&a);
+        // A heading after a bracketed number is no text of it: the number stands above a
+        // formula or table image (EP 1 725 046 B1: `[0265]`, image, `1-3) Isotropic
+        // Transformation (required number of motion vectors: 2)`).
+        let heading = a.starts_with('[')
+            && b.split_whitespace().count() <= 12
+            && !b.trim_end().ends_with(['.', ':', ';', '。', '：']);
         if let Some((n, true)) = label
+            && !heading
             && !paragraphs[i].raw
             && !paragraphs[i + 1].raw
             && !b.is_empty()

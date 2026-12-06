@@ -156,7 +156,9 @@ const FURNITURE_CHARS: usize = 8;
 
 /// How many blocks at the end of a page's body are page furniture: one short line without
 /// letters, such as a page number printed right after the text of a short page (`-10-`)
-/// or one whose digit OCR missed (`-`). The margin search misses them there.
+/// or one whose digit OCR missed (`-`). The margin search misses them there. Not a
+/// paragraph number alone above a formula image (EP 1 725 046 B1: `[0266]` at a page's
+/// foot).
 pub fn furniture_tail(blocks: &[Vec<Line>]) -> usize {
     blocks
         .iter()
@@ -172,6 +174,7 @@ pub fn furniture_tail(blocks: &[Vec<Line>]) -> usize {
                 && !text.is_empty()
                 && text.chars().count() <= FURNITURE_CHARS
                 && !text.chars().any(char::is_alphabetic)
+                && !crate::pipeline::patent::paranum::is_paragraph_number(&text)
         })
         .count()
 }
@@ -193,6 +196,7 @@ pub fn furniture_head(blocks: &[Vec<Line>], page_width: f32) -> bool {
         && !text.is_empty()
         && text.chars().count() <= FURNITURE_CHARS
         && !text.chars().any(char::is_alphabetic)
+        && !crate::pipeline::patent::paranum::is_paragraph_number(&text)
 }
 
 /// Words with no other word within `gap` on the same line.
@@ -386,6 +390,21 @@ mod tests {
         );
         // A single page: nothing to compare with, keep.
         assert_eq!(repeated(&[vec!["Page header 1".into()]]), [vec![true]]);
+    }
+
+    #[test]
+    fn a_paragraph_number_is_no_page_furniture() {
+        let w = |t: &str| Word {
+            text: t.into(),
+            x0: 100.0,
+            y0: 3000.0,
+            x1: 200.0,
+            y1: 3040.0,
+            style: Default::default(),
+        };
+        let block = |t: &str| vec![Line { words: vec![w(t)] }];
+        assert_eq!(furniture_tail(&[block("text"), block("-10-")]), 1);
+        assert_eq!(furniture_tail(&[block("text"), block("[0266]")]), 0);
     }
 
     #[test]

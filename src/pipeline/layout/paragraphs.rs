@@ -91,6 +91,12 @@ pub fn attach_hanging(mut blocks: Vec<Block>) -> (Vec<Block>, usize) {
             {
                 Some(w.clone())
             }
+            // A paragraph number that lost a bracket in a margin column (FR A1 scans:
+            // `[0061`, `[0062` beside short formula lines), its brackets restored.
+            [w] => crate::pipeline::patent::numbering::bare_label(&w.text).map(|(n, width)| Word {
+                text: format!("[{n:0width$}]"),
+                ..w.clone()
+            }),
             _ => None,
         })
     };
@@ -166,8 +172,13 @@ pub fn attach_hanging(mut blocks: Vec<Block>) -> (Vec<Block>, usize) {
     (out, count)
 }
 
+/// Most line heights between a lone paragraph number and the block it numbers.
+const LONE_GAP: f32 = 3.0;
+
 /// A block that is only a paragraph number (JP `【0001】` on its own line) is merged into
-/// the next block, so the paragraph starts with its number.
+/// the next block, so the paragraph starts with its number, when that block starts right
+/// below it (within `LONE_GAP` line heights): a number above a formula image keeps its own
+/// paragraph (EP 1 725 046 B1: `[0265]`, the image, then the heading `1-3) Isotropic …`).
 pub fn merge_lone_numbers(blocks: Vec<Block>) -> Vec<Block> {
     let mut out = Vec::new();
     let mut pending: Option<Word> = None;
@@ -181,7 +192,14 @@ pub fn merge_lone_numbers(blocks: Vec<Block>) -> Vec<Block> {
             continue;
         }
         if let Some(p) = pending.take() {
-            b[0].words.insert(0, p);
+            let top = b[0].words.iter().map(|w| w.y0).fold(f32::MAX, f32::min);
+            // Not into a paragraph with its own number (CN: `[0086]` above a table image,
+            // then `[0087] 注：…`).
+            if top - p.y1 <= LONE_GAP * (p.y1 - p.y0).max(1.0) && !starts_item(&b[0]) {
+                b[0].words.insert(0, p);
+            } else {
+                out.push(vec![Line { words: vec![p] }]);
+            }
         }
         out.push(b);
     }
@@ -537,6 +555,37 @@ mod tests {
             vec![line(&["本発明は"], 340.0, 150.0)],
         ]);
         assert_eq!(texts(&b), ["【0001】 本発明は"]);
+    }
+
+    #[test]
+    fn lone_number_far_above_or_before_a_number_stays() {
+        // EP 1 725 046 B1: `[0265]`, a formula image, then a heading five lines down.
+        let b = merge_lone_numbers(vec![
+            vec![line(&["[0265]"], 300.0, 100.0)],
+            vec![line(&["1-3)", "Isotropic"], 300.0, 400.0)],
+        ]);
+        assert_eq!(texts(&b), ["[0265]", "1-3) Isotropic"]);
+        // CN: `[0086]` above a table image, then `[0087] 注：…`.
+        let b = merge_lone_numbers(vec![
+            vec![line(&["[0086]"], 300.0, 100.0)],
+            vec![line(&["[0087]", "注"], 300.0, 150.0)],
+        ]);
+        assert_eq!(texts(&b), ["[0086]", "[0087] 注"]);
+    }
+
+    #[test]
+    fn hanging_numbers_without_brackets_join_their_line() {
+        // FR A1 scans: `[0061`, `[0062` in a margin column beside short formula lines.
+        let numbers = vec![
+            line(&["[0061"], 200.0, 500.0),
+            line(&["[0062"], 200.0, 575.0),
+        ];
+        let text = vec![
+            line(&["E1a(n1)=b1"], 420.0, 498.0),
+            line(&["avec", "n,=1,499"], 420.0, 573.0),
+        ];
+        let (_, n) = attach_hanging(vec![numbers, text]);
+        assert_eq!(n, 2);
     }
 
     #[test]

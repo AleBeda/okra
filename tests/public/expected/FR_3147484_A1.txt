@@ -1,4 +1,4 @@
-<!-- FR_3147484_A1.pdf as text, by okra 0.10.1. [[page N]] marks where printed page N begins ([[cover page N]]: unnumbered front pages; the PDF page number where none is printed); paragraphs and hyphenated words run on across them. [[drawing sheet N/M]] is a drawing sheet: its figures ([[FIG. N]]), its reference signs with the terms the description gives them, and its other words. [[claim N]] marks where claim N begins. [[claim tree]] before a claim set gives its dependencies (`1 ← 2, 3` means claims 2 and 3 refer back to claim 1; a claim never right of an arrow is independent). [[formula (N)]] marks a display formula (numbered N if printed): its line(s) are as read, so symbols, sub- and superscripts, fractions and roots may be missing or wrong; check the PDF. -->
+<!-- FR_3147484_A1.pdf as text, by okra 0.10.2. [[page N]] marks where printed page N begins ([[cover page N]]: unnumbered front pages; the PDF page number where none is printed); paragraphs and hyphenated words run on across them. [[drawing sheet N/M]] is a drawing sheet: its figures ([[FIG. N]]), its reference signs with the terms the description gives them, and its other words. [[claim N]] marks where claim N begins. [[claim tree]] before a claim set gives its dependencies (`1 ← 2, 3` means claims 2 and 3 refer back to claim 1; a claim never right of an arrow is independent). [[formula (N)]] marks a display formula (numbered N if printed): its line(s) are as read, so symbols, sub- and superscripts, fractions and roots may be missing or wrong; check the PDF. -->
 
 [[cover page 1]] FR 3 147 484 - A1
 
@@ -202,17 +202,7 @@ Résultats et discussion
 
 [0068] L'existence de contraintes résiduelles est confirmée par une détermination directe et quantitative des modifications de l'espacement atomique du film de nickel par XRD phi-scan le long des directions x et y. Nous comparons l'espacement atomique correspondant au pic (311), d311, dans le film de nickel déposé sur le LINbO; avec le film de nickel libre après retrait du substrat. Comme le montre la [Fig.9], par un ajustement des pics mesurés (311) à l'aide de la fonction Pseudo-Voigt, la valeur de d311 peut être estimée dans les directions x et y. La variation négative (positive) mesurée de l'espacement atomique indique une contrainte résiduelle négative (positive) en x (y).
 
-[[page 12]] 12
-
-[0069] [Tableaux2]
-
-Ni en tri-couche Ni isolé Ni en tri-couche Ni isolé (direction x) (direction x) (direction y) (direction y) 20 [degré] 93.0401 93.0127 92.9828 93.0318 ds, [A] 1.0625 1.0627 1.0630 1.0626 Changement -0.0002 0.0004
-
-d’espace
-
-atomique [À]
-
-Tableau 2. Estimation de la variation de l'espacement atomique Références
+[[page 12]] [0069] [Tableaux2] Ni en tri-couche Ni isolé Ni en tri-couche Ni isolé (direction x) (direction x) (direction y) (direction y) 20 [degré] 93.0401 93.0127 92.9828 93.0318 ds, [A] 1.0625 1.0627 1.0630 1.0626 Changement -0.0002 0.0004 d’espace atomique [À] Tableau 2. Estimation de la variation de l'espacement atomique Références
 
 [0070] Le tableau 3 suivant liste les références citées précédemment dans le texte :
 

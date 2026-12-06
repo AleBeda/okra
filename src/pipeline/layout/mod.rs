@@ -1001,13 +1001,38 @@ fn running_lines(pages: &mut [Option<&mut PageLayout>]) {
                 .collect()
         })
         .collect();
-    // Pages with a similar candidate, per key.
+    // Each page's header and footer lines already removed (per page): they recur too (CN:
+    // `CN 118885068 A` removed as the header of the description's pages, left in the body of
+    // the short last claims page).
+    let furniture: Vec<Vec<String>> = pages
+        .iter()
+        .map(|p| {
+            p.as_ref().map_or_else(Vec::new, |l| {
+                l.header
+                    .iter()
+                    .chain(&l.footer)
+                    .map(|x| running::key(&x.text()))
+                    .collect()
+            })
+        })
+        .collect();
+    // Pages with a similar candidate, or the same line as header or footer, per key.
     let mut seen: HashMap<&str, usize> = HashMap::new();
     for (.., k) in candidates.iter().flatten() {
         seen.entry(k.as_str()).or_insert_with(|| {
             candidates
                 .iter()
-                .filter(|cs| cs.iter().any(|(.., o)| running::similar(k, o)))
+                .zip(&furniture)
+                .filter(|(cs, f)| {
+                    cs.iter().any(|(.., o)| running::similar(k, o))
+                        // The same line, not just a similar one: a thesis's contents entry
+                        // `4 Feedback Modalities 57` is like its running head `Chapter 4 –
+                        // Feedback Modalities`, removed on the chapter's pages.
+                        // With a number (`CN 118885068 A`): a word alone (`phone`, the end
+                        // of `Tele-` at a column top) or a heading (`TABLE OF CONTENTS`) is no
+                        // proof.
+                        || (k.contains('#') && f.iter().any(|o| o == k))
+                })
                 .count()
         });
     }
@@ -1194,7 +1219,20 @@ pub fn analyze(page: &PageText) -> PageLayout {
                     >= TEXT_LINE_CHARS
             })
             .count()
-            >= TEXT_LINES,
+            >= TEXT_LINES
+            // A printed paragraph number starting a line of text: a description page, however
+            // little text it has above a table (EP 4 024 803 A1 p. 10: `[0064]`, `[0065]`
+            // above Tableau 2, read as a drawing sheet).
+            || all_lines().any(|l| {
+                let text: String = l
+                    .words
+                    .iter()
+                    .map(|w| w.text.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                text.chars().count() >= TEXT_LINE_CHARS
+                    && crate::pipeline::patent::numbering::label(&text).is_some()
+            }),
         ..Default::default()
     };
     let passthrough = |ev: Evidence| PageLayout {
