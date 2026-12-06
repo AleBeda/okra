@@ -6,6 +6,10 @@
 # each variant is an image-only PDF of the same pages, scored with examples/ocr_eval.
 # Writes tests/derived/degrade/<date-time>/ (gitignored, the corpus may be confidential)
 # with scores.tsv; scripts/performance_charts.py turns it into docs/ charts. Deletes nothing.
+# Disk (owner, 2026-12-06: 18 GB of images and PDFs): only texts and scores are kept per
+# variant (ref.txt, hyp.txt, hyp.err); the page images and PDFs are made in a scratch folder
+# per language, tests/derived/degrade/work/<lang>, overwritten by each variant (a variant's
+# pages can be remade any time; scripts/artefact_thumbs.sh shows each artefact).
 #
 # Usage: scripts/degrade.sh            all samples
 #        ONLY=kor scripts/degrade.sh   one language
@@ -67,23 +71,30 @@ printf 'lang\tartefact\tlevel\tsecs\tcer\tprecision\trecall\tf1\tparanum\n' > "$
 echo "$SAMPLES" | while read -r lang spec; do
   [[ -z $lang ]] && continue
   [[ -n ${ONLY:-} && $lang != "$ONLY" ]] && continue
-  d="$OUT/$lang"; mkdir -p "$d/pages"
+  d="$OUT/$lang"; mkdir -p "$d"
+  scratch="tests/derived/degrade/work/$lang"; mkdir -p "$scratch/pages" "$scratch/v"  # overwritten
   k=0
   for part in ${spec//+/ }; do
     pdf=${part%:*} range=${part##*:}
     k=$((k + 1))
-    pdfseparate -f "${range%-*}" -l "${range#*-}" "$pdf" "$d/pages/s$k-p-%03d.pdf"
+    pdfseparate -f "${range%-*}" -l "${range#*-}" "$pdf" "$scratch/pages/s$k-p-%03d.pdf"
   done
-  pdfunite "$d"/pages/s*-p-*.pdf "$d/original.pdf"
-  "$OKRA" process "$d/original.pdf" --text txt -o "$d/ref.pdf" </dev/null >/dev/null 2>"$d/ref.err"
+  pdfunite "$scratch"/pages/s*-p-*.pdf "$scratch/original.pdf"
+  "$OKRA" process "$scratch/original.pdf" --text txt -o "$scratch/ref.pdf" </dev/null >/dev/null 2>"$d/ref.err"
+  cp "$scratch/ref.txt" "$d/ref.txt"
   case $lang in chi_sim|chi_tra|jpn|kor) cjk=--cjk;; *) cjk=;; esac
   echo "$VARIANTS" | while IFS='|' read -r art level dpi ops; do
     [[ -z $art ]] && continue
     [[ -n ${ARTEFACT:-} && ",$ARTEFACT," != *",$art,"* ]] && continue
-    v="$d/$art-$level"; mkdir -p "$v"
-    pdftoppm -r "$dpi" -gray -png "$d/original.pdf" "$v/p"
+    v="$scratch/v"                       # images and PDFs: scratch
+    keep="$d/$art-$level"; mkdir -p "$keep"
+    pdftoppm -r "$dpi" -gray -png "$scratch/original.pdf" "$v/p"
     ext=png; [[ $art == jpeg ]] && ext=jpg
+    # Only this variant's pages (the scratch folder holds earlier variants' files too).
+    made=()
     for img in "$v"/p-*.png; do
+      [[ ${img##*/} =~ ^p-[0-9]+\.png$ ]] || continue
+      made+=("${img%.png}.v.$ext")
       if [[ $ops == DIRT* ]]; then
         read -r w h < <(magick identify -format "%w %h" "$img")
         n=${img##*/p-}; n=${n%.png}
@@ -106,11 +117,12 @@ echo "$SAMPLES" | while read -r lang spec; do
         magick "$img" $ops +repage $fit +repage -gravity center -background white -extent "${w}x${h}" +repage "${img%.png}.v.$ext"
       fi
     done
-    magick "$v"/p-*.v.$ext -density "$dpi" -units PixelsPerInch "$v/image.pdf"
+    magick "${made[@]}" -density "$dpi" -units PixelsPerInch "$v/image.pdf"
     t0=$(date +%s)
-    "$OKRA" process "$v/image.pdf" --text txt -o "$v/hyp.pdf" </dev/null >/dev/null 2>"$v/hyp.err"
+    "$OKRA" process "$v/image.pdf" --text txt -o "$v/hyp.pdf" </dev/null >/dev/null 2>"$keep/hyp.err"
     secs=$(( $(date +%s) - t0 ))
-    score=$("$EVAL" "$d/ref.txt" "$v/hyp.txt" $cjk 2>/dev/null | sed 's/[a-zA-Z_]*=//g')
+    cp "$v/hyp.txt" "$keep/hyp.txt"
+    score=$("$EVAL" "$d/ref.txt" "$keep/hyp.txt" $cjk 2>/dev/null | sed 's/[a-zA-Z_]*=//g')
     printf '%s\t%s\t%s\t%s\t%s\n' "$lang" "$art" "$level" "$secs" "$score" >> "$OUT/scores.tsv"
     echo "$lang $art $level: $score"
   done
