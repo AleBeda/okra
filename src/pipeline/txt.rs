@@ -416,6 +416,10 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
     let counts = fixups::word_counts(lines.iter().map(String::as_str));
     // Word pairs written side by side: the evidence for splitting words OCR ran together.
     let pairs = crate::pipeline::repair::runtogether::pair_counts(lines.iter().map(String::as_str));
+    // The document reads as chemistry (`mi.` after a number is `ml.` there).
+    let chemistry = crate::pipeline::repair::superscripts::chemistry_page(
+        lines.iter().flat_map(|l| l.split_whitespace()),
+    );
     // Monospace marks code unless the document is set mostly in it (decided once).
     let mono_code = code::mono_marks_code(
         pages
@@ -450,6 +454,17 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                 == Some(crate::pipeline::lang::Lang::Eng);
             let joined =
                 crate::pipeline::repair::runtogether::repair(&joined, &counts, &pairs, english);
+            // Misread letters in chemical names (and, in English, `i` for `l` in words).
+            // `OKRA_NO_CHEMNAMES`: off, for measuring its cost (ADR-0119).
+            let joined = if std::env::var_os("OKRA_NO_CHEMNAMES").is_some() {
+                joined
+            } else {
+                crate::pipeline::repair::chemnames::repair(
+                    &joined,
+                    english.then_some(&counts),
+                    chemistry,
+                )
+            };
             out.push(Paragraph {
                 text: joined.split_whitespace().collect::<Vec<_>>().join(" "),
                 markers: std::mem::take(markers),
