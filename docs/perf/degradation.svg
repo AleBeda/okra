@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1088" height="560" viewBox="0 0 1088 560" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="1088" height="800" viewBox="0 0 1088 800" role="img" aria-labelledby="title desc">
 <title id="title">okra OCR accuracy on degraded scans, per language</title>
 <desc id="desc">Word F1 against the original text for each artefact and level; the same numbers are in the table in docs/PERFORMANCE.md.</desc>
-<style>text{font-family:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;fill:#191919}.t{font-size:13px;font-weight:600}.s{font-size:11px;fill:#666666}.g{stroke:#e6e6e6;stroke-width:1}.a{stroke:#b3b3b3;stroke-width:1}rect.bg{fill:#ffffff}.l0{stroke:#257de0;stroke-width:2;fill:none}.m0{fill:#257de0;stroke:#ffffff;stroke-width:1.5}.m0.x{stroke:#257de0;stroke-width:2.5}.m0.o{fill:#ffffff;stroke:#257de0;stroke-width:2.5}.l1{stroke:#f47230;stroke-width:2;fill:none}.m1{fill:#f47230;stroke:#ffffff;stroke-width:1.5}.m1.x{stroke:#f47230;stroke-width:2.5}.m1.o{fill:#ffffff;stroke:#f47230;stroke-width:2.5}.l2{stroke:#008a17;stroke-width:2;fill:none}.m2{fill:#008a17;stroke:#ffffff;stroke-width:1.5}.m2.x{stroke:#008a17;stroke-width:2.5}.m2.o{fill:#ffffff;stroke:#008a17;stroke-width:2.5}.l3{stroke:#00b894;stroke-width:2;fill:none}.m3{fill:#00b894;stroke:#ffffff;stroke-width:1.5}.m3.x{stroke:#00b894;stroke-width:2.5}.m3.o{fill:#ffffff;stroke:#00b894;stroke-width:2.5}.l4{stroke:#f2a600;stroke-width:2;fill:none}.m4{fill:#f2a600;stroke:#ffffff;stroke-width:1.5}.m4.x{stroke:#f2a600;stroke-width:2.5}.m4.o{fill:#ffffff;stroke:#f2a600;stroke-width:2.5}.l5{stroke:#ee7fac;stroke-width:2;fill:none}.m5{fill:#ee7fac;stroke:#ffffff;stroke-width:1.5}.m5.x{stroke:#ee7fac;stroke-width:2.5}.m5.o{fill:#ffffff;stroke:#ee7fac;stroke-width:2.5}@media (prefers-color-scheme: dark){text{fill:#efefef}.s{fill:#9c9c9c}.g{stroke:#2e2e2e}.a{stroke:#555555}rect.bg{fill:#191919}.l0{stroke:#338ced}.m0{fill:#338ced;stroke:#191919}.m0.x{stroke:#338ced}.m0.o{fill:#191919;stroke:#338ced}.l1{stroke:#e76624}.m1{fill:#e76624;stroke:#191919}.m1.x{stroke:#e76624}.m1.o{fill:#191919;stroke:#e76624}.l2{stroke:#0aac23}.m2{fill:#0aac23;stroke:#191919}.m2.x{stroke:#0aac23}.m2.o{fill:#191919;stroke:#0aac23}.l3{stroke:#00a888}.m3{fill:#00a888;stroke:#191919}.m3.x{stroke:#00a888}.m3.o{fill:#191919;stroke:#00a888}.l4{stroke:#d28e05}.m4{fill:#d28e05;stroke:#191919}.m4.x{stroke:#d28e05}.m4.o{fill:#191919;stroke:#d28e05}.l5{stroke:#e24d8b}.m5{fill:#e24d8b;stroke:#191919}.m5.x{stroke:#e24d8b}.m5.o{fill:#191919;stroke:#e24d8b}}</style>
-<rect class="bg" width="1088" height="560"/>
+<style>text{font-family:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;fill:#191919}.t{font-size:13px;font-weight:600}.s{font-size:11px;fill:#666666}.g{stroke:#e6e6e6;stroke-width:1}.a{stroke:#b3b3b3;stroke-width:1}rect.bg{fill:#ffffff}.f0{stroke:#257de0;stroke-width:1.3;stroke-dasharray:4 3;fill:none;opacity:.55}.l0{stroke:#257de0;stroke-width:2;fill:none}.m0{fill:#257de0;stroke:#ffffff;stroke-width:1.5}.m0.x{stroke:#257de0;stroke-width:2.5}.m0.o{fill:#ffffff;stroke:#257de0;stroke-width:2.5}.f1{stroke:#f47230;stroke-width:1.3;stroke-dasharray:4 3;fill:none;opacity:.55}.l1{stroke:#f47230;stroke-width:2;fill:none}.m1{fill:#f47230;stroke:#ffffff;stroke-width:1.5}.m1.x{stroke:#f47230;stroke-width:2.5}.m1.o{fill:#ffffff;stroke:#f47230;stroke-width:2.5}.f2{stroke:#008a17;stroke-width:1.3;stroke-dasharray:4 3;fill:none;opacity:.55}.l2{stroke:#008a17;stroke-width:2;fill:none}.m2{fill:#008a17;stroke:#ffffff;stroke-width:1.5}.m2.x{stroke:#008a17;stroke-width:2.5}.m2.o{fill:#ffffff;stroke:#008a17;stroke-width:2.5}.f3{stroke:#00b894;stroke-width:1.3;stroke-dasharray:4 3;fill:none;opacity:.55}.l3{stroke:#00b894;stroke-width:2;fill:none}.m3{fill:#00b894;stroke:#ffffff;stroke-width:1.5}.m3.x{stroke:#00b894;stroke-width:2.5}.m3.o{fill:#ffffff;stroke:#00b894;stroke-width:2.5}.f4{stroke:#f2a600;stroke-width:1.3;stroke-dasharray:4 3;fill:none;opacity:.55}.l4{stroke:#f2a600;stroke-width:2;fill:none}.m4{fill:#f2a600;stroke:#ffffff;stroke-width:1.5}.m4.x{stroke:#f2a600;stroke-width:2.5}.m4.o{fill:#ffffff;stroke:#f2a600;stroke-width:2.5}.f5{stroke:#ee7fac;stroke-width:1.3;stroke-dasharray:4 3;fill:none;opacity:.55}.l5{stroke:#ee7fac;stroke-width:2;fill:none}.m5{fill:#ee7fac;stroke:#ffffff;stroke-width:1.5}.m5.x{stroke:#ee7fac;stroke-width:2.5}.m5.o{fill:#ffffff;stroke:#ee7fac;stroke-width:2.5}@media (prefers-color-scheme: dark){text{fill:#efefef}.s{fill:#9c9c9c}.g{stroke:#2e2e2e}.a{stroke:#555555}rect.bg{fill:#191919}.f0{stroke:#338ced}.l0{stroke:#338ced}.m0{fill:#338ced;stroke:#191919}.m0.x{stroke:#338ced}.m0.o{fill:#191919;stroke:#338ced}.f1{stroke:#e76624}.l1{stroke:#e76624}.m1{fill:#e76624;stroke:#191919}.m1.x{stroke:#e76624}.m1.o{fill:#191919;stroke:#e76624}.f2{stroke:#0aac23}.l2{stroke:#0aac23}.m2{fill:#0aac23;stroke:#191919}.m2.x{stroke:#0aac23}.m2.o{fill:#191919;stroke:#0aac23}.f3{stroke:#00a888}.l3{stroke:#00a888}.m3{fill:#00a888;stroke:#191919}.m3.x{stroke:#00a888}.m3.o{fill:#191919;stroke:#00a888}.f4{stroke:#d28e05}.l4{stroke:#d28e05}.m4{fill:#d28e05;stroke:#191919}.m4.x{stroke:#d28e05}.m4.o{fill:#191919;stroke:#d28e05}.f5{stroke:#e24d8b}.l5{stroke:#e24d8b}.m5{fill:#e24d8b;stroke:#191919}.m5.x{stroke:#e24d8b}.m5.o{fill:#191919;stroke:#e24d8b}}</style>
+<rect class="bg" width="1088" height="800"/>
 <line class="l0" x1="46" y1="22" x2="68" y2="22"/>
 <circle class="m0" cx="57.0" cy="22.0" r="4.5"/>
 <text class="s" x="76" y="26">English</text>
@@ -24,15 +24,15 @@
 <text class="s" x="1068" y="26" text-anchor="end">word F1 (1.0 = all words right)</text>
 <text class="t" x="46" y="56">Skew</text>
 <line class="g" x1="46" y1="240.0" x2="276" y2="240.0"/>
-<text class="s" x="38" y="244.0" text-anchor="end">0.5</text>
+<text class="s" x="38" y="244.0" text-anchor="end">0.0</text>
 <line class="g" x1="46" y1="206.0" x2="276" y2="206.0"/>
-<text class="s" x="38" y="210.0" text-anchor="end">0.6</text>
+<text class="s" x="38" y="210.0" text-anchor="end">0.2</text>
 <line class="g" x1="46" y1="172.0" x2="276" y2="172.0"/>
-<text class="s" x="38" y="176.0" text-anchor="end">0.7</text>
+<text class="s" x="38" y="176.0" text-anchor="end">0.4</text>
 <line class="g" x1="46" y1="138.0" x2="276" y2="138.0"/>
-<text class="s" x="38" y="142.0" text-anchor="end">0.8</text>
+<text class="s" x="38" y="142.0" text-anchor="end">0.6</text>
 <line class="g" x1="46" y1="104.0" x2="276" y2="104.0"/>
-<text class="s" x="38" y="108.0" text-anchor="end">0.9</text>
+<text class="s" x="38" y="108.0" text-anchor="end">0.8</text>
 <line class="g" x1="46" y1="70.0" x2="276" y2="70.0"/>
 <text class="s" x="38" y="74.0" text-anchor="end">1.0</text>
 <line class="a" x1="46" y1="240" x2="276" y2="240"/>
@@ -40,36 +40,36 @@
 <text class="s" x="127.3" y="256" text-anchor="middle">1°</text>
 <text class="s" x="194.7" y="256" text-anchor="middle">2°</text>
 <text class="s" x="262.0" y="256" text-anchor="middle">4°</text>
-<path class="l0" d="M60.0,72.9 L127.3,72.9 L194.7,72.6 L262.0,72.7"/>
-<g><circle class="m0" cx="60.0" cy="72.9" r="4.5"/><title>English, Skew: F1 0.991</title></g>
-<g><circle class="m0" cx="127.3" cy="72.9" r="4.5"/><title>English, Skew: F1 0.992</title></g>
-<g><circle class="m0" cx="194.7" cy="72.6" r="4.5"/><title>English, Skew: F1 0.992</title></g>
-<g><circle class="m0" cx="262.0" cy="72.7" r="4.5"/><title>English, Skew: F1 0.992</title></g>
-<path class="l1" d="M60.0,71.1 L127.3,71.3 L194.7,71.2 L262.0,71.2"/>
-<g><rect class="m1" x="55.5" y="66.6" width="9.0" height="9.0" rx="1"/><title>German, Skew: F1 0.997</title></g>
-<g><rect class="m1" x="122.8" y="66.8" width="9.0" height="9.0" rx="1"/><title>German, Skew: F1 0.996</title></g>
-<g><rect class="m1" x="190.2" y="66.7" width="9.0" height="9.0" rx="1"/><title>German, Skew: F1 0.997</title></g>
-<g><rect class="m1" x="257.5" y="66.7" width="9.0" height="9.0" rx="1"/><title>German, Skew: F1 0.997</title></g>
-<path class="l2" d="M60.0,76.2 L127.3,76.2 L194.7,75.9 L262.0,76.0"/>
-<g><circle class="m2 o" cx="60.0" cy="76.2" r="4.5"/><title>French, Skew: F1 0.982</title></g>
-<g><circle class="m2 o" cx="127.3" cy="76.2" r="4.5"/><title>French, Skew: F1 0.982</title></g>
-<g><circle class="m2 o" cx="194.7" cy="75.9" r="4.5"/><title>French, Skew: F1 0.983</title></g>
-<g><circle class="m2 o" cx="262.0" cy="76.0" r="4.5"/><title>French, Skew: F1 0.982</title></g>
-<path class="l3" d="M60.0,70.4 L127.3,70.4 L194.7,70.3 L262.0,70.4"/>
-<g><path class="m3" d="M60.0,64.9 L65.5,70.4 L60.0,75.9 L54.5,70.4 Z"/><title>Chinese (simpl.), Skew: F1 0.999</title></g>
-<g><path class="m3" d="M127.3,64.9 L132.8,70.4 L127.3,75.9 L121.8,70.4 Z"/><title>Chinese (simpl.), Skew: F1 0.999</title></g>
-<g><path class="m3" d="M194.7,64.8 L200.2,70.3 L194.7,75.8 L189.2,70.3 Z"/><title>Chinese (simpl.), Skew: F1 0.999</title></g>
-<g><path class="m3" d="M262.0,64.9 L267.5,70.4 L262.0,75.9 L256.5,70.4 Z"/><title>Chinese (simpl.), Skew: F1 0.999</title></g>
-<path class="l4" d="M60.0,80.6 L127.3,80.3 L194.7,80.4 L262.0,80.6"/>
-<g><path class="m4" d="M60.0,75.1 L65.5,85.1 L54.5,85.1 Z"/><title>Japanese, Skew: F1 0.969</title></g>
-<g><path class="m4" d="M127.3,74.8 L132.8,84.8 L121.8,84.8 Z"/><title>Japanese, Skew: F1 0.970</title></g>
-<g><path class="m4" d="M194.7,74.9 L200.2,84.9 L189.2,84.9 Z"/><title>Japanese, Skew: F1 0.970</title></g>
-<g><path class="m4" d="M262.0,75.1 L267.5,85.1 L256.5,85.1 Z"/><title>Japanese, Skew: F1 0.969</title></g>
-<path class="l5" d="M60.0,71.7 L127.3,71.6 L194.7,71.7 L262.0,72.1"/>
-<g><path class="m5 x" d="M55.5,67.2 L64.5,76.2 M64.5,67.2 L55.5,76.2"/><title>Korean, Skew: F1 0.995</title></g>
-<g><path class="m5 x" d="M122.8,67.1 L131.8,76.1 M131.8,67.1 L122.8,76.1"/><title>Korean, Skew: F1 0.995</title></g>
-<g><path class="m5 x" d="M190.2,67.2 L199.2,76.2 M199.2,67.2 L190.2,76.2"/><title>Korean, Skew: F1 0.995</title></g>
-<g><path class="m5 x" d="M257.5,67.6 L266.5,76.6 M266.5,67.6 L257.5,76.6"/><title>Korean, Skew: F1 0.994</title></g>
+<path class="l0" d="M60.0,71.4 L127.3,71.4 L194.7,71.3 L262.0,71.3"/>
+<g><circle class="m0" cx="60.0" cy="71.4" r="4.5"/><title>English, Skew: F1 0.992</title></g>
+<g><circle class="m0" cx="127.3" cy="71.4" r="4.5"/><title>English, Skew: F1 0.992</title></g>
+<g><circle class="m0" cx="194.7" cy="71.3" r="4.5"/><title>English, Skew: F1 0.992</title></g>
+<g><circle class="m0" cx="262.0" cy="71.3" r="4.5"/><title>English, Skew: F1 0.992</title></g>
+<path class="l1" d="M60.0,70.6 L127.3,70.7 L194.7,70.6 L262.0,70.6"/>
+<g><rect class="m1" x="55.5" y="66.1" width="9.0" height="9.0" rx="1"/><title>German, Skew: F1 0.997</title></g>
+<g><rect class="m1" x="122.8" y="66.2" width="9.0" height="9.0" rx="1"/><title>German, Skew: F1 0.996</title></g>
+<g><rect class="m1" x="190.2" y="66.1" width="9.0" height="9.0" rx="1"/><title>German, Skew: F1 0.997</title></g>
+<g><rect class="m1" x="257.5" y="66.1" width="9.0" height="9.0" rx="1"/><title>German, Skew: F1 0.997</title></g>
+<path class="l2" d="M60.0,73.0 L127.3,73.1 L194.7,73.0 L262.0,73.0"/>
+<g><circle class="m2 o" cx="60.0" cy="73.0" r="4.5"/><title>French, Skew: F1 0.983</title></g>
+<g><circle class="m2 o" cx="127.3" cy="73.1" r="4.5"/><title>French, Skew: F1 0.982</title></g>
+<g><circle class="m2 o" cx="194.7" cy="73.0" r="4.5"/><title>French, Skew: F1 0.983</title></g>
+<g><circle class="m2 o" cx="262.0" cy="73.0" r="4.5"/><title>French, Skew: F1 0.982</title></g>
+<path class="l3" d="M60.0,70.2 L127.3,70.2 L194.7,70.2 L262.0,70.2"/>
+<g><path class="m3" d="M60.0,64.7 L65.5,70.2 L60.0,75.7 L54.5,70.2 Z"/><title>Chinese (simpl.), Skew: F1 0.999</title></g>
+<g><path class="m3" d="M127.3,64.7 L132.8,70.2 L127.3,75.7 L121.8,70.2 Z"/><title>Chinese (simpl.), Skew: F1 0.999</title></g>
+<g><path class="m3" d="M194.7,64.7 L200.2,70.2 L194.7,75.7 L189.2,70.2 Z"/><title>Chinese (simpl.), Skew: F1 0.999</title></g>
+<g><path class="m3" d="M262.0,64.7 L267.5,70.2 L262.0,75.7 L256.5,70.2 Z"/><title>Chinese (simpl.), Skew: F1 0.999</title></g>
+<path class="l4" d="M60.0,75.3 L127.3,75.2 L194.7,75.2 L262.0,75.3"/>
+<g><path class="m4" d="M60.0,69.8 L65.5,79.8 L54.5,79.8 Z"/><title>Japanese, Skew: F1 0.969</title></g>
+<g><path class="m4" d="M127.3,69.7 L132.8,79.7 L121.8,79.7 Z"/><title>Japanese, Skew: F1 0.970</title></g>
+<g><path class="m4" d="M194.7,69.7 L200.2,79.7 L189.2,79.7 Z"/><title>Japanese, Skew: F1 0.970</title></g>
+<g><path class="m4" d="M262.0,69.8 L267.5,79.8 L256.5,79.8 Z"/><title>Japanese, Skew: F1 0.969</title></g>
+<path class="l5" d="M60.0,70.9 L127.3,70.8 L194.7,70.8 L262.0,71.1"/>
+<g><path class="m5 x" d="M55.5,66.4 L64.5,75.4 M64.5,66.4 L55.5,75.4"/><title>Korean, Skew: F1 0.995</title></g>
+<g><path class="m5 x" d="M122.8,66.3 L131.8,75.3 M131.8,66.3 L122.8,75.3"/><title>Korean, Skew: F1 0.995</title></g>
+<g><path class="m5 x" d="M190.2,66.3 L199.2,75.3 M199.2,66.3 L190.2,75.3"/><title>Korean, Skew: F1 0.995</title></g>
+<g><path class="m5 x" d="M257.5,66.6 L266.5,75.6 M266.5,66.6 L257.5,75.6"/><title>Korean, Skew: F1 0.994</title></g>
 <text class="t" x="310" y="56">Resolution</text>
 <line class="g" x1="310" y1="240.0" x2="540" y2="240.0"/>
 <line class="g" x1="310" y1="206.0" x2="540" y2="206.0"/>
@@ -79,39 +79,46 @@
 <line class="g" x1="310" y1="70.0" x2="540" y2="70.0"/>
 <line class="a" x1="310" y1="240" x2="540" y2="240"/>
 <text class="s" x="324.0" y="256" text-anchor="middle">300</text>
-<text class="s" x="391.3" y="256" text-anchor="middle">200</text>
-<text class="s" x="458.7" y="256" text-anchor="middle">150</text>
-<text class="s" x="526.0" y="256" text-anchor="middle">120</text>
-<path class="l0" d="M324.0,72.9 L391.3,72.5 L458.7,73.1 L526.0,72.9"/>
-<g><circle class="m0" cx="324.0" cy="72.9" r="4.5"/><title>English, Resolution: F1 0.991</title></g>
-<g><circle class="m0" cx="391.3" cy="72.5" r="4.5"/><title>English, Resolution: F1 0.993</title></g>
-<g><circle class="m0" cx="458.7" cy="73.1" r="4.5"/><title>English, Resolution: F1 0.991</title></g>
-<g><circle class="m0" cx="526.0" cy="72.9" r="4.5"/><title>English, Resolution: F1 0.991</title></g>
-<path class="l1" d="M324.0,71.1 L391.3,71.2 L458.7,71.2 L526.0,71.1"/>
-<g><rect class="m1" x="319.5" y="66.6" width="9.0" height="9.0" rx="1"/><title>German, Resolution: F1 0.997</title></g>
-<g><rect class="m1" x="386.8" y="66.7" width="9.0" height="9.0" rx="1"/><title>German, Resolution: F1 0.996</title></g>
-<g><rect class="m1" x="454.2" y="66.7" width="9.0" height="9.0" rx="1"/><title>German, Resolution: F1 0.996</title></g>
-<g><rect class="m1" x="521.5" y="66.6" width="9.0" height="9.0" rx="1"/><title>German, Resolution: F1 0.997</title></g>
-<path class="l2" d="M324.0,76.2 L391.3,76.4 L458.7,76.3 L526.0,76.1"/>
-<g><circle class="m2 o" cx="324.0" cy="76.2" r="4.5"/><title>French, Resolution: F1 0.982</title></g>
-<g><circle class="m2 o" cx="391.3" cy="76.4" r="4.5"/><title>French, Resolution: F1 0.981</title></g>
-<g><circle class="m2 o" cx="458.7" cy="76.3" r="4.5"/><title>French, Resolution: F1 0.982</title></g>
-<g><circle class="m2 o" cx="526.0" cy="76.1" r="4.5"/><title>French, Resolution: F1 0.982</title></g>
-<path class="l3" d="M324.0,70.4 L391.3,70.6 L458.7,70.9 L526.0,70.6"/>
-<g><path class="m3" d="M324.0,64.9 L329.5,70.4 L324.0,75.9 L318.5,70.4 Z"/><title>Chinese (simpl.), Resolution: F1 0.999</title></g>
-<g><path class="m3" d="M391.3,65.1 L396.8,70.6 L391.3,76.1 L385.8,70.6 Z"/><title>Chinese (simpl.), Resolution: F1 0.998</title></g>
-<g><path class="m3" d="M458.7,65.4 L464.2,70.9 L458.7,76.4 L453.2,70.9 Z"/><title>Chinese (simpl.), Resolution: F1 0.997</title></g>
-<g><path class="m3" d="M526.0,65.1 L531.5,70.6 L526.0,76.1 L520.5,70.6 Z"/><title>Chinese (simpl.), Resolution: F1 0.998</title></g>
-<path class="l4" d="M324.0,80.6 L391.3,84.0 L458.7,90.3 L526.0,91.7"/>
-<g><path class="m4" d="M324.0,75.1 L329.5,85.1 L318.5,85.1 Z"/><title>Japanese, Resolution: F1 0.969</title></g>
-<g><path class="m4" d="M391.3,78.5 L396.8,88.5 L385.8,88.5 Z"/><title>Japanese, Resolution: F1 0.959</title></g>
-<g><path class="m4" d="M458.7,84.8 L464.2,94.8 L453.2,94.8 Z"/><title>Japanese, Resolution: F1 0.940</title></g>
-<g><path class="m4" d="M526.0,86.2 L531.5,96.2 L520.5,96.2 Z"/><title>Japanese, Resolution: F1 0.936</title></g>
-<path class="l5" d="M324.0,71.7 L391.3,71.9 L458.7,72.4 L526.0,72.4"/>
-<g><path class="m5 x" d="M319.5,67.2 L328.5,76.2 M328.5,67.2 L319.5,76.2"/><title>Korean, Resolution: F1 0.995</title></g>
-<g><path class="m5 x" d="M386.8,67.4 L395.8,76.4 M395.8,67.4 L386.8,76.4"/><title>Korean, Resolution: F1 0.995</title></g>
-<g><path class="m5 x" d="M454.2,67.9 L463.2,76.9 M463.2,67.9 L454.2,76.9"/><title>Korean, Resolution: F1 0.993</title></g>
-<g><path class="m5 x" d="M521.5,67.9 L530.5,76.9 M530.5,67.9 L521.5,76.9"/><title>Korean, Resolution: F1 0.993</title></g>
+<text class="s" x="374.5" y="256" text-anchor="middle">200</text>
+<text class="s" x="425.0" y="256" text-anchor="middle">150</text>
+<text class="s" x="475.5" y="256" text-anchor="middle">120</text>
+<text class="s" x="526.0" y="256" text-anchor="middle">75</text>
+<path class="l0" d="M324.0,71.4 L374.5,71.2 L425.0,71.4 L475.5,71.4 L526.0,88.0"/>
+<g><circle class="m0" cx="324.0" cy="71.4" r="4.5"/><title>English, Resolution: F1 0.992</title></g>
+<g><circle class="m0" cx="374.5" cy="71.2" r="4.5"/><title>English, Resolution: F1 0.993</title></g>
+<g><circle class="m0" cx="425.0" cy="71.4" r="4.5"/><title>English, Resolution: F1 0.992</title></g>
+<g><circle class="m0" cx="475.5" cy="71.4" r="4.5"/><title>English, Resolution: F1 0.992</title></g>
+<g><circle class="m0" cx="526.0" cy="88.0" r="4.5"/><title>English, Resolution: F1 0.894</title></g>
+<path class="l1" d="M324.0,70.6 L374.5,70.6 L425.0,70.6 L475.5,70.6 L526.0,98.6"/>
+<g><rect class="m1" x="319.5" y="66.1" width="9.0" height="9.0" rx="1"/><title>German, Resolution: F1 0.997</title></g>
+<g><rect class="m1" x="370.0" y="66.1" width="9.0" height="9.0" rx="1"/><title>German, Resolution: F1 0.996</title></g>
+<g><rect class="m1" x="420.5" y="66.1" width="9.0" height="9.0" rx="1"/><title>German, Resolution: F1 0.996</title></g>
+<g><rect class="m1" x="471.0" y="66.1" width="9.0" height="9.0" rx="1"/><title>German, Resolution: F1 0.997</title></g>
+<g><rect class="m1" x="521.5" y="94.1" width="9.0" height="9.0" rx="1"/><title>German, Resolution: F1 0.832</title></g>
+<path class="l2" d="M324.0,73.0 L374.5,73.1 L425.0,73.0 L475.5,72.9 L526.0,101.5"/>
+<g><circle class="m2 o" cx="324.0" cy="73.0" r="4.5"/><title>French, Resolution: F1 0.983</title></g>
+<g><circle class="m2 o" cx="374.5" cy="73.1" r="4.5"/><title>French, Resolution: F1 0.982</title></g>
+<g><circle class="m2 o" cx="425.0" cy="73.0" r="4.5"/><title>French, Resolution: F1 0.982</title></g>
+<g><circle class="m2 o" cx="475.5" cy="72.9" r="4.5"/><title>French, Resolution: F1 0.983</title></g>
+<g><circle class="m2 o" cx="526.0" cy="101.5" r="4.5"/><title>French, Resolution: F1 0.815</title></g>
+<path class="l3" d="M324.0,70.2 L374.5,70.3 L425.0,70.4 L475.5,70.3 L526.0,70.6"/>
+<g><path class="m3" d="M324.0,64.7 L329.5,70.2 L324.0,75.7 L318.5,70.2 Z"/><title>Chinese (simpl.), Resolution: F1 0.999</title></g>
+<g><path class="m3" d="M374.5,64.8 L380.0,70.3 L374.5,75.8 L369.0,70.3 Z"/><title>Chinese (simpl.), Resolution: F1 0.998</title></g>
+<g><path class="m3" d="M425.0,64.9 L430.5,70.4 L425.0,75.9 L419.5,70.4 Z"/><title>Chinese (simpl.), Resolution: F1 0.997</title></g>
+<g><path class="m3" d="M475.5,64.8 L481.0,70.3 L475.5,75.8 L470.0,70.3 Z"/><title>Chinese (simpl.), Resolution: F1 0.998</title></g>
+<g><path class="m3" d="M526.0,65.1 L531.5,70.6 L526.0,76.1 L520.5,70.6 Z"/><title>Chinese (simpl.), Resolution: F1 0.996</title></g>
+<path class="l4" d="M324.0,75.3 L374.5,77.0 L425.0,80.1 L475.5,80.8 L526.0,79.8"/>
+<g><path class="m4" d="M324.0,69.8 L329.5,79.8 L318.5,79.8 Z"/><title>Japanese, Resolution: F1 0.969</title></g>
+<g><path class="m4" d="M374.5,71.5 L380.0,81.5 L369.0,81.5 Z"/><title>Japanese, Resolution: F1 0.959</title></g>
+<g><path class="m4" d="M425.0,74.6 L430.5,84.6 L419.5,84.6 Z"/><title>Japanese, Resolution: F1 0.940</title></g>
+<g><path class="m4" d="M475.5,75.3 L481.0,85.3 L470.0,85.3 Z"/><title>Japanese, Resolution: F1 0.936</title></g>
+<g><path class="m4" d="M526.0,74.3 L531.5,84.3 L520.5,84.3 Z"/><title>Japanese, Resolution: F1 0.942</title></g>
+<path class="l5" d="M324.0,70.9 L374.5,70.9 L425.0,71.2 L475.5,71.2 L526.0,84.0"/>
+<g><path class="m5 x" d="M319.5,66.4 L328.5,75.4 M328.5,66.4 L319.5,75.4"/><title>Korean, Resolution: F1 0.995</title></g>
+<g><path class="m5 x" d="M370.0,66.4 L379.0,75.4 M379.0,66.4 L370.0,75.4"/><title>Korean, Resolution: F1 0.995</title></g>
+<g><path class="m5 x" d="M420.5,66.7 L429.5,75.7 M429.5,66.7 L420.5,75.7"/><title>Korean, Resolution: F1 0.993</title></g>
+<g><path class="m5 x" d="M471.0,66.7 L480.0,75.7 M480.0,66.7 L471.0,75.7"/><title>Korean, Resolution: F1 0.993</title></g>
+<g><path class="m5 x" d="M521.5,79.5 L530.5,88.5 M530.5,79.5 L521.5,88.5"/><title>Korean, Resolution: F1 0.917</title></g>
 <text class="t" x="574" y="56">Noise, 300 dpi</text>
 <line class="g" x1="574" y1="240.0" x2="804" y2="240.0"/>
 <line class="g" x1="574" y1="206.0" x2="804" y2="206.0"/>
@@ -121,39 +128,39 @@
 <line class="g" x1="574" y1="70.0" x2="804" y2="70.0"/>
 <line class="a" x1="574" y1="240" x2="804" y2="240"/>
 <text class="s" x="588.0" y="256" text-anchor="middle">none</text>
-<text class="s" x="655.3" y="256" text-anchor="middle">1/20</text>
-<text class="s" x="722.7" y="256" text-anchor="middle">1/5</text>
-<text class="s" x="790.0" y="256" text-anchor="middle">1/1</text>
-<path class="l0" d="M588.0,72.9 L655.3,73.0 L722.7,73.1 L790.0,74.9"/>
-<g><circle class="m0" cx="588.0" cy="72.9" r="4.5"/><title>English, Noise, 300 dpi: F1 0.991</title></g>
-<g><circle class="m0" cx="655.3" cy="73.0" r="4.5"/><title>English, Noise, 300 dpi: F1 0.991</title></g>
-<g><circle class="m0" cx="722.7" cy="73.1" r="4.5"/><title>English, Noise, 300 dpi: F1 0.991</title></g>
-<g><circle class="m0" cx="790.0" cy="74.9" r="4.5"/><title>English, Noise, 300 dpi: F1 0.986</title></g>
-<path class="l1" d="M588.0,71.1 L655.3,71.6 L722.7,74.5 L790.0,88.1"/>
-<g><rect class="m1" x="583.5" y="66.6" width="9.0" height="9.0" rx="1"/><title>German, Noise, 300 dpi: F1 0.997</title></g>
-<g><rect class="m1" x="650.8" y="67.1" width="9.0" height="9.0" rx="1"/><title>German, Noise, 300 dpi: F1 0.995</title></g>
-<g><rect class="m1" x="718.2" y="70.0" width="9.0" height="9.0" rx="1"/><title>German, Noise, 300 dpi: F1 0.987</title></g>
-<g><rect class="m1" x="785.5" y="83.6" width="9.0" height="9.0" rx="1"/><title>German, Noise, 300 dpi: F1 0.947</title></g>
-<path class="l2" d="M588.0,76.2 L655.3,76.3 L722.7,76.4 L790.0,79.4"/>
-<g><circle class="m2 o" cx="588.0" cy="76.2" r="4.5"/><title>French, Noise, 300 dpi: F1 0.982</title></g>
-<g><circle class="m2 o" cx="655.3" cy="76.3" r="4.5"/><title>French, Noise, 300 dpi: F1 0.982</title></g>
-<g><circle class="m2 o" cx="722.7" cy="76.4" r="4.5"/><title>French, Noise, 300 dpi: F1 0.981</title></g>
-<g><circle class="m2 o" cx="790.0" cy="79.4" r="4.5"/><title>French, Noise, 300 dpi: F1 0.972</title></g>
-<path class="l3" d="M588.0,70.4 L655.3,70.5 L722.7,70.3 L790.0,70.3"/>
-<g><path class="m3" d="M588.0,64.9 L593.5,70.4 L588.0,75.9 L582.5,70.4 Z"/><title>Chinese (simpl.), Noise, 300 dpi: F1 0.999</title></g>
-<g><path class="m3" d="M655.3,65.0 L660.8,70.5 L655.3,76.0 L649.8,70.5 Z"/><title>Chinese (simpl.), Noise, 300 dpi: F1 0.999</title></g>
-<g><path class="m3" d="M722.7,64.8 L728.2,70.3 L722.7,75.8 L717.2,70.3 Z"/><title>Chinese (simpl.), Noise, 300 dpi: F1 0.999</title></g>
-<g><path class="m3" d="M790.0,64.8 L795.5,70.3 L790.0,75.8 L784.5,70.3 Z"/><title>Chinese (simpl.), Noise, 300 dpi: F1 0.999</title></g>
-<path class="l4" d="M588.0,80.6 L655.3,79.5 L722.7,79.5 L790.0,80.9"/>
-<g><path class="m4" d="M588.0,75.1 L593.5,85.1 L582.5,85.1 Z"/><title>Japanese, Noise, 300 dpi: F1 0.969</title></g>
-<g><path class="m4" d="M655.3,74.0 L660.8,84.0 L649.8,84.0 Z"/><title>Japanese, Noise, 300 dpi: F1 0.972</title></g>
-<g><path class="m4" d="M722.7,74.0 L728.2,84.0 L717.2,84.0 Z"/><title>Japanese, Noise, 300 dpi: F1 0.972</title></g>
-<g><path class="m4" d="M790.0,75.4 L795.5,85.4 L784.5,85.4 Z"/><title>Japanese, Noise, 300 dpi: F1 0.968</title></g>
-<path class="l5" d="M588.0,71.7 L655.3,71.5 L722.7,71.6 L790.0,72.4"/>
-<g><path class="m5 x" d="M583.5,67.2 L592.5,76.2 M592.5,67.2 L583.5,76.2"/><title>Korean, Noise, 300 dpi: F1 0.995</title></g>
-<g><path class="m5 x" d="M650.8,67.0 L659.8,76.0 M659.8,67.0 L650.8,76.0"/><title>Korean, Noise, 300 dpi: F1 0.996</title></g>
-<g><path class="m5 x" d="M718.2,67.1 L727.2,76.1 M727.2,67.1 L718.2,76.1"/><title>Korean, Noise, 300 dpi: F1 0.995</title></g>
-<g><path class="m5 x" d="M785.5,67.9 L794.5,76.9 M794.5,67.9 L785.5,76.9"/><title>Korean, Noise, 300 dpi: F1 0.993</title></g>
+<text class="s" x="655.3" y="256" text-anchor="middle">1×</text>
+<text class="s" x="722.7" y="256" text-anchor="middle">4×</text>
+<text class="s" x="790.0" y="256" text-anchor="middle">16×</text>
+<path class="l0" d="M588.0,71.4 L655.3,72.2 L722.7,76.1 L790.0,95.5"/>
+<g><circle class="m0" cx="588.0" cy="71.4" r="4.5"/><title>English, Noise, 300 dpi: F1 0.992</title></g>
+<g><circle class="m0" cx="655.3" cy="72.2" r="4.5"/><title>English, Noise, 300 dpi: F1 0.987</title></g>
+<g><circle class="m0" cx="722.7" cy="76.1" r="4.5"/><title>English, Noise, 300 dpi: F1 0.964</title></g>
+<g><circle class="m0" cx="790.0" cy="95.5" r="4.5"/><title>English, Noise, 300 dpi: F1 0.850</title></g>
+<path class="l1" d="M588.0,70.6 L655.3,79.1 L722.7,103.8 L790.0,141.0"/>
+<g><rect class="m1" x="583.5" y="66.1" width="9.0" height="9.0" rx="1"/><title>German, Noise, 300 dpi: F1 0.997</title></g>
+<g><rect class="m1" x="650.8" y="74.6" width="9.0" height="9.0" rx="1"/><title>German, Noise, 300 dpi: F1 0.947</title></g>
+<g><rect class="m1" x="718.2" y="99.3" width="9.0" height="9.0" rx="1"/><title>German, Noise, 300 dpi: F1 0.801</title></g>
+<g><rect class="m1" x="785.5" y="136.5" width="9.0" height="9.0" rx="1"/><title>German, Noise, 300 dpi: F1 0.583</title></g>
+<path class="l2" d="M588.0,73.0 L655.3,74.6 L722.7,78.1 L790.0,102.8"/>
+<g><circle class="m2 o" cx="588.0" cy="73.0" r="4.5"/><title>French, Noise, 300 dpi: F1 0.983</title></g>
+<g><circle class="m2 o" cx="655.3" cy="74.6" r="4.5"/><title>French, Noise, 300 dpi: F1 0.973</title></g>
+<g><circle class="m2 o" cx="722.7" cy="78.1" r="4.5"/><title>French, Noise, 300 dpi: F1 0.953</title></g>
+<g><circle class="m2 o" cx="790.0" cy="102.8" r="4.5"/><title>French, Noise, 300 dpi: F1 0.807</title></g>
+<path class="l3" d="M588.0,70.2 L655.3,70.2 L722.7,70.2 L790.0,70.3"/>
+<g><path class="m3" d="M588.0,64.7 L593.5,70.2 L588.0,75.7 L582.5,70.2 Z"/><title>Chinese (simpl.), Noise, 300 dpi: F1 0.999</title></g>
+<g><path class="m3" d="M655.3,64.7 L660.8,70.2 L655.3,75.7 L649.8,70.2 Z"/><title>Chinese (simpl.), Noise, 300 dpi: F1 0.999</title></g>
+<g><path class="m3" d="M722.7,64.7 L728.2,70.2 L722.7,75.7 L717.2,70.2 Z"/><title>Chinese (simpl.), Noise, 300 dpi: F1 0.999</title></g>
+<g><path class="m3" d="M790.0,64.8 L795.5,70.3 L790.0,75.8 L784.5,70.3 Z"/><title>Chinese (simpl.), Noise, 300 dpi: F1 0.998</title></g>
+<path class="l4" d="M588.0,75.3 L655.3,75.4 L722.7,76.0 L790.0,78.8"/>
+<g><path class="m4" d="M588.0,69.8 L593.5,79.8 L582.5,79.8 Z"/><title>Japanese, Noise, 300 dpi: F1 0.969</title></g>
+<g><path class="m4" d="M655.3,69.9 L660.8,79.9 L649.8,79.9 Z"/><title>Japanese, Noise, 300 dpi: F1 0.968</title></g>
+<g><path class="m4" d="M722.7,70.5 L728.2,80.5 L717.2,80.5 Z"/><title>Japanese, Noise, 300 dpi: F1 0.965</title></g>
+<g><path class="m4" d="M790.0,73.3 L795.5,83.3 L784.5,83.3 Z"/><title>Japanese, Noise, 300 dpi: F1 0.948</title></g>
+<path class="l5" d="M588.0,70.9 L655.3,71.2 L722.7,71.6 L790.0,74.0"/>
+<g><path class="m5 x" d="M583.5,66.4 L592.5,75.4 M592.5,66.4 L583.5,75.4"/><title>Korean, Noise, 300 dpi: F1 0.995</title></g>
+<g><path class="m5 x" d="M650.8,66.7 L659.8,75.7 M659.8,66.7 L650.8,75.7"/><title>Korean, Noise, 300 dpi: F1 0.993</title></g>
+<g><path class="m5 x" d="M718.2,67.1 L727.2,76.1 M727.2,67.1 L718.2,76.1"/><title>Korean, Noise, 300 dpi: F1 0.990</title></g>
+<g><path class="m5 x" d="M785.5,69.5 L794.5,78.5 M794.5,69.5 L785.5,78.5"/><title>Korean, Noise, 300 dpi: F1 0.977</title></g>
 <text class="t" x="838" y="56">Noise, 150 dpi</text>
 <line class="g" x1="838" y1="240.0" x2="1068" y2="240.0"/>
 <line class="g" x1="838" y1="206.0" x2="1068" y2="206.0"/>
@@ -163,88 +170,88 @@
 <line class="g" x1="838" y1="70.0" x2="1068" y2="70.0"/>
 <line class="a" x1="838" y1="240" x2="1068" y2="240"/>
 <text class="s" x="852.0" y="256" text-anchor="middle">none</text>
-<text class="s" x="919.3" y="256" text-anchor="middle">1/20</text>
-<text class="s" x="986.7" y="256" text-anchor="middle">1/5</text>
-<text class="s" x="1054.0" y="256" text-anchor="middle">1/1</text>
-<path class="l0" d="M852.0,72.9 L919.3,77.5 L986.7,89.1 L1054.0,135.0"/>
-<g><circle class="m0" cx="852.0" cy="72.9" r="4.5"/><title>English, Noise, 150 dpi: F1 0.991</title></g>
-<g><circle class="m0" cx="919.3" cy="77.5" r="4.5"/><title>English, Noise, 150 dpi: F1 0.978</title></g>
-<g><circle class="m0" cx="986.7" cy="89.1" r="4.5"/><title>English, Noise, 150 dpi: F1 0.944</title></g>
-<g><circle class="m0" cx="1054.0" cy="135.0" r="4.5"/><title>English, Noise, 150 dpi: F1 0.809</title></g>
-<path class="l1" d="M852.0,71.1 L919.3,76.4 L986.7,100.1 L1054.0,179.6"/>
-<g><rect class="m1" x="847.5" y="66.6" width="9.0" height="9.0" rx="1"/><title>German, Noise, 150 dpi: F1 0.997</title></g>
-<g><rect class="m1" x="914.8" y="71.9" width="9.0" height="9.0" rx="1"/><title>German, Noise, 150 dpi: F1 0.981</title></g>
-<g><rect class="m1" x="982.2" y="95.6" width="9.0" height="9.0" rx="1"/><title>German, Noise, 150 dpi: F1 0.911</title></g>
-<g><rect class="m1" x="1049.5" y="175.1" width="9.0" height="9.0" rx="1"/><title>German, Noise, 150 dpi: F1 0.678</title></g>
-<path class="l2" d="M852.0,76.2 L919.3,78.8 L986.7,111.5 L1054.0,135.0"/>
-<g><circle class="m2 o" cx="852.0" cy="76.2" r="4.5"/><title>French, Noise, 150 dpi: F1 0.982</title></g>
-<g><circle class="m2 o" cx="919.3" cy="78.8" r="4.5"/><title>French, Noise, 150 dpi: F1 0.974</title></g>
-<g><circle class="m2 o" cx="986.7" cy="111.5" r="4.5"/><title>French, Noise, 150 dpi: F1 0.878</title></g>
-<g><circle class="m2 o" cx="1054.0" cy="135.0" r="4.5"/><title>French, Noise, 150 dpi: F1 0.809</title></g>
-<path class="l3" d="M852.0,70.4 L919.3,70.5 L986.7,70.4 L1054.0,70.9"/>
-<g><path class="m3" d="M852.0,64.9 L857.5,70.4 L852.0,75.9 L846.5,70.4 Z"/><title>Chinese (simpl.), Noise, 150 dpi: F1 0.999</title></g>
-<g><path class="m3" d="M919.3,65.0 L924.8,70.5 L919.3,76.0 L913.8,70.5 Z"/><title>Chinese (simpl.), Noise, 150 dpi: F1 0.999</title></g>
-<g><path class="m3" d="M986.7,64.9 L992.2,70.4 L986.7,75.9 L981.2,70.4 Z"/><title>Chinese (simpl.), Noise, 150 dpi: F1 0.999</title></g>
-<g><path class="m3" d="M1054.0,65.4 L1059.5,70.9 L1054.0,76.4 L1048.5,70.9 Z"/><title>Chinese (simpl.), Noise, 150 dpi: F1 0.997</title></g>
-<path class="l4" d="M852.0,80.6 L919.3,85.1 L986.7,89.8 L1054.0,89.4"/>
-<g><path class="m4" d="M852.0,75.1 L857.5,85.1 L846.5,85.1 Z"/><title>Japanese, Noise, 150 dpi: F1 0.969</title></g>
-<g><path class="m4" d="M919.3,79.6 L924.8,89.6 L913.8,89.6 Z"/><title>Japanese, Noise, 150 dpi: F1 0.956</title></g>
-<g><path class="m4" d="M986.7,84.3 L992.2,94.3 L981.2,94.3 Z"/><title>Japanese, Noise, 150 dpi: F1 0.942</title></g>
-<g><path class="m4" d="M1054.0,83.9 L1059.5,93.9 L1048.5,93.9 Z"/><title>Japanese, Noise, 150 dpi: F1 0.943</title></g>
-<path class="l5" d="M852.0,71.7 L919.3,72.7 L986.7,72.5 L1054.0,75.2"/>
-<g><path class="m5 x" d="M847.5,67.2 L856.5,76.2 M856.5,67.2 L847.5,76.2"/><title>Korean, Noise, 150 dpi: F1 0.995</title></g>
-<g><path class="m5 x" d="M914.8,68.2 L923.8,77.2 M923.8,68.2 L914.8,77.2"/><title>Korean, Noise, 150 dpi: F1 0.992</title></g>
-<g><path class="m5 x" d="M982.2,68.0 L991.2,77.0 M991.2,68.0 L982.2,77.0"/><title>Korean, Noise, 150 dpi: F1 0.993</title></g>
-<g><path class="m5 x" d="M1049.5,70.7 L1058.5,79.7 M1058.5,70.7 L1049.5,79.7"/><title>Korean, Noise, 150 dpi: F1 0.985</title></g>
+<text class="s" x="919.3" y="256" text-anchor="middle">1×</text>
+<text class="s" x="986.7" y="256" text-anchor="middle">4×</text>
+<text class="s" x="1054.0" y="256" text-anchor="middle">16×</text>
+<path class="l0" d="M852.0,71.4 L919.3,101.7 L986.7,142.7 L1054.0,238.5"/>
+<g><circle class="m0" cx="852.0" cy="71.4" r="4.5"/><title>English, Noise, 150 dpi: F1 0.992</title></g>
+<g><circle class="m0" cx="919.3" cy="101.7" r="4.5"/><title>English, Noise, 150 dpi: F1 0.814</title></g>
+<g><circle class="m0" cx="986.7" cy="142.7" r="4.5"/><title>English, Noise, 150 dpi: F1 0.573</title></g>
+<g><circle class="m0" cx="1054.0" cy="238.5" r="4.5"/><title>English, Noise, 150 dpi: F1 0.009</title></g>
+<path class="l1" d="M852.0,70.6 L919.3,124.0 L986.7,177.9 L1054.0,237.7"/>
+<g><rect class="m1" x="847.5" y="66.1" width="9.0" height="9.0" rx="1"/><title>German, Noise, 150 dpi: F1 0.997</title></g>
+<g><rect class="m1" x="914.8" y="119.5" width="9.0" height="9.0" rx="1"/><title>German, Noise, 150 dpi: F1 0.682</title></g>
+<g><rect class="m1" x="982.2" y="173.4" width="9.0" height="9.0" rx="1"/><title>German, Noise, 150 dpi: F1 0.365</title></g>
+<g><rect class="m1" x="1049.5" y="233.2" width="9.0" height="9.0" rx="1"/><title>German, Noise, 150 dpi: F1 0.014</title></g>
+<path class="l2" d="M852.0,73.0 L919.3,102.5 L986.7,144.7 L1054.0,238.1"/>
+<g><circle class="m2 o" cx="852.0" cy="73.0" r="4.5"/><title>French, Noise, 150 dpi: F1 0.983</title></g>
+<g><circle class="m2 o" cx="919.3" cy="102.5" r="4.5"/><title>French, Noise, 150 dpi: F1 0.809</title></g>
+<g><circle class="m2 o" cx="986.7" cy="144.7" r="4.5"/><title>French, Noise, 150 dpi: F1 0.560</title></g>
+<g><circle class="m2 o" cx="1054.0" cy="238.1" r="4.5"/><title>French, Noise, 150 dpi: F1 0.011</title></g>
+<path class="l3" d="M852.0,70.2 L919.3,70.5 L986.7,70.6 L1054.0,71.9"/>
+<g><path class="m3" d="M852.0,64.7 L857.5,70.2 L852.0,75.7 L846.5,70.2 Z"/><title>Chinese (simpl.), Noise, 150 dpi: F1 0.999</title></g>
+<g><path class="m3" d="M919.3,65.0 L924.8,70.5 L919.3,76.0 L913.8,70.5 Z"/><title>Chinese (simpl.), Noise, 150 dpi: F1 0.997</title></g>
+<g><path class="m3" d="M986.7,65.1 L992.2,70.6 L986.7,76.1 L981.2,70.6 Z"/><title>Chinese (simpl.), Noise, 150 dpi: F1 0.996</title></g>
+<g><path class="m3" d="M1054.0,66.4 L1059.5,71.9 L1054.0,77.4 L1048.5,71.9 Z"/><title>Chinese (simpl.), Noise, 150 dpi: F1 0.989</title></g>
+<path class="l4" d="M852.0,75.3 L919.3,79.7 L986.7,80.7 L1054.0,80.4"/>
+<g><path class="m4" d="M852.0,69.8 L857.5,79.8 L846.5,79.8 Z"/><title>Japanese, Noise, 150 dpi: F1 0.969</title></g>
+<g><path class="m4" d="M919.3,74.2 L924.8,84.2 L913.8,84.2 Z"/><title>Japanese, Noise, 150 dpi: F1 0.943</title></g>
+<g><path class="m4" d="M986.7,75.2 L992.2,85.2 L981.2,85.2 Z"/><title>Japanese, Noise, 150 dpi: F1 0.937</title></g>
+<g><path class="m4" d="M1054.0,74.9 L1059.5,84.9 L1048.5,84.9 Z"/><title>Japanese, Noise, 150 dpi: F1 0.939</title></g>
+<path class="l5" d="M852.0,70.9 L919.3,72.6 L986.7,75.7 L1054.0,88.3"/>
+<g><path class="m5 x" d="M847.5,66.4 L856.5,75.4 M856.5,66.4 L847.5,75.4"/><title>Korean, Noise, 150 dpi: F1 0.995</title></g>
+<g><path class="m5 x" d="M914.8,68.1 L923.8,77.1 M923.8,68.1 L914.8,77.1"/><title>Korean, Noise, 150 dpi: F1 0.985</title></g>
+<g><path class="m5 x" d="M982.2,71.2 L991.2,80.2 M991.2,71.2 L982.2,80.2"/><title>Korean, Noise, 150 dpi: F1 0.967</title></g>
+<g><path class="m5 x" d="M1049.5,83.8 L1058.5,92.8 M1058.5,83.8 L1049.5,92.8"/><title>Korean, Noise, 150 dpi: F1 0.892</title></g>
 <text class="t" x="46" y="296">Noise, 120 dpi</text>
 <line class="g" x1="46" y1="480.0" x2="276" y2="480.0"/>
-<text class="s" x="38" y="484.0" text-anchor="end">0.5</text>
+<text class="s" x="38" y="484.0" text-anchor="end">0.0</text>
 <line class="g" x1="46" y1="446.0" x2="276" y2="446.0"/>
-<text class="s" x="38" y="450.0" text-anchor="end">0.6</text>
+<text class="s" x="38" y="450.0" text-anchor="end">0.2</text>
 <line class="g" x1="46" y1="412.0" x2="276" y2="412.0"/>
-<text class="s" x="38" y="416.0" text-anchor="end">0.7</text>
+<text class="s" x="38" y="416.0" text-anchor="end">0.4</text>
 <line class="g" x1="46" y1="378.0" x2="276" y2="378.0"/>
-<text class="s" x="38" y="382.0" text-anchor="end">0.8</text>
+<text class="s" x="38" y="382.0" text-anchor="end">0.6</text>
 <line class="g" x1="46" y1="344.0" x2="276" y2="344.0"/>
-<text class="s" x="38" y="348.0" text-anchor="end">0.9</text>
+<text class="s" x="38" y="348.0" text-anchor="end">0.8</text>
 <line class="g" x1="46" y1="310.0" x2="276" y2="310.0"/>
 <text class="s" x="38" y="314.0" text-anchor="end">1.0</text>
 <line class="a" x1="46" y1="480" x2="276" y2="480"/>
 <text class="s" x="60.0" y="496" text-anchor="middle">none</text>
-<text class="s" x="127.3" y="496" text-anchor="middle">1/20</text>
-<text class="s" x="194.7" y="496" text-anchor="middle">1/5</text>
-<text class="s" x="262.0" y="496" text-anchor="middle">1/1</text>
-<path class="l0" d="M60.0,312.9 L127.3,317.4 L194.7,332.0 L262.0,402.2"/>
-<g><circle class="m0" cx="60.0" cy="312.9" r="4.5"/><title>English, Noise, 120 dpi: F1 0.991</title></g>
-<g><circle class="m0" cx="127.3" cy="317.4" r="4.5"/><title>English, Noise, 120 dpi: F1 0.978</title></g>
-<g><circle class="m0" cx="194.7" cy="332.0" r="4.5"/><title>English, Noise, 120 dpi: F1 0.935</title></g>
-<g><circle class="m0" cx="262.0" cy="402.2" r="4.5"/><title>English, Noise, 120 dpi: F1 0.729</title></g>
-<path class="l1" d="M60.0,311.1 L127.3,321.5 L194.7,348.7 L262.0,459.3"/>
-<g><rect class="m1" x="55.5" y="306.6" width="9.0" height="9.0" rx="1"/><title>German, Noise, 120 dpi: F1 0.997</title></g>
-<g><rect class="m1" x="122.8" y="317.0" width="9.0" height="9.0" rx="1"/><title>German, Noise, 120 dpi: F1 0.966</title></g>
-<g><rect class="m1" x="190.2" y="344.2" width="9.0" height="9.0" rx="1"/><title>German, Noise, 120 dpi: F1 0.886</title></g>
-<g><rect class="m1" x="257.5" y="454.8" width="9.0" height="9.0" rx="1"/><title>German, Noise, 120 dpi: F1 0.561</title></g>
-<path class="l2" d="M60.0,316.2 L127.3,322.4 L194.7,337.9 L262.0,402.9"/>
-<g><circle class="m2 o" cx="60.0" cy="316.2" r="4.5"/><title>French, Noise, 120 dpi: F1 0.982</title></g>
-<g><circle class="m2 o" cx="127.3" cy="322.4" r="4.5"/><title>French, Noise, 120 dpi: F1 0.964</title></g>
-<g><circle class="m2 o" cx="194.7" cy="337.9" r="4.5"/><title>French, Noise, 120 dpi: F1 0.918</title></g>
-<g><circle class="m2 o" cx="262.0" cy="402.9" r="4.5"/><title>French, Noise, 120 dpi: F1 0.727</title></g>
-<path class="l3" d="M60.0,310.4 L127.3,310.4 L194.7,310.7 L262.0,311.4"/>
-<g><path class="m3" d="M60.0,304.9 L65.5,310.4 L60.0,315.9 L54.5,310.4 Z"/><title>Chinese (simpl.), Noise, 120 dpi: F1 0.999</title></g>
-<g><path class="m3" d="M127.3,304.9 L132.8,310.4 L127.3,315.9 L121.8,310.4 Z"/><title>Chinese (simpl.), Noise, 120 dpi: F1 0.999</title></g>
-<g><path class="m3" d="M194.7,305.2 L200.2,310.7 L194.7,316.2 L189.2,310.7 Z"/><title>Chinese (simpl.), Noise, 120 dpi: F1 0.998</title></g>
-<g><path class="m3" d="M262.0,305.9 L267.5,311.4 L262.0,316.9 L256.5,311.4 Z"/><title>Chinese (simpl.), Noise, 120 dpi: F1 0.996</title></g>
-<path class="l4" d="M60.0,320.6 L127.3,329.5 L194.7,332.1 L262.0,331.6"/>
-<g><path class="m4" d="M60.0,315.1 L65.5,325.1 L54.5,325.1 Z"/><title>Japanese, Noise, 120 dpi: F1 0.969</title></g>
-<g><path class="m4" d="M127.3,324.0 L132.8,334.0 L121.8,334.0 Z"/><title>Japanese, Noise, 120 dpi: F1 0.943</title></g>
-<g><path class="m4" d="M194.7,326.6 L200.2,336.6 L189.2,336.6 Z"/><title>Japanese, Noise, 120 dpi: F1 0.935</title></g>
-<g><path class="m4" d="M262.0,326.1 L267.5,336.1 L256.5,336.1 Z"/><title>Japanese, Noise, 120 dpi: F1 0.936</title></g>
-<path class="l5" d="M60.0,311.7 L127.3,312.2 L194.7,312.7 L262.0,319.5"/>
-<g><path class="m5 x" d="M55.5,307.2 L64.5,316.2 M64.5,307.2 L55.5,316.2"/><title>Korean, Noise, 120 dpi: F1 0.995</title></g>
-<g><path class="m5 x" d="M122.8,307.7 L131.8,316.7 M131.8,307.7 L122.8,316.7"/><title>Korean, Noise, 120 dpi: F1 0.994</title></g>
-<g><path class="m5 x" d="M190.2,308.2 L199.2,317.2 M199.2,308.2 L190.2,317.2"/><title>Korean, Noise, 120 dpi: F1 0.992</title></g>
-<g><path class="m5 x" d="M257.5,315.0 L266.5,324.0 M266.5,315.0 L257.5,324.0"/><title>Korean, Noise, 120 dpi: F1 0.972</title></g>
-<text class="t" x="310" y="296">Distortion</text>
+<text class="s" x="127.3" y="496" text-anchor="middle">1×</text>
+<text class="s" x="194.7" y="496" text-anchor="middle">4×</text>
+<text class="s" x="262.0" y="496" text-anchor="middle">16×</text>
+<path class="l0" d="M60.0,311.4 L127.3,354.8 L194.7,395.2 L262.0,478.5"/>
+<g><circle class="m0" cx="60.0" cy="311.4" r="4.5"/><title>English, Noise, 120 dpi: F1 0.992</title></g>
+<g><circle class="m0" cx="127.3" cy="354.8" r="4.5"/><title>English, Noise, 120 dpi: F1 0.736</title></g>
+<g><circle class="m0" cx="194.7" cy="395.2" r="4.5"/><title>English, Noise, 120 dpi: F1 0.499</title></g>
+<g><circle class="m0" cx="262.0" cy="478.5" r="4.5"/><title>English, Noise, 120 dpi: F1 0.009</title></g>
+<path class="l1" d="M60.0,310.6 L127.3,377.9 L194.7,431.3 L262.0,477.6"/>
+<g><rect class="m1" x="55.5" y="306.1" width="9.0" height="9.0" rx="1"/><title>German, Noise, 120 dpi: F1 0.997</title></g>
+<g><rect class="m1" x="122.8" y="373.4" width="9.0" height="9.0" rx="1"/><title>German, Noise, 120 dpi: F1 0.601</title></g>
+<g><rect class="m1" x="190.2" y="426.8" width="9.0" height="9.0" rx="1"/><title>German, Noise, 120 dpi: F1 0.287</title></g>
+<g><rect class="m1" x="257.5" y="473.1" width="9.0" height="9.0" rx="1"/><title>German, Noise, 120 dpi: F1 0.014</title></g>
+<path class="l2" d="M60.0,313.0 L127.3,356.5 L194.7,407.0 L262.0,478.1"/>
+<g><circle class="m2 o" cx="60.0" cy="313.0" r="4.5"/><title>French, Noise, 120 dpi: F1 0.983</title></g>
+<g><circle class="m2 o" cx="127.3" cy="356.5" r="4.5"/><title>French, Noise, 120 dpi: F1 0.727</title></g>
+<g><circle class="m2 o" cx="194.7" cy="407.0" r="4.5"/><title>French, Noise, 120 dpi: F1 0.429</title></g>
+<g><circle class="m2 o" cx="262.0" cy="478.1" r="4.5"/><title>French, Noise, 120 dpi: F1 0.011</title></g>
+<path class="l3" d="M60.0,310.2 L127.3,310.7 L194.7,311.3 L262.0,317.3"/>
+<g><path class="m3" d="M60.0,304.7 L65.5,310.2 L60.0,315.7 L54.5,310.2 Z"/><title>Chinese (simpl.), Noise, 120 dpi: F1 0.999</title></g>
+<g><path class="m3" d="M127.3,305.2 L132.8,310.7 L127.3,316.2 L121.8,310.7 Z"/><title>Chinese (simpl.), Noise, 120 dpi: F1 0.996</title></g>
+<g><path class="m3" d="M194.7,305.8 L200.2,311.3 L194.7,316.8 L189.2,311.3 Z"/><title>Chinese (simpl.), Noise, 120 dpi: F1 0.992</title></g>
+<g><path class="m3" d="M262.0,311.8 L267.5,317.3 L262.0,322.8 L256.5,317.3 Z"/><title>Chinese (simpl.), Noise, 120 dpi: F1 0.957</title></g>
+<path class="l4" d="M60.0,315.3 L127.3,320.8 L194.7,324.0 L262.0,345.0"/>
+<g><path class="m4" d="M60.0,309.8 L65.5,319.8 L54.5,319.8 Z"/><title>Japanese, Noise, 120 dpi: F1 0.969</title></g>
+<g><path class="m4" d="M127.3,315.3 L132.8,325.3 L121.8,325.3 Z"/><title>Japanese, Noise, 120 dpi: F1 0.937</title></g>
+<g><path class="m4" d="M194.7,318.5 L200.2,328.5 L189.2,328.5 Z"/><title>Japanese, Noise, 120 dpi: F1 0.917</title></g>
+<g><path class="m4" d="M262.0,339.5 L267.5,349.5 L256.5,349.5 Z"/><title>Japanese, Noise, 120 dpi: F1 0.794</title></g>
+<path class="l5" d="M60.0,310.9 L127.3,314.7 L194.7,320.4 L262.0,476.8"/>
+<g><path class="m5 x" d="M55.5,306.4 L64.5,315.4 M64.5,306.4 L55.5,315.4"/><title>Korean, Noise, 120 dpi: F1 0.995</title></g>
+<g><path class="m5 x" d="M122.8,310.2 L131.8,319.2 M131.8,310.2 L122.8,319.2"/><title>Korean, Noise, 120 dpi: F1 0.972</title></g>
+<g><path class="m5 x" d="M190.2,315.9 L199.2,324.9 M199.2,315.9 L190.2,324.9"/><title>Korean, Noise, 120 dpi: F1 0.939</title></g>
+<g><path class="m5 x" d="M257.5,472.3 L266.5,481.3 M266.5,472.3 L257.5,481.3"/><title>Korean, Noise, 120 dpi: F1 0.019</title></g>
+<text class="t" x="310" y="296">Dust and scratches, 300 dpi</text>
 <line class="g" x1="310" y1="480.0" x2="540" y2="480.0"/>
 <line class="g" x1="310" y1="446.0" x2="540" y2="446.0"/>
 <line class="g" x1="310" y1="412.0" x2="540" y2="412.0"/>
@@ -253,33 +260,40 @@
 <line class="g" x1="310" y1="310.0" x2="540" y2="310.0"/>
 <line class="a" x1="310" y1="480" x2="540" y2="480"/>
 <text class="s" x="324.0" y="496" text-anchor="middle">none</text>
-<text class="s" x="425.0" y="496" text-anchor="middle">mild</text>
-<text class="s" x="526.0" y="496" text-anchor="middle">strong</text>
-<path class="l0" d="M324.0,312.9 L425.0,313.0 L526.0,328.9"/>
-<g><circle class="m0" cx="324.0" cy="312.9" r="4.5"/><title>English, Distortion: F1 0.991</title></g>
-<g><circle class="m0" cx="425.0" cy="313.0" r="4.5"/><title>English, Distortion: F1 0.991</title></g>
-<g><circle class="m0" cx="526.0" cy="328.9" r="4.5"/><title>English, Distortion: F1 0.944</title></g>
-<path class="l1" d="M324.0,311.1 L425.0,311.5 L526.0,314.2"/>
-<g><rect class="m1" x="319.5" y="306.6" width="9.0" height="9.0" rx="1"/><title>German, Distortion: F1 0.997</title></g>
-<g><rect class="m1" x="420.5" y="307.0" width="9.0" height="9.0" rx="1"/><title>German, Distortion: F1 0.996</title></g>
-<g><rect class="m1" x="521.5" y="309.8" width="9.0" height="9.0" rx="1"/><title>German, Distortion: F1 0.988</title></g>
-<path class="l2" d="M324.0,316.2 L425.0,315.9 L526.0,335.3"/>
-<g><circle class="m2 o" cx="324.0" cy="316.2" r="4.5"/><title>French, Distortion: F1 0.982</title></g>
-<g><circle class="m2 o" cx="425.0" cy="315.9" r="4.5"/><title>French, Distortion: F1 0.983</title></g>
-<g><circle class="m2 o" cx="526.0" cy="335.3" r="4.5"/><title>French, Distortion: F1 0.925</title></g>
-<path class="l3" d="M324.0,310.4 L425.0,310.4 L526.0,310.5"/>
-<g><path class="m3" d="M324.0,304.9 L329.5,310.4 L324.0,315.9 L318.5,310.4 Z"/><title>Chinese (simpl.), Distortion: F1 0.999</title></g>
-<g><path class="m3" d="M425.0,304.9 L430.5,310.4 L425.0,315.9 L419.5,310.4 Z"/><title>Chinese (simpl.), Distortion: F1 0.999</title></g>
-<g><path class="m3" d="M526.0,305.0 L531.5,310.5 L526.0,316.0 L520.5,310.5 Z"/><title>Chinese (simpl.), Distortion: F1 0.999</title></g>
-<path class="l4" d="M324.0,320.6 L425.0,318.3 L526.0,416.6"/>
-<g><path class="m4" d="M324.0,315.1 L329.5,325.1 L318.5,325.1 Z"/><title>Japanese, Distortion: F1 0.969</title></g>
-<g><path class="m4" d="M425.0,312.8 L430.5,322.8 L419.5,322.8 Z"/><title>Japanese, Distortion: F1 0.976</title></g>
-<g><path class="m4" d="M526.0,411.1 L531.5,421.1 L520.5,421.1 Z"/><title>Japanese, Distortion: F1 0.686</title></g>
-<path class="l5" d="M324.0,311.7 L425.0,311.7 L526.0,437.7"/>
-<g><path class="m5 x" d="M319.5,307.2 L328.5,316.2 M328.5,307.2 L319.5,316.2"/><title>Korean, Distortion: F1 0.995</title></g>
-<g><path class="m5 x" d="M420.5,307.2 L429.5,316.2 M429.5,307.2 L420.5,316.2"/><title>Korean, Distortion: F1 0.995</title></g>
-<g><path class="m5 x" d="M521.5,433.2 L530.5,442.2 M530.5,433.2 L521.5,442.2"/><title>Korean, Distortion: F1 0.624</title></g>
-<text class="t" x="574" y="296">JPEG quality</text>
+<text class="s" x="391.3" y="496" text-anchor="middle">light</text>
+<text class="s" x="458.7" y="496" text-anchor="middle">medium</text>
+<text class="s" x="526.0" y="496" text-anchor="middle">heavy</text>
+<path class="l0" d="M324.0,311.4 L391.3,312.9 L458.7,328.7 L526.0,365.8"/>
+<g><circle class="m0" cx="324.0" cy="311.4" r="4.5"/><title>English, Dust and scratches, 300 dpi: F1 0.992</title></g>
+<g><circle class="m0" cx="391.3" cy="312.9" r="4.5"/><title>English, Dust and scratches, 300 dpi: F1 0.983</title></g>
+<g><circle class="m0" cx="458.7" cy="328.7" r="4.5"/><title>English, Dust and scratches, 300 dpi: F1 0.890</title></g>
+<g><circle class="m0" cx="526.0" cy="365.8" r="4.5"/><title>English, Dust and scratches, 300 dpi: F1 0.671</title></g>
+<path class="l1" d="M324.0,310.6 L391.3,312.4 L458.7,333.9 L526.0,372.6"/>
+<g><rect class="m1" x="319.5" y="306.1" width="9.0" height="9.0" rx="1"/><title>German, Dust and scratches, 300 dpi: F1 0.997</title></g>
+<g><rect class="m1" x="386.8" y="307.9" width="9.0" height="9.0" rx="1"/><title>German, Dust and scratches, 300 dpi: F1 0.986</title></g>
+<g><rect class="m1" x="454.2" y="329.4" width="9.0" height="9.0" rx="1"/><title>German, Dust and scratches, 300 dpi: F1 0.859</title></g>
+<g><rect class="m1" x="521.5" y="368.1" width="9.0" height="9.0" rx="1"/><title>German, Dust and scratches, 300 dpi: F1 0.632</title></g>
+<path class="l2" d="M324.0,313.0 L391.3,314.6 L458.7,328.9 L526.0,360.8"/>
+<g><circle class="m2 o" cx="324.0" cy="313.0" r="4.5"/><title>French, Dust and scratches, 300 dpi: F1 0.983</title></g>
+<g><circle class="m2 o" cx="391.3" cy="314.6" r="4.5"/><title>French, Dust and scratches, 300 dpi: F1 0.973</title></g>
+<g><circle class="m2 o" cx="458.7" cy="328.9" r="4.5"/><title>French, Dust and scratches, 300 dpi: F1 0.889</title></g>
+<g><circle class="m2 o" cx="526.0" cy="360.8" r="4.5"/><title>French, Dust and scratches, 300 dpi: F1 0.701</title></g>
+<path class="l3" d="M324.0,310.2 L391.3,310.2 L458.7,311.1 L526.0,311.9"/>
+<g><path class="m3" d="M324.0,304.7 L329.5,310.2 L324.0,315.7 L318.5,310.2 Z"/><title>Chinese (simpl.), Dust and scratches, 300 dpi: F1 0.999</title></g>
+<g><path class="m3" d="M391.3,304.7 L396.8,310.2 L391.3,315.7 L385.8,310.2 Z"/><title>Chinese (simpl.), Dust and scratches, 300 dpi: F1 0.999</title></g>
+<g><path class="m3" d="M458.7,305.6 L464.2,311.1 L458.7,316.6 L453.2,311.1 Z"/><title>Chinese (simpl.), Dust and scratches, 300 dpi: F1 0.994</title></g>
+<g><path class="m3" d="M526.0,306.4 L531.5,311.9 L526.0,317.4 L520.5,311.9 Z"/><title>Chinese (simpl.), Dust and scratches, 300 dpi: F1 0.989</title></g>
+<path class="l4" d="M324.0,315.3 L391.3,314.9 L458.7,316.3 L526.0,317.3"/>
+<g><path class="m4" d="M324.0,309.8 L329.5,319.8 L318.5,319.8 Z"/><title>Japanese, Dust and scratches, 300 dpi: F1 0.969</title></g>
+<g><path class="m4" d="M391.3,309.4 L396.8,319.4 L385.8,319.4 Z"/><title>Japanese, Dust and scratches, 300 dpi: F1 0.971</title></g>
+<g><path class="m4" d="M458.7,310.8 L464.2,320.8 L453.2,320.8 Z"/><title>Japanese, Dust and scratches, 300 dpi: F1 0.963</title></g>
+<g><path class="m4" d="M526.0,311.8 L531.5,321.8 L520.5,321.8 Z"/><title>Japanese, Dust and scratches, 300 dpi: F1 0.957</title></g>
+<path class="l5" d="M324.0,310.9 L391.3,311.0 L458.7,312.1 L526.0,314.3"/>
+<g><path class="m5 x" d="M319.5,306.4 L328.5,315.4 M328.5,306.4 L319.5,315.4"/><title>Korean, Dust and scratches, 300 dpi: F1 0.995</title></g>
+<g><path class="m5 x" d="M386.8,306.5 L395.8,315.5 M395.8,306.5 L386.8,315.5"/><title>Korean, Dust and scratches, 300 dpi: F1 0.994</title></g>
+<g><path class="m5 x" d="M454.2,307.6 L463.2,316.6 M463.2,307.6 L454.2,316.6"/><title>Korean, Dust and scratches, 300 dpi: F1 0.988</title></g>
+<g><path class="m5 x" d="M521.5,309.8 L530.5,318.8 M530.5,309.8 L521.5,318.8"/><title>Korean, Dust and scratches, 300 dpi: F1 0.975</title></g>
+<text class="t" x="574" y="296">Dust and scratches, 150 dpi</text>
 <line class="g" x1="574" y1="480.0" x2="804" y2="480.0"/>
 <line class="g" x1="574" y1="446.0" x2="804" y2="446.0"/>
 <line class="g" x1="574" y1="412.0" x2="804" y2="412.0"/>
@@ -288,33 +302,40 @@
 <line class="g" x1="574" y1="310.0" x2="804" y2="310.0"/>
 <line class="a" x1="574" y1="480" x2="804" y2="480"/>
 <text class="s" x="588.0" y="496" text-anchor="middle">none</text>
-<text class="s" x="689.0" y="496" text-anchor="middle">30</text>
-<text class="s" x="790.0" y="496" text-anchor="middle">15</text>
-<path class="l0" d="M588.0,312.9 L689.0,312.8 L790.0,312.9"/>
-<g><circle class="m0" cx="588.0" cy="312.9" r="4.5"/><title>English, JPEG quality: F1 0.991</title></g>
-<g><circle class="m0" cx="689.0" cy="312.8" r="4.5"/><title>English, JPEG quality: F1 0.992</title></g>
-<g><circle class="m0" cx="790.0" cy="312.9" r="4.5"/><title>English, JPEG quality: F1 0.992</title></g>
-<path class="l1" d="M588.0,311.1 L689.0,311.1 L790.0,311.1"/>
-<g><rect class="m1" x="583.5" y="306.6" width="9.0" height="9.0" rx="1"/><title>German, JPEG quality: F1 0.997</title></g>
-<g><rect class="m1" x="684.5" y="306.6" width="9.0" height="9.0" rx="1"/><title>German, JPEG quality: F1 0.997</title></g>
-<g><rect class="m1" x="785.5" y="306.6" width="9.0" height="9.0" rx="1"/><title>German, JPEG quality: F1 0.997</title></g>
-<path class="l2" d="M588.0,316.2 L689.0,316.0 L790.0,316.1"/>
-<g><circle class="m2 o" cx="588.0" cy="316.2" r="4.5"/><title>French, JPEG quality: F1 0.982</title></g>
-<g><circle class="m2 o" cx="689.0" cy="316.0" r="4.5"/><title>French, JPEG quality: F1 0.982</title></g>
-<g><circle class="m2 o" cx="790.0" cy="316.1" r="4.5"/><title>French, JPEG quality: F1 0.982</title></g>
-<path class="l3" d="M588.0,310.4 L689.0,310.4 L790.0,310.5"/>
-<g><path class="m3" d="M588.0,304.9 L593.5,310.4 L588.0,315.9 L582.5,310.4 Z"/><title>Chinese (simpl.), JPEG quality: F1 0.999</title></g>
-<g><path class="m3" d="M689.0,304.9 L694.5,310.4 L689.0,315.9 L683.5,310.4 Z"/><title>Chinese (simpl.), JPEG quality: F1 0.999</title></g>
-<g><path class="m3" d="M790.0,305.0 L795.5,310.5 L790.0,316.0 L784.5,310.5 Z"/><title>Chinese (simpl.), JPEG quality: F1 0.998</title></g>
-<path class="l4" d="M588.0,320.6 L689.0,321.7 L790.0,321.7"/>
-<g><path class="m4" d="M588.0,315.1 L593.5,325.1 L582.5,325.1 Z"/><title>Japanese, JPEG quality: F1 0.969</title></g>
-<g><path class="m4" d="M689.0,316.2 L694.5,326.2 L683.5,326.2 Z"/><title>Japanese, JPEG quality: F1 0.966</title></g>
-<g><path class="m4" d="M790.0,316.2 L795.5,326.2 L784.5,326.2 Z"/><title>Japanese, JPEG quality: F1 0.966</title></g>
-<path class="l5" d="M588.0,311.7 L689.0,312.3 L790.0,312.5"/>
-<g><path class="m5 x" d="M583.5,307.2 L592.5,316.2 M592.5,307.2 L583.5,316.2"/><title>Korean, JPEG quality: F1 0.995</title></g>
-<g><path class="m5 x" d="M684.5,307.8 L693.5,316.8 M693.5,307.8 L684.5,316.8"/><title>Korean, JPEG quality: F1 0.993</title></g>
-<g><path class="m5 x" d="M785.5,308.0 L794.5,317.0 M794.5,308.0 L785.5,317.0"/><title>Korean, JPEG quality: F1 0.993</title></g>
-<text class="t" x="838" y="296">Fax (1-bit, 200 dpi)</text>
+<text class="s" x="655.3" y="496" text-anchor="middle">light</text>
+<text class="s" x="722.7" y="496" text-anchor="middle">medium</text>
+<text class="s" x="790.0" y="496" text-anchor="middle">heavy</text>
+<path class="l0" d="M588.0,311.4 L655.3,312.9 L722.7,335.6 L790.0,368.2"/>
+<g><circle class="m0" cx="588.0" cy="311.4" r="4.5"/><title>English, Dust and scratches, 150 dpi: F1 0.992</title></g>
+<g><circle class="m0" cx="655.3" cy="312.9" r="4.5"/><title>English, Dust and scratches, 150 dpi: F1 0.983</title></g>
+<g><circle class="m0" cx="722.7" cy="335.6" r="4.5"/><title>English, Dust and scratches, 150 dpi: F1 0.850</title></g>
+<g><circle class="m0" cx="790.0" cy="368.2" r="4.5"/><title>English, Dust and scratches, 150 dpi: F1 0.658</title></g>
+<path class="l1" d="M588.0,310.6 L655.3,312.7 L722.7,339.8 L790.0,380.1"/>
+<g><rect class="m1" x="583.5" y="306.1" width="9.0" height="9.0" rx="1"/><title>German, Dust and scratches, 150 dpi: F1 0.997</title></g>
+<g><rect class="m1" x="650.8" y="308.2" width="9.0" height="9.0" rx="1"/><title>German, Dust and scratches, 150 dpi: F1 0.984</title></g>
+<g><rect class="m1" x="718.2" y="335.3" width="9.0" height="9.0" rx="1"/><title>German, Dust and scratches, 150 dpi: F1 0.825</title></g>
+<g><rect class="m1" x="785.5" y="375.6" width="9.0" height="9.0" rx="1"/><title>German, Dust and scratches, 150 dpi: F1 0.588</title></g>
+<path class="l2" d="M588.0,313.0 L655.3,314.1 L722.7,333.2 L790.0,368.4"/>
+<g><circle class="m2 o" cx="588.0" cy="313.0" r="4.5"/><title>French, Dust and scratches, 150 dpi: F1 0.983</title></g>
+<g><circle class="m2 o" cx="655.3" cy="314.1" r="4.5"/><title>French, Dust and scratches, 150 dpi: F1 0.976</title></g>
+<g><circle class="m2 o" cx="722.7" cy="333.2" r="4.5"/><title>French, Dust and scratches, 150 dpi: F1 0.863</title></g>
+<g><circle class="m2 o" cx="790.0" cy="368.4" r="4.5"/><title>French, Dust and scratches, 150 dpi: F1 0.657</title></g>
+<path class="l3" d="M588.0,310.2 L655.3,310.1 L722.7,311.0 L790.0,312.0"/>
+<g><path class="m3" d="M588.0,304.7 L593.5,310.2 L588.0,315.7 L582.5,310.2 Z"/><title>Chinese (simpl.), Dust and scratches, 150 dpi: F1 0.999</title></g>
+<g><path class="m3" d="M655.3,304.6 L660.8,310.1 L655.3,315.6 L649.8,310.1 Z"/><title>Chinese (simpl.), Dust and scratches, 150 dpi: F1 0.999</title></g>
+<g><path class="m3" d="M722.7,305.5 L728.2,311.0 L722.7,316.5 L717.2,311.0 Z"/><title>Chinese (simpl.), Dust and scratches, 150 dpi: F1 0.994</title></g>
+<g><path class="m3" d="M790.0,306.5 L795.5,312.0 L790.0,317.5 L784.5,312.0 Z"/><title>Chinese (simpl.), Dust and scratches, 150 dpi: F1 0.988</title></g>
+<path class="l4" d="M588.0,315.3 L655.3,318.6 L722.7,320.2 L790.0,321.1"/>
+<g><path class="m4" d="M588.0,309.8 L593.5,319.8 L582.5,319.8 Z"/><title>Japanese, Dust and scratches, 150 dpi: F1 0.969</title></g>
+<g><path class="m4" d="M655.3,313.1 L660.8,323.1 L649.8,323.1 Z"/><title>Japanese, Dust and scratches, 150 dpi: F1 0.950</title></g>
+<g><path class="m4" d="M722.7,314.7 L728.2,324.7 L717.2,324.7 Z"/><title>Japanese, Dust and scratches, 150 dpi: F1 0.940</title></g>
+<g><path class="m4" d="M790.0,315.6 L795.5,325.6 L784.5,325.6 Z"/><title>Japanese, Dust and scratches, 150 dpi: F1 0.934</title></g>
+<path class="l5" d="M588.0,310.9 L655.3,311.4 L722.7,312.2 L790.0,314.1"/>
+<g><path class="m5 x" d="M583.5,306.4 L592.5,315.4 M592.5,306.4 L583.5,315.4"/><title>Korean, Dust and scratches, 150 dpi: F1 0.995</title></g>
+<g><path class="m5 x" d="M650.8,306.9 L659.8,315.9 M659.8,306.9 L650.8,315.9"/><title>Korean, Dust and scratches, 150 dpi: F1 0.992</title></g>
+<g><path class="m5 x" d="M718.2,307.7 L727.2,316.7 M727.2,307.7 L718.2,316.7"/><title>Korean, Dust and scratches, 150 dpi: F1 0.987</title></g>
+<g><path class="m5 x" d="M785.5,309.6 L794.5,318.6 M794.5,309.6 L785.5,318.6"/><title>Korean, Dust and scratches, 150 dpi: F1 0.976</title></g>
+<text class="t" x="838" y="296">Distortion</text>
 <line class="g" x1="838" y1="480.0" x2="1068" y2="480.0"/>
 <line class="g" x1="838" y1="446.0" x2="1068" y2="446.0"/>
 <line class="g" x1="838" y1="412.0" x2="1068" y2="412.0"/>
@@ -322,24 +343,100 @@
 <line class="g" x1="838" y1="344.0" x2="1068" y2="344.0"/>
 <line class="g" x1="838" y1="310.0" x2="1068" y2="310.0"/>
 <line class="a" x1="838" y1="480" x2="1068" y2="480"/>
-<text class="s" x="852.0" y="496" text-anchor="middle">clean</text>
-<text class="s" x="1054.0" y="496" text-anchor="middle">fax</text>
-<path class="l0" d="M852.0,312.9 L1054.0,312.8"/>
-<g><circle class="m0" cx="852.0" cy="312.9" r="4.5"/><title>English, Fax (1-bit, 200 dpi): F1 0.991</title></g>
-<g><circle class="m0" cx="1054.0" cy="312.8" r="4.5"/><title>English, Fax (1-bit, 200 dpi): F1 0.992</title></g>
-<path class="l1" d="M852.0,311.1 L1054.0,311.6"/>
-<g><rect class="m1" x="847.5" y="306.6" width="9.0" height="9.0" rx="1"/><title>German, Fax (1-bit, 200 dpi): F1 0.997</title></g>
-<g><rect class="m1" x="1049.5" y="307.1" width="9.0" height="9.0" rx="1"/><title>German, Fax (1-bit, 200 dpi): F1 0.995</title></g>
-<path class="l2" d="M852.0,316.2 L1054.0,317.2"/>
-<g><circle class="m2 o" cx="852.0" cy="316.2" r="4.5"/><title>French, Fax (1-bit, 200 dpi): F1 0.982</title></g>
-<g><circle class="m2 o" cx="1054.0" cy="317.2" r="4.5"/><title>French, Fax (1-bit, 200 dpi): F1 0.979</title></g>
-<path class="l3" d="M852.0,310.4 L1054.0,310.4"/>
-<g><path class="m3" d="M852.0,304.9 L857.5,310.4 L852.0,315.9 L846.5,310.4 Z"/><title>Chinese (simpl.), Fax (1-bit, 200 dpi): F1 0.999</title></g>
-<g><path class="m3" d="M1054.0,304.9 L1059.5,310.4 L1054.0,315.9 L1048.5,310.4 Z"/><title>Chinese (simpl.), Fax (1-bit, 200 dpi): F1 0.999</title></g>
-<path class="l4" d="M852.0,320.6 L1054.0,326.1"/>
-<g><path class="m4" d="M852.0,315.1 L857.5,325.1 L846.5,325.1 Z"/><title>Japanese, Fax (1-bit, 200 dpi): F1 0.969</title></g>
-<g><path class="m4" d="M1054.0,320.6 L1059.5,330.6 L1048.5,330.6 Z"/><title>Japanese, Fax (1-bit, 200 dpi): F1 0.953</title></g>
-<path class="l5" d="M852.0,311.7 L1054.0,313.0"/>
-<g><path class="m5 x" d="M847.5,307.2 L856.5,316.2 M856.5,307.2 L847.5,316.2"/><title>Korean, Fax (1-bit, 200 dpi): F1 0.995</title></g>
-<g><path class="m5 x" d="M1049.5,308.5 L1058.5,317.5 M1058.5,308.5 L1049.5,317.5"/><title>Korean, Fax (1-bit, 200 dpi): F1 0.991</title></g>
+<text class="s" x="852.0" y="496" text-anchor="middle">none</text>
+<text class="s" x="953.0" y="496" text-anchor="middle">mild</text>
+<text class="s" x="1054.0" y="496" text-anchor="middle">strong</text>
+<path class="l0" d="M852.0,311.4 L953.0,311.5 L1054.0,319.5"/>
+<g><circle class="m0" cx="852.0" cy="311.4" r="4.5"/><title>English, Distortion: F1 0.992</title></g>
+<g><circle class="m0" cx="953.0" cy="311.5" r="4.5"/><title>English, Distortion: F1 0.991</title></g>
+<g><circle class="m0" cx="1054.0" cy="319.5" r="4.5"/><title>English, Distortion: F1 0.944</title></g>
+<path class="l1" d="M852.0,310.6 L953.0,310.7 L1054.0,312.1"/>
+<g><rect class="m1" x="847.5" y="306.1" width="9.0" height="9.0" rx="1"/><title>German, Distortion: F1 0.997</title></g>
+<g><rect class="m1" x="948.5" y="306.2" width="9.0" height="9.0" rx="1"/><title>German, Distortion: F1 0.996</title></g>
+<g><rect class="m1" x="1049.5" y="307.6" width="9.0" height="9.0" rx="1"/><title>German, Distortion: F1 0.988</title></g>
+<path class="l2" d="M852.0,313.0 L953.0,312.9 L1054.0,322.7"/>
+<g><circle class="m2 o" cx="852.0" cy="313.0" r="4.5"/><title>French, Distortion: F1 0.983</title></g>
+<g><circle class="m2 o" cx="953.0" cy="312.9" r="4.5"/><title>French, Distortion: F1 0.983</title></g>
+<g><circle class="m2 o" cx="1054.0" cy="322.7" r="4.5"/><title>French, Distortion: F1 0.925</title></g>
+<path class="l3" d="M852.0,310.2 L953.0,310.2 L1054.0,310.3"/>
+<g><path class="m3" d="M852.0,304.7 L857.5,310.2 L852.0,315.7 L846.5,310.2 Z"/><title>Chinese (simpl.), Distortion: F1 0.999</title></g>
+<g><path class="m3" d="M953.0,304.7 L958.5,310.2 L953.0,315.7 L947.5,310.2 Z"/><title>Chinese (simpl.), Distortion: F1 0.999</title></g>
+<g><path class="m3" d="M1054.0,304.8 L1059.5,310.3 L1054.0,315.8 L1048.5,310.3 Z"/><title>Chinese (simpl.), Distortion: F1 0.999</title></g>
+<path class="l4" d="M852.0,315.3 L953.0,314.1 L1054.0,363.3"/>
+<g><path class="m4" d="M852.0,309.8 L857.5,319.8 L846.5,319.8 Z"/><title>Japanese, Distortion: F1 0.969</title></g>
+<g><path class="m4" d="M953.0,308.6 L958.5,318.6 L947.5,318.6 Z"/><title>Japanese, Distortion: F1 0.976</title></g>
+<g><path class="m4" d="M1054.0,357.8 L1059.5,367.8 L1048.5,367.8 Z"/><title>Japanese, Distortion: F1 0.686</title></g>
+<path class="l5" d="M852.0,310.9 L953.0,310.9 L1054.0,373.9"/>
+<g><path class="m5 x" d="M847.5,306.4 L856.5,315.4 M856.5,306.4 L847.5,315.4"/><title>Korean, Distortion: F1 0.995</title></g>
+<g><path class="m5 x" d="M948.5,306.4 L957.5,315.4 M957.5,306.4 L948.5,315.4"/><title>Korean, Distortion: F1 0.995</title></g>
+<g><path class="m5 x" d="M1049.5,369.4 L1058.5,378.4 M1058.5,369.4 L1049.5,378.4"/><title>Korean, Distortion: F1 0.624</title></g>
+<text class="t" x="46" y="536">JPEG quality</text>
+<line class="g" x1="46" y1="720.0" x2="276" y2="720.0"/>
+<text class="s" x="38" y="724.0" text-anchor="end">0.0</text>
+<line class="g" x1="46" y1="686.0" x2="276" y2="686.0"/>
+<text class="s" x="38" y="690.0" text-anchor="end">0.2</text>
+<line class="g" x1="46" y1="652.0" x2="276" y2="652.0"/>
+<text class="s" x="38" y="656.0" text-anchor="end">0.4</text>
+<line class="g" x1="46" y1="618.0" x2="276" y2="618.0"/>
+<text class="s" x="38" y="622.0" text-anchor="end">0.6</text>
+<line class="g" x1="46" y1="584.0" x2="276" y2="584.0"/>
+<text class="s" x="38" y="588.0" text-anchor="end">0.8</text>
+<line class="g" x1="46" y1="550.0" x2="276" y2="550.0"/>
+<text class="s" x="38" y="554.0" text-anchor="end">1.0</text>
+<line class="a" x1="46" y1="720" x2="276" y2="720"/>
+<text class="s" x="60.0" y="736" text-anchor="middle">none</text>
+<text class="s" x="161.0" y="736" text-anchor="middle">30</text>
+<text class="s" x="262.0" y="736" text-anchor="middle">15</text>
+<path class="l0" d="M60.0,551.4 L161.0,551.4 L262.0,551.4"/>
+<g><circle class="m0" cx="60.0" cy="551.4" r="4.5"/><title>English, JPEG quality: F1 0.992</title></g>
+<g><circle class="m0" cx="161.0" cy="551.4" r="4.5"/><title>English, JPEG quality: F1 0.992</title></g>
+<g><circle class="m0" cx="262.0" cy="551.4" r="4.5"/><title>English, JPEG quality: F1 0.992</title></g>
+<path class="l1" d="M60.0,550.6 L161.0,550.6 L262.0,550.6"/>
+<g><rect class="m1" x="55.5" y="546.1" width="9.0" height="9.0" rx="1"/><title>German, JPEG quality: F1 0.997</title></g>
+<g><rect class="m1" x="156.5" y="546.1" width="9.0" height="9.0" rx="1"/><title>German, JPEG quality: F1 0.997</title></g>
+<g><rect class="m1" x="257.5" y="546.1" width="9.0" height="9.0" rx="1"/><title>German, JPEG quality: F1 0.997</title></g>
+<path class="l2" d="M60.0,553.0 L161.0,553.0 L262.0,553.1"/>
+<g><circle class="m2 o" cx="60.0" cy="553.0" r="4.5"/><title>French, JPEG quality: F1 0.983</title></g>
+<g><circle class="m2 o" cx="161.0" cy="553.0" r="4.5"/><title>French, JPEG quality: F1 0.982</title></g>
+<g><circle class="m2 o" cx="262.0" cy="553.1" r="4.5"/><title>French, JPEG quality: F1 0.982</title></g>
+<path class="l3" d="M60.0,550.2 L161.0,550.2 L262.0,550.3"/>
+<g><path class="m3" d="M60.0,544.7 L65.5,550.2 L60.0,555.7 L54.5,550.2 Z"/><title>Chinese (simpl.), JPEG quality: F1 0.999</title></g>
+<g><path class="m3" d="M161.0,544.7 L166.5,550.2 L161.0,555.7 L155.5,550.2 Z"/><title>Chinese (simpl.), JPEG quality: F1 0.999</title></g>
+<g><path class="m3" d="M262.0,544.8 L267.5,550.3 L262.0,555.8 L256.5,550.3 Z"/><title>Chinese (simpl.), JPEG quality: F1 0.998</title></g>
+<path class="l4" d="M60.0,555.3 L161.0,555.8 L262.0,555.8"/>
+<g><path class="m4" d="M60.0,549.8 L65.5,559.8 L54.5,559.8 Z"/><title>Japanese, JPEG quality: F1 0.969</title></g>
+<g><path class="m4" d="M161.0,550.3 L166.5,560.3 L155.5,560.3 Z"/><title>Japanese, JPEG quality: F1 0.966</title></g>
+<g><path class="m4" d="M262.0,550.3 L267.5,560.3 L256.5,560.3 Z"/><title>Japanese, JPEG quality: F1 0.966</title></g>
+<path class="l5" d="M60.0,550.9 L161.0,551.2 L262.0,551.2"/>
+<g><path class="m5 x" d="M55.5,546.4 L64.5,555.4 M64.5,546.4 L55.5,555.4"/><title>Korean, JPEG quality: F1 0.995</title></g>
+<g><path class="m5 x" d="M156.5,546.7 L165.5,555.7 M165.5,546.7 L156.5,555.7"/><title>Korean, JPEG quality: F1 0.993</title></g>
+<g><path class="m5 x" d="M257.5,546.7 L266.5,555.7 M266.5,546.7 L257.5,555.7"/><title>Korean, JPEG quality: F1 0.993</title></g>
+<text class="t" x="310" y="536">Fax (1-bit, 200 dpi)</text>
+<line class="g" x1="310" y1="720.0" x2="540" y2="720.0"/>
+<line class="g" x1="310" y1="686.0" x2="540" y2="686.0"/>
+<line class="g" x1="310" y1="652.0" x2="540" y2="652.0"/>
+<line class="g" x1="310" y1="618.0" x2="540" y2="618.0"/>
+<line class="g" x1="310" y1="584.0" x2="540" y2="584.0"/>
+<line class="g" x1="310" y1="550.0" x2="540" y2="550.0"/>
+<line class="a" x1="310" y1="720" x2="540" y2="720"/>
+<text class="s" x="324.0" y="736" text-anchor="middle">clean</text>
+<text class="s" x="526.0" y="736" text-anchor="middle">fax</text>
+<path class="l0" d="M324.0,551.4 L526.0,551.4"/>
+<g><circle class="m0" cx="324.0" cy="551.4" r="4.5"/><title>English, Fax (1-bit, 200 dpi): F1 0.992</title></g>
+<g><circle class="m0" cx="526.0" cy="551.4" r="4.5"/><title>English, Fax (1-bit, 200 dpi): F1 0.992</title></g>
+<path class="l1" d="M324.0,550.6 L526.0,550.8"/>
+<g><rect class="m1" x="319.5" y="546.1" width="9.0" height="9.0" rx="1"/><title>German, Fax (1-bit, 200 dpi): F1 0.997</title></g>
+<g><rect class="m1" x="521.5" y="546.3" width="9.0" height="9.0" rx="1"/><title>German, Fax (1-bit, 200 dpi): F1 0.995</title></g>
+<path class="l2" d="M324.0,553.0 L526.0,553.6"/>
+<g><circle class="m2 o" cx="324.0" cy="553.0" r="4.5"/><title>French, Fax (1-bit, 200 dpi): F1 0.983</title></g>
+<g><circle class="m2 o" cx="526.0" cy="553.6" r="4.5"/><title>French, Fax (1-bit, 200 dpi): F1 0.979</title></g>
+<path class="l3" d="M324.0,550.2 L526.0,550.2"/>
+<g><path class="m3" d="M324.0,544.7 L329.5,550.2 L324.0,555.7 L318.5,550.2 Z"/><title>Chinese (simpl.), Fax (1-bit, 200 dpi): F1 0.999</title></g>
+<g><path class="m3" d="M526.0,544.7 L531.5,550.2 L526.0,555.7 L520.5,550.2 Z"/><title>Chinese (simpl.), Fax (1-bit, 200 dpi): F1 0.999</title></g>
+<path class="l4" d="M324.0,555.3 L526.0,558.1"/>
+<g><path class="m4" d="M324.0,549.8 L329.5,559.8 L318.5,559.8 Z"/><title>Japanese, Fax (1-bit, 200 dpi): F1 0.969</title></g>
+<g><path class="m4" d="M526.0,552.6 L531.5,562.6 L520.5,562.6 Z"/><title>Japanese, Fax (1-bit, 200 dpi): F1 0.953</title></g>
+<path class="l5" d="M324.0,550.9 L526.0,551.5"/>
+<g><path class="m5 x" d="M319.5,546.4 L328.5,555.4 M328.5,546.4 L319.5,555.4"/><title>Korean, Fax (1-bit, 200 dpi): F1 0.995</title></g>
+<g><path class="m5 x" d="M521.5,547.0 L530.5,556.0 M530.5,547.0 L521.5,556.0"/><title>Korean, Fax (1-bit, 200 dpi): F1 0.991</title></g>
 </svg>

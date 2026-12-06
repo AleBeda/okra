@@ -22,32 +22,59 @@ Whole publications, including front pages, tables, formulas and drawing sheets; 
 **Method.** A sample of ten description pages per language (French: six, from one publication; formula pages excluded) was rendered as an image-only copy, clean and with one artefact at a time, and scored as above:
 
 - **Skew:** the page turned by 1°, 2° or 4° on the scanner glass.
-- **Resolution:** scanned at 200, 150 or 120 dpi instead of 300.
-- **Noise:** random black specks, one per 20, 5 or 1 characters of text, on scans at 300, 150 and 120 dpi.
+- **Resolution:** scanned at 200, 150, 120 or 75 dpi instead of 300.
+- **Noise:** random black pixels, 1, 4 or 16 per character of text, on scans at 300, 150 and 120 dpi.
+- **Dust and scratches:** dark specks of many sizes, small clusters, fibres and thin curved scratches, light, medium or heavy (medium ≈ a badly kept scanner glass; heavy adds specks up to the size of a letter and wider scratches crossing the text), on scans at 300 and 150 dpi.
+
+Resolution, noise and dust and scratches were measured with okra 0.11.0 on 6 December 2026; the other artefacts with 0.7.1 on 1 December (clean scores within 0.001 of each other).
 - **Distortion:** wavy and slightly barrel-shaped lines, mild or strong (strong ≈ the curl of a book page).
 - **JPEG:** compressed at quality 30 or 15.
 - **Fax:** black and white only, at 200 dpi.
+
+
+**What the artefacts look like.** The same four lines of the English sample (EP 1 058 924 B1, page 4, 30 × 17 mm), as each variant was made, shown at the scale of 300 dpi (lower resolutions enlarged without smoothing, so their pixels show). Dust, noise and scratches fall at random over the page, so a crop this small shows only some of them.
+
+| Artefact | | | | |
+|---|---|---|---|---|
+| Original (300 dpi) | ![The original: four lines of text, clean](perf/artefacts/clean-0.png) | | | |
+| Skew | 1°<br>![Skew, 1°](perf/artefacts/skew-1.png) | 2°<br>![Skew, 2°](perf/artefacts/skew-2.png) | 4°<br>![Skew, 4°](perf/artefacts/skew-4.png) |  |
+| Resolution | 200 dpi<br>![Resolution, 200 dpi](perf/artefacts/dpi-200.png) | 150 dpi<br>![Resolution, 150 dpi](perf/artefacts/dpi-150.png) | 120 dpi<br>![Resolution, 120 dpi](perf/artefacts/dpi-120.png) | 75 dpi<br>![Resolution, 75 dpi](perf/artefacts/dpi-75.png) |
+| Noise, 300 dpi | 1×<br>![Noise, 300 dpi, 1×](perf/artefacts/noise-1.png) | 4×<br>![Noise, 300 dpi, 4×](perf/artefacts/noise-4.png) | 16×<br>![Noise, 300 dpi, 16×](perf/artefacts/noise-16.png) |  |
+| Noise, 150 dpi | 1×<br>![Noise, 150 dpi, 1×](perf/artefacts/noise150-1.png) | 4×<br>![Noise, 150 dpi, 4×](perf/artefacts/noise150-4.png) | 16×<br>![Noise, 150 dpi, 16×](perf/artefacts/noise150-16.png) |  |
+| Noise, 120 dpi | 1×<br>![Noise, 120 dpi, 1×](perf/artefacts/noise120-1.png) | 4×<br>![Noise, 120 dpi, 4×](perf/artefacts/noise120-4.png) | 16×<br>![Noise, 120 dpi, 16×](perf/artefacts/noise120-16.png) |  |
+| Dust and scratches, 300 dpi | light<br>![Dust and scratches, 300 dpi, light](perf/artefacts/dirt-1.png) | medium<br>![Dust and scratches, 300 dpi, medium](perf/artefacts/dirt-2.png) | heavy<br>![Dust and scratches, 300 dpi, heavy](perf/artefacts/dirt-3.png) |  |
+| Dust and scratches, 150 dpi | light<br>![Dust and scratches, 150 dpi, light](perf/artefacts/dirt150-1.png) | medium<br>![Dust and scratches, 150 dpi, medium](perf/artefacts/dirt150-2.png) | heavy<br>![Dust and scratches, 150 dpi, heavy](perf/artefacts/dirt150-3.png) |  |
+| Distortion | mild<br>![Distortion, mild](perf/artefacts/distortion-1.png) | strong<br>![Distortion, strong](perf/artefacts/distortion-2.png) |  |  |
+| JPEG quality | 30<br>![JPEG quality, 30](perf/artefacts/jpeg-30.png) | 15<br>![JPEG quality, 15](perf/artefacts/jpeg-15.png) |  |  |
+| Fax (1-bit, 200 dpi) | fax<br>![Fax (1-bit, 200 dpi), fax](perf/artefacts/fax-200.png) |  |  |  |
 
 ![Word F1 per language as each artefact gets stronger](perf/degradation.svg)
 
 | Artefact | Level | English | German | French | Chinese (simpl.) | Japanese | Korean |
 |---|---|---|---|---|---|---|---|
-| clean |  | 0.991 | 0.997 | 0.982 | 0.999 | 0.969 | 0.995 |
+| clean |  | 0.992 | 0.997 | 0.983 | 0.999 | 0.969 | 0.995 |
 | Skew | 1° | 0.992 | 0.996 | 0.982 | 0.999 | 0.970 | 0.995 |
 | Skew | 2° | 0.992 | 0.997 | 0.983 | 0.999 | 0.970 | 0.995 |
 | Skew | 4° | 0.992 | 0.997 | 0.982 | 0.999 | 0.969 | 0.994 |
-| Resolution | 200 | 0.993 | 0.996 | 0.981 | 0.998 | 0.959 | 0.995 |
-| Resolution | 150 | 0.991 | 0.996 | 0.982 | 0.997 | 0.940 | 0.993 |
-| Resolution | 120 | 0.991 | 0.997 | 0.982 | 0.998 | 0.936 | 0.993 |
-| Noise, 300 dpi | 1/20 | 0.991 | 0.995 | 0.982 | 0.999 | 0.972 | 0.996 |
-| Noise, 300 dpi | 1/5 | 0.991 | 0.987 | 0.981 | 0.999 | 0.972 | 0.995 |
-| Noise, 300 dpi | 1/1 | 0.986 | 0.947 | 0.972 | 0.999 | 0.968 | 0.993 |
-| Noise, 150 dpi | 1/20 | 0.978 | 0.981 | 0.974 | 0.999 | 0.956 | 0.992 |
-| Noise, 150 dpi | 1/5 | 0.944 | 0.911 | 0.878 | 0.999 | 0.942 | 0.993 |
-| Noise, 150 dpi | 1/1 | 0.809 | 0.678 | 0.809 | 0.997 | 0.943 | 0.985 |
-| Noise, 120 dpi | 1/20 | 0.978 | 0.966 | 0.964 | 0.999 | 0.943 | 0.994 |
-| Noise, 120 dpi | 1/5 | 0.935 | 0.886 | 0.918 | 0.998 | 0.935 | 0.992 |
-| Noise, 120 dpi | 1/1 | 0.729 | 0.561 | 0.727 | 0.996 | 0.936 | 0.972 |
+| Resolution | 200 | 0.993 | 0.996 | 0.982 | 0.998 | 0.959 | 0.995 |
+| Resolution | 150 | 0.992 | 0.996 | 0.982 | 0.997 | 0.940 | 0.993 |
+| Resolution | 120 | 0.992 | 0.997 | 0.983 | 0.998 | 0.936 | 0.993 |
+| Resolution | 75 | 0.894 | 0.832 | 0.815 | 0.996 | 0.942 | 0.917 |
+| Noise, 300 dpi | 1× | 0.987 | 0.947 | 0.973 | 0.999 | 0.968 | 0.993 |
+| Noise, 300 dpi | 4× | 0.964 | 0.801 | 0.953 | 0.999 | 0.965 | 0.990 |
+| Noise, 300 dpi | 16× | 0.850 | 0.583 | 0.807 | 0.998 | 0.948 | 0.977 |
+| Noise, 150 dpi | 1× | 0.814 | 0.682 | 0.809 | 0.997 | 0.943 | 0.985 |
+| Noise, 150 dpi | 4× | 0.573 | 0.365 | 0.560 | 0.996 | 0.937 | 0.967 |
+| Noise, 150 dpi | 16× | 0.009 | 0.014 | 0.011 | 0.989 | 0.939 | 0.892 |
+| Noise, 120 dpi | 1× | 0.736 | 0.601 | 0.727 | 0.996 | 0.937 | 0.972 |
+| Noise, 120 dpi | 4× | 0.499 | 0.287 | 0.429 | 0.992 | 0.917 | 0.939 |
+| Noise, 120 dpi | 16× | 0.009 | 0.014 | 0.011 | 0.957 | 0.794 | 0.019 |
+| Dust and scratches, 300 dpi | light | 0.983 | 0.986 | 0.973 | 0.999 | 0.971 | 0.994 |
+| Dust and scratches, 300 dpi | medium | 0.890 | 0.859 | 0.889 | 0.994 | 0.963 | 0.988 |
+| Dust and scratches, 300 dpi | heavy | 0.671 | 0.632 | 0.701 | 0.989 | 0.957 | 0.975 |
+| Dust and scratches, 150 dpi | light | 0.983 | 0.984 | 0.976 | 0.999 | 0.950 | 0.992 |
+| Dust and scratches, 150 dpi | medium | 0.850 | 0.825 | 0.863 | 0.994 | 0.940 | 0.987 |
+| Dust and scratches, 150 dpi | heavy | 0.658 | 0.588 | 0.657 | 0.988 | 0.934 | 0.976 |
 | Distortion | mild | 0.991 | 0.996 | 0.983 | 0.999 | 0.976 | 0.995 |
 | Distortion | strong | 0.944 | 0.988 | 0.925 | 0.999 | 0.686 | 0.624 |
 | JPEG quality | 30 | 0.992 | 0.997 | 0.982 | 0.999 | 0.966 | 0.993 |
@@ -55,6 +82,37 @@ Whole publications, including front pages, tables, formulas and drawing sheets; 
 | Fax (1-bit, 200 dpi) | fax | 0.992 | 0.995 | 0.979 | 0.999 | 0.953 | 0.991 |
 
 **Summary.** Skew up to 4°, resolution down to 120 dpi, JPEG compression and fax-like black-and-white scans leave accuracy unchanged (Japanese loses about 3 points below 200 dpi). Specks matter only on low-resolution scans of Latin-script text (English, German, French): at 150 dpi and one speck per five characters, 6–12 points are lost; Chinese, Japanese and Korean are unaffected. Strongly curled pages cost Japanese and Korean about a third of the text; other languages keep 92–100%.
+
+
+## Damaged scans with `--preset accurate`
+
+**Method.** The English, German and French samples above, with the artefacts that cost most, read with `--preset accurate` (okra 0.11.0 and the changes after it, 6 December 2026) and compared with the default `--preset fast`. In `accurate`, pages read with low confidence are read a second time with another recogniser; clean pages are read as in `fast`.
+
+![Word F1 with --preset accurate (solid) and --preset fast (dashed) on damaged scans](perf/accurate.svg)
+
+| Artefact | Level | English | German | French |
+|---|---|---|---|---|
+| Resolution | 200 | 0.993 | 0.996 | 0.982 |
+| Resolution | 150 | 0.992 | 0.996 | 0.982 |
+| Resolution | 120 | 0.992 | 0.997 | 0.983 |
+| Resolution | 75 | 0.894 → **0.964** | 0.832 → **0.866** | 0.815 → **0.892** |
+| Noise, 300 dpi | 1× | 0.987 | 0.947 | 0.973 |
+| Noise, 300 dpi | 4× | 0.964 → **0.984** | 0.801 → **0.990** | 0.953 |
+| Noise, 300 dpi | 16× | 0.850 → **0.987** | 0.583 → **0.987** | 0.807 → **0.971** |
+| Noise, 150 dpi | 1× | 0.814 → **0.852** | 0.682 | 0.809 → **0.829** |
+| Noise, 150 dpi | 4× | 0.573 → **0.887** | 0.365 → **0.528** | 0.560 → **0.810** |
+| Noise, 150 dpi | 16× | 0.009 | 0.014 → **0.177** | 0.011 |
+| Noise, 120 dpi | 1× | 0.736 → **0.808** | 0.601 → **0.607** | 0.727 → **0.735** |
+| Noise, 120 dpi | 4× | 0.499 → **0.809** | 0.287 → **0.701** | 0.429 → **0.751** |
+| Noise, 120 dpi | 16× | 0.009 | 0.014 | 0.011 |
+| Dust and scratches, 300 dpi | light | 0.983 → **0.985** | 0.986 | 0.973 |
+| Dust and scratches, 300 dpi | medium | 0.890 → **0.942** | 0.859 → **0.937** | 0.889 → **0.902** |
+| Dust and scratches, 300 dpi | heavy | 0.671 → **0.921** | 0.632 → **0.886** | 0.701 → **0.877** |
+| Dust and scratches, 150 dpi | light | 0.983 | 0.984 | 0.976 |
+| Dust and scratches, 150 dpi | medium | 0.850 → **0.900** | 0.825 | 0.863 → **0.868** |
+| Dust and scratches, 150 dpi | heavy | 0.658 → **0.832** | 0.588 | 0.657 → **0.705** |
+
+One value per cell where both presets read the same; otherwise fast → **accurate**. Noise 16× at 150 and 120 dpi leaves too little readable text to trigger the second reading. `accurate` takes about as long as `fast` on clean scans and up to about three times as long on scans damaged throughout.
 
 ## Claims
 
@@ -78,4 +136,4 @@ The same work takes about five times longer on a Windows 11 ThinkPad laptop (mea
 
 ## Reproducing
 
-The figures come from `scripts/degrade.sh` (the artefact series, chart data), `scripts/performance_charts.py` (the chart and the robustness table) and `scripts/regress.sh` (claims and speed); they need the local test corpus, which is not public.
+The figures come from `scripts/degrade.sh` (the artefact series, chart data; `PRESET=accurate` for the accurate preset), `scripts/performance_charts.py` (the charts and tables; `--accurate` for the accurate preset's), `scripts/artefact_thumbs.sh` (the thumbnails) and `scripts/regress.sh` (claims and speed); they need the local test corpus, which is not public.
