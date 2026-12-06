@@ -143,3 +143,7 @@ changes move them).
 | 44 | e09718f | `src/pipeline/txt.rs:726` |
 | 45 | e09718f | `src/pipeline/layout/paragraphs.rs:94` |
 | 47 | e09718f | `src/pipeline/layout/mod.rs:1004` |
+| 48 | 09b6528 | `src/pipeline/txt.rs:1223` |
+| 49 | 09b6528 | `src/pipeline/txt.rs:1236` |
+| 50 | 09b6528 | `src/pipeline/txt.rs:1240` |
+| 51 | 09b6528 | `src/pipeline/txt.rs:1264` |
