@@ -63,6 +63,14 @@ it up to date: add a row for every heuristic tried, kept or not.
 | 37 | Protected lines dropped from the repetition count | A header recurring on other pages fell below three pages and stayed everywhere (`Vossius & Partner`) | Rejected (protected lines count, only their removal is skipped) |
 | 38 | **The share for joining unnumbered blocks counts sentence starts** where a born-digital document's blocks are lines | EP 24943010: 0021 whole (407 numbered of 1533 line-blocks before); for every document it took claims printed without a full stop (claim 36, `S.`) | Kept, born-digital line-blocks only |
 | 39 | **A block after an open full line of prose continues it** whatever its first word (`(ISP), a …`, `100. The …`), not a damaged paragraph label | Split paragraphs joined in 23 corpus files, no word changed; first without the conditions it joined headings' claims, Korean words and `[002'9]` | Kept (with the conditions) |
+| 40 | **A page with a paragraph number starting a line of text is a text page**, however little text it has (fewer than 8 full lines above a table) | EP 4 024 803 A1: pages 10–11 (`[0064]`, `[0065]`, Tableau 2) had been read as drawing sheets, two paragraphs lost; also US 2010/0282467 A1 p. 12, EP 24727998 EDREX p. 2 | Kept |
+| 41 | **A paragraph number is no page furniture**: the last or first block of a page that is only a short number-like token (`-10-`) is a page number, but not `[0266]` | EP 1 725 046 B1: `[0266]` alone above a formula image at a page foot was removed as a page number | Kept |
+| 42 | **A lone number is merged into the block below it only when that block starts within three line heights and has no number of its own** | `[0265]` above a formula image kept its own paragraph (was glued to the heading five lines down); CN, HK: `[0086]` above a table image no longer swallowed into `[0087] …` (counted as one) | Kept |
+| 43 | … in the text pass, a bracketed number alone is not joined to a following heading (≤12 words, no closing punctuation) | `[0265]` / `1-3) Isotropic Transformation …` | Kept |
+| 44 | **A paragraph number left of a table's first row is kept before the table** | KR 2024-0162524 A: `[0043]`, `[0065]`, `[0067]`, `[0069]` had been swallowed by their tables | Kept |
+| 45 | **Hanging numbers that lost a bracket** (`[0061`, `[0062` in a margin column beside short formula lines) attach to the text line beside them; brackets restored later (#30) | French A1 scans (INPI): FR 3 141 379 A1 17 missing → 0, FR 3 143 918 A1 9 → 0, FR 3 139 915 A1 16 → 0, FR 3 132 576 A1 8 → 2; the noise OCR reads beside the column (`is A RE Ces DC`) now ends the paragraph before; a formula line that got its number back loses its `[[formula]]` tag (FR 3 132 576 A1) | Kept |
+| 46 | **Header and footer lines removed on other pages count for the running-line test**: first any similar one | CN 2024 18885068 A: `CN 118885068 A` left in the short last claims page once the last description page counted as text (#40); but a thesis lost its contents heading and an entry like its chapter running heads, and US 8 676 707 lost `phone` (the end of `Tele-` at a column top) | Narrowed (#47) |
+| 47 | … only the same line, and only one with a number | CN header and stray page numbers gone; other running headers and form footers removed in 30 files (`VOLUME 9, 2021`, `US 12,128,039 B2 35`, `EPO Form 1200…`) | Kept |
 
 ## Where the corpus stands
 
@@ -72,6 +80,13 @@ quote a few paragraphs, partial documents, reference lists. The rest are paragra
 OCR lost completely, usually beside formulas or images (EP 1 725 046 B1: 0266), and paragraph
 numbers in a Japanese pamphlet whose brackets and spaces OCR lost together. Each report names the
 numbers, so such a file can be checked by hand.
+
+Lost numbers hunted on 2026-12-06 (#40–#47), by cause: a text page read as a drawing sheet; a
+number alone above a formula or table image, dropped as a page number or glued to the next block;
+a number swallowed by a table's first row; hanging numbers that lost a bracket in French scans.
+After them the check flags no missing number in the CN, KR, EP B1 and French A1 files of the
+corpus but FR 3 132 576 A1 (2) and US 2010/0282467 A1 (2, old invisible OCR layer); duplicates in
+HK 4 0075306 B are a different matter.
 
 ## Appendix: where the kept heuristics are
 
@@ -117,3 +132,10 @@ changes move them).
 | 36 | e4469cb | `src/pipeline/layout/mod.rs:799` |
 | 38 | e4469cb | `src/pipeline/layout/mod.rs:431` |
 | 39 | e4469cb | `src/pipeline/layout/mod.rs:495` |
+| 40 | e09718f | `src/pipeline/layout/mod.rs:1223` |
+| 41 | e09718f | `src/pipeline/layout/margins.rs:162` |
+| 42 | e09718f | `src/pipeline/layout/paragraphs.rs:182` |
+| 43 | e09718f | `src/pipeline/txt.rs:1322` |
+| 44 | e09718f | `src/pipeline/txt.rs:726` |
+| 45 | e09718f | `src/pipeline/layout/paragraphs.rs:94` |
+| 47 | e09718f | `src/pipeline/layout/mod.rs:1004` |

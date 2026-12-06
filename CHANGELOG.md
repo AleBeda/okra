@@ -3,6 +3,10 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Fixed
+- Paragraph numbers that went missing are kept: a number alone above a formula or table image (it was taken for a page number, or glued to the next heading), a number printed left of a table's first row, and numbers in the margin column of French scans whose brackets OCR lost.
+- A born-digital page with only a few lines of text above a large table is no longer taken for a drawing sheet, which lost its paragraphs.
+- More running headers and footers are removed: a header line identical to one removed on other pages, such as a publication number on a short last page.
 
 ## [0.10.2] — 2026-12-06
 ### Fixed
