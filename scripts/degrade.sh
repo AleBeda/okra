@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Degradation series (owner, 2026-12-01): accuracy of okra's OCR on scans made from
 # born-digital publications, clean and with one artefact at a time (skew, low resolution,
-# pepper noise, distortion, 1-bit fax, JPEG). For each sample (10 pages of one publication
+# pepper noise, dust and scratches, distortion, 1-bit fax, JPEG). For each sample (10 pages of one publication
 # per language) the reference is okra's text of the original pages (the PDF's own text);
 # each variant is an image-only PDF of the same pages, scored with examples/ocr_eval.
 # Writes tests/derived/degrade/<date-time>/ (gitignored, the corpus may be confidential)
@@ -9,7 +9,7 @@
 #
 # Usage: scripts/degrade.sh            all samples
 #        ONLY=kor scripts/degrade.sh   one language
-#        ARTEFACT=noise scripts/degrade.sh   one artefact
+#        ARTEFACT=noise scripts/degrade.sh   one artefact (several: ARTEFACT=clean,dirt)
 set -uo pipefail
 cd "$(dirname "$0")/.."
 cargo build -q --release
@@ -32,6 +32,8 @@ kor tests/corpus/kr/KR20250078468A.pdf:6-15
 # Noise (owner): single black pixels at random, one speck per N characters of a typical
 # patent page (5,000 characters), at the variant's resolution (`noise150`, `noise120`:
 # the same specks are larger next to the characters).
+# Dirt (owner, 2026-12-01): dust and scratches (scripts/dirt.py), light, medium or heavy, the
+# same on paper at 300 and 150 dpi.
 VARIANTS="
 clean|0|300|
 skew|1|300|-background white -rotate 1 FIT
@@ -49,6 +51,12 @@ noise150|1|150|PEPPER 1
 noise120|20|120|PEPPER 20
 noise120|5|120|PEPPER 5
 noise120|1|120|PEPPER 1
+dirt|1|300|DIRT 1
+dirt|2|300|DIRT 2
+dirt|3|300|DIRT 3
+dirt150|1|150|DIRT 1
+dirt150|2|150|DIRT 2
+dirt150|3|150|DIRT 3
 distortion|1|300|-background white -wave 4x1400 -distort Barrel 0,0,0.015,1
 distortion|2|300|-background white -wave 9x1100 -distort Barrel 0,0,0.03,1
 fax|200|200|-threshold 60% -type bilevel
@@ -71,12 +79,17 @@ echo "$SAMPLES" | while read -r lang spec; do
   case $lang in chi_sim|chi_tra|jpn|kor) cjk=--cjk;; *) cjk=;; esac
   echo "$VARIANTS" | while IFS='|' read -r art level dpi ops; do
     [[ -z $art ]] && continue
-    [[ -n ${ARTEFACT:-} && $art != "$ARTEFACT" ]] && continue
+    [[ -n ${ARTEFACT:-} && ",$ARTEFACT," != *",$art,"* ]] && continue
     v="$d/$art-$level"; mkdir -p "$v"
     pdftoppm -r "$dpi" -gray -png "$d/original.pdf" "$v/p"
     ext=png; [[ $art == jpeg ]] && ext=jpg
     for img in "$v"/p-*.png; do
-      if [[ $ops == PEPPER* ]]; then
+      if [[ $ops == DIRT* ]]; then
+        read -r w h < <(magick identify -format "%w %h" "$img")
+        n=${img##*/p-}; n=${n%.png}
+        python3 -I scripts/dirt.py "$w" "$h" "$dpi" "${ops#DIRT }" "$((10#$n))" "${img%.png}.mvg"
+        magick "$img" -draw "@${img%.png}.mvg" "${img%.png}.v.$ext"
+      elif [[ $ops == PEPPER* ]]; then
         read -r w h < <(magick identify -format "%w %h" "$img")
         python3 -I scripts/pepper.py "$w" "$h" "${ops#PEPPER }" "${img%.png}.mask.pbm"
         magick "$img" "${img%.png}.mask.pbm" -compose Multiply -composite "${img%.png}.v.$ext"
