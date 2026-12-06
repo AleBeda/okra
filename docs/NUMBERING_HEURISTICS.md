@@ -71,6 +71,10 @@ it up to date: add a row for every heuristic tried, kept or not.
 | 45 | **Hanging numbers that lost a bracket** (`[0061`, `[0062` in a margin column beside short formula lines) attach to the text line beside them; brackets restored later (#30) | French A1 scans (INPI): FR 3 141 379 A1 17 missing → 0, FR 3 143 918 A1 9 → 0, FR 3 139 915 A1 16 → 0, FR 3 132 576 A1 8 → 2; the noise OCR reads beside the column (`is A RE Ces DC`) now ends the paragraph before; a formula line that got its number back loses its `[[formula]]` tag (FR 3 132 576 A1) | Kept |
 | 46 | **Header and footer lines removed on other pages count for the running-line test**: first any similar one | CN 2024 18885068 A: `CN 118885068 A` left in the short last claims page once the last description page counted as text (#40); but a thesis lost its contents heading and an entry like its chapter running heads, and US 8 676 707 lost `phone` (the end of `Tele-` at a column top) | Narrowed (#47) |
 | 47 | … only the same line, and only one with a number | CN header and stray page numbers gone; other running headers and form footers removed in 30 files (`VOLUME 9, 2021`, `US 12,128,039 B2 35`, `EPO Form 1200…`) | Kept |
+| 48 | **A run-together claim label `청구항 N` also with a space** (KR prints both) | KR 10-1444091 B1: deleted claims `청구항 3 삭제청구항 4 삭제청구항 5 …` split, claims 4, 5, 13, 14 back | Kept |
+| 49 | **A missing claim's `N.` inside a paragraph also after page and column markers** (the sentence end is before them) | US 12 128 039 B2: `-4-ol. [[page 21]] [[col. 35]] 9. The method of claim 8` | Kept |
+| 50 | … **and as `N,`** (OCR's comma for the full stop), written `N.` | WO 2005/011681 A1 `H. 4, A compound`, WO 2024/238178 A1 (two copies) `environment. 2, The method` | Kept |
+| 51 | … **and after a lone mark of noise opening the paragraph**, which goes | EP 19193791 CLMS: `~ 11. The mobile terminal` | Kept |
 
 ## Where the corpus stands
 

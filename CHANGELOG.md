@@ -7,6 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - Paragraph numbers that went missing are kept: a number alone above a formula or table image (it was taken for a page number, or glued to the next heading), a number printed left of a table's first row, and numbers in the margin column of French scans whose brackets OCR lost.
 - A born-digital page with only a few lines of text above a large table is no longer taken for a drawing sheet, which lost its paragraphs.
 - More running headers and footers are removed: a header line identical to one removed on other pages, such as a publication number on a short last page.
+- Claims hidden in the claim before are split out in more cases: a number read with a comma (`4, A compound`), a claim at the top of a new column, a stray mark before the number (`~ 11.`), and Korean deleted claims run together (`청구항 3 삭제청구항 4 삭제`).
 
 ## [0.10.2] — 2026-12-06
 ### Fixed
