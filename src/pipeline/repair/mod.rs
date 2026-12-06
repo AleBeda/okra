@@ -14,6 +14,8 @@
 pub mod chemnames;
 pub mod fixups;
 pub mod formulas;
+pub mod groups;
+pub mod roman;
 pub mod runtogether;
 pub mod spots;
 pub mod step_numbers;

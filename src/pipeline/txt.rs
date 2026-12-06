@@ -420,6 +420,8 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
     let chemistry = crate::pipeline::repair::superscripts::chemistry_page(
         lines.iter().flat_map(|l| l.split_whitespace()),
     );
+    // How the document writes the R-group label R5 (`R⁵`), for `NHRS`.
+    let r5_form = crate::pipeline::repair::groups::r5_form(&counts);
     // Monospace marks code unless the document is set mostly in it (decided once).
     let mono_code = code::mono_marks_code(
         pages
@@ -464,6 +466,14 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                     english.then_some(&counts),
                     chemistry,
                 )
+            };
+            // Roman numerals of formula numbers and the like (`formula Vil`, `Chapter Il`).
+            let joined = crate::pipeline::repair::roman::repair(&joined);
+            // Formula leftovers in chemistry (`NHRS`, `NSO,R3`, `—A—-B`).
+            let joined = if chemistry {
+                crate::pipeline::repair::groups::repair(&joined, r5_form)
+            } else {
+                joined
             };
             out.push(Paragraph {
                 text: joined.split_whitespace().collect::<Vec<_>>().join(" "),
