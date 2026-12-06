@@ -55,6 +55,11 @@ date: add a row for every heuristic tried, kept or not.
 | 27 | … only an English word the document writes elsewhere | `exampie`, `resuits`, `dispiay`, `crystailine`, `uitrasonic` repaired; names stay | Kept |
 | 28 | **Brackets that don't pair** (`{…)`, `(…}`) made to pair; braces that pair stay (nested names use them); only when the result balances and encloses something | `2-{2-methylguanidino)` → `2-(…)`, `{decomp.)`, `{s)`; also legal citations (`159(1}(a)`); `Error(s})` stays | Kept |
 | 29 | **Names split at a line end** after a locant's hyphen joined (`2- methoxyethyl`, `3,5- dibromopyridine`) when the two make a name; `mi.`/`mt.` after a number is `ml.` in chemistry | Joins throughout the chemistry patents; 17 units | Kept |
+| 30 | **Roman numerals misread** (all documents, `repair::roman`): `l`, `i`, `|`, `L` taken for `I` after a numbering word (*formula, compound, example, table, chapter, level, group*…, German, French), in a list continuing one, or alone in brackets | Formula numbers right (`Vil`, `VIll`, `X|`, `Ill`) but 54 lowercase numerals made capitals (`(iii)`, `step i)`), `(IL)` (Israel), `type L`, French `exemple il` | Narrowed (#31) |
+| 31 | … not `L`; lowercase numerals stay; a token without a capital or `|` (`lll`) only inside a list | EP 0 014 057 B1: `formula Il, lll, IV` → `II, III, IV`, `formula VIll` → `VIII`; `Chapter Il`, `Level Il`, `Groups I and II` in other documents; corpus: no wrong change | Kept |
+| 32 | **`5` read as `S` in the label R5** (`NHRS`, `NCORS`, `RS`) in chemistry documents that write R5 elsewhere, in the document's own form (`R⁵`); `(RS)` stays (a configuration) | EP 0 014 057 B1: 12 labels, English, German and French text | Kept |
+| 33 | **A subscript 2 read as a comma** after `SO`, `CO`, `NO` followed by more formula (`NSO,R3`, `NCO,R`), or by a second comma | `NNO,,` → `NNO₂,` (as the EPO's XML) but `K,CO,,` (K₂CO₃) → `K,CO₂,` | Narrowed: second comma after `NO` only; kept |
+| 34 | **Dashes in formula chains** of single group letters (`—A—-B`, `A———B`) as one hyphen each: the bond as the EPO's XML and line notations write it (owner: hyphen) | 22 chains in EP 0 014 057 B1 (English, German, French claims) | Kept |
 
 ## Where Markush text stands
 
@@ -92,7 +97,7 @@ No measurable cost without chemistry, so the repairs always run: no `--chem` swi
 
 ## Known gaps and what is queued
 
-- **Chemical-name repair** (#23–#29) repairs only `l` misread; other slips in names (`5` for `S`, a lost letter) stay. Roman numerals of formula numbers (`Vil`, `Ill`) and the review's other formula leftovers (`NHRS` for `NHR5`, `NNO,` for `NNO₂`) are next.
+- **Chemical-name repair** (#23–#29) repairs only `l` misread; other slips in names (`5` for `S`, a lost letter) stay. Roman numerals (#30–#31) and the formula leftovers (#32–#34) followed; a bond between longer groups (`R⁷—NH₂`) keeps its dash.
 
 - **Superscripts dropped by OCR** (`R is` for `R⁵ is`: no mark left to replace) or not read surely (`R®` for `R⁹`) stay as read; superscripts on other letters (`X¹`, `L²`, `Z⁻`) are not handled.
 - **`S(O)₂`:** the subscript falls outside the word box OCR gives; not handled.
@@ -138,3 +143,7 @@ appendix; later changes move them).
 | 27 | 5e73edd | `src/pipeline/repair/chemnames.rs:423` |
 | 28 | 5e73edd | `src/pipeline/repair/chemnames.rs:462` |
 | 29 | 5e73edd | `src/pipeline/repair/chemnames.rs:524` |
+| 31 | bbcade2 | `src/pipeline/repair/roman.rs:86` |
+| 32 | bbcade2 | `src/pipeline/repair/groups.rs:19` |
+| 33 | bbcade2 | `src/pipeline/repair/groups.rs:27` |
+| 34 | bbcade2 | `src/pipeline/repair/groups.rs:47` |

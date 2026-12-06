@@ -1,7 +1,7 @@
 # Progress
 
 **Current phase:** 9 — Hardening and non-patent literature (0.7.0 released 2026-11-30). Public since 2026-11-29 (github.com/AleBeda/okra); 0.5.0 released.
-**Next step:** (2026-12-06) Roman numerals of formula numbers (`Vil`, `Ill`), then the review's R-group and formula leftovers (`NHRS`, `NNO,`, dashes). Earlier (2026-12-03): **Now:** 0.7.6 released (owner); then JP7674683B2 (owner: worth investigating; text from a word processor, drawings scanned in as images: born-digital pages whose drawings are never OCR'd); exact block-diagram references from the owner's chart set (owner offered help); box text read per box; box numbers. **Dropped** (owner, 2026-12-03): the folded-chart rule (no good example found; folded charts are rarer than thought). **Shelved** (owner): faster Windows start (ONNX Runtime loaded on demand). **0.8.0: Linux only** (owner).
+**Next step:** (2026-12-06) release ADR-0120 when the owner wants; then from the queue: lost paragraph numbers, claims column, SMILES (owner decides the model cost). Earlier (2026-12-03): **Now:** 0.7.6 released (owner); then JP7674683B2 (owner: worth investigating; text from a word processor, drawings scanned in as images: born-digital pages whose drawings are never OCR'd); exact block-diagram references from the owner's chart set (owner offered help); box text read per box; box numbers. **Dropped** (owner, 2026-12-03): the folded-chart rule (no good example found; folded charts are rarer than thought). **Shelved** (owner): faster Windows start (ONNX Runtime loaded on demand). **0.8.0: Linux only** (owner).
 
 ## Phase checklist
 - [x] 0. Scaffold (repo, docs, CI, version/build-time)
@@ -290,3 +290,4 @@
 - 2026-12-06: **ADR-0118** review page pattern sampling (owner): at most 3 samples per discrepancy pattern, weighted estimates (page and `--decisions`). US 5,913,228: 472 → 122 items.
 - 2026-12-06: **ADR-0119** chemical-name repair (owner's idea: names decomposed into IUPAC parts): owner's decided spots on EP 0 014 057 B1 fixed 11 → 52, none newly wrong; two loose rules caught by the regression and narrowed; +0.1 % time. Next (owner): Roman numerals, then the R-group and formula leftovers.
 - 2026-12-06: **0.10.1** released (owner): chemical-name repair (ADR-0119), review-page pattern sampling (ADR-0118).
+- 2026-12-06: **ADR-0120** Roman numerals and formula leftovers (owner): decided spots fixed 52 → 63, none newly wrong; the regression caught lowercase numerals, `(IL)`, French `il` and `K,CO,,`, all now tests. Not released yet.
