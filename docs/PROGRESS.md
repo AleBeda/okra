@@ -1,7 +1,7 @@
 # Progress
 
 **Current phase:** 9 — Hardening and non-patent literature (0.7.0 released 2026-11-30). Public since 2026-11-29 (github.com/AleBeda/okra); 0.5.0 released.
-**Next step:** (2026-12-06) owner reviews docs/PERFORMANCE.md, docs/perf/degradation.svg, docs/perf/accurate.svg and docs/perf/artefacts/ before they are pushed; owner fetching US and WO for the extended corpus (then `scripts/regress_ext.sh --new`). Open from ADR-0126: line-level re-reading for local damage; the extreme-noise trigger.
+**Next step:** (2026-12-06) owner chooses the next work (suggestions given in chat); owner fetching US and WO for the extended corpus (then `scripts/regress_ext.sh --new`).
 
 ## Phase checklist
 - [x] 0. Scaffold (repo, docs, CI, version/build-time)
@@ -299,3 +299,4 @@
 - 2026-12-06: **0.11.0** released (owner): lost paragraph numbers (ADR-0121), missing claims (ADR-0122), JSON log (ADR-0123).
 - 2026-12-06: **ADR-0125** extended regression (`scripts/regress_ext.sh`, incremental `--new`, held-out third by hash, wrappers whole); first baseline over the owner's first download (1,034 documents, 7,862 pages). `degrade.sh` keeps texts only (18 GB moved aside). Artefact thumbnails on the performance page (`scripts/artefact_thumbs.sh`), page waiting for the owner's review.
 - 2026-12-06: **ADR-0126** `--preset accurate` re-reads low-confidence Latin-script scans with PaddleOCR (owner: per page inside accurate; mean confidence chosen over quantiles after measuring); series never worse than fast, EP 0 014 057 B1 decided spots 63 → 75 fixed, 0 newly wrong; fast unchanged. Performance page: new levels, thumbnails, accurate section, waiting for the owner's review.
+- 2026-12-06: **0.12.0** released (owner reviewed the performance page): `--preset accurate` re-reads damaged scans (ADR-0126), performance page with thumbnails and the accurate section.

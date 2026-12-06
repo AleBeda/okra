@@ -3,7 +3,10 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.12.0] — 2026-12-06
 ### Changed
+- The performance page shows each scan artefact as a thumbnail, harsher levels (75 dpi; noise up to 16 specks per character; heavier dust and scratches) and what `--preset accurate` recovers on damaged scans.
 - `--preset accurate` reads scanned English, German and French pages that OCR read with low confidence (dust and scratches, heavy noise, a low resolution) a second time with PaddleOCR and keeps the reading that looks more like text: on badly damaged scans much more of the text is recovered; clean pages are read once as before. With the per-file log on, the log names the pages read again; with `--preset fast` it notes pages read with low confidence.
 
 ### Fixed
