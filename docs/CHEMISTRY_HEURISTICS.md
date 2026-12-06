@@ -47,7 +47,14 @@ date: add a row for every heuristic tried, kept or not.
 | 19 | `Y` as a garbled `¹` (`RY,` → `R¹,`) after any group letter | All-caps words (`MEMORY`, `CARRY`) counted as labels and opened the chemistry gate on an electronics patent (US4041467; nothing rewritten: no raised digit) | Narrowed (#20) |
 | 20 | … `Y` only after a free-standing `R`/`Q` (word start, `(`, `-`, or right after another label: `R°RY®` is `R⁹R¹⁰`); dropping `Y` altogether lost 5 right `R¹` and one `R⁹R¹⁰` in two documents | `MEMORY`, `CARRY` no longer labels; every `RY` repair kept (outputs identical to before) | Kept |
 | 21 | **Non-prose spots read again with PaddleOCR** (ADR-0105; all text pages, not chemistry only): lines with a likely misread symbol word re-read by PaddleOCR, merged word by word | In chemistry: NMR couplings `J=8.42` (read `/=8.42`, `7=12.01`), `δ` for `8`/`5`, `μm`, `1-methyl-1H-pyrazol` (`14-pyrazol`), `c-Kit` (`c¢-Kit`), `cis` (`c¢is`), `-(CH2)m-N=C=D`; okra's own sub- and superscript repairs are protected from it | Kept: PP-OCRv5 Latin in `fast`, PP-OCRv6 medium in `accurate` (ADR-0106) |
-| 22 | **Owner's reviews of four EP scans** (silver truth): okra's leading chemistry errors are `l→i` in names (43: `alkyi`, `chioroform`, `dimethyiformamide`), `l→!` (`ethy!`), `l→t` (`thiazote`), braces for brackets in names (`{3-…}`), names split at line ends (`2- methoxyethyl`) | Next: chemical names decomposed into their parts (owner's idea, like German compounds) to repair such slips | Queued |
+| 22 | **Owner's reviews of four EP scans** (silver truth): okra's leading chemistry errors are `l→i` in names (43: `alkyi`, `chioroform`, `dimethyiformamide`), `l→!` (`ethy!`), `l→t` (`thiazote`), braces for brackets in names (`{3-…}`), names split at line ends (`2- methoxyethyl`) | Next: chemical names decomposed into their parts (owner's idea, like German compounds) to repair such slips | Done: #23–#29 |
+| 23 | **Chemical names decomposed into IUPAC parts** (owner's idea; `repair::chemnames`): a word that is neither English nor a name, but decomposes once a misread `l` is undone (`i`, `!`, `1` between letters; the fewest substitutions, none if two repairs tie), is repaired; each piece of a long name between hyphens and brackets likewise | EP 0 014 057 B1: owner's decided spots fixed 11 → 52 of 145, none newly wrong, differences with the XML 459 → 361; `alkyi`, `chioroform`, `methyithio`, `cyciohexyl`, `alkoxyalky!`, French and German names (`méthyithio`, `Alkyiteil`, `pyridylaikyle`); corpus: `triftuoromethyl`, `heteroaryi`, `n-propy!` | Kept |
+| 24 | `t` read for `l` anywhere in a word of six, then eight letters | `Informationen` → `Informalionen` (89 ×), `opération`, `Ethylacetat`, `glutamate`: short parts (*in, form, al, ique*) let German and French words decompose once `t` is `l`; French `azote` (nitrogen) → `azole` | Narrowed (#25) |
+| 25 | … `t` for `l` only in an azole read as `-ote` (eight letters, `az` before it) | `thiazote` → `thiazole`; no other word changed | Kept |
+| 26 | **English words with `i` for `l`** in English paragraphs (`biocked`, `formuia`, `exampie`: half of the review's `l→i`) … first for any English word | Names changed (`Voit` → `Volt`, `Poika` → `Polka`, `Gulis` → `Gulls`), guesses (`fiing` → `fling`) | Narrowed (#27) |
+| 27 | … only an English word the document writes elsewhere | `exampie`, `resuits`, `dispiay`, `crystailine`, `uitrasonic` repaired; names stay | Kept |
+| 28 | **Brackets that don't pair** (`{…)`, `(…}`) made to pair; braces that pair stay (nested names use them); only when the result balances and encloses something | `2-{2-methylguanidino)` → `2-(…)`, `{decomp.)`, `{s)`; also legal citations (`159(1}(a)`); `Error(s})` stays | Kept |
+| 29 | **Names split at a line end** after a locant's hyphen joined (`2- methoxyethyl`, `3,5- dibromopyridine`) when the two make a name; `mi.`/`mt.` after a number is `ml.` in chemistry | Joins throughout the chemistry patents; 17 units | Kept |
 
 ## Where Markush text stands
 
@@ -77,11 +84,15 @@ looks like a formula, and changes nothing without small raised or lowered digits
 | US6049854 | 20 | 1 ms | 1 | 0.00 % |
 | WO2005011681A1 (chemistry) | 79 | 1.8 s | 255 | 1.6 % |
 
+The chemical-name repair (#23–#29), measured on 2026-12-06 the same way: +0.1 % on eight ordinary documents (within noise).
+
 No measurable cost without chemistry, so the repairs always run: no `--chem` switch for them
 (owner). A switch would still make sense for something costly, such as PaddleOCR on formula words
 (#6) or a structure-recognition model.
 
 ## Known gaps and what is queued
+
+- **Chemical-name repair** (#23–#29) repairs only `l` misread; other slips in names (`5` for `S`, a lost letter) stay. Roman numerals of formula numbers (`Vil`, `Ill`) and the review's other formula leftovers (`NHRS` for `NHR5`, `NNO,` for `NNO₂`) are next.
 
 - **Superscripts dropped by OCR** (`R is` for `R⁵ is`: no mark left to replace) or not read surely (`R®` for `R⁹`) stay as read; superscripts on other letters (`X¹`, `L²`, `Z⁻`) are not handled.
 - **`S(O)₂`:** the subscript falls outside the word box OCR gives; not handled.
@@ -97,6 +108,9 @@ No measurable cost without chemistry, so the repairs always run: no `--chem` swi
 
 - **Check every repair against the page images**: a repair that guesses is worse than OCR's
   visible error. Every kept rule writes a digit only when sure, else leaves the word as read.
+- **A repair that decomposes words needs a narrow trigger**: with short parts in the list, many
+  ordinary German and French words decompose too (#24); the trigger (which slip, in which word)
+  must be as narrow as the evidence, and the regression over all documents shows where it is not.
 - **Rules that looked general broke on one document** (#10, #11, #12): the samples differ in
   fonts (Times' small `4`), subscript height and punctuation; each rule was tried on all six.
 
@@ -119,3 +133,8 @@ appendix; later changes move them).
 | 18 | ee501d7 | `src/pipeline/repair/subscripts.rs:44` |
 | 20 | 53f9a15 | `src/pipeline/repair/superscripts.rs:15` |
 | 21 | e318385 | `src/pipeline/repair/spots.rs:101` |
+| 23 | 5e73edd | `src/pipeline/repair/chemnames.rs:348` |
+| 25 | 5e73edd | `src/pipeline/repair/chemnames.rs:383` |
+| 27 | 5e73edd | `src/pipeline/repair/chemnames.rs:423` |
+| 28 | 5e73edd | `src/pipeline/repair/chemnames.rs:462` |
+| 29 | 5e73edd | `src/pipeline/repair/chemnames.rs:524` |

@@ -3,6 +3,11 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.10.1] — 2026-12-06
+### Fixed
+- Chemical names with letters misread by OCR are repaired by decomposing them into their parts: `l` read as `i`, `!` or `1` (`alkyi`, `chioroform`, `dimethyiformamide`, `alkoxyalky!`, `méthyithio`), azoles read as `-ote` (`thiazote`), brackets of the wrong kind (`2-{2-methylguanidino)-…`), names split at a line end (`2- methoxyethyl`), and `mi.` for `ml.` after a number. In English text, a word with `i` for `l` is repaired when the document writes it correctly elsewhere (`exampie`, `resuits`).
+
 ### Changed
 - `okra compare` review page: at most three samples of each discrepancy pattern (the same differing words; words differing only in case as one pattern, `said` / `Said`, `step` / `Step`), each standing for its whole pattern in the estimates (`--per-pattern N|all`). A USPTO text layer's 472 differences need 122 verdicts instead of 472.
 
