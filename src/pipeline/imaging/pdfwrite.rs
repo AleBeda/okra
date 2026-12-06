@@ -826,6 +826,7 @@ mod tests {
             style: Default::default(),
         };
         let text = PageText {
+            confidence: None,
             width: 100,
             height: 100,
             paragraphs: vec![Paragraph {

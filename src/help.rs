@@ -267,7 +267,7 @@ pub const KEYS: &[(Option<&str>, &str)] = &[
     (Some("+ -"), "more / fewer cores"),
     (
         Some("p"),
-        "preset fast / accurate: accurate adds costlier passes for archiving (slower)",
+        "preset fast / accurate: accurate re-reads damaged scans and adds costlier passes (slower)",
     ),
     (
         Some("d"),

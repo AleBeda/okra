@@ -42,6 +42,11 @@ pub struct Summary {
     pub other_languages: Vec<(usize, Lang)>,
     /// Dithered scans thickened before OCR (ADR-0038).
     pub dithered_pages: usize,
+    /// Scans Tesseract read with low confidence; of them, read again with PaddleOCR
+    /// (`--preset accurate`) and its reading kept (`ocr::reread`).
+    pub low_confidence_pages: usize,
+    pub reread_pages: usize,
+    pub reread_kept: usize,
     /// Drawing sheets (ADR-0041) and flowcharts written as mermaid (ADR-0042).
     pub drawing_sheets: usize,
     pub flowcharts: usize,
@@ -325,6 +330,23 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
     };
     let mut image = image;
     let mut text = engines.recognize(lang, &image, DPI)?;
+    // A Latin-script scan Tesseract read with low confidence (dust, noise, low resolution)
+    // is read again by PaddleOCR in the accurate preset; the more plausible reading is kept
+    // (`ocr::reread`). Its failure keeps Tesseract's reading.
+    // Text pages only: a drawing sheet's scattered labels always read with low confidence
+    // (US 4 041 467: 117 drawing sheets among its 122 low-confidence pages).
+    let low_confidence = lang.is_latin() && ocr::reread::needed(&text);
+    let mut reread = None;
+    if low_confidence
+        && plan.preset == Preset::Accurate
+        && let Ok(second) = engines.recognize_paddle(lang, &image, DPI)
+    {
+        let keep = ocr::reread::prefer_second(&text, &second);
+        if keep {
+            text = second;
+        }
+        reread = Some(keep);
+    }
     fixups::ocr(&mut text);
     // A landscape drawing sheet (ADR-0020): a page without body text whose script
     // detection finds sideways text, or can't tell (little text), is read turned 90° each
@@ -479,6 +501,8 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         }
     };
     layout.evidence.dithered = dithered;
+    layout.evidence.low_confidence = low_confidence;
+    layout.evidence.reread = reread;
     layout.evidence.rotated = rotated;
     layout.evidence.hrules = raster::image_rules(&image);
     // Drawing sheets are patent matters (ADR-0041); flowcharts can be in NPL too, where
@@ -927,6 +951,7 @@ fn margin_labels(
         })
         .collect();
     Ok((!paragraphs.is_empty()).then(|| PageText {
+        confidence: None,
         paragraphs,
         ..text.clone()
     }))
@@ -1159,6 +1184,7 @@ pub fn charts_on_sheet(
             }
         };
         let sub = PageText {
+            confidence: None,
             width: x1 - x0,
             height: y1 - y0,
             paragraphs: text
@@ -1430,6 +1456,16 @@ fn page_details(pages: &[Page], lang: Lang) -> Vec<String> {
                 if l.evidence.dithered {
                     kind += ", dithered (thickened before OCR)";
                 }
+                match l.evidence.reread {
+                    Some(true) => {
+                        kind += ", read with low confidence: PaddleOCR's second reading kept"
+                    }
+                    Some(false) => {
+                        kind += ", read with low confidence: read again, Tesseract's reading kept"
+                    }
+                    None if l.evidence.low_confidence => kind += ", read with low confidence",
+                    None => {}
+                }
                 if l.evidence.rotated != 0 {
                     kind += &format!(", turned {}°", l.evidence.rotated);
                 }
@@ -1694,6 +1730,9 @@ pub fn assemble(
         language: plan.language.clone(),
         other_languages,
         dithered_pages: count(|l| l.evidence.dithered),
+        low_confidence_pages: count(|l| l.evidence.low_confidence),
+        reread_pages: count(|l| l.evidence.reread.is_some()),
+        reread_kept: count(|l| l.evidence.reread == Some(true)),
         drawing_sheets: count(|l| l.drawing.is_some()),
         flowcharts: pages
             .iter()

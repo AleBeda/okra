@@ -3,6 +3,11 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Changed
+- `--preset accurate` reads scanned English, German and French pages that OCR read with low confidence (dust and scratches, heavy noise, a low resolution) a second time with PaddleOCR and keeps the reading that looks more like text: on badly damaged scans much more of the text is recovered; clean pages are read once as before. With the per-file log on, the log names the pages read again; with `--preset fast` it notes pages read with low confidence.
+
+### Fixed
+- A claims heading run into the first claim of the next language's claims (`Patentansprüche 1. …`) no longer counts as one more claim of the set before.
 
 ## [0.11.0] — 2026-12-06
 ### Added

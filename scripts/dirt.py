@@ -6,7 +6,8 @@ scratches (long thin curves, some broken). Sizes are in millimetres, so the dirt
 same on paper at any resolution. Seeded by level and page, so runs repeat.
 
 Usage: python3 -I scripts/dirt.py WIDTH HEIGHT DPI LEVEL PAGE OUT.mvg
-       LEVEL 1 light, 2 medium, 3 heavy"""
+       LEVEL 1 light, 2 medium, 3 heavy (owner, 2026-12-06: the first heavy became medium;
+       heavy has specks up to a letter's size, crossing the text)"""
 import math
 import random
 import sys
@@ -17,11 +18,12 @@ w, h, dpi, level, page, out = (
 rnd = random.Random(1000 * level + page)
 mm = dpi / 25.4  # pixels per millimetre
 
-# Per level: specks, blotches, fibres, scratches per page.
-SPECKS, BLOTCHES, FIBRES, SCRATCHES = {
-    1: (60, 1, 2, 1),
-    2: (250, 4, 6, 3),
-    3: (1000, 12, 15, 8),
+# Per level: specks, blotches, fibres, scratches per page; the largest speck and the
+# scratches' width (mm).
+SPECKS, BLOTCHES, FIBRES, SCRATCHES, BIGGEST, SCRATCH_W = {
+    1: (60, 1, 2, 1, 0.6, 0.15),
+    2: (1000, 12, 15, 8, 0.6, 0.15),
+    3: (3000, 30, 40, 20, 1.2, 0.3),
 }[level]
 
 lines = ["stroke none"]
@@ -74,7 +76,7 @@ def curve(length, width, broken):
 
 
 for _ in range(SPECKS):
-    speck(rnd.uniform(0, w), rnd.uniform(0, h), size_mm(0.04, 0.6) * mm)
+    speck(rnd.uniform(0, w), rnd.uniform(0, h), size_mm(0.04, BIGGEST) * mm)
 for _ in range(BLOTCHES):
     cx, cy, spread = rnd.uniform(0, w), rnd.uniform(0, h), rnd.uniform(0.5, 3) * mm
     for _ in range(rnd.randint(15, 60)):
@@ -82,7 +84,7 @@ for _ in range(BLOTCHES):
 for _ in range(FIBRES):
     curve(rnd.uniform(2, 8) * mm, rnd.uniform(0.03, 0.08) * mm, False)
 for _ in range(SCRATCHES):
-    curve(rnd.uniform(10, 120) * mm, rnd.uniform(0.05, 0.15) * mm, rnd.random() < 0.5)
+    curve(rnd.uniform(10, 120) * mm, rnd.uniform(0.05, SCRATCH_W) * mm, rnd.random() < 0.5)
 
 with open(out, "w") as f:
     f.write("\n".join(lines) + "\n")

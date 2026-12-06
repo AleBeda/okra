@@ -82,10 +82,13 @@ pub fn claim_sets(texts: &[&str]) -> Vec<Vec<(usize, u32)>> {
             }
             match numbers[j] {
                 // OCR dropped a digit (`11.` read as `1.`): a dependent claim continues the run.
+                // Not a claims heading glued onto a new set's claim 1 (`Patentansprüche 1.
+                // Guanidinderivat…`: `ansprüche` passed for a reference back).
                 Some(n)
                     if dropped_digit(expected, n)
                         && refers_back(texts[j])
-                        && !word_label(texts[j]) =>
+                        && !word_label(texts[j])
+                        && !starts_with_heading(texts[j]) =>
                 {
                     run.push((j, expected))
                 }
@@ -175,6 +178,17 @@ fn word_label(text: &str) -> bool {
         .take_while(|&c| c != ']' && c != '】')
         .collect();
     inner.chars().any(char::is_alphabetic)
+}
+
+/// Whether a paragraph starts with a claims heading (`Patentansprüche 1. …`, `CLAIMS`).
+fn starts_with_heading(text: &str) -> bool {
+    let first = text
+        .split_whitespace()
+        .next()
+        .unwrap_or("")
+        .trim_end_matches([':', '：', '.'])
+        .to_lowercase();
+    HEADINGS.contains(&first.as_str())
 }
 
 /// Whether `read` is `expected` with one digit left out (`1` for 11, `3` for 35).
@@ -581,6 +595,10 @@ mod tests {
         assert_eq!(starts[13], Some(13));
         assert_eq!(starts[14], Some(14));
         assert!(dropped_digit(35, 3) && dropped_digit(35, 5) && !dropped_digit(35, 4));
+        assert!(starts_with_heading(
+            "Patentansprüche 1. Guanidinderivat der Formel"
+        ));
+        assert!(!starts_with_heading("12. Verfahren nach Anspruch 1"));
         assert_eq!(comma_number("36 The display of claim 1"), Some(36));
         assert_eq!(comma_number("36 the display"), None);
     }

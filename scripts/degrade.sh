@@ -14,12 +14,16 @@
 # Usage: scripts/degrade.sh            all samples
 #        ONLY=kor scripts/degrade.sh   one language
 #        ARTEFACT=noise scripts/degrade.sh   one artefact (several: ARTEFACT=clean,dirt)
+#        PRESET=accurate scripts/degrade.sh  okra's preset for the variants (default: fast)
 set -uo pipefail
 cd "$(dirname "$0")/.."
-cargo build -q --release
-cargo build -q --release --example ocr_eval
-OKRA=target/release/okra
-EVAL=target/release/examples/ocr_eval
+# OKRA, EVAL: other binaries (a trial build); otherwise the release build is made.
+if [[ -z ${OKRA:-} ]]; then
+  cargo build -q --release
+  cargo build -q --release --example ocr_eval
+fi
+OKRA=${OKRA:-target/release/okra}
+EVAL=${EVAL:-target/release/examples/ocr_eval}
 OUT=tests/derived/degrade/$(date +%Y%m%d-%H%M%S)
 mkdir -p "$OUT"
 
@@ -33,9 +37,10 @@ jpn tests/corpus/jp/JP7698797B2.pdf:3-12
 kor tests/corpus/kr/KR20250078468A.pdf:6-15
 "
 # artefact, level, render dpi, ImageMagick operations on each 300-dpi (or lower) page.
-# Noise (owner): single black pixels at random, one speck per N characters of a typical
-# patent page (5,000 characters), at the variant's resolution (`noise150`, `noise120`:
-# the same specks are larger next to the characters).
+# Noise (owner): single black pixels at random, 1, 4 or 16 specks per character of a typical
+# patent page (5,000 characters; owner, 2026-12-06: 1/20 and 1/5 hardly mattered), at the
+# variant's resolution (`noise150`, `noise120`: the same specks are larger next to the
+# characters).
 # Dirt (owner, 2026-12-01): dust and scratches (scripts/dirt.py), light, medium or heavy, the
 # same on paper at 300 and 150 dpi.
 VARIANTS="
@@ -46,15 +51,16 @@ skew|4|300|-background white -rotate 4 FIT
 dpi|200|200|
 dpi|150|150|
 dpi|120|120|
-noise|20|300|PEPPER 20
-noise|5|300|PEPPER 5
+dpi|75|75|
 noise|1|300|PEPPER 1
-noise150|20|150|PEPPER 20
-noise150|5|150|PEPPER 5
+noise|4|300|PEPPER 0.25
+noise|16|300|PEPPER 0.0625
 noise150|1|150|PEPPER 1
-noise120|20|120|PEPPER 20
-noise120|5|120|PEPPER 5
+noise150|4|150|PEPPER 0.25
+noise150|16|150|PEPPER 0.0625
 noise120|1|120|PEPPER 1
+noise120|4|120|PEPPER 0.25
+noise120|16|120|PEPPER 0.0625
 dirt|1|300|DIRT 1
 dirt|2|300|DIRT 2
 dirt|3|300|DIRT 3
@@ -119,7 +125,8 @@ echo "$SAMPLES" | while read -r lang spec; do
     done
     magick "${made[@]}" -density "$dpi" -units PixelsPerInch "$v/image.pdf"
     t0=$(date +%s)
-    "$OKRA" process "$v/image.pdf" --text txt -o "$v/hyp.pdf" </dev/null >/dev/null 2>"$keep/hyp.err"
+    # shellcheck disable=SC2086
+    "$OKRA" process "$v/image.pdf" --text txt ${PRESET:+--preset $PRESET} -o "$v/hyp.pdf" </dev/null >/dev/null 2>"$keep/hyp.err"
     secs=$(( $(date +%s) - t0 ))
     cp "$v/hyp.txt" "$keep/hyp.txt"
     score=$("$EVAL" "$d/ref.txt" "$keep/hyp.txt" $cjk 2>/dev/null | sed 's/[a-zA-Z_]*=//g')

@@ -453,6 +453,25 @@ pub fn report(
             format!("{} pages", s.ocr_pages)
         },
     );
+    if s.reread_pages > 0 {
+        line(
+            "second reading",
+            format!(
+                "{} pages read with low confidence, read again with PaddleOCR (--preset \
+                 accurate); its reading kept on {}",
+                s.reread_pages, s.reread_kept
+            ),
+        );
+    } else if s.low_confidence_pages > 0 {
+        line(
+            "confidence",
+            format!(
+                "{} pages read with low confidence (a damaged or low-resolution scan?); \
+                 --preset accurate reads such pages again with PaddleOCR",
+                s.low_confidence_pages
+            ),
+        );
+    }
     if s.ocr_pages > 0 {
         line(
             "dithering",
@@ -692,6 +711,9 @@ pub fn file_json(
         "drawing_sheets": s.drawing_sheets,
         "dithered": s.dithered_pages,
         "line_numbers_not_text": s.reordered_pages,
+        "low_confidence": s.low_confidence_pages,
+        "read_again": s.reread_pages,
+        "second_reading_kept": s.reread_kept,
     });
     o["kind"] = json!({"value": s.kind.to_string(), "evidence": s.kind_evidence});
     o["language"] = json!({"value": s.language.lang.to_string(),

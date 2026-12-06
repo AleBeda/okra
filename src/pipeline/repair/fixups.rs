@@ -146,6 +146,7 @@ mod tests {
     #[test]
     fn a_paragraph_number_gets_its_opening_bracket_back() {
         let mut p = crate::pipeline::ocr::PageText {
+            confidence: None,
             width: 100,
             height: 100,
             paragraphs: vec![crate::pipeline::ocr::Paragraph {
@@ -186,6 +187,7 @@ mod tests {
             style: Default::default(),
         };
         PageText {
+            confidence: None,
             width: 1,
             height: 1,
             paragraphs: vec![Paragraph {

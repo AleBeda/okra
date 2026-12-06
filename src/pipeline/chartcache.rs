@@ -183,7 +183,11 @@ pub fn load_doc(dir: &Path) -> Option<(Vec<String>, Vec<(String, Option<String>)
 
 /// `text` in the line format.
 pub fn write_text(text: &PageText) -> String {
-    let mut out = format!("{} {}\n", text.width, text.height);
+    // The size, and Tesseract's confidence when there is one (`reread`).
+    let mut out = match text.confidence {
+        Some(c) => format!("{} {} {} {}\n", text.width, text.height, c.mean, c.low),
+        None => format!("{} {}\n", text.width, text.height),
+    };
     for p in &text.paragraphs {
         out += "P\n";
         for l in &p.lines {
@@ -209,8 +213,16 @@ pub fn write_text(text: &PageText) -> String {
 /// The line format read back.
 pub fn read_text(s: &str) -> Option<PageText> {
     let mut lines = s.lines();
-    let (w, h) = lines.next()?.split_once(' ')?;
+    let mut head = lines.next()?.split(' ');
+    let (w, h) = (head.next()?, head.next()?);
     let mut text = PageText {
+        confidence: match (head.next(), head.next()) {
+            (Some(m), Some(l)) => Some(crate::pipeline::ocr::Confidence {
+                mean: m.parse().ok()?,
+                low: l.parse().ok()?,
+            }),
+            _ => None,
+        },
         width: w.parse().ok()?,
         height: h.parse().ok()?,
         paragraphs: Vec::new(),
@@ -268,6 +280,7 @@ mod tests {
             },
         };
         let text = PageText {
+            confidence: None,
             width: 100,
             height: 50,
             paragraphs: vec![

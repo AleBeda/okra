@@ -360,6 +360,7 @@ pub fn page_text_oriented(glyphs: &[Glyph], width: u32, height: u32) -> PageText
 
 pub fn page_text(glyphs: &[Glyph], width: u32, height: u32) -> PageText {
     PageText {
+        confidence: None,
         width,
         height,
         paragraphs: blocks(lines(&attach_accents(glyphs))),

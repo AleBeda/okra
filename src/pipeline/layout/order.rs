@@ -94,6 +94,7 @@ pub fn arrange(lines: Vec<Line>, width: u32, height: u32) -> PageText {
     };
 
     PageText {
+        confidence: None,
         width,
         height,
         paragraphs: blocks(ordered),
@@ -166,6 +167,7 @@ pub fn overlay(scan: &PageText, text: &PageText) -> PageText {
         );
     }
     PageText {
+        confidence: None,
         width: scan.width,
         height: scan.height,
         paragraphs: blocks,

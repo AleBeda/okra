@@ -66,7 +66,7 @@ struct Cli {
     #[arg(long, help_heading = "Terminal UI options")]
     no_deskew: bool,
     /// Speed or accuracy: `fast` for everyday transcription, `accurate` for archiving (adds
-    /// costlier passes, slower) [default: fast].
+    /// costlier passes: damaged scans read a second time with PaddleOCR) [default: fast].
     #[arg(long, value_enum, help_heading = "Terminal UI options")]
     preset: Option<pipeline::Preset>,
     /// Take the line numbers (margin or gutter) out of the PDF's text, so a passage can be
@@ -157,7 +157,7 @@ enum Command {
         #[arg(long)]
         no_deskew: bool,
         /// Speed or accuracy: `fast` (everyday) or `accurate` (archiving: costlier passes,
-        /// slower) [default: fast].
+        /// damaged scans read again) [default: fast].
         #[arg(long, value_enum)]
         preset: Option<pipeline::Preset>,
         /// Take the line numbers (margin or gutter) out of the PDF's text, so a passage can be
@@ -232,7 +232,7 @@ enum Command {
         #[arg(long)]
         no_deskew: bool,
         /// Speed or accuracy: `fast` (everyday) or `accurate` (archiving: costlier passes,
-        /// slower) [default: fast].
+        /// damaged scans read again) [default: fast].
         #[arg(long, value_enum)]
         preset: Option<pipeline::Preset>,
         /// Take the line numbers (margin or gutter) out of the PDF's text, so a passage can be

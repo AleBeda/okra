@@ -1,6 +1,7 @@
 //! OCR engines and their common result type.
 
 pub mod paddle;
+pub mod reread;
 pub mod tesseract;
 
 use image::GrayImage;
@@ -83,6 +84,46 @@ pub struct PageText {
     pub width: u32,
     pub height: u32,
     pub paragraphs: Vec<Paragraph>,
+    /// Tesseract's word confidences; `None` from other sources. Low on damaged scans (dust,
+    /// noise, low resolution): `reread`.
+    pub confidence: Option<Confidence>,
+}
+
+/// A page's word confidences (0–100, weighted by characters).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Confidence {
+    /// The mean.
+    pub mean: f32,
+    /// The mean of the least confident tenth of the characters (local damage: a scratch, a
+    /// stain, a badly copied column, which the mean hides).
+    pub low: f32,
+}
+
+impl Confidence {
+    /// From (confidence, characters) per word; `None` without words.
+    pub fn of(words: &[(f32, usize)]) -> Option<Self> {
+        let total: usize = words.iter().map(|w| w.1).sum();
+        if total == 0 {
+            return None;
+        }
+        let mean = words.iter().map(|&(c, n)| c * n as f32).sum::<f32>() / total as f32;
+        let mut sorted = words.to_vec();
+        sorted.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let limit = total as f32 * 0.1;
+        let (mut sum, mut taken) = (0.0f32, 0.0f32);
+        for (c, n) in sorted {
+            let take = (n as f32).min(limit - taken);
+            if take <= 0.0 {
+                break;
+            }
+            sum += c * take;
+            taken += take;
+        }
+        Some(Self {
+            mean,
+            low: if taken > 0.0 { sum / taken } else { mean },
+        })
+    }
 }
 
 /// `base` with the words of `extra` that overlap none of its words added as a paragraph

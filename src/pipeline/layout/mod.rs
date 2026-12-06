@@ -21,8 +21,8 @@ use std::collections::HashMap;
 /// A text page needs at least this many lines of at least `TEXT_LINE_CHARS` characters
 /// (characters, not words, so that CJK lines without spaces count);
 /// other pages (drawings, ADR-0018) keep the OCR result unchanged.
-const TEXT_LINES: usize = 8;
-const TEXT_LINE_CHARS: usize = 20;
+pub(crate) const TEXT_LINES: usize = 8;
+pub(crate) const TEXT_LINE_CHARS: usize = 20;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Block {
@@ -55,6 +55,10 @@ pub struct Evidence {
     pub figure_line: bool,
     /// The scan was dithered and thickened before OCR (ADR-0038).
     pub dithered: bool,
+    /// Tesseract read the scan with low confidence (`ocr::reread`).
+    pub low_confidence: bool,
+    /// Read again with PaddleOCR (`--preset accurate`): whether its reading was kept.
+    pub reread: Option<bool>,
     /// Clockwise degrees the scan was turned to read it upright (a landscape drawing
     /// sheet, ADR-0020): the output page gets that `/Rotate`.
     pub rotated: u32,
@@ -110,6 +114,7 @@ impl PageLayout {
                 }),
         );
         PageText {
+            confidence: None,
             width: self.width,
             height: self.height,
             paragraphs,

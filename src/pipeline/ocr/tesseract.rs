@@ -140,12 +140,15 @@ impl OcrEngine for Tesseract {
 /// paragraph and a new line number starts a line.
 pub fn parse_tsv(tsv: &str, width: u32, height: u32) -> PageText {
     let mut page = PageText {
+        confidence: None,
         width,
         height,
         paragraphs: Vec::new(),
     };
     let mut last_par = None;
     let mut last_line = None;
+    // Word confidences, with their characters (`reread`).
+    let mut confidences: Vec<(f32, usize)> = Vec::new();
     for row in tsv.lines() {
         let f: Vec<&str> = row.split('\t').collect();
         if f.len() < 12 || f[0] != "5" || f[11].trim().is_empty() {
@@ -164,6 +167,9 @@ pub fn parse_tsv(tsv: &str, width: u32, height: u32) -> PageText {
             last_line = Some(f[4]);
         }
         let (x, y) = (n(6), n(7));
+        if n(10) >= 0.0 {
+            confidences.push((n(10), f[11].trim().chars().count()));
+        }
         paragraph.lines.last_mut().unwrap().words.push(Word {
             text: f[11].trim().to_string(),
             x0: x,
@@ -173,6 +179,7 @@ pub fn parse_tsv(tsv: &str, width: u32, height: u32) -> PageText {
             style: Default::default(),
         });
     }
+    page.confidence = super::Confidence::of(&confidences);
     page
 }
 

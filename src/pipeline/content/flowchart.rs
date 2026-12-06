@@ -2640,6 +2640,7 @@ mod tests {
             style: Default::default(),
         };
         let text = PageText {
+            confidence: None,
             width: 600,
             height: 600,
             paragraphs: vec![Paragraph {
@@ -2727,6 +2728,7 @@ mod tests {
             style: Default::default(),
         };
         let text = PageText {
+            confidence: None,
             width: 1400,
             height: 1200,
             paragraphs: vec![Paragraph {
@@ -2768,6 +2770,7 @@ mod tests {
     fn a_page_without_boxes_has_no_flowchart() {
         let img = GrayImage::from_pixel(300, 300, image::Luma([255]));
         let text = PageText {
+            confidence: None,
             width: 300,
             height: 300,
             paragraphs: vec![],

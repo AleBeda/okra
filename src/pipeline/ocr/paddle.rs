@@ -28,6 +28,13 @@ pub fn models(lang: &str) -> Option<(&'static str, &'static str, &'static str)> 
             "korean_pp-ocrv5_mobile_rec.onnx",
             "ppocrv5_korean_dict.txt",
         )),
+        // Latin scripts: the second reading of a page Tesseract read with low confidence
+        // (`ocr::reread`, `--preset accurate`); Tesseract reads them first.
+        "eng" | "deu" | "fra" => Some((
+            DET,
+            "latin_pp-ocrv5_mobile_rec.onnx",
+            "ppocrv5_latin_dict.txt",
+        )),
         _ => None,
     }
 }
@@ -183,6 +190,8 @@ mod tests {
     #[test]
     fn model_table() {
         assert_eq!(models("kor").unwrap().1, "korean_pp-ocrv5_mobile_rec.onnx");
-        assert!(models("jpn").is_some() && models("eng").is_none());
+        assert!(models("jpn").is_some());
+        // Latin scripts: the PP-OCRv5 Latin recogniser, for the second reading (`reread`).
+        assert_eq!(models("eng").unwrap().1, "latin_pp-ocrv5_mobile_rec.onnx");
     }
 }

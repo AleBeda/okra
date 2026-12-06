@@ -1240,6 +1240,7 @@ fn claim_label_inside(text: &str, k: u32) -> Option<(usize, usize, String)> {
     let comma = format!("{k},");
     let mut prev: Option<&str> = None;
     let mut noise_only = false;
+    let mut skipped = 0;
     let mut offset = 0;
     let tokens: Vec<&str> = text.split_inclusive(char::is_whitespace).collect();
     for (t, token) in tokens.iter().enumerate() {
@@ -1273,6 +1274,14 @@ fn claim_label_inside(text: &str, k: u32) -> Option<(usize, usize, String)> {
                 continue;
             }
         }
+        // Up to three short tokens of margin noise between a sentence's end and the number
+        // (`méthyle. ; C Le 7. Dérivé`, EP 0 014 057 B1 read by PaddleOCR) keep the end.
+        let short = word.chars().count() <= 2 && !word.ends_with('.');
+        if short && prev.is_some_and(|p| p.ends_with(['.', ';'])) && skipped < 3 {
+            skipped += 1;
+            continue;
+        }
+        skipped = 0;
         if !word.is_empty() && !markers_only {
             prev = Some(word);
         }

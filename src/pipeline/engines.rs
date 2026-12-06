@@ -169,6 +169,25 @@ impl Engines {
         Ok(text)
     }
 
+    /// A Latin-script page read by PaddleOCR (PP-OCRv5 Latin): the second reading of a page
+    /// Tesseract read with low confidence (`ocr::reread`, `--preset accurate`).
+    pub fn recognize_paddle(
+        &mut self,
+        lang: Lang,
+        image: &GrayImage,
+        dpi: u32,
+    ) -> Result<PageText> {
+        if let Some(t) = chartcache::ocr_load("page-paddle", lang, dpi, image) {
+            return Ok(t);
+        }
+        let start = std::time::Instant::now();
+        let text = self.paddle.recognize(lang, image, dpi);
+        self.ocr_time += start.elapsed();
+        let text = text?;
+        chartcache::ocr_store("page-paddle", lang, dpi, image, &text);
+        Ok(text)
+    }
+
     fn recognize_uncached(&mut self, lang: Lang, image: &GrayImage, dpi: u32) -> Result<PageText> {
         let start = std::time::Instant::now();
         let text = if lang.is_latin() {
