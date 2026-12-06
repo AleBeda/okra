@@ -17,6 +17,10 @@
 #                                          corpus since): their outputs join the baseline
 #        scripts/regress_ext.sh --accept   all documents, then make them the new baseline
 #        FILTER=KR scripts/regress_ext.sh  only paths containing FILTER
+#        PRESET=accurate scripts/regress_ext.sh   okra's preset (default fast)
+# Per-file logs (detail, text and JSON) go to tests/derived/regress-ext/logs/ (logs-accurate/
+# with PRESET=accurate), one per document, replaced by each run: the data for statistics
+# over the corpus.
 # OCR and chart results are cached in tests/derived/regress-ext/{ocr,charts} (unless
 # OKRA_OCR_CACHE / OKRA_CHART_CACHE are set), so a rerun after a change in the text rules is
 # fast. Nothing is deleted (owner): replaced runs and baselines are renamed
@@ -66,7 +70,8 @@ while IFS= read -r f; do
   printf '%s\t%s\t%s\t%s\t%s\n' "$rel" "${rel%%/*}" "$u" "$([[ $h == H ]] && echo yes || echo no)" "${pages:-?}" >> "$D/manifest.tsv"
   if [[ $MODE == --new && -f "$BASE/$stem.txt" ]]; then continue; fi
   t0=$(date +%s)
-  if ! "$OKRA" process "$f" --text txt,md --mermaid -o "$OUTDIR/$key" </dev/null >/dev/null 2>"$OUTDIR/$key.err"; then
+  if ! "$OKRA" process "$f" --text txt,md --mermaid ${PRESET:+--preset $PRESET} --log detail \
+      --log-dir "$PWD/$D/logs${PRESET:+-$PRESET}" -o "$OUTDIR/$key" </dev/null >/dev/null 2>"$OUTDIR/$key.err"; then
     echo "FAILED $h $rel"; failed=$((failed + 1)); continue
   fi
   secs=$(( $(date +%s) - t0 ))

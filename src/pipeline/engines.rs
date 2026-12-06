@@ -34,7 +34,12 @@ pub struct PaddlePool {
     /// Line readers (recognition only) for the spots of Latin pages, by model (`accurate`):
     /// idle ones, and how many.
     readers: Mutex<HashMap<bool, (Vec<LineReader>, usize)>>,
+    /// An engine given back.
     freed: Condvar,
+    /// A line reader given back: a condition variable of its own, as it waits on the other
+    /// lock (one shared by both panicked when a CJK page and a Latin page's spots waited at
+    /// once: WO 2018/175733 A1).
+    readers_freed: Condvar,
 }
 
 impl PaddlePool {
@@ -54,6 +59,7 @@ impl PaddlePool {
             engines: Mutex::new(HashMap::new()),
             readers: Mutex::new(HashMap::new()),
             freed: Condvar::new(),
+            readers_freed: Condvar::new(),
         }
     }
 
@@ -82,17 +88,20 @@ impl PaddlePool {
                         Ok(made) => break made,
                         Err(e) => {
                             lock().entry(accurate).or_default().1 -= 1;
-                            self.freed.notify_one();
+                            self.readers_freed.notify_one();
                             return Err(e);
                         }
                     }
                 }
-                r = self.freed.wait(r).unwrap_or_else(|e| e.into_inner());
+                r = self
+                    .readers_freed
+                    .wait(r)
+                    .unwrap_or_else(|e| e.into_inner());
             }
         };
         let result = reader.read(lines);
         lock().entry(accurate).or_default().0.push(reader);
-        self.freed.notify_all();
+        self.readers_freed.notify_all();
         result
     }
 

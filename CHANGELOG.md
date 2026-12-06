@@ -3,6 +3,9 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Fixed
+- A crash ("attempted to use a condition variable with two mutexes") when a Chinese, Japanese or Korean document's pages and a Latin page's formula spots were read with PaddleOCR at the same time (WO 2018/175733 A1).
+
 
 ## [0.12.0] — 2026-12-06
 ### Changed
