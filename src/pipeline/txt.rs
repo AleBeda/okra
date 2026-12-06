@@ -1154,7 +1154,10 @@ fn split_paragraph(
     } else {
         format!(" {rest}")
     };
-    if before.replace(MARK, "").trim().is_empty() {
+    // Only markers before the label, or a mark of noise (`~ 11.`): the paragraph starts here.
+    let visible = before.replace(MARK, "");
+    if visible.trim().chars().count() <= 2 && !visible.chars().any(char::is_alphanumeric) {
+        let before: String = before.chars().filter(|&c| c == MARK).collect();
         let gap = if before.is_empty() { "" } else { " " };
         p.text = format!("{before}{gap}{label}{after}");
         return at;
@@ -1215,7 +1218,11 @@ fn split_run_together_claims(paragraphs: &mut Vec<Paragraph>) {
 /// and the label as written (with a space after).
 fn claim_label_inside(text: &str, k: u32) -> Option<(usize, usize, String)> {
     let not_digit_after = |i: usize| !text[i..].starts_with(|c: char| c.is_ascii_digit());
-    for label in [format!("청구항{k}"), format!("【請求項{k}】")] {
+    for label in [
+        format!("청구항{k}"),
+        format!("청구항 {k}"),
+        format!("【請求項{k}】"),
+    ] {
         let mut from = 0;
         while let Some(i) = text[from..].find(&label).map(|i| i + from) {
             let end = i + label.len();
@@ -1225,17 +1232,22 @@ fn claim_label_inside(text: &str, k: u32) -> Option<(usize, usize, String)> {
             from = end;
         }
     }
-    // `N.` after a sentence's end, before a capital or CJK text.
+    // `N.` after a sentence's end, before a capital or CJK text; also `N,` (OCR's comma for
+    // the full stop: `H. 4, A compound as claimed`), after page and column markers (`… -4-ol.
+    // [[page 21]] [[col. 35]] 9. The method`), or after a lone mark of noise opening the
+    // paragraph (`~ 11. The mobile terminal`).
     let label = format!("{k}.");
+    let comma = format!("{k},");
     let mut prev: Option<&str> = None;
+    let mut noise_only = false;
     let mut offset = 0;
     let tokens: Vec<&str> = text.split_inclusive(char::is_whitespace).collect();
     for (t, token) in tokens.iter().enumerate() {
         let word = token.trim_end();
         let start = offset;
         offset += token.len();
-        if word == label
-            && prev.is_some_and(|p| p.ends_with(['.', ';']))
+        if (word == label || word == comma)
+            && (prev.is_some_and(|p| p.ends_with(['.', ';'])) || (prev.is_none() && noise_only))
             && tokens
                 .get(t + 1)
                 .and_then(|n| n.chars().next())
@@ -1247,7 +1259,21 @@ fn claim_label_inside(text: &str, k: u32) -> Option<(usize, usize, String)> {
         {
             return Some((start, start + word.len(), label.clone()));
         }
-        if !word.is_empty() {
+        let markers_only = word.chars().all(|c| c == MARK);
+        if prev.is_none() && !word.is_empty() && !markers_only {
+            // A mark of noise (`~`, `'`, `·`) before anything else.
+            let mark = word.chars().count() <= 2 && !word.chars().any(char::is_alphanumeric);
+            noise_only = mark
+                && (t == 0
+                    || noise_only
+                    || tokens[..t]
+                        .iter()
+                        .all(|w| w.trim_end().chars().all(|c| c == MARK)));
+            if mark {
+                continue;
+            }
+        }
+        if !word.is_empty() && !markers_only {
             prev = Some(word);
         }
     }
@@ -1658,6 +1684,45 @@ pub(crate) mod tests {
                 "2. The device of claim 1.",
                 "3. The device of claim 2, wherein x.",
                 "4. The device of claim 3."
+            ]
+        );
+    }
+
+    #[test]
+    fn damaged_or_spaced_claim_labels_split_too() {
+        let split = |paras: &[&str]| -> Vec<String> {
+            let mut p: Vec<Paragraph> = paras.iter().map(|t| para(t)).collect();
+            split_run_together_claims(&mut p);
+            p.iter().map(|p| p.text.clone()).collect()
+        };
+        // A comma for the full stop (WO2005011681).
+        let t = split(&[
+            "1. A compound of formula I.",
+            "3. A compound as claimed in claim 1, wherein R is H. 4, A compound as claimed in claim 1.",
+            "5. A compound as claimed in claim 4.",
+        ]);
+        assert_eq!(t[2], "4. A compound as claimed in claim 1.");
+        // A mark of noise before the number (EP 19193791 CLMS).
+        let t = split(&[
+            "1. A terminal.",
+            "2. The terminal of claim 1.",
+            "~ 3. The terminal of claim 2.",
+            "4. The terminal of claim 3.",
+        ]);
+        assert_eq!(t[2], "3. The terminal of claim 2.");
+        // KR: `청구항 N` with a space, deleted claims on one line (KR 10-1444091 B1).
+        let t = split(&[
+            "청구항 1 이동 단말기.",
+            "청구항 2 제1 항에 있어서.",
+            "청구항 3 삭제청구항 4 삭제청구항 5 제1 항에 있어서.",
+            "청구항 6 제1 항에 있어서.",
+        ]);
+        assert_eq!(
+            t[2..5],
+            [
+                "청구항 3 삭제",
+                "청구항 4 삭제",
+                "청구항 5 제1 항에 있어서."
             ]
         );
     }
