@@ -22,6 +22,7 @@ const HEADINGS: &[&str] = &[
     "anspriiche",
     "revendications",
     "特許請求の範囲",
+    "請求の範囲",
     "청구범위",
     "청구의 범위",
     "权利要求书",
@@ -382,7 +383,7 @@ pub fn tree(deps: &[(u32, Vec<u32>)]) -> String {
 }
 
 /// A claims heading: the whole paragraph is one (`CLAIMS`, `What is claimed is:`).
-fn is_heading(text: &str) -> bool {
+pub fn is_heading(text: &str) -> bool {
     let t = text
         .trim()
         .trim_end_matches([':', '：', '.'])
@@ -423,7 +424,9 @@ pub fn leading_number(text: &str) -> Option<u32> {
     }
     // The CJK claim labels are unambiguous, also a few characters in (a heading glued on
     // by OCR: `특허청구의범위청구항1 …`).
-    for label in ["【請求項", "청구항"] {
+    // WO pamphlets write `[請求項1]` and `[权利要求1]` with plain brackets (extended corpus:
+    // 12 of 18 WO A1 without claims were Japanese or Chinese).
+    for label in ["【請求項", "청구항", "[請求項", "[权利要求", "【权利要求"] {
         if let Some(i) = t.find(label)
             && t[..i].chars().count() <= LABEL_REACH
         {
@@ -459,6 +462,11 @@ pub fn leading_number(text: &str) -> Option<u32> {
     let (n, len) = digits(&t)?;
     let rest = &t[len..];
     let rest = rest.strip_prefix(' ').unwrap_or(rest);
+    // `1、一种…`: Chinese claims numbered with the ideographic comma, before CJK text only.
+    if let Some(after) = rest.strip_prefix('、') {
+        let next = after.trim_start().chars().next()?;
+        return crate::pipeline::layout::digital::cjk(next).then_some(n);
+    }
     let rest = rest.strip_prefix(['.', ')'])?;
     // Something must follow: a word (`1. A method`) or CJK text (`1.一种`).
     let next = rest.trim_start().chars().next()?;

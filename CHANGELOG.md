@@ -3,7 +3,13 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Changed
+- File-wrapper documents that are not patent text (communications, opinions, search reports, replies, forms, receipts, cited literature) are read without the patent rules: numbered points of a letter no longer become claims, `=` lines of a form no longer formulas. The document type in the file name (`…-2906-…`) decides; the log names it.
+- The `okra compare` review page marks the characters that differ within the differing words. It finds the scan place more often (from the context words when the difference itself is not on the scan) and shows the second reading's place when that is elsewhere.
+
 ### Fixed
+- Claims of Japanese and Chinese WO pamphlets (`[請求項1]`, `[权利要求1]`) and of Chinese publications numbered `1、` are found.
+- Words of two neighbouring lines no longer interleave when a skewed scan is read by PaddleOCR (Chinese, Japanese, Korean, and `--preset accurate`'s second reading).
 - A crash ("attempted to use a condition variable with two mutexes") when a Chinese, Japanese or Korean document's pages and a Latin page's formula spots were read with PaddleOCR at the same time (WO 2018/175733 A1).
 
 

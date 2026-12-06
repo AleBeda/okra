@@ -42,7 +42,9 @@ else
   if [[ -d $CUR ]]; then mv "$CUR" "$D/current-$STAMP.TO_BE_DELETED"; fi
   OUTDIR=$CUR
 fi
-PDFS=$D/pdfs-$STAMP.TO_BE_DELETED
+# While running a plain name (a *.TO_BE_DELETED folder may be deleted any time); renamed at
+# the end.
+PDFS=$D/pdfs-$STAMP
 mkdir -p "$OUTDIR" "$PDFS"
 
 # The held-out unit of a corpus path: its wrapper folder (OFFICE/folder/…) or its file.
@@ -90,9 +92,10 @@ while IFS= read -r f; do
     status=new; new=$((new + 1))
   fi
   printf '%-6s %s %4s pages %4s s  %s\n' "$status" "$h" "$pages" "$secs" "$rel"
-  mv "$OUTDIR/$key" "$PDFS/"   # the PDF itself is large; text outputs are compared
+  mv "$OUTDIR/$key" "$PDFS/" 2>/dev/null || true   # the PDF itself is large; text outputs are compared
 done < <(find "$ROOT" -name '*.pdf' ! -name '*.ORIG*' | grep -- "${FILTER:-}" | sort)
 secs_all=$(( $(date +%s) - start_all ))
+mv "$PDFS" "$PDFS.TO_BE_DELETED" 2>/dev/null || true
 echo "files: $n ($n_h held out), changed: $changed ($changed_h held out), new: $new, failed: $failed," \
   "pages: $pages_all, time: ${secs_all} s ($(( pages_all * 60 / (secs_all > 0 ? secs_all : 1) )) pages/min)"
 if [[ $MODE == --new ]]; then

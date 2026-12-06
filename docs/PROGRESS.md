@@ -1,7 +1,7 @@
 # Progress
 
 **Current phase:** 9 — Hardening and non-patent literature (0.7.0 released 2026-11-30). Public since 2026-11-29 (github.com/AleBeda/okra); 0.5.0 released.
-**Next step:** (2026-12-06) owner chooses the next work (suggestions given in chat); owner fetching US and WO for the extended corpus (then `scripts/regress_ext.sh --new`).
+**Next step:** (2026-12-07) form numbers on file-wrapper pages (owner; PLAN); then the okra errors the layout trial found (sideways circuit diagrams, structure tables); review page "skip decided spots".
 
 ## Phase checklist
 - [x] 0. Scaffold (repo, docs, CI, version/build-time)
@@ -301,3 +301,5 @@
 - 2026-12-06: **ADR-0126** `--preset accurate` re-reads low-confidence Latin-script scans with PaddleOCR (owner: per page inside accurate; mean confidence chosen over quantiles after measuring); series never worse than fast, EP 0 014 057 B1 decided spots 63 → 75 fixed, 0 newly wrong; fast unchanged. Performance page: new levels, thumbnails, accurate section, waiting for the owner's review.
 - 2026-12-06: **0.12.0** released (owner reviewed the performance page): `--preset accurate` re-reads damaged scans (ADR-0126), performance page with thumbnails and the accurate section.
 - 2026-12-06: extended corpus completed with US (60) and WO (68): 1,219 documents, ~13,250 pages; one crash found and fixed (PaddleOCR pool: line readers waited on the engines' condition variable with another lock).
+- 2026-12-06: **ADR-0127** office and party documents of file wrappers without the patent rules (owner); PaddleOCR line interleaving fixed (owner's review of EP 0 014 057 B1 with accurate: 309 → 295 differences); review page marks differing characters. Owner's review of EP 0 014 057 B1 accurate: 90 decided.
+- 2026-12-07: **ADR-0128** extended-corpus findings: problem ranking (owner's item 1), CJK claim labels (11 of 15 publications without claims fixed), review-page snippets (owner's comments), the cost of `accurate` on real scans (owner reviewed 3 documents: accurate right 42, fast 10; 0.5 s a re-read page; rule kept), layout-model trial (not adopted, two okra errors found). ADR-0127 completed: claims in party documents with a claims heading.

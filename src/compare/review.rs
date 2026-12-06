@@ -58,6 +58,8 @@ pub fn page(
     let picked: Vec<usize> = picks.iter().map(|p| p.index).collect();
     let pattern_count = super::patterns::sizes(al).len();
     let mut snippets: HashMap<usize, String> = HashMap::new();
+    // A second place, where the other reading is when that is elsewhere on the scan.
+    let mut snippets2: HashMap<usize, String> = HashMap::new();
     if let Some(Scan {
         path,
         side,
@@ -86,14 +88,32 @@ pub fn page(
                 .then(|| toks.get(r.start.min(toks.len().saturating_sub(1))))
                 .flatten()
                 .and_then(|t| c.cleaned[side].source.get(t.page).copied());
-            let Some((page, outline, around)) = locate(&layer, toks, r, expected) else {
-                continue;
+            // The other reading's place too (owner: the two readings sometimes were of
+            // different places, and the page showed only one of them).
+            let (other, ro) = if side == 0 { (1, &d.b) } else { (0, &d.a) };
+            let here = locate_any(&layer, toks, r, expected);
+            let there = locate_any(&layer, &al.tokens[other], ro, None);
+            let apart = |a: &(usize, Option<[f32; 4]>, [f32; 4]),
+                         b: &(usize, Option<[f32; 4]>, [f32; 4])| {
+                a.0 != b.0
+                    || ((a.2[1] + a.2[3]) - (b.2[1] + b.2[3])).abs() / 2.0
+                        > 0.5 * (a.2[3] - a.2[1]).max(1.0)
             };
-            if let std::collections::hash_map::Entry::Vacant(e) = rendered.entry(page) {
-                let p = doc.pages().get(page as i32)?;
-                e.insert(raster::render_gray(&p, DPI)?);
+            let (first, second) = match (here, there) {
+                (Some(h), Some(t)) if apart(&h, &t) => (Some(h), Some(t)),
+                (Some(h), _) => (Some(h), None),
+                (None, t) => (t, None),
+            };
+            for (found, into) in [(first, &mut snippets), (second, &mut snippets2)] {
+                let Some((page, outline, around)) = found else {
+                    continue;
+                };
+                if let std::collections::hash_map::Entry::Vacant(e) = rendered.entry(page) {
+                    let p = doc.pages().get(page as i32)?;
+                    e.insert(raster::render_gray(&p, DPI)?);
+                }
+                into.insert(n, snippet(&rendered[&page], outline, around)?);
             }
-            snippets.insert(n, snippet(&rendered[&page], outline, around)?);
         }
     }
     let mut items = String::from("[");
@@ -112,7 +132,7 @@ pub fn page(
         let p = &picks[k];
         let _ = write!(
             items,
-            "{}{{\"n\":{},\"w\":{:.6},\"size\":{},\"pat\":{},\"kind\":{},\"page\":{},\"a\":{},\"b\":{},\"img\":{}}}",
+            "{}{{\"n\":{},\"w\":{:.6},\"size\":{},\"pat\":{},\"kind\":{},\"page\":{},\"a\":{},\"b\":{},\"img\":{},\"img2\":{}}}",
             if k > 0 { "," } else { "" },
             n + 1,
             p.weight,
@@ -122,7 +142,8 @@ pub fn page(
             js(&format!("{} | {}", page(0, &d.a), page(1, &d.b))),
             side(0, &d.a),
             side(1, &d.b),
-            snippets.get(&n).map_or("null".to_string(), |s| js(s))
+            snippets.get(&n).map_or("null".to_string(), |s| js(s)),
+            snippets2.get(&n).map_or("null".to_string(), |s| js(s))
         );
     }
     items.push(']');
@@ -251,6 +272,34 @@ fn pick(n: usize, k: usize) -> Vec<usize> {
     v
 }
 
+/// `locate`, and failing that the context alone (six words before, six after; two in five
+/// found suffice, as the context is often short noise itself): a long
+/// difference (a garbage passage, okra's drawing-sheet summary) is mostly words the layer
+/// lacks, which sank the whole window (owner: often no snippet); the outline is then the
+/// layer's words between the context.
+fn locate_any(
+    layer: &Layer,
+    toks: &[Token],
+    r: &std::ops::Range<usize>,
+    expected: Option<usize>,
+) -> Option<(usize, Option<[f32; 4]>, [f32; 4])> {
+    let context = |expected: Option<usize>| {
+        let from = r.start.saturating_sub(6);
+        let to = (r.end + 6).min(toks.len());
+        let mut context: Vec<Token> = toks[from..r.start].to_vec();
+        let mid = context.len();
+        context.extend_from_slice(&toks[r.end..to]);
+        (context.len() >= 4)
+            .then(|| locate(layer, &context, &(mid..mid), expected, 2))
+            .flatten()
+    };
+    // Last, without the expected page: the page mapping can be one off (`p. 59 | p. 58`).
+    locate(layer, toks, r, expected, 3)
+        .or_else(|| context(expected))
+        .or_else(|| expected.and_then(|_| locate(layer, toks, r, None, 3)))
+        .or_else(|| expected.and_then(|_| context(None)))
+}
+
 /// Where a difference is on the scan: (page, box to outline: the differing words, or where
 /// the other side's text would go, box to show: the context's whole lines). The side's words before, in and after the difference (six on each side) are
 /// looked up in the layer, on the `expected` page when known (patent text repeats its
@@ -261,6 +310,7 @@ fn locate(
     toks: &[Token],
     r: &std::ops::Range<usize>,
     expected: Option<usize>,
+    fifths: usize,
 ) -> Option<(usize, Option<[f32; 4]>, [f32; 4])> {
     let from = r.start.saturating_sub(6);
     let to = (r.end + 6).min(toks.len());
@@ -286,7 +336,7 @@ fn locate(
         }
     }
     let (start, score) = best?;
-    if score * 5 < want.len() * 3 {
+    if score * 5 < want.len() * fifths {
         return None;
     }
     let page = layer.words[start].0;
@@ -488,6 +538,8 @@ h1 { font-size:20px; margin:0 0 2px; } .sub { color:var(--text-secondary); margi
 .who { display:inline-block; width:74px; font-family: -apple-system, "Segoe UI", sans-serif; font-size:13px; color:var(--text-secondary); }
 .sw { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; vertical-align:-1px; }
 mark { background:none; color:inherit; font-weight:700; text-decoration: underline 2px; }
+mark .c { color:#c62828; background:rgba(198,40,40,.14); border-radius:2px; }
+@media (prefers-color-scheme: dark) { mark .c { color:#ff7b72; background:rgba(255,123,114,.18); } }
 .buttons { display:flex; gap:10px; margin-top:16px; flex-wrap:wrap; }
 button { font:inherit; padding:8px 14px; border-radius:8px; border:1px solid var(--grid);
   background:var(--surface-1); color:var(--text-primary); cursor:pointer; }
@@ -539,7 +591,31 @@ let dec = {}; try { dec = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch
 let at = ITEMS.findIndex(it => !(it.n in dec)); if (at < 0) at = 0;
 const $ = id => document.getElementById(id);
 function esc(s) { return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
-function reading(p) { return "… " + esc(p[0]) + " " + (p[1] ? "<mark>" + esc(p[1]) + "</mark>" : '<span class="nothing">(nothing here)</span>') + " " + esc(p[2]) + " …"; }
+// Owner: in long readings the differing words are hard to compare; the characters that
+// differ from the other reading are marked within them (a longest common subsequence;
+// too long a pair keeps the words' marking only).
+function keep(a, b) {
+  const n = a.length, m = b.length;
+  if (!n || !m || n * m > 4000000) return null;
+  const dp = []; for (let i = 0; i <= n; i++) dp.push(new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)
+    dp[i][j] = a[i] === b[j] ? dp[i+1][j+1] + 1 : Math.max(dp[i+1][j], dp[i][j+1]);
+  const ka = new Array(n).fill(false), kb = new Array(m).fill(false);
+  let i = 0, j = 0;
+  while (i < n && j < m) {
+    if (a[i] === b[j]) { ka[i++] = true; kb[j++] = true; }
+    else if (dp[i+1][j] >= dp[i][j+1]) i++; else j++;
+  }
+  return [ka, kb];
+}
+function marked(s, k) {
+  if (!k) return esc(s);
+  let out = "", run = "", odd = false;
+  const flush = () => { if (run) out += odd ? '<span class="c">' + esc(run) + "</span>" : esc(run); run = ""; };
+  for (let i = 0; i < s.length; i++) { const d = !k[i]; if (d !== odd) { flush(); odd = d; } run += s[i]; }
+  flush(); return out;
+}
+function reading(p, k) { return "… " + esc(p[0]) + " " + (p[1] ? "<mark>" + marked(p[1], k) + "</mark>" : '<span class="nothing">(nothing here)</span>') + " " + esc(p[2]) + " …"; }
 function wilson(k, n) { if (!n) return [0,0,0]; const z=1.96, p=k/n, d=1+z*z/n;
   const c=(p+z*z/(2*n))/d, h=z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n))/d; return [p, Math.max(0,c-h), Math.min(1,c+h)]; }
 function show() {
@@ -547,8 +623,10 @@ function show() {
   const it = ITEMS[at];
   $("meta").textContent = (at+1) + " of " + ITEMS.length + " · difference #" + it.n + " · " + it.kind + " · " + it.page +
     (it.size > 1 ? " · pattern " + it.pat.replace(/^[a-z ]+: /, "") + ", stands for " + Math.round(it.w) + " of its " + it.size : "");
-  $("snip").innerHTML = it.img ? '<img alt="scan" src="' + it.img + '">' : '<div class="noimg">No snippet: the words were not found on the scan.</div>';
-  $("ra").innerHTML = reading(it.a); $("rb").innerHTML = reading(it.b);
+  $("snip").innerHTML = (it.img ? '<img alt="scan" src="' + it.img + '">' : '<div class="noimg">No snippet: the words were not found on the scan.</div>') +
+    (it.img2 ? '<div class="noimg">The second reading is elsewhere on the scan:</div><img alt="scan, the second reading\'s place" src="' + it.img2 + '">' : "");
+  const k = keep(it.a[1] || "", it.b[1] || "") || [null, null];
+  $("ra").innerHTML = reading(it.a, k[0]); $("rb").innerHTML = reading(it.b, k[1]);
   document.querySelectorAll("button[data-v]").forEach(b => b.classList.toggle("on", dec[it.n] === b.dataset.v));
   tally();
 }

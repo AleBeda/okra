@@ -37,11 +37,17 @@ fn merge_baselines(mut lines: Vec<Line>, same_side: impl Fn(&Line, &Line) -> boo
     lines.sort_by(|a, b| extent(a).1.total_cmp(&extent(b).1));
     let mut out: Vec<Line> = Vec::new();
     'next: for l in lines {
-        let (_, y0, _, y1) = extent(&l);
+        let (x0, y0, x1, y1) = extent(&l);
         for m in out.iter_mut().rev().take(4) {
-            let (_, my0, _, my1) = extent(m);
+            let (mx0, my0, mx1, my1) = extent(m);
             let overlap = y1.min(my1) - y0.max(my0);
-            if overlap >= 0.5 * (y1 - y0).min(my1 - my0) && same_side(m, &l) {
+            // Pieces of one line lie side by side; two lines one above the other that
+            // overlap in height (a skewed scan, tall boxes) overlap across their width too,
+            // and merging them interleaved their words (EP 0 014 057 B1 read by PaddleOCR:
+            // `or an II, alkyl, iII, alkenyl, IV, or V, alkynyl, …`, owner's review).
+            let height = (y1 - y0).min(my1 - my0);
+            let side_by_side = x1.min(mx1) - x0.max(mx0) <= height;
+            if overlap >= 0.5 * height && side_by_side && same_side(m, &l) {
                 m.words.extend(l.words);
                 m.words.sort_by(|a, b| a.x0.total_cmp(&b.x0));
                 continue 'next;
@@ -217,6 +223,22 @@ mod tests {
         ];
         let p = arrange(lines, 2480, 3508);
         assert_eq!(texts(&p), [vec!["[0015] first para line", "goes on here"]]);
+    }
+
+    #[test]
+    fn stacked_lines_overlapping_in_height_stay_apart() {
+        // A skewed scan read by PaddleOCR: two full lines whose boxes overlap by more than
+        // half their height (EP 0 014 057 B1); their words must not interleave.
+        let lines = vec![
+            line("or an alkyl, alkenyl, alkynyl,", 300.0, 500.0),
+            line("radical or a radical of", 300.0, 512.0),
+        ];
+        let p = arrange(lines, 2480, 3508);
+        let flat: Vec<String> = texts(&p).concat();
+        assert_eq!(
+            flat,
+            ["or an alkyl, alkenyl, alkynyl,", "radical or a radical of"]
+        );
     }
 
     #[test]

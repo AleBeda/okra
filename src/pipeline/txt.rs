@@ -657,9 +657,12 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                         while l + 1 < all.len() && regions.region[bi][l + 1] == Some(r) {
                             l += 1;
                         }
+                        // Not in office and party documents: a form's or receipt's `=` lines
+                        // (`CN=Akemi Yamazaki 12413`) passed for formulas (owner).
                         if !heads.iter().any(|(a, z, _)| first <= *z && *a <= l)
                             && !in_code(first, l)
                             && !in_table(first, l)
+                            && opts.kind != Kind::Office
                         {
                             let number = regions.numbers[r].clone();
                             found.push((first, l, Marker::Formula(number), Some(r)));
@@ -877,6 +880,18 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
     }
     if npl {
         tag_run_in(&mut out);
+    }
+    // An office or party document with a claims heading (a reply carrying amended claims:
+    // `Claims 1. A … (paragraphs [0322]-[0325])`, WOREPLY) gets the claim rules only; a
+    // communication's numbered points have no such heading.
+    let claims_heading = opts.kind == Kind::Office
+        && out
+            .iter()
+            .any(|p| !p.raw && claims::is_heading(&p.text.replace(MARK, "")));
+    if claims_heading {
+        join_lone_labels(&mut out);
+        split_run_together_claims(&mut out);
+        tag_claims(&mut out, mermaid);
     }
     if opts.kind.patent() {
         join_lone_labels(&mut out);
@@ -1222,6 +1237,8 @@ fn claim_label_inside(text: &str, k: u32) -> Option<(usize, usize, String)> {
         format!("청구항{k}"),
         format!("청구항 {k}"),
         format!("【請求項{k}】"),
+        format!("[請求項{k}]"),
+        format!("[权利要求{k}]"),
     ] {
         let mut from = 0;
         while let Some(i) = text[from..].find(&label).map(|i| i + from) {
@@ -1248,7 +1265,8 @@ fn claim_label_inside(text: &str, k: u32) -> Option<(usize, usize, String)> {
         let start = offset;
         offset += token.len();
         if (word == label || word == comma)
-            && (prev.is_some_and(|p| p.ends_with(['.', ';'])) || (prev.is_none() && noise_only))
+            && (prev.is_some_and(|p| p.ends_with(['.', ';', '。', '；']))
+                || (prev.is_none() && noise_only))
             && tokens
                 .get(t + 1)
                 .and_then(|n| n.chars().next())
@@ -1277,7 +1295,7 @@ fn claim_label_inside(text: &str, k: u32) -> Option<(usize, usize, String)> {
         // Up to three short tokens of margin noise between a sentence's end and the number
         // (`méthyle. ; C Le 7. Dérivé`, EP 0 014 057 B1 read by PaddleOCR) keep the end.
         let short = word.chars().count() <= 2 && !word.ends_with('.');
-        if short && prev.is_some_and(|p| p.ends_with(['.', ';'])) && skipped < 3 {
+        if short && prev.is_some_and(|p| p.ends_with(['.', ';', '。', '；'])) && skipped < 3 {
             skipped += 1;
             continue;
         }

@@ -11,13 +11,16 @@ pub enum Kind {
     Patent,
     /// Non-patent literature.
     Npl,
+    /// An office or party document of a file wrapper: a communication, opinion, search
+    /// report, reply, form or receipt (owner, 2026-12-06: the patent rules broke them).
+    Office,
     Unknown,
 }
 
 impl Kind {
     /// Patent heuristics (claims, drawing sheets, flowcharts) apply.
     pub fn patent(self) -> bool {
-        self != Kind::Npl
+        matches!(self, Kind::Patent | Kind::Unknown)
     }
 
     /// NPL heuristics (headings, footnotes, stamps, syntax code) apply.
@@ -31,6 +34,7 @@ impl std::fmt::Display for Kind {
         f.write_str(match self {
             Kind::Patent => "patent",
             Kind::Npl => "non-patent literature",
+            Kind::Office => "office or party document",
             Kind::Unknown => "unknown",
         })
     }
@@ -44,6 +48,29 @@ fn xp_name(name: &str) -> bool {
             .trim_start_matches(['_', '-', ' '])
             .starts_with(|c: char| c.is_ascii_digit())
 }
+
+/// File-wrapper document types (the EPO Register's codes, in the file name) that hold patent
+/// text; any other type is an office or party document. Prefixes: `CLMS` covers
+/// `CLMSTRAN`, `CLMSABEX`, `CLMS-HWA`; `DESC` covers `DESCABEX`.
+const PATENT_TEXT: &[&str] = &[
+    "CLMS",
+    "DESC",
+    "DRAW",
+    "ABST",
+    "A1PAMPHLET",
+    "A2PAMPHLET",
+    "A3PAMPHLET",
+    "PAMPHLET",
+    "PRIODOC",
+    "PRIOTRAN",
+    "SPEC",
+    "EDREX",
+    "DREX",
+    "ODOCP",
+    "IGRAANNEX",
+    "IPERAMD",
+    "IPEA409ANNEX",
+];
 
 /// INID codes of a patent front page: `(11)`, `(21)`, `(54)` …
 const INID: &[&str] = &[
@@ -77,13 +104,28 @@ pub fn decide(filename: &str, page1: Option<&str>) -> (Kind, String) {
     if let Some(office) = lang::office_from_filename(filename) {
         return (Kind::Patent, format!("file name names office {office}"));
     }
-    // An EPO file-wrapper document: `17830981-2019-01-18-CLMS-Claims.pdf`.
+    // An EPO file-wrapper document: `17830981-2019-01-18-CLMS-Claims.pdf`. Its document
+    // type decides: patent text (claims, description, drawings, publications, texts for
+    // grant, priority and cited patent documents) or an office or party document, where
+    // the patent rules made claims of a communication's numbered points (owner).
     let digits = filename.bytes().take_while(u8::is_ascii_digit).count();
     if digits == 8 && filename[8..].starts_with(['-', '_', ' ']) {
-        return (
-            Kind::Patent,
-            "file name starts with an EP application number".into(),
-        );
+        let code = filename
+            .split(['-', '_', ' '])
+            .nth(4)
+            .unwrap_or("")
+            .to_ascii_uppercase();
+        return if PATENT_TEXT.iter().any(|t| code.starts_with(t)) {
+            (
+                Kind::Patent,
+                format!("file-wrapper document of type {code}: patent text"),
+            )
+        } else {
+            (
+                Kind::Office,
+                format!("file-wrapper document of type {code}"),
+            )
+        };
     }
     let Some(text) = page1 else {
         return (Kind::Unknown, "no page-1 text".into());
@@ -131,6 +173,24 @@ mod tests {
             decide("17830981-2019-01-18-CLMS-Claims.pdf", None).0,
             Kind::Patent
         );
+        assert_eq!(
+            decide(
+                "13817261-2020-06-25-EDREXFINAL-Text intended for grant.pdf",
+                None
+            )
+            .0,
+            Kind::Patent
+        );
+        // Office and party documents of a file wrapper (owner).
+        for name in [
+            "01959574-2004-05-11-2906-Annex to the communication.pdf",
+            "13817261-2016-05-31-1703-European search opinion.pdf",
+            "03700487-2014-06-10-RECEIPT-OLF-(Electronic) Receipt.pdf",
+            "19193791-2021-04-14-EXRE3-Reply to communication.pdf",
+            "01959574-2003-01-01-ODOCNPL-Cited document.pdf",
+        ] {
+            assert_eq!(decide(name, None).0, Kind::Office, "{name}");
+        }
     }
 
     #[test]

@@ -23,7 +23,9 @@ D=tests/derived/regress
 CUR=$D/current BASE=$D/baseline
 STAMP=$(date +%Y%m%d-%H%M%S)
 if [[ -d $CUR ]]; then mv "$CUR" "$D/current-$STAMP.TO_BE_DELETED"; fi
-PDFS=$D/pdfs-$STAMP.TO_BE_DELETED
+# While running a plain name (a *.TO_BE_DELETED folder may be deleted any time); renamed at
+# the end.
+PDFS=$D/pdfs-$STAMP
 mkdir -p "$CUR" "$PDFS"
 CLAIMS=tests/derived/claims.tsv
 total=0 changed=0 pages_all=0
@@ -61,10 +63,11 @@ while IFS= read -r f; do
     claims="  claims $got/$want$flag$gaps"
   fi
   printf '%-6s %4s pages %4s s  %s%s\n' "$status" "$pages" "$secs" "$rel" "$claims"
-  mv "$CUR/$key" "$PDFS/"   # the PDF itself is large; text outputs are compared
+  mv "$CUR/$key" "$PDFS/" 2>/dev/null || true   # the PDF itself is large; text outputs are compared
 done < <(find tests/corpus -name '*.pdf' ! -name '*.ORIG*' ! -path 'tests/corpus/charts/*' \
   ! -path 'tests/corpus/extended/*' | grep -- "${FILTER:-}" | sort)
 secs_all=$(( $(date +%s) - start_all ))
+mv "$PDFS" "$PDFS.TO_BE_DELETED" 2>/dev/null || true
 echo "files: $total, changed: $changed, pages: $pages_all, time: ${secs_all} s ($(( pages_all * 60 / (secs_all > 0 ? secs_all : 1) )) pages/min)"
 if [[ ${1:-} == --accept || ! -d $BASE ]]; then
   if [[ -d $BASE ]]; then mv "$BASE" "$D/baseline-$STAMP.TO_BE_DELETED"; fi
