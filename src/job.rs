@@ -607,15 +607,129 @@ pub fn file_log(
     out
 }
 
-/// Writes the per-file log, replacing an earlier one; best effort (a log never stops the
-/// work), a failure noted in the log file.
-fn write_file_log(state: &State, path: &Path, dirs: &Dirs, text: &str) {
+/// The per-file log's JSON form beside it (`X.okra.json`), for statistics over a batch.
+pub fn json_path(log: &Path) -> PathBuf {
+    log.with_extension("json")
+}
+
+/// The per-file log as JSON (ADR-0123): the facts of `file_log`, as fields; at the detail
+/// level each page too. `schema` counts changes to the fields.
+pub fn file_json(
+    path: &Path,
+    outcome: Option<&Outcome>,
+    failure: Option<(u32, &str)>,
+    times: Option<Times>,
+    level: LogLevel,
+) -> String {
+    use serde_json::{Value, json};
+    let stamp = |t: chrono::DateTime<chrono::Local>| t.to_rfc3339();
+    let name = |p: &Path| {
+        std::path::absolute(p)
+            .unwrap_or(p.to_path_buf())
+            .display()
+            .to_string()
+    };
+    let mut o = json!({
+        "schema": 1,
+        "okra": crate::version::LONG_VERSION,
+        "file": name(path),
+        "event": if failure.is_some() { "failed" } else { "done" },
+        "finished": stamp(chrono::Local::now()),
+    });
+    if let Some(t) = times {
+        o["detected"] = json!(stamp(t.detected));
+        o["started"] = json!(stamp(t.started));
+        o["processing_s"] = json!(t.work.as_secs_f64());
+        o["since_detected_s"] = json!(t.total.as_secs_f64());
+    }
+    if let Some((attempt, error)) = failure {
+        o["error"] = json!({"attempt": attempt, "of": MAX_ATTEMPTS, "message": error});
+    }
+    let texts = |t: &[PathBuf]| Value::from(t.iter().map(|p| name(p)).collect::<Vec<_>>());
+    match outcome {
+        Some(Outcome::Replaced {
+            backup,
+            output,
+            texts: t,
+            ..
+        }) => {
+            o["pdf"] = json!({"result": "text layer added", "output": name(output),
+                              "original": name(backup)});
+            o["text_files"] = texts(t);
+        }
+        Some(Outcome::TextOnly { texts: t, .. }) => {
+            o["pdf"] = json!({"result": "unchanged"});
+            o["text_files"] = texts(t);
+        }
+        Some(Outcome::SavedAside {
+            aside, texts: t, ..
+        }) => {
+            o["pdf"] = json!({"result": "saved aside (file open elsewhere)",
+                              "output": name(aside)});
+            o["text_files"] = texts(t);
+        }
+        Some(Outcome::SwappedIn { backup, from }) => {
+            o["pdf"] = json!({"result": "swapped in", "from": name(from),
+                              "original": name(backup)});
+        }
+        _ => {}
+    }
+    let summary = match outcome {
+        Some(
+            Outcome::Replaced { summary, .. }
+            | Outcome::TextOnly { summary, .. }
+            | Outcome::SavedAside { summary, .. },
+        ) => summary,
+        _ => return format!("{}\n", serde_json::to_string_pretty(&o).unwrap_or_default()),
+    };
+    let s = summary;
+    let f = &s.figures;
+    o["pages"] = json!({
+        "total": s.pages,
+        "ocr": s.ocr_pages,
+        "born_digital": s.born_digital_pages,
+        "text_over_image": s.overlay_pages,
+        "drawing_sheets": s.drawing_sheets,
+        "dithered": s.dithered_pages,
+        "line_numbers_not_text": s.reordered_pages,
+    });
+    o["kind"] = json!({"value": s.kind.to_string(), "evidence": s.kind_evidence});
+    o["language"] = json!({"value": s.language.lang.to_string(),
+                           "evidence": s.language.evidence});
+    o["other_languages"] = Value::from(
+        s.other_languages
+            .iter()
+            .map(|(p, l)| json!({"page": p, "language": l.to_string()}))
+            .collect::<Vec<_>>(),
+    );
+    o["flowcharts"] = json!(s.flowcharts);
+    o["text"] = json!({
+        "numbered_paragraphs": f.paragraphs,
+        "claim_sets": f.claim_sets,
+        "numbered_embodiments": f.embodiments,
+        "tables": f.tables,
+        "formulas": f.formulas,
+    });
+    if s.kind.patent() {
+        o["numbering"] = json!({"complete": s.numbering.is_empty(), "issues": s.numbering});
+    }
+    if level == LogLevel::Detail {
+        o["page_details"] = json!(s.details);
+    }
+    format!("{}\n", serde_json::to_string_pretty(&o).unwrap_or_default())
+}
+
+/// Writes the per-file log and its JSON form, replacing earlier ones; best effort (a log never
+/// stops the work), a failure noted in the log file.
+fn write_file_log(state: &State, path: &Path, dirs: &Dirs, text: &str, json: &str) {
     let target = log_path(path, dirs);
-    if let Err(e) = write_log_at(&target, text) {
-        state.note(&format!(
-            "  per-file log not written ({}): {e}\n",
-            target.display()
-        ));
+    for (target, body) in [(json_path(&target), json), (target, text)] {
+        if let Err(e) = write_log_at(&target, body) {
+            state.note(&format!(
+                "  per-file log not written ({}): {e}\n",
+                target.display()
+            ));
+        }
     }
 }
 
@@ -725,7 +839,8 @@ pub fn record(
             state.note(&report(path, Some(&outcome), None, times));
             if log.0 != LogLevel::Off {
                 let text = file_log(path, Some(&outcome), None, times, log.0);
-                write_file_log(state, path, log.1, &text);
+                let json = file_json(path, Some(&outcome), None, times, log.0);
+                write_file_log(state, path, log.1, &text, &json);
             }
             Ok(outcome)
         }
@@ -739,8 +854,10 @@ pub fn record(
             )?;
             state.note(&report(path, None, Some((attempts, &error)), times));
             if log.0 != LogLevel::Off {
-                let text = file_log(path, None, Some((attempts, &error)), times, log.0);
-                write_file_log(state, path, log.1, &text);
+                let failure = Some((attempts, error.as_str()));
+                let text = file_log(path, None, failure, times, log.0);
+                let json = file_json(path, None, failure, times, log.0);
+                write_file_log(state, path, log.1, &text, &json);
             }
             Ok(Outcome::Failed { error, attempts })
         }
@@ -1062,6 +1179,27 @@ fn existing_backup(path: &Path, hash: &str) -> Result<Option<PathBuf>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_file_has_a_json_log_too() {
+        let text = file_json(
+            Path::new("/tmp/X.pdf"),
+            None,
+            Some((2, "cannot read the PDF")),
+            None,
+            LogLevel::Summary,
+        );
+        let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(v["schema"], 1);
+        assert_eq!(v["event"], "failed");
+        assert_eq!(v["error"]["attempt"], 2);
+        assert_eq!(v["error"]["message"], "cannot read the PDF");
+        assert!(v.get("pages").is_none());
+        assert_eq!(
+            json_path(Path::new("LOGS/X.okra.log")),
+            Path::new("LOGS/X.okra.json")
+        );
+    }
 
     fn temp_dir(tag: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("okra-job-{tag}-{}", std::process::id()));

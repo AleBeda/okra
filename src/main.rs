@@ -86,8 +86,9 @@ struct Cli {
     /// Directory for the Markdown file [default: the input file's folder].
     #[arg(long, value_name = "DIR", help_heading = "Terminal UI options")]
     md_dir: Option<String>,
-    /// A log file per PDF, X.okra.log: `summary` (pages, language, counts, checks, outputs,
-    /// times) or `detail` (also each page: drawing sheets, charts, tables) [default: off].
+    /// A log file per PDF, X.okra.log, and the same as JSON, X.okra.json: `summary` (pages,
+    /// language, counts, checks, outputs, times) or `detail` (also each page: drawing sheets,
+    /// charts, tables) [default: off].
     #[arg(long, value_enum, help_heading = "Terminal UI options")]
     log: Option<job::LogLevel>,
     /// Directory for the per-file logs [default: LOGS].
@@ -176,7 +177,8 @@ enum Command {
         /// Directory for the Markdown file [default: the input file's folder].
         #[arg(long, value_name = "DIR")]
         md_dir: Option<String>,
-        /// A log file per PDF, X.okra.log: `summary` or `detail` [default: off].
+        /// A log file per PDF, X.okra.log (and X.okra.json): `summary` or `detail` [default:
+        /// off].
         #[arg(long, value_enum)]
         log: Option<job::LogLevel>,
         /// Directory for the per-file logs [default: LOGS].
@@ -250,7 +252,8 @@ enum Command {
         /// Directory for the Markdown file [default: the input file's folder].
         #[arg(long, value_name = "DIR")]
         md_dir: Option<String>,
-        /// A log file per PDF, X.okra.log: `summary` or `detail` [default: off].
+        /// A log file per PDF, X.okra.log (and X.okra.json): `summary` or `detail` [default:
+        /// off].
         #[arg(long, value_enum)]
         log: Option<job::LogLevel>,
         /// Directory for the per-file logs [default: LOGS].
@@ -1209,10 +1212,17 @@ fn process_to(
             started: started_at,
         };
         let text = job::file_log(input, Some(&outcome), None, Some(times), log.0);
+        let json = job::file_json(input, Some(&outcome), None, Some(times), log.0);
         let target = job::log_path(output, log.1);
-        job::write_log_at(&target, &text)
-            .with_context(|| format!("cannot write {}", target.display()))?;
-        bars.println(&format!("  log → {}", target.display()));
+        for (target, body) in [(job::json_path(&target), json), (target.clone(), text)] {
+            job::write_log_at(&target, &body)
+                .with_context(|| format!("cannot write {}", target.display()))?;
+        }
+        bars.println(&format!(
+            "  log → {} (and {})",
+            target.display(),
+            job::json_path(&target).display()
+        ));
     }
     Ok(())
 }

@@ -287,7 +287,7 @@ pub const KEYS: &[(Option<&str>, &str)] = &[
     ),
     (
         Some("g"),
-        "per-file log off / summary / detail: X.okra.log with counts, checks and (detail) each page",
+        "per-file log off / summary / detail: X.okra.log and X.okra.json with counts, checks and (detail) each page",
     ),
     (
         Some("P O T M G"),
