@@ -3,7 +3,7 @@
 A record of every heuristic tried for reading paragraph numbers, claim numbers and numbered
 embodiments in patent documents, in the order tried, with its measured effect and whether it was
 kept (owner, 2026-12-04). Compiled from the decision records (ADR-0006, ADR-0011, ADR-0019,
-ADR-0043, ADR-0058, ADR-0071, ADR-0072, ADR-0103, ADR-0108, ADR-0112, ADR-0113, ADR-0135) and PROGRESS. Keep
+ADR-0043, ADR-0058, ADR-0071, ADR-0072, ADR-0103, ADR-0108, ADR-0112, ADR-0113, ADR-0135, ADR-0136) and PROGRESS. Keep
 it up to date: add a row for every heuristic tried, kept or not.
 
 ## Scope and how effects were measured
@@ -79,6 +79,8 @@ it up to date: add a row for every heuristic tried, kept or not.
 | 53 | **Renumbering marks of marked-up amended claims**: the new number printed beside the struck-out old one read as one (`34.`, `1149.`, `64H.`); its prefix that continues the run is the claim | Four annotated claim sets (CLMS-HWA): 2 → 12 of 15, 4 → 11 of 11, 1 → 10 of 13; no other change over the fast regression | Kept |
 | 54 | **Struck word labels** (`{Revendieation4{[Revendication 18]`): the new label's number; a claim stuck behind a struck label inside the previous claim split off | A French letter's annex of amended claims (EP 23715825): 11 → 19 of 19 | Kept |
 | 55 | **A digit misread as a mark** (`1%.` for `11.`, in a dependent claim) and a stray underscore after the number (`21. _Herstellungsverfahren`) | The priority document's claims 11 and 21 | Kept |
+| 56 | **Marked-up amended claims as a sequential renumbering** (owner: claims are mostly deleted or merged, so new numbers run on and old ones only grow): every label's candidate new numbers (the last of a separated pair `6-3.`, any split of a glued one `1149.`), the numbering that explains the most claims chosen by dynamic programming | 22 annotated sets against their clean copies: 246 → 287 of 301 claims (82 → 95 %), none beyond the clean count; 3 of 287 unlike the clean claim, from an error in one clean copy | Kept |
+| 57 | … checking the old numbers' offset (never decreasing under deletions) | Struck digits misread (`42-10.` for 12 → 10): the old numbers would mislead; used only to tell that a set is marked up | Not used |
 
 ## Where the corpus stands
 
@@ -155,3 +157,4 @@ changes move them).
 | 53 | e505417 | `src/pipeline/patent/claims.rs:183` |
 | 54 | e505417 | `src/pipeline/patent/claims.rs:218`, `src/pipeline/txt.rs:1301` |
 | 55 | e505417 | `src/pipeline/patent/claims.rs:201`, `src/pipeline/patent/claims.rs:559` |
+| 56 | 6b9f530 | `src/pipeline/patent/claims.rs:193`, `src/pipeline/patent/claims.rs:243` |
