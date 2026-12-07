@@ -309,3 +309,4 @@
 - 2026-12-07: heuristics summaries `docs/SCAN_HEURISTICS.md` and `docs/KIND_HEURISTICS.md` (owner approved).
 - 2026-12-07: **0.13.0** released (owner): ADR-0127–0131.
 - 2026-12-07: **ADR-0132** written opinions (owner): garbled PCT form numbers after Form/Formblatt/Formulaire; office words in file names after the wrapper type; manual section on document kinds and file names. Owner to test with an English form-237 wrapper.
+- 2026-12-07: **ADR-0133** (owner's written opinion `WOISA-Written-opinion---Form-237_2.pdf`, kind unknown): canonical file names for every name rule; a form number on page 1 makes an office document. New wrappers EP 22741648, 25165666, 01989669 checked (claims only in patent text); next `regress_ext.sh --new` adds them.

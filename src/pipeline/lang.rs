@@ -132,6 +132,8 @@ pub fn office_language(office: &str) -> Option<Lang> {
 /// Office from the file name: the leading letters of `US_9977536_B2.pdf`,
 /// `EP3614251A1.pdf`, `WO2015020283A1.pdf`. EPO file-wrapper names (`17830981-…`) have none.
 pub fn office_from_filename(name: &str) -> Option<&'static str> {
+    // In the canonical form all name rules read (`US-9977536-B2.PDF` as `us 9977536 b2`).
+    let name = &crate::pipeline::kind::canonical_name(name);
     let letters: String = name.chars().take_while(char::is_ascii_alphabetic).collect();
     let rest = &name[letters.len()..];
     let next_ok =

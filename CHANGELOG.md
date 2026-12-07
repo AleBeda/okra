@@ -4,6 +4,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 ### Fixed
+- A document whose name doesn't say what it is but whose first page carries an office form number (`Form PCT/ISA/237`) is read as an office document, not as patent text. In file names, spaces, hyphens and underscores count as the same separator and capitals don't matter.
 - PCT written opinions and other PCT forms are no longer read as patent text: their form number is recognised also when OCR garbles it at its small size (`Formblatt PCTASA/237`), in English, German and French, and a file name that says what the document is (`WO2014161234_WOISA.pdf`, `… written opinion …`) makes it an office document.
 
 ### Changed

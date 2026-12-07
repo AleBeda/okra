@@ -926,3 +926,9 @@ Step 2 of the drawing work (ADR-0041). Pure Rust, no model (a multimodal model i
 - **Order in the text pass:** form pages are set aside before the claims-heading exception of office documents (ADR-0127), so a form page's `Claims` line can't bring the claim rules back.
 - **Manual:** a section on how okra decides what a file is, and that renaming a file can change it (owner).
 - **Measured:** fast regression unchanged (191 files); the German written opinion renamed as Patentscope names it: office document, `PCT/ISA/237` found on both pages.
+
+## ADR-0133 — File names read in one canonical form; a form number on page 1 makes an office document · Accepted · 2026-12-07 (owner)
+- **Owner's case:** `WOISA-Written-opinion---Form-237_2.pdf` was logged `kind unknown (0 INID codes, 0 non-patent words on page 1)`: no office code and number at the start, no INID codes, so the patent rules ran (an unknown document is treated as patent text, ADR-0071), and 0.13.0 missed the garbled form foot (ADR-0132).
+- **Canonical file name** (owner): every rule that reads the name (XP number, file-wrapper type, office words and phrases, the office code at the start, which also feeds the language decision and the page size) reads it lower-cased, without its extension, with any run of spaces, hyphens and underscores as one space. `Written-opinion` is now `written opinion`; names in two spellings decide alike (test).
+- **A form number on page 1** (`forms::form_number` over page 1's text), when the name and INID codes leave the kind open, makes the document an office document: `Form-237_2.pdf` (a name that says nothing) is one by `PCT/ISA/237 on page 1`. Before, form numbers set aside only their own pages.
+- **Measured:** fast regression unchanged (191 files); the English written opinion of EP 22741648 under the owner's name and two variants: office documents; the wrappers EP 22741648, 25165666 and 01989669 (137 documents): claims only in patent text.

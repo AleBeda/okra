@@ -40,13 +40,32 @@ impl std::fmt::Display for Kind {
     }
 }
 
-/// The EPO's XP number as a file name (`XP_81787270.pdf`, `XP-002464573.pdf`).
+/// A file name in the one form every name rule reads (owner): lower case, without its
+/// extension, any run of spaces, hyphens and underscores one space, so that
+/// `WOISA-Written-opinion---Form-237_2.pdf` and `woisa written opinion form 237 2.pdf` are
+/// decided alike.
+pub fn canonical_name(name: &str) -> String {
+    let stem = match name.rfind('.') {
+        Some(i)
+            if name[i + 1..].len() <= 4
+                && name[i + 1..].chars().all(|c| c.is_ascii_alphanumeric()) =>
+        {
+            &name[..i]
+        }
+        _ => name,
+    };
+    stem.to_lowercase()
+        .split([' ', '-', '_'])
+        .filter(|w| !w.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The EPO's XP number as a file name (`xp 81787270`, `xp002464573`, canonical).
 fn xp_name(name: &str) -> bool {
     let n = name.trim_start_matches(|c: char| !c.is_ascii_alphanumeric());
-    n.get(..2).is_some_and(|p| p.eq_ignore_ascii_case("XP"))
-        && n[2..]
-            .trim_start_matches(['_', '-', ' '])
-            .starts_with(|c: char| c.is_ascii_digit())
+    n.strip_prefix("xp")
+        .is_some_and(|rest| rest.trim_start().starts_with(|c: char| c.is_ascii_digit()))
 }
 
 /// File-wrapper document types (the EPO Register's codes, in the file name) that hold patent
@@ -74,13 +93,8 @@ const PATENT_TEXT: &[&str] = &[
 
 /// Words in a file name that name an office document (`WOISA`, WIPO's written opinion).
 const OFFICE_WORDS: &[&str] = &["woisa", "wosa", "isr", "iprp", "iper", "isa237", "ipea409"];
-/// Phrases in a file name that name one.
-const OFFICE_PHRASES: &[&str] = &[
-    "written opinion",
-    "search report",
-    "written_opinion",
-    "search_report",
-];
+/// Phrases in a file name that name one, its words separated by anything (`Written-opinion`).
+const OFFICE_PHRASES: &[&str] = &["written opinion", "search report"];
 
 /// INID codes of a patent front page: `(11)`, `(21)`, `(54)` …
 const INID: &[&str] = &[
@@ -108,6 +122,8 @@ const NPL_WORDS: &[&str] = &[
 /// patent office (`EP…`, `WO…`); otherwise page 1's text: three or more INID codes make a
 /// patent, three or more NPL words (and fewer than two INID codes) non-patent literature.
 pub fn decide(filename: &str, page1: Option<&str>) -> (Kind, String) {
+    let name = canonical_name(filename);
+    let filename = name.as_str();
     if xp_name(filename) {
         return (Kind::Npl, "file name is an XP number".into());
     }
@@ -116,9 +132,9 @@ pub fn decide(filename: &str, page1: Option<&str>) -> (Kind, String) {
     // grant, priority and cited patent documents) or an office or party document, where
     // the patent rules made claims of a communication's numbered points (owner).
     let digits = filename.bytes().take_while(u8::is_ascii_digit).count();
-    if digits == 8 && filename[8..].starts_with(['-', '_', ' ']) {
+    if digits == 8 && filename[8..].starts_with(' ') {
         let code = filename
-            .split(['-', '_', ' '])
+            .split(' ')
             .nth(4)
             .unwrap_or("")
             .to_ascii_uppercase();
@@ -138,12 +154,15 @@ pub fn decide(filename: &str, page1: Option<&str>) -> (Kind, String) {
     // `…-CLMSABEX-Amended claims filed after receipt of (European) search report`): a name
     // that says the document is an office one, though it starts with a patent number
     // (`WO2014161234_WOISA.pdf`, as WIPO's Patentscope names a written opinion; owner).
-    let lower = filename.to_lowercase();
-    let words: Vec<&str> = lower.split(|c: char| !c.is_ascii_alphanumeric()).collect();
+    let words: Vec<&str> = filename
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    let spaced = words.join(" ");
     if let Some(w) = OFFICE_WORDS
         .iter()
         .find(|w| words.contains(w))
-        .or_else(|| OFFICE_PHRASES.iter().find(|p| lower.contains(*p)))
+        .or_else(|| OFFICE_PHRASES.iter().find(|p| spaced.contains(*p)))
     {
         return (Kind::Office, format!("file name says `{w}`"));
     }
@@ -165,6 +184,11 @@ pub fn decide(filename: &str, page1: Option<&str>) -> (Kind, String) {
         .find(|w| lower.contains(*w));
     if inid >= 3 {
         (Kind::Patent, format!("{inid} INID codes on page 1"))
+    } else if let Some(form) = crate::pipeline::patent::forms::form_number(text.split_whitespace())
+    {
+        // An office form number on page 1 (`Form PCT/ISA/237`): a form or communication,
+        // whatever the file is called (`WOISA-Written-opinion---Form-237_2.pdf`, owner).
+        (Kind::Office, format!("{form} on page 1"))
     } else if inid < 2 && (stamp || strong.is_some()) {
         let why = if stamp {
             "the EPO's XP stamp"
@@ -210,6 +234,42 @@ mod tests {
             Kind::Office
         );
         assert_eq!(decide("WO2014161234A1.pdf", None).0, Kind::Patent);
+        // Spaces, hyphens and underscores are one separator, case doesn't matter (owner).
+        for (a, b) in [
+            (
+                "17830981-2019-01-18-CLMS-Claims.pdf",
+                "17830981_2019_01_18_clms claims.PDF",
+            ),
+            (
+                "17830981-2019-01-18-1224-Invitation.pdf",
+                "17830981 2019 01 18 1224 invitation.pdf",
+            ),
+            ("XP-002464573.pdf", "xp_002464573.PDF"),
+            ("WO2014161234_WOISA.pdf", "wo2014161234 - woisa.pdf"),
+            (
+                "Written-opinion---Form-237_2.pdf",
+                "WRITTEN_OPINION form 237 2.pdf",
+            ),
+            ("EP0000655B1.pdf", "ep0000655b1.PDF"),
+        ] {
+            assert_eq!(decide(a, None), decide(b, None), "{a} / {b}");
+        }
+        assert_eq!(
+            decide("WOISA-Written-opinion---Form-237_2.pdf", None).0,
+            Kind::Office
+        );
+        assert_eq!(
+            decide("Written-opinion---Form-237_2.pdf", None).0,
+            Kind::Office
+        );
+        assert_eq!(
+            decide(
+                "scan_2.pdf",
+                Some("Box No. V Reasoned statement\nForm PCT/ISA/237 (Box No. V) (January 2022)")
+            )
+            .0,
+            Kind::Office
+        );
         assert_eq!(
             decide("13817261-2017-01-02-CLMSABEX-Amended claims filed after receipt of (European) search report.pdf", None).0,
             Kind::Patent

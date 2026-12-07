@@ -146,17 +146,17 @@ Two text files can be written for each PDF; in the settings, `t` and `m` switch 
 - **`X.txt`**: plain text in reading order, with `[[markers]]` for printed pages and columns, claims, embodiments, drawing sheets, tables and formulas. The first line says what the file is and how to read its markers.
 - **`X.md`**: the same as Markdown: headings, tables and code formatted, the markers in backticks. Easier to read in an editor and well suited to AI tools.
 
-**Patent text and other documents: the file name matters.** okra's patent rules (claims and the claim tree, paragraph-number repairs, embodiments, drawing sheets, the numbering check) apply only to patent text. Applied to a letter or a search report, they would make claims of its numbered points. okra decides what a file is mainly from its **name**, then from its first page:
+**Patent text and other documents: the file name matters.** okra's patent rules (claims and the claim tree, paragraph-number repairs, embodiments, drawing sheets, the numbering check) apply only to patent text. Applied to a letter or a search report, they would make claims of its numbered points. okra decides what a file is mainly from its **name**, then from its first page. In the name, spaces, hyphens and underscores count as the same separator and capitals don't matter (`Written-opinion`, `written_opinion` and `WRITTEN OPINION` are read alike):
 
 - an EPO XP number (`XP002712345.pdf`) is non-patent literature;
 - a document of an EPO file wrapper, named as the European Patent Register downloads it (`17830981-2019-01-18-CLMS-Claims.pdf`: application number, date, document type), is decided by its type: claims, description, drawings, abstract, publications, texts for grant, priority and cited patent documents are patent text; any other type (communications, opinions, search reports, replies, forms, receipts) is an *office or party document*, read as plain text. A reply that contains a set of claims under a claims heading keeps its claims;
-- a name that says it is an office document (`WOISA`, `ISR`, `IPRP`, `written opinion`, `search report`: `WO2014161234_WOISA.pdf`) is one;
+- a name that says it is an office document (`WOISA`, `ISR`, `IPRP`, `written opinion`, `search report`: `WO2014161234_WOISA.pdf`, `WOISA-Written-opinion---Form-237.pdf`) is one;
 - a name that starts with a patent office's code and a number (`EP0000655B1.pdf`, `WO2014161234.pdf`, `US8676707.pdf`) is a patent publication;
-- otherwise the first page decides: INID codes (`(11)`, `(21)`, `(54)` …) make a patent, a DOI or ISSN an article.
+- otherwise the first page decides: INID codes (`(11)`, `(21)`, `(54)` …) make a patent, an office form number (`Form PCT/ISA/237`) an office document, a DOI or ISSN an article. A file that none of this decides is treated as patent text.
 
 Within any document, a page that carries an office form number (`EPO Form 2906`, `Formblatt 1038`, `Formulaire PCT/ISA/237`, `PTO/SB/08`; in documents not taken for patent text also one printed sideways in the margin) is an office page and is read as plain text.
 
-So **keep the names as downloaded**. Renaming a written opinion `WO2014161234.pdf` makes it a patent publication by its name, and only its form numbers keep okra from looking for claims in it; renaming a file-wrapper document loses its type. The per-file log says how each file was decided (`kind  office or party document (file-wrapper document of type 1224)`).
+So **keep the names as downloaded**. Renaming a written opinion `WO2014161234.pdf` makes it a patent publication by its name, and only the form numbers on its pages keep okra from looking for claims in them; renaming a file-wrapper document loses its type. The per-file log says how each file was decided (`kind  office or party document (file-wrapper document of type 1224)`).
 
 **Embodiments.** Where a description numbers its embodiments explicitly (`Embodiment 1`, `第2実施形態`, `实施例3`, `실시예 4`: typical of Asian applicants), `[[embodiment N]]` marks the one place where embodiment N is explained in detail: its headline if it has one (Japanese publications head each embodiment), else its first mention after the list of drawings. Mentions elsewhere (the list of drawings, "as in Embodiment 1") are not marked, so searching for `[[embodiment 2]]` finds that spot alone.
 
