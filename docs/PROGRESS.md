@@ -1,7 +1,7 @@
 # Progress
 
 **Current phase:** 9 — Hardening and non-patent literature (0.7.0 released 2026-11-30). Public since 2026-11-29 (github.com/AleBeda/okra); 0.5.0 released.
-**Next step:** (2026-12-07) owner's `okra compare` decisions (ask where they are) → errors by cause; then the line-level re-read as planned in the last entry; later extreme noise, SMILES (owner's decision on model cost), the 14 claims still missing in annotated sets.
+**Next step:** (2026-12-07) no second reading on front pages (owner's reviews: all of fast's wins there), measure; then the line-level re-read as planned; later extreme noise, SMILES (owner's decision on model cost), the 14 claims still missing in annotated sets.
 
 ## Phase checklist
 - [x] 0. Scaffold (repo, docs, CI, version/build-time)
@@ -316,3 +316,4 @@
 - 2026-12-07: **0.13.1** released (owner): ADR-0132–0136.
 - 2026-12-07: extended regression `--new`: 224 documents of six new wrappers (EP 22741648, 25165666, 01989669, 25759279, 23715825, 23715853) added to the baseline, 46 held out; corpus 1,443 documents. CI: the macOS check was cancelled four times today without a runner (queued 15 min while the release's macOS bundle held the runner), not by pushes; re-run.
 - 2026-12-07: **plan for the line-level re-read** (next session, fresh quota): (1) low-confidence lines on pages that pass the page check, from Tesseract's word confidences; (2) crop each and run PaddleOCR's recognition alone (new in the pool, which reads whole pages today); (3) keep the more plausible reading and rebuild the line's word boxes so the PDF text layer still matches the scan (the delicate part); (4) a "local damage" variant in the degradation series (a scratch or blotch over a few lines), the fast and extended regressions, time in `accurate`. Owner meanwhile: `okra compare` reviews (fast vs accurate on old scans; okra vs Espacenet text layers with `--errors`); decisions files under tests/corpus/.
+- 2026-12-07: owner's `okra compare` reviews, fast vs accurate (tests/corpus/reviews/okra_compare_00{1,2,3}): US 3,551,724 A and FR 2,456,304 A1 — accurate better 26, fast better 9, both wrong 6, both imperfect 2; GB 1,564,937 A no differences. All of fast's wins and all "both" cases are on the front page: PaddleOCR drops or reorders INID codes (`(11)`, `[22] Filed`, `A1`, `(Int. Cl.)`) and reshuffles the citation table; on body pages accurate won every time. Fix to try first: no second reading for a front page (INID codes on it), measured on these two and the extended corpus.
