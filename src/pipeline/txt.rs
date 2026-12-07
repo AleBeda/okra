@@ -543,7 +543,11 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                 let body = sizes.get(sizes.len() / 2).copied().unwrap_or(0.0);
                 let regions = formulas::regions(&blocks);
                 // Code regions, and each code line's text indented over its whole region.
-                let code_region = code::regions(&blocks, npl, mono_code);
+                // None in an office or party document: a search opinion quotes the prior art
+                // in Courier, which is no program code (owner), and an OCR'd letterhead's
+                // `Paten,%{` no syntax.
+                let office = opts.kind == Kind::Office;
+                let code_region = code::regions(&blocks, npl && !office, mono_code && !office);
                 let mut code_lines: std::collections::HashMap<(usize, usize), String> =
                     Default::default();
                 {

@@ -92,7 +92,9 @@ const PATENT_TEXT: &[&str] = &[
 ];
 
 /// Words in a file name that name an office document (`WOISA`, WIPO's written opinion).
-const OFFICE_WORDS: &[&str] = &["woisa", "wosa", "isr", "iprp", "iper", "isa237", "ipea409"];
+const OFFICE_WORDS: &[&str] = &[
+    "woisa", "wosa", "isr", "iprp", "iper", "isa237", "ipea409", "esop", "esr",
+];
 /// Phrases in a file name that name one, its words separated by anything (`Written-opinion`).
 const OFFICE_PHRASES: &[&str] = &["written opinion", "search report"];
 
@@ -234,6 +236,8 @@ mod tests {
             Kind::Office
         );
         assert_eq!(decide("WO2014161234A1.pdf", None).0, Kind::Patent);
+        assert_eq!(decide("ESOP-Written-opinion_2.pdf", None).0, Kind::Office);
+        assert_eq!(decide("EP3614251_ESOP.pdf", None).0, Kind::Office);
         // Spaces, hyphens and underscores are one separator, case doesn't matter (owner).
         for (a, b) in [
             (

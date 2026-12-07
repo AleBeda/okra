@@ -3,7 +3,7 @@
 A record of every heuristic tried for deciding which documents and pages get okra's patent rules —
 claims and the claim tree, paragraph-label repairs, embodiments, drawing sheets, the numbering
 check — in the order tried, with its measured effect and whether it was kept (owner, 2026-12-07).
-Compiled from the decision records (ADR-0071, ADR-0127, ADR-0128, ADR-0129, ADR-0131, ADR-0132) and PROGRESS.
+Compiled from the decision records (ADR-0071, ADR-0127, ADR-0128, ADR-0129, ADR-0131, ADR-0132, ADR-0133) and PROGRESS.
 Keep it up to date: add a row for every heuristic tried, kept or not.
 
 ## Scope and how effects were measured
@@ -31,6 +31,8 @@ Keep it up to date: add a row for every heuristic tried, kept or not.
 | 9 | **PCT form numbers OCR garbled at their small size**, after `Form`/`Formblatt`/`Formulaire`: slashes lost or misread (`PCTASA/237`), a space before the number | A German written opinion's foot (EP 14716780) found on both pages; no change over the fast regression | Kept |
 | 10 | **Words in the file name that say what the document is** (`WOISA`, `ISR`, `IPRP`, `written opinion`, `search report`), before the office code at its start | `WO2014161234_WOISA.pdf` (Patentscope's naming) an office document, though named after a WO number (owner) | Kept, after #11 |
 | 11 | … before the file-wrapper document type | `…-CLMSABEX-Amended claims filed after receipt of (European) search report.pdf` lost its 37 claims | Fixed: the wrapper type decides first |
+| 12 | **One canonical file name for every name rule** (owner): lower case, no extension, spaces, hyphens and underscores one separator | `Written-opinion---Form-237` read as `written opinion form 237`; names in two spellings decide alike | Kept |
+| 13 | **A form number on page 1 makes an office document** when the name and INID codes leave the kind open | The owner's `WOISA-Written-opinion---Form-237_2.pdf` had been `unknown`, so read as patent text; `Form-237_2.pdf` now an office document by `PCT/ISA/237 on page 1` | Kept |
 
 ## Where it stands
 
@@ -56,3 +58,5 @@ changes move them).
 | 9 | d9bea2f | `src/pipeline/patent/forms.rs:98` |
 | 10 | d9bea2f | `src/pipeline/kind.rs:76` |
 | 11 | d9bea2f | `src/pipeline/kind.rs:119` (the wrapper type decides before #10) |
+| 12 | 496bb71 | `src/pipeline/kind.rs:47` |
+| 13 | 496bb71 | `src/pipeline/kind.rs:187` |
