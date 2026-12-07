@@ -399,12 +399,17 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
     // turned on the sheet passes for a text page) when OSD is sure it is turned
     // (US8676707 sheets 24, 27: 270° at confidence 4–5).
     let upright = layout::analyze(&text);
+    // Also a page read as mostly garbage that passes for a text page: a sideways circuit
+    // diagram's labels read as many short lines (WO 79/00318: dozens of diagram sheets read
+    // as text pages, OSD sure they are turned; layout-model trial, ADR-0128).
+    let garbage =
+        upright.evidence.text_page && ocr::reread::plausibility(&text) < ocr::reread::GARBAGE;
     let sure_sideways = osd.is_some_and(|o| (o.2 == 90 || o.2 == 270) && o.3 >= OSD_SURE)
-        && upright.drawing.is_some();
+        && (upright.drawing.is_some() || garbage);
     if kind == PageKind::Scan
         && plan.kind.patent()
         && ((osd.is_none_or(|o| o.2 == 90 || o.2 == 270 || o.3 < OSD_SURE)
-            && !upright.evidence.text_page)
+            && (!upright.evidence.text_page || garbage))
             || sure_sideways)
     {
         let base = real_words(&text);
@@ -428,10 +433,20 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         let labels = |t: &PageText| layout::analyze(t).drawing.map_or(0, |d| d.figures.len());
         // When OSD is sure, a turn that reads more words with a figure label line (`FIG.
         // 24` over a sideways screenshot, which reads as a text page: no sheet, no labels).
+        // A page read as garbage upright: a turn that reads plainly more plausible text (a
+        // sideways circuit diagram, its label `FIG. 1` read `FIG. |.`: WO 79/00318).
+        let clearer = |t: &PageText| {
+            let (before, after) = (
+                ocr::reread::plausibility(&text),
+                ocr::reread::plausibility(t),
+            );
+            garbage && after >= 0.6 && after >= before + 0.15
+        };
         if let Some((turn, img, t, n)) = best
             && n >= 3
             && ((2 * n >= 3 * base.max(1) && labels(&t) > labels(&text))
-                || (sure_sideways && n > base && layout::analyze(&t).evidence.figure_line))
+                || (sure_sideways && n > base && layout::analyze(&t).evidence.figure_line)
+                || (n > base && clearer(&t)))
         {
             (image, text, rotated) = (img, t, turn);
         }

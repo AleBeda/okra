@@ -53,12 +53,17 @@ pub struct Counts {
     pub both: usize,
     pub unsure: usize,
     pub bad_snippet: usize,
+    /// Owner (2026-12-07): the preferred side imperfect (`first_better`, counted in
+    /// `first`), and both acceptable but imperfect (decided, neither wrong).
+    pub first_imperfect: usize,
+    pub second_imperfect: usize,
+    pub both_imperfect: usize,
 }
 
 impl Counts {
     /// Decided (can't tell left out).
     pub fn decided(&self) -> usize {
-        self.first + self.second + self.both
+        self.first + self.second + self.both + self.both_imperfect
     }
     pub fn first_wrong(&self) -> usize {
         self.second + self.both
@@ -119,6 +124,15 @@ pub fn load(path: &std::path::Path, c: &Comparison) -> Result<Review> {
             "second" => c.second += 1,
             "both_wrong" => c.both += 1,
             "bad_snippet" => c.bad_snippet += 1,
+            "first_better" => {
+                c.first += 1;
+                c.first_imperfect += 1
+            }
+            "second_better" => {
+                c.second += 1;
+                c.second_imperfect += 1
+            }
+            "both_imperfect" => c.both_imperfect += 1,
             _ => c.unsure += 1,
         };
         slot(&mut counts);
@@ -205,8 +219,11 @@ fn recheck(decisions: &[Decision], first: &[super::align::Token]) -> Recheck {
             r.not_found += 1;
             continue;
         };
-        let judged_wrong = matches!(d.verdict.as_str(), "second" | "both_wrong");
-        let judged_right = d.verdict == "first";
+        let judged_wrong = matches!(
+            d.verdict.as_str(),
+            "second" | "both_wrong" | "second_better"
+        );
+        let judged_right = matches!(d.verdict.as_str(), "first" | "first_better");
         if now == old {
             if judged_wrong {
                 r.still_wrong += 1;
@@ -215,7 +232,7 @@ fn recheck(decisions: &[Decision], first: &[super::align::Token]) -> Recheck {
             }
         } else if judged_right {
             r.broken += 1;
-        } else if d.verdict == "second" && now == right {
+        } else if matches!(d.verdict.as_str(), "second" | "second_better") && now == right {
             r.fixed += 1;
         } else {
             r.changed += 1;
@@ -325,10 +342,11 @@ fn by_pattern(
         }
         let e = per.entry(pattern(al, d)).or_default();
         match v.as_str() {
-            "first" => e.first += 1,
-            "second" => e.second += 1,
+            "first" | "first_better" => e.first += 1,
+            "second" | "second_better" => e.second += 1,
             "both_wrong" => e.both += 1,
             "bad_snippet" => e.bad_snippet += 1,
+            "both_imperfect" => e.both_imperfect += 1,
             _ => e.unsure += 1,
         }
     }
@@ -495,6 +513,7 @@ mod tests {
             both: 0,
             unsure: 0,
             bad_snippet: 0,
+            ..Default::default()
         };
         let by_kind = vec![(Kind::Character, c(8, 2), 100), (Kind::Word, c(2, 8), 20)];
         let e = estimate(&by_kind, c(10, 10), Counts::first_wrong, 120);

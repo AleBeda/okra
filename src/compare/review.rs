@@ -545,6 +545,8 @@ button { font:inherit; padding:8px 14px; border-radius:8px; border:1px solid var
   background:var(--surface-1); color:var(--text-primary); cursor:pointer; }
 button:hover { border-color: var(--text-secondary); }
 button.on { outline: 2px solid var(--series-1); }
+#note { width:100%; box-sizing:border-box; margin-top:10px; font:inherit; font-size:13px; padding:6px 8px;
+  border-radius:8px; border:1px solid var(--grid); background:var(--surface-1); color:var(--text-primary); }
 kbd { font-family: ui-monospace, Menlo, monospace; font-size:12px; color:var(--text-secondary); margin-right:6px; }
 .tally { display:grid; grid-template-columns:repeat(5,1fr); gap:10px; margin-top:20px; }
 .t { background:var(--surface-2); border-radius:8px; padding:10px 12px; }
@@ -571,6 +573,12 @@ kbd { font-family: ui-monospace, Menlo, monospace; font-size:12px; color:var(--t
     <button data-v="4"><kbd>4</kbd>snippet missing or not useful</button>
     <button id="back"><kbd>←</kbd>back</button>
   </div>
+  <div class="buttons">
+    <button data-v="5"><kbd>5</kbd>first better, imperfect</button>
+    <button data-v="6"><kbd>6</kbd>second better, imperfect</button>
+    <button data-v="7"><kbd>7</kbd>both acceptable, imperfect</button>
+  </div>
+  <textarea id="note" rows="2" placeholder="Comment on this difference (optional; c to type, Esc to leave)"></textarea>
 </div>
 <div class="tally">
   <div class="t"><div class="v" id="c1">0</div><div class="l">first right</div></div>
@@ -578,6 +586,9 @@ kbd { font-family: ui-monospace, Menlo, monospace; font-size:12px; color:var(--t
   <div class="t"><div class="v" id="c3">0</div><div class="l">both wrong</div></div>
   <div class="t"><div class="v" id="c0">0</div><div class="l">can't tell</div></div>
   <div class="t"><div class="v" id="c4">0</div><div class="l">snippet not useful</div></div>
+  <div class="t"><div class="v" id="c5">0</div><div class="l">first better, imperfect</div></div>
+  <div class="t"><div class="v" id="c6">0</div><div class="l">second better, imperfect</div></div>
+  <div class="t"><div class="v" id="c7">0</div><div class="l">both imperfect</div></div>
 </div>
 <div class="est" id="est"></div>
 <div class="foot"><button id="save">Save decisions (JSON)</button>
@@ -588,6 +599,8 @@ kbd { font-family: ui-monospace, Menlo, monospace; font-size:12px; color:var(--t
 const ITEMS = %ITEMS%;
 const KEY = %ID%, TOTAL = %TOTAL%, PRINT = %PRINT%, DOWNLOAD = %DOWNLOAD%;
 let dec = {}; try { dec = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) {}
+// Comments per difference (owner: a hint for whoever fixes it).
+let notes = {}; try { notes = JSON.parse(localStorage.getItem(KEY + ":notes") || "{}"); } catch (e) {}
 let at = ITEMS.findIndex(it => !(it.n in dec)); if (at < 0) at = 0;
 const $ = id => document.getElementById(id);
 function esc(s) { return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
@@ -628,15 +641,19 @@ function show() {
   const k = keep(it.a[1] || "", it.b[1] || "") || [null, null];
   $("ra").innerHTML = reading(it.a, k[0]); $("rb").innerHTML = reading(it.b, k[1]);
   document.querySelectorAll("button[data-v]").forEach(b => b.classList.toggle("on", dec[it.n] === b.dataset.v));
+  $("note").value = notes[it.n] || "";
   tally();
 }
 function tally() {
-  const c = {"0":0,"1":0,"2":0,"3":0,"4":0}; for (const k in dec) c[dec[k]]++;
-  for (const v of ["0","1","2","3","4"]) $("c"+v).textContent = c[v];
+  const c = {"0":0,"1":0,"2":0,"3":0,"4":0,"5":0,"6":0,"7":0}; for (const k in dec) c[dec[k]]++;
+  for (const v of ["0","1","2","3","4","5","6","7"]) $("c"+v).textContent = c[v];
   // Weighted: each sample stands for its pattern; the interval uses the effective number
   // of samples (Kish), so a few samples standing for many differences count as a few.
+  // `first better, imperfect` counts the second as wrong, and the other way round; `both
+  // imperfect` is decided, neither counted wrong.
   const W = {"1":0,"2":0,"3":0}; const ws = [];
-  for (const it of ITEMS) { const v = dec[it.n]; if (v === "1" || v === "2" || v === "3") { W[v] += it.w; ws.push(it.w); } }
+  const as = {"1":"1","2":"2","3":"3","5":"1","6":"2","7":null};
+  for (const it of ITEMS) { const v = dec[it.n]; if (v in as) { if (as[v]) W[as[v]] += it.w; ws.push(it.w); } }
   const wsum = ws.reduce((a, b) => a + b, 0), wsq = ws.reduce((a, b) => a + b*b, 0);
   const neff = wsq > 0 ? wsum * wsum / wsq : 0;
   const n = c["1"] + c["2"] + c["3"];
@@ -655,17 +672,24 @@ function decide(v) { if (!ITEMS.length) return; dec[ITEMS[at].n] = v; localStora
   if (at < ITEMS.length - 1) at++; show(); }
 document.querySelectorAll("button[data-v]").forEach(b => b.onclick = () => decide(b.dataset.v));
 $("back").onclick = () => { if (at > 0) at--; show(); };
-document.addEventListener("keydown", e => { if (["0","1","2","3","4"].includes(e.key)) decide(e.key);
+$("note").oninput = () => { const n = ITEMS[at].n, v = $("note").value.trim();
+  if (v) notes[n] = v; else delete notes[n]; localStorage.setItem(KEY + ":notes", JSON.stringify(notes)); };
+document.addEventListener("keydown", e => {
+  if (e.target === $("note")) { if (e.key === "Escape") $("note").blur(); return; }
+  if (e.key === "c") { e.preventDefault(); $("note").focus(); return; }
+  if (["0","1","2","3","4","5","6","7"].includes(e.key)) decide(e.key);
   else if (e.key === "ArrowLeft" || e.key === "Backspace") { if (at > 0) at--; show(); }
   else if (e.key === "ArrowRight") { if (at < ITEMS.length - 1) at++; show(); } });
-const NAMES = {"0":"cant_tell","1":"first","2":"second","3":"both_wrong","4":"bad_snippet"};
+const NAMES = {"0":"cant_tell","1":"first","2":"second","3":"both_wrong","4":"bad_snippet",
+  "5":"first_better","6":"second_better","7":"both_imperfect"};
 $("save").onclick = () => {
   const byN = {}; for (const it of ITEMS) byN[it.n] = it;
   // Readings and context too: they identify the spot in a later comparison (another okra
   // version), where difference numbers have moved.
   const out = { first: %FIRSTJS%, second: %SECONDJS%, fingerprint: PRINT, differences: TOTAL,
     decisions: Object.keys(dec).map(n => ({ difference: +n, kind: byN[n] && byN[n].kind, verdict: NAMES[dec[n]],
-      page: byN[n] && byN[n].page, first_reading: byN[n] && byN[n].a, second_reading: byN[n] && byN[n].b })) };
+      page: byN[n] && byN[n].page, first_reading: byN[n] && byN[n].a, second_reading: byN[n] && byN[n].b,
+      comment: notes[n] || undefined })) };
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], {type:"application/json"}));
   a.download = DOWNLOAD; a.click(); };
 $("load").onclick = () => $("file").click();
@@ -673,8 +697,11 @@ $("file").onchange = e => { const f = e.target.files[0]; if (!f) return; f.text(
   let j; try { j = JSON.parse(t); } catch (err) { alert("Not a decisions file."); return; }
   if (j.fingerprint !== PRINT && !confirm("These decisions were saved for another comparison (other texts or another okra version). Load them anyway?")) return;
   const codes = {}; for (const k in NAMES) codes[NAMES[k]] = k;
-  for (const d of j.decisions || []) if (codes[d.verdict] !== undefined) dec[d.difference] = codes[d.verdict];
-  localStorage.setItem(KEY, JSON.stringify(dec));
+  for (const d of j.decisions || []) {
+    if (codes[d.verdict] !== undefined) dec[d.difference] = codes[d.verdict];
+    if (d.comment) notes[d.difference] = d.comment;
+  }
+  localStorage.setItem(KEY, JSON.stringify(dec)); localStorage.setItem(KEY + ":notes", JSON.stringify(notes));
   at = ITEMS.findIndex(it => !(it.n in dec)); if (at < 0) at = 0; show(); }); e.target.value = ""; };
 show();
 </script></body></html>

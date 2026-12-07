@@ -36,9 +36,70 @@ pub struct Part {
 /// Most words a reference-sign term may have (`first detection unit`).
 const TERM_WORDS: usize = 4;
 
+/// A page with little running text that is still no drawing sheet (layout-model trial,
+/// ADR-0128): a table under its heading (`Tabelle 3` over a table of chemical structures,
+/// EP 0 000 017 A1) or a list of reference signs (`10 Vorrichtung`, `12 housing`; or its
+/// heading), when no figure label is on it.
+pub fn text_like(lines: &[Line]) -> bool {
+    if has_figure_line(lines) {
+        return false;
+    }
+    let texts: Vec<String> = lines.iter().map(Line::text).collect();
+    let table = texts.iter().any(|t| {
+        let mut w = t.split_whitespace();
+        let (first, second) = (w.next().unwrap_or(""), w.next().unwrap_or(""));
+        ["table", "tabelle", "tableau"].contains(&first.to_lowercase().as_str())
+            && second
+                .trim_end_matches([':', '.'])
+                .chars()
+                .all(|c| c.is_ascii_digit() || c.is_ascii_uppercase())
+            && !second.is_empty()
+    });
+    let heading = texts.iter().any(|t| {
+        let l = t.to_lowercase();
+        [
+            "reference signs",
+            "list of reference",
+            "bezugszeichenliste",
+            "bezugszeichen",
+            "liste des références",
+            "liste des repères",
+        ]
+        .iter()
+        .any(|h| l.trim_start().starts_with(h))
+    });
+    // `12 housing`, `12a Gehäuse`: a reference numeral and words, the numerals in one column
+    // (a block diagram labels its boxes the same way, but scattered: EP 0 450 952 B1).
+    let starts: Vec<f32> = lines
+        .iter()
+        .zip(&texts)
+        .filter(|(_, t)| {
+            let mut w = t.split_whitespace();
+            let first = w.next().unwrap_or("");
+            let digits = first.chars().take_while(char::is_ascii_digit).count();
+            (1..=4).contains(&digits)
+                && first.len() <= digits + 2
+                && w.next()
+                    .is_some_and(|x| x.chars().filter(|c| c.is_alphabetic()).count() >= 3)
+        })
+        .filter_map(|(l, _)| l.words.first().map(|w| w.x0 / (w.y1 - w.y0).max(1.0)))
+        .collect();
+    let listed = starts.len();
+    let mut xs = starts;
+    xs.sort_by(f32::total_cmp);
+    let median = xs.get(xs.len() / 2).copied().unwrap_or(0.0);
+    // Starts within two line heights of the median start.
+    let column = xs.iter().filter(|&&x| (x - median).abs() <= 2.0).count();
+    let list = listed >= 8 && 2 * listed >= texts.len() && 10 * column >= 7 * listed;
+    table || heading || list
+}
+
 /// The sheet as read from the words of a non-text page; `None` if it doesn't look like a
 /// drawing sheet (no sheet label, no figure label and fewer than 2 numerals).
 pub fn sheet(lines: &[Line]) -> Option<Sheet> {
+    if text_like(lines) {
+        return None;
+    }
     let tokens: Vec<&str> = lines
         .iter()
         .flat_map(|l| l.words.iter().map(|w| w.text.as_str()))

@@ -1,7 +1,7 @@
 # Progress
 
 **Current phase:** 9 — Hardening and non-patent literature (0.7.0 released 2026-11-30). Public since 2026-11-29 (github.com/AleBeda/okra); 0.5.0 released.
-**Next step:** (2026-12-07) the okra errors the layout trial found (sideways circuit-diagram sheets read as text, structure tables taken for drawing sheets); review page "skip decided spots".
+**Next step:** (2026-12-07) two heuristics summaries (owner): damaged scans and the second reading; document and page kinds — owner reviews before push.
 
 ## Phase checklist
 - [x] 0. Scaffold (repo, docs, CI, version/build-time)
@@ -305,3 +305,4 @@
 - 2026-12-07: **ADR-0128** extended-corpus findings: problem ranking (owner's item 1), CJK claim labels (11 of 15 publications without claims fixed), review-page snippets (owner's comments), the cost of `accurate` on real scans (owner reviewed 3 documents: accurate right 42, fast 10; 0.5 s a re-read page; rule kept), layout-model trial (not adopted, two okra errors found). ADR-0127 completed: claims in party documents with a claims heading.
 - 2026-12-07: **ADR-0129** office pages by their form number (owner): 151 of 286 office pages, 1 of 516 patent-text pages (rightly); a WO pamphlet's search report no longer adds claims.
 - 2026-12-07: **ADR-0130** no re-read threshold by office, era or source (owner's idea, measured on the 88–93 band of the extended corpus: 2–7 % substantially changed in every group).
+- 2026-12-07: **ADR-0131** sideways diagram sheets turned (WO 79/00318: 16 → 32 turned), tables and reference lists no drawing sheets; review page: imperfect verdicts and comments (owner).

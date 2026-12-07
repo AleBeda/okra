@@ -4,10 +4,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 ### Changed
+- The `okra compare` review page has three more verdicts — first better but imperfect, second better but imperfect, both acceptable but imperfect — and an optional comment per difference (key `c`), saved with the decisions.
 - File-wrapper documents that are not patent text (communications, opinions, search reports, replies, forms, receipts, cited literature) are read without the patent rules: numbered points of a letter no longer become claims, `=` lines of a form no longer formulas. The document type in the file name (`…-2906-…`) decides; the log names it.
 - The `okra compare` review page marks the characters that differ within the differing words. It finds the scan place more often (from the context words when the difference itself is not on the scan) and shows the second reading's place when that is elsewhere.
 
 ### Fixed
+- Sideways drawing sheets that read as garbage (circuit diagrams) are turned and read; pages of tables and lists of reference signs are no longer taken for drawing sheets.
 - Pages carrying an office form number (`EPO Form 2906`, `Form PCT/ISA/237`, also printed sideways) are read without the patent rules, also inside a bundle or a publication: the search report at the end of a WO pamphlet no longer adds claims. The per-file log names each page's form.
 - Claims of Japanese and Chinese WO pamphlets (`[請求項1]`, `[权利要求1]`) and of Chinese publications numbered `1、` are found.
 - Words of two neighbouring lines no longer interleave when a skewed scan is read by PaddleOCR (Chinese, Japanese, Korean, and `--preset accurate`'s second reading).

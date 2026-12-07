@@ -155,6 +155,13 @@ pub fn summary(c: &Comparison) -> String {
             k.unsure,
             k.bad_snippet
         );
+        if k.first_imperfect + k.second_imperfect + k.both_imperfect > 0 {
+            let _ = writeln!(
+                s,
+                "    imperfect: first better but imperfect {}, second better but imperfect {}, both acceptable but imperfect {}",
+                k.first_imperfect, k.second_imperfect, k.both_imperfect
+            );
+        }
         for (name, e) in [("first", &r.first), ("second", &r.second)] {
             let _ = writeln!(
                 s,
