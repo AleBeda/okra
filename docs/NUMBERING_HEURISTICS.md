@@ -3,7 +3,7 @@
 A record of every heuristic tried for reading paragraph numbers, claim numbers and numbered
 embodiments in patent documents, in the order tried, with its measured effect and whether it was
 kept (owner, 2026-12-04). Compiled from the decision records (ADR-0006, ADR-0011, ADR-0019,
-ADR-0043, ADR-0058, ADR-0071, ADR-0072, ADR-0103, ADR-0108, ADR-0112, ADR-0113) and PROGRESS. Keep
+ADR-0043, ADR-0058, ADR-0071, ADR-0072, ADR-0103, ADR-0108, ADR-0112, ADR-0113, ADR-0135) and PROGRESS. Keep
 it up to date: add a row for every heuristic tried, kept or not.
 
 ## Scope and how effects were measured
@@ -75,6 +75,10 @@ it up to date: add a row for every heuristic tried, kept or not.
 | 49 | **A missing claim's `N.` inside a paragraph also after page and column markers** (the sentence end is before them) | US 12 128 039 B2: `-4-ol. [[page 21]] [[col. 35]] 9. The method of claim 8` | Kept |
 | 50 | … **and as `N,`** (OCR's comma for the full stop), written `N.` | WO 2005/011681 A1 `H. 4, A compound`, WO 2024/238178 A1 (two copies) `environment. 2, The method` | Kept |
 | 51 | … **and after a lone mark of noise opening the paragraph**, which goes | EP 19193791 CLMS: `~ 11. The mobile terminal` | Kept |
+| 52 | **Claim 1 misread after a claims heading**: the first numbered paragraph after the heading, independent, before claim 2, is claim 1 (`4.` for `1.`) | A German priority document (EP 23715853): no claims → 24 of 24 | Kept |
+| 53 | **Renumbering marks of marked-up amended claims**: the new number printed beside the struck-out old one read as one (`34.`, `1149.`, `64H.`); its prefix that continues the run is the claim | Four annotated claim sets (CLMS-HWA): 2 → 12 of 15, 4 → 11 of 11, 1 → 10 of 13; no other change over the fast regression | Kept |
+| 54 | **Struck word labels** (`{Revendieation4{[Revendication 18]`): the new label's number; a claim stuck behind a struck label inside the previous claim split off | A French letter's annex of amended claims (EP 23715825): 11 → 19 of 19 | Kept |
+| 55 | **A digit misread as a mark** (`1%.` for `11.`, in a dependent claim) and a stray underscore after the number (`21. _Herstellungsverfahren`) | The priority document's claims 11 and 21 | Kept |
 
 ## Where the corpus stands
 
@@ -147,3 +151,7 @@ changes move them).
 | 49 | 09b6528 | `src/pipeline/txt.rs:1236` |
 | 50 | 09b6528 | `src/pipeline/txt.rs:1240` |
 | 51 | 09b6528 | `src/pipeline/txt.rs:1264` |
+| 52 | e505417 | `src/pipeline/patent/claims.rs:65` |
+| 53 | e505417 | `src/pipeline/patent/claims.rs:183` |
+| 54 | e505417 | `src/pipeline/patent/claims.rs:218`, `src/pipeline/txt.rs:1301` |
+| 55 | e505417 | `src/pipeline/patent/claims.rs:201`, `src/pipeline/patent/claims.rs:559` |
