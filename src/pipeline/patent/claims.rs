@@ -158,6 +158,15 @@ pub fn claim_sets(texts: &[&str]) -> Vec<Vec<(usize, u32)>> {
             }
             j += 1;
         }
+        // A marked-up amended claim set: the sequence that explains the most claims, if it
+        // finds more than the greedy run (owner: claims are deleted or merged, so the new
+        // numbers run on and the old ones only grow).
+        let greedy_max = run.last().map_or(1, |r| r.1);
+        if let Some(better) = redline_run(texts, &numbers, i, greedy_max)
+            && better.len() > run.len()
+        {
+            run = better;
+        }
         let headed = texts[i.saturating_sub(HEADING_REACH)..i]
             .iter()
             .any(|t| is_heading(t));
@@ -174,6 +183,123 @@ pub fn claim_sets(texts: &[&str]) -> Vec<Vec<(usize, u32)>> {
         }
     }
     sets
+}
+
+/// The possible new numbers of a marked-up claim's label, and whether the label pairs two
+/// numbers. The struck-out old number stands before the new one, separated (`4 2.`, `3:2.`,
+/// `6-3.`, `13-7.`, `40:9.`: OCR reads a struck `1` as `4`), or after it, glued (`34.`,
+/// `1149.`), where every split is a candidate; the sequence decides (`redline_run`). The
+/// label ends with `.` or `,` before a capital (`459, The`), a stray `_` allowed.
+fn label_candidates(text: &str) -> Option<(Vec<u32>, bool)> {
+    let t = text.trim_start();
+    let allowed = |c: char| c.is_ascii_digit() || " :-.,#§+&=*_".contains(c);
+    let region: String = t.chars().take(14).take_while(|&c| allowed(c)).collect();
+    // The label's end: the last `. ` or `, ` in the region with a capital after it.
+    let end = (0..region.len())
+        .rev()
+        .filter(|&k| region.is_char_boundary(k))
+        .find(|&k| {
+            (region[k..].starts_with(". ") || region[k..].starts_with(", "))
+                && t[k + 1..]
+                    .trim_start()
+                    .trim_start_matches('_')
+                    .chars()
+                    .next()
+                    .is_some_and(char::is_uppercase)
+        })?;
+    let groups: Vec<&str> = region[..end]
+        .split(|c: char| !c.is_ascii_digit())
+        .filter(|g| !g.is_empty() && g.len() <= 5)
+        .collect();
+    let mut out = Vec::new();
+    let paired = match groups.as_slice() {
+        [] => return None,
+        [g] => {
+            for k in 1..=g.len() {
+                out.extend(g[..k].parse::<u32>().ok());
+                out.extend(g[g.len() - k..].parse::<u32>().ok());
+            }
+            false
+        }
+        // Separated, the old number comes first (`4 2.`, `6-3.`, `13-7.`): the new is the last.
+        many => {
+            out.extend(many.last().and_then(|g| g.parse::<u32>().ok()));
+            true
+        }
+    };
+    out.retain(|&n| (1..1000).contains(&n));
+    out.sort_unstable();
+    out.dedup();
+    Some((out, paired))
+}
+
+/// The claim run from claim 1 at `start` as a marked-up amended claim set reads it: each
+/// paragraph's label gives its possible new numbers (`label_candidates`), and the chosen
+/// numbers run 1, 2, 3 … with as few gaps as possible — a deleted claim whose number came
+/// out clean (`4. The-compuler-implementied`) would break the longer run that follows and is
+/// left out. Only where at least two labels pair two numbers — separated, or glued with a
+/// whole value beyond the greedy run's last claim (`83.` after claim 2): an ordinary claim
+/// set has no label above its highest claim; `None` otherwise.
+fn redline_run(
+    texts: &[&str],
+    numbers: &[Option<u32>],
+    start: usize,
+    greedy_max: u32,
+) -> Option<Vec<(usize, u32)>> {
+    let end = (start + 1..texts.len())
+        .find(|&j| numbers[j] == Some(1))
+        .unwrap_or(texts.len());
+    let labels: Vec<(usize, Vec<u32>, bool)> = (start + 1..end)
+        .filter_map(|j| label_candidates(texts[j]).map(|(c, p)| (j, c, p)))
+        .collect();
+    let glued_beyond = |j: usize| {
+        let t = texts[j].trim_start();
+        let digits = t.chars().take_while(char::is_ascii_digit).count();
+        digits >= 2
+            && t[..digits]
+                .parse::<u32>()
+                .is_ok_and(|n| n > greedy_max + MISSING)
+    };
+    if labels.iter().filter(|l| l.2 || glued_beyond(l.0)).count() < 2 {
+        return None;
+    }
+    // best[n]: the best score of a run ending with claim n, and its last (paragraph, number)
+    // node; a node's score is its predecessor's + 1, less one per number skipped.
+    let mut best: std::collections::HashMap<u32, (i32, usize)> = Default::default();
+    let mut nodes: Vec<(usize, u32, Option<usize>)> = vec![(start, 1, None)];
+    best.insert(1, (1, 0));
+    for (j, cands, _) in &labels {
+        let mut found = Vec::new();
+        for &n in cands {
+            let prev = (n.saturating_sub(1 + MISSING).max(1)..n)
+                .filter_map(|m| best.get(&m).map(|&(s, k)| (s - (n - 1 - m) as i32, k)))
+                .max_by_key(|&(s, _)| s);
+            if let Some((score, k)) = prev {
+                found.push((n, score + 1, k));
+            }
+        }
+        for (n, score, k) in found {
+            if best.get(&n).is_none_or(|&(s, _)| score > s) {
+                nodes.push((*j, n, Some(k)));
+                best.insert(n, (score, nodes.len() - 1));
+            }
+        }
+    }
+    let (_, mut at) = best
+        .values()
+        .copied()
+        .max_by_key(|&(s, k)| (s, std::cmp::Reverse(k)))?;
+    let mut run = Vec::new();
+    loop {
+        let (j, n, prev) = nodes[at];
+        run.push((j, n));
+        match prev {
+            Some(k) => at = k,
+            None => break,
+        }
+    }
+    run.reverse();
+    Some(run)
 }
 
 /// A claim number of a marked-up amended claim set, the new number printed beside the
@@ -595,6 +721,60 @@ mod tests {
         assert_eq!(claim_starts(&texts), [None, Some(1), Some(2), Some(3)]);
         // Not without the heading, nor a dependent claim.
         assert_eq!(claim_starts(&texts[1..]), [None, None, None]);
+    }
+
+    #[test]
+    fn redline_runs_follow_the_new_numbers() {
+        // EP 22741648 CLMS-HWA: deleted claims 3, 6, 9–11 (struck), a deleted claim 4 whose
+        // number came out clean, the new numbers after the struck old ones.
+        let texts = [
+            "WHAT IS CLAIMED IS:",
+            "1. A computer-implemented method comprising: receiving a selection.",
+            "2. The computer-implemented method of claim 1, wherein …",
+            "3—Fhecomputer-implemented-method-of-claim-1,",
+            "4. The-compuler-implementied-method-of-claim-1,",
+            "6-3. The computer-implemented method of claim 1, wherein …",
+            "8-4. The computer-implemented method of claim 1, wherein …",
+            "40-The computer-implemented method of claim 1,",
+            "13-7. The computer-implemented method of claim 1, wherein …",
+            "44-8. The computer-implemented method of claim 7, wherein …",
+            "459, The computer-implemented method of claim 7, wherein …",
+            "46-10. The computer-implemented method of claim 1, wherein …",
+        ];
+        let starts = claim_starts(&texts);
+        assert_eq!(
+            starts,
+            [
+                None,
+                Some(1),
+                Some(2),
+                None,
+                None,
+                Some(3),
+                Some(4),
+                None,
+                Some(7),
+                Some(8),
+                Some(9),
+                Some(10)
+            ]
+        );
+        assert_eq!(
+            label_candidates("4 2. Mechanism—Bed according to claim 1")
+                .unwrap()
+                .0,
+            [2]
+        );
+        assert!(label_candidates("3—Mechanism—according—to—Claim").is_none());
+        // An ordinary claim set: no paired labels, no redline run.
+        let plain = [
+            "Claims",
+            "1. A method.",
+            "2. The method of claim 1.",
+            "3. The method of claim 2.",
+        ];
+        let numbers: Vec<Option<u32>> = plain.iter().map(|t| leading_number(t)).collect();
+        assert!(redline_run(&plain, &numbers, 1, 3).is_none());
     }
 
     #[test]

@@ -4,6 +4,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 ### Fixed
+- Marked-up amended claim sets (claims with annotations) are read as a renumbering: the new claim numbers are chosen so that they run on in sequence, past struck-out old numbers and deleted claims; on 22 such sets okra finds 95 % of the claims, from 82 %.
 - Claims whose numbers OCR damaged are found: a claim 1 misread after the claims heading (`4.` for `1.`), and the renumbered claims of marked-up amended claim sets, where the new number stands beside the struck-out old one (`34.`, `{Revendication4{[Revendication 18]`).
 - Office and party documents (search opinions, communications, letters) no longer get `[[code]]` blocks: prior art quoted in Courier and garbled letterheads were taken for program code.
 - A document whose name doesn't say what it is but whose first page carries an office form number (`Form PCT/ISA/237`) is read as an office document, not as patent text. In file names, spaces, hyphens and underscores count as the same separator and capitals don't matter.
