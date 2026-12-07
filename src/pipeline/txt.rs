@@ -224,6 +224,8 @@ pub struct Paragraph {
     markers: Vec<Marker>,
     /// Written as is, unescaped (a mermaid code block, ADR-0042).
     raw: bool,
+    /// From a page with an office form number (`patent::forms`): the patent rules leave it.
+    office: bool,
 }
 
 impl Paragraph {
@@ -343,12 +345,14 @@ fn chart_paragraphs(figure: Option<&str>, chart: String) -> Vec<Paragraph> {
             text: format!("[[{f}]]"),
             markers: Vec::new(),
             raw: false,
+            office: false,
         });
     }
     out.push(Paragraph {
         text: format!("```mermaid\n{chart}```"),
         markers: Vec::new(),
         raw: true,
+        office: false,
     });
     out
 }
@@ -479,6 +483,7 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                 text: joined.split_whitespace().collect::<Vec<_>>().join(" "),
                 markers: std::mem::take(markers),
                 raw: false,
+                office: false,
             });
             cur.clear();
         }
@@ -489,6 +494,7 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                 text: marks(pending.len()),
                 markers: std::mem::take(pending),
                 raw: false,
+                office: false,
             });
         }
     };
@@ -508,6 +514,7 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                         .to_string(),
                     markers: std::mem::take(&mut pending),
                     raw: false,
+                    office: false,
                 });
                 let sheet_figure = layout
                     .drawing
@@ -740,6 +747,7 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                                             text: format!("{m} {token}").trim_start().to_string(),
                                             markers: std::mem::take(&mut pending),
                                             raw: false,
+                                            office: false,
                                         });
                                     }
                                     last_table = Some((out.len(), cols));
@@ -753,6 +761,7 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                                         ),
                                         markers,
                                         raw: false,
+                                        office: false,
                                     });
                                 }
                                 start = last + 1;
@@ -784,6 +793,7 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                                         ),
                                         markers,
                                         raw: false,
+                                        office: false,
                                     });
                                 }
                                 start = last + 1;
@@ -812,6 +822,7 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                                 text: format!("{} {}", marks(pending.len()), text.join(sep)),
                                 markers: std::mem::take(&mut pending),
                                 raw: false,
+                                office: false,
                             });
                             start = last + 1;
                         }
@@ -841,6 +852,7 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                                     text: format!("{} {text}", marks(1)),
                                     markers: vec![Marker::Footnote],
                                     raw: false,
+                                    office: false,
                                 },
                             )),
                         }
@@ -869,6 +881,7 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                     text: format!("{} {}", marks(pending.len()), lines.join("\n")),
                     markers: std::mem::take(&mut pending),
                     raw: false,
+                    office: false,
                 });
             }
         }
@@ -893,6 +906,36 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
         split_run_together_claims(&mut out);
         tag_claims(&mut out, mermaid);
     }
+    // Paragraphs of pages that carry an office form number (a communication's or form's
+    // pages in a bundle, a cover form) are left by the patent rules: marked to skip while
+    // they run (owner).
+    let office_pages: Vec<bool> = pages
+        .iter()
+        .map(|p| matches!(p, PageContent::Layout(l) if l.evidence.form.is_some()))
+        .collect();
+    if office_pages.iter().any(|&o| o) {
+        let mut page = 0usize;
+        for p in out.iter_mut() {
+            // The page a paragraph starts on: its leading page marker, else the page before.
+            let leading =
+                p.text.starts_with(MARK) && matches!(p.markers.first(), Some(Marker::Page(_)));
+            let pages_in = p
+                .markers
+                .iter()
+                .filter(|m| matches!(m, Marker::Page(_)))
+                .count();
+            let start = if leading {
+                page
+            } else {
+                page.saturating_sub(1)
+            };
+            if office_pages.get(start).copied().unwrap_or(false) && !p.raw {
+                p.office = true;
+                p.raw = true;
+            }
+            page += pages_in;
+        }
+    }
     if opts.kind.patent() {
         join_lone_labels(&mut out);
         restore_label_brackets(&mut out);
@@ -901,6 +944,9 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
         split_trailing_headlines(&mut out);
         tag_claims(&mut out, mermaid);
         tag_embodiments(&mut out);
+    }
+    for p in out.iter_mut().filter(|p| p.office) {
+        p.raw = false;
     }
     out
 }
@@ -924,6 +970,7 @@ fn split_trailing_headlines(paragraphs: &mut Vec<Paragraph>) {
                     text: rest,
                     markers: moved,
                     raw: false,
+                    office: false,
                 },
             );
             i += 1;
@@ -1186,6 +1233,7 @@ fn split_paragraph(
             text: format!("{label}{after}"),
             markers: moved,
             raw: false,
+            office: false,
         },
     );
     at + 1
@@ -1480,6 +1528,7 @@ fn tag_claims(paragraphs: &mut Vec<Paragraph>, mermaid: bool) {
                     text: format!("```mermaid\n{chart}```"),
                     markers: Vec::new(),
                     raw: true,
+                    office: false,
                 },
             );
         }
@@ -1489,6 +1538,7 @@ fn tag_claims(paragraphs: &mut Vec<Paragraph>, mermaid: bool) {
                 text: format!("{MARK} {tree}"),
                 markers: vec![Marker::ClaimTree],
                 raw: false,
+                office: false,
             },
         );
     }
@@ -1670,6 +1720,7 @@ pub(crate) mod tests {
             text: t.to_string(),
             markers: Vec::new(),
             raw: false,
+            office: false,
         }
     }
 

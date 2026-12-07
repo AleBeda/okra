@@ -57,6 +57,9 @@ pub struct Evidence {
     pub dithered: bool,
     /// Tesseract read the scan with low confidence (`ocr::reread`).
     pub low_confidence: bool,
+    /// The office form number printed on the page (`EPO Form 2906`): an office or party
+    /// page (`patent::forms`).
+    pub form: Option<String>,
     /// Read again with PaddleOCR (`--preset accurate`): whether its reading was kept.
     pub reread: Option<bool>,
     /// Clockwise degrees the scan was turned to read it upright (a landscape drawing

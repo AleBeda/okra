@@ -8,6 +8,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - The `okra compare` review page marks the characters that differ within the differing words. It finds the scan place more often (from the context words when the difference itself is not on the scan) and shows the second reading's place when that is elsewhere.
 
 ### Fixed
+- Pages carrying an office form number (`EPO Form 2906`, `Form PCT/ISA/237`, also printed sideways) are read without the patent rules, also inside a bundle or a publication: the search report at the end of a WO pamphlet no longer adds claims. The per-file log names each page's form.
 - Claims of Japanese and Chinese WO pamphlets (`[請求項1]`, `[权利要求1]`) and of Chinese publications numbered `1、` are found.
 - Words of two neighbouring lines no longer interleave when a skewed scan is read by PaddleOCR (Chinese, Japanese, Korean, and `--preset accurate`'s second reading).
 - A crash ("attempted to use a condition variable with two mutexes") when a Chinese, Japanese or Korean document's pages and a Latin page's formula spots were read with PaddleOCR at the same time (WO 2018/175733 A1).

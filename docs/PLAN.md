@@ -105,4 +105,4 @@ Ideas the owner wants kept in view; none is in the work queue (PROGRESS "Next st
 
 - **Dust and scratches on Latin-script scans** (2026-12-06, from ADR-0124). Done for whole pages (ADR-0126: `--preset accurate` reads low-confidence pages again with PaddleOCR). Open: damage confined to a few lines (a scratch, a stain), which a page's mean confidence hides: read only the low-confidence lines again, as the non-prose spots (ADR-0105); and pages so noisy that Tesseract returns only a few words (noise 16× at 150 and 120 dpi), which would need another sign (ink against words found) that also touches drawing sheets.
 
-- **Form numbers on file-wrapper pages** (owner, 2026-12-06; next). The EPO prints its form number on each page (`EPO Form 2906`, `Form PCT/ISA/237`), small, at the foot or sideways; every wrapper PDF is a scan, so it must come from the OCR (before furniture is removed) and, for sideways ones, the side margins read turned. A page with a form number is an office page: no patent rules on it, also in bundles and files named otherwise.
+- **Form numbers on file-wrapper pages** (owner, 2026-12-06). Done 2026-12-07 (ADR-0129).

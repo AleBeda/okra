@@ -200,6 +200,38 @@ pub fn plan(
     })
 }
 
+/// The form number on a page, from all its words (the foot's page furniture included).
+fn page_form(text: &PageText) -> Option<String> {
+    crate::pipeline::patent::forms::form_number(
+        text.paragraphs
+            .iter()
+            .flat_map(|p| &p.lines)
+            .flat_map(|l| &l.words)
+            .map(|w| w.text.as_str()),
+    )
+}
+
+/// A form number printed sideways: the page's left and right margins (7 % of its width)
+/// read turned upright.
+fn margin_form(engines: &mut Engines, image: &image::GrayImage) -> Option<String> {
+    let (w, h) = image.dimensions();
+    let strip = (w as f32 * 0.07) as u32;
+    if strip < 20 {
+        return None;
+    }
+    let left = image::imageops::crop_imm(image, 0, 0, strip, h).to_image();
+    let right = image::imageops::crop_imm(image, w - strip, 0, strip, h).to_image();
+    [
+        image::imageops::rotate90(&left),
+        image::imageops::rotate270(&right),
+    ]
+    .iter()
+    .find_map(|m| {
+        let t = engines.recognize_block(Lang::Eng, m, DPI).ok().flatten()?;
+        page_form(&t)
+    })
+}
+
 /// Stage 2: page `index` (0-based): OCR and layout, or layout of its own text.
 pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -> Result<Page> {
     let path = &plan.path;
@@ -209,6 +241,7 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         return Ok(if glyphs.iter().any(|g| !g.c.is_whitespace()) {
             let text = digital::page_text_oriented(&glyphs, w, h);
             let mut layout = layout::analyze(&text);
+            layout.evidence.form = page_form(&text);
             if !plan.kind.patent() {
                 layout.drawing = None;
             }
@@ -501,6 +534,14 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         }
     };
     layout.evidence.dithered = dithered;
+    // The form number, also printed sideways in a margin (`EPO FORM P0459` up the left edge
+    // of a search report's annex): the margins read turned, in office documents and those of
+    // unknown kind only (two small OCR calls a page).
+    layout.evidence.form = page_form(&text).or_else(|| {
+        matches!(plan.kind, kind::Kind::Office | kind::Kind::Unknown)
+            .then(|| margin_form(engines, &image))
+            .flatten()
+    });
     layout.evidence.low_confidence = low_confidence;
     layout.evidence.reread = reread;
     layout.evidence.rotated = rotated;
@@ -1455,6 +1496,9 @@ fn page_details(pages: &[Page], lang: Lang) -> Vec<String> {
                 }
                 if l.evidence.dithered {
                     kind += ", dithered (thickened before OCR)";
+                }
+                if let Some(f) = &l.evidence.form {
+                    kind += &format!(", {f}");
                 }
                 match l.evidence.reread {
                     Some(true) => {

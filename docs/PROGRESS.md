@@ -1,7 +1,7 @@
 # Progress
 
 **Current phase:** 9 — Hardening and non-patent literature (0.7.0 released 2026-11-30). Public since 2026-11-29 (github.com/AleBeda/okra); 0.5.0 released.
-**Next step:** (2026-12-07) form numbers on file-wrapper pages (owner; PLAN); then the okra errors the layout trial found (sideways circuit diagrams, structure tables); review page "skip decided spots".
+**Next step:** (2026-12-07) owner's order: the re-read threshold by office, era and source (PaddleOCR on pages with confidence 88–93; owner reviews where it gains); then the okra errors the layout trial found (sideways circuit diagrams, structure tables); review page "skip decided spots".
 
 ## Phase checklist
 - [x] 0. Scaffold (repo, docs, CI, version/build-time)
@@ -303,3 +303,4 @@
 - 2026-12-06: extended corpus completed with US (60) and WO (68): 1,219 documents, ~13,250 pages; one crash found and fixed (PaddleOCR pool: line readers waited on the engines' condition variable with another lock).
 - 2026-12-06: **ADR-0127** office and party documents of file wrappers without the patent rules (owner); PaddleOCR line interleaving fixed (owner's review of EP 0 014 057 B1 with accurate: 309 → 295 differences); review page marks differing characters. Owner's review of EP 0 014 057 B1 accurate: 90 decided.
 - 2026-12-07: **ADR-0128** extended-corpus findings: problem ranking (owner's item 1), CJK claim labels (11 of 15 publications without claims fixed), review-page snippets (owner's comments), the cost of `accurate` on real scans (owner reviewed 3 documents: accurate right 42, fast 10; 0.5 s a re-read page; rule kept), layout-model trial (not adopted, two okra errors found). ADR-0127 completed: claims in party documents with a claims heading.
+- 2026-12-07: **ADR-0129** office pages by their form number (owner): 151 of 286 office pages, 1 of 516 patent-text pages (rightly); a WO pamphlet's search report no longer adds claims.
