@@ -62,6 +62,25 @@ pub fn claim_sets(texts: &[&str]) -> Vec<Vec<(usize, u32)>> {
             numbers[i] = Some(1);
         }
     }
+    // Claim 1 whose number OCR misread (`4. Strommesseinrichtung …` for `1.`, a German
+    // priority document): the first numbered paragraph after a claims heading, independent,
+    // when the next numbered paragraph is claim 2 (EP 23715853).
+    for i in 0..texts.len() {
+        let Some(n) = numbers[i].or_else(|| comma_number(texts[i])) else {
+            continue;
+        };
+        let after_heading = (i.saturating_sub(HEADING_REACH)..i)
+            .rev()
+            .take_while(|&k| numbers[k].is_none())
+            .any(|k| is_heading(texts[k]));
+        if n != 1
+            && after_heading
+            && !refers_back(texts[i])
+            && numbers[i + 1..].iter().flatten().next() == Some(&2)
+        {
+            numbers[i] = Some(1);
+        }
+    }
     let mut sets = Vec::new();
     let mut i = 0;
     while i < texts.len() {
@@ -131,7 +150,11 @@ pub fn claim_sets(texts: &[&str]) -> Vec<Vec<(usize, u32)>> {
                 None if texts[j].starts_with(". ") && refers_back(texts[j]) => {
                     run.push((j, expected))
                 }
-                _ => {}
+                _ => {
+                    if let Some(m) = renumbered(texts[j], expected) {
+                        run.push((j, m));
+                    }
+                }
             }
             j += 1;
         }
@@ -153,6 +176,64 @@ pub fn claim_sets(texts: &[&str]) -> Vec<Vec<(usize, u32)>> {
     sets
 }
 
+/// A claim number of a marked-up amended claim set, the new number printed beside the
+/// struck-out old one (`34. Strommesseinrichtung` for claim 3, formerly 4; `1149.`, `64H.`,
+/// `4*.`: EP 23715853 CLMS-HWA): the leading digits' prefix that is the run's next number
+/// (or up to `MISSING` after it), with something left over, before `.` and a capital.
+fn renumbered(text: &str, expected: u32) -> Option<u32> {
+    let t = text.trim_start();
+    let digits = t.chars().take_while(char::is_ascii_digit).count();
+    if !(1..=5).contains(&digits) {
+        return None;
+    }
+    let junk = t[digits..]
+        .chars()
+        .take_while(|&c| c != '.' && !c.is_whitespace())
+        .count();
+    if junk > 2 {
+        return None;
+    }
+    let rest: String = t[digits..].chars().skip(junk).collect();
+    let rest = rest.strip_prefix(". ")?;
+    if !rest.chars().next()?.is_uppercase() {
+        return None;
+    }
+    // A digit misread as a mark (`1%.` for `11.`, a German priority document), in a
+    // dependent claim: the digits read are the expected number's, the mark where the rest is.
+    let e = expected.to_string();
+    if junk == 1 && e.len() == digits + 1 && e.starts_with(&t[..digits]) && refers_back(text) {
+        return Some(expected);
+    }
+    (1..=digits)
+        .rev()
+        .filter(|&k| k < digits || junk > 0)
+        .filter_map(|k| t[..k].parse::<u32>().ok())
+        .find(|n| (expected..=expected + MISSING).contains(n))
+}
+
+/// A word label after the struck-out old one of a marked-up claim set
+/// (`{Revendieation4{[Revendication 18]`, `HRevendication3H{Revendication 17]`: a French
+/// letter's annex, EP 23715825): the new label's number. The old label is one token, glued
+/// to the new one.
+fn struck_label(text: &str) -> Option<u32> {
+    let t = text.trim_start();
+    let close = t.find(']')?;
+    let head = &t[..close];
+    if head.chars().count() > 40 {
+        return None;
+    }
+    let (word, n) = head.rsplit_once(' ')?;
+    if word.contains(char::is_whitespace) || !(1..=3).contains(&n.len()) {
+        return None;
+    }
+    // Something before the label word: a clean `[Revendication 18]` is no struck label.
+    let word = word.trim_start_matches('[').to_lowercase();
+    ["revendication", "claim", "anspruch"]
+        .iter()
+        .any(|l| word.ends_with(l) && word.len() > l.len())
+        .then(|| n.parse().ok())?
+}
+
 /// The first two words of a claim's text after its number (`The display` of `12. The
 /// display (300) of claim 1`), starting with a capital: how dependent claims open.
 fn opener(text: &str) -> Option<String> {
@@ -169,6 +250,9 @@ fn word_label(text: &str) -> bool {
     let t = text.trim_start();
     // Also the CJK label words without their opening bracket (OCR lost it: `請求項8】`).
     if t.starts_with("請求項") || t.starts_with("청구항") {
+        return true;
+    }
+    if struck_label(t).is_some() {
         return true;
     }
     let Some(rest) = t.strip_prefix(['[', '【']) else {
@@ -417,6 +501,9 @@ pub fn leading_number(text: &str) -> Option<u32> {
     {
         return digits(t[1..i].rsplit(' ').next()?).map(|(n, _)| n);
     }
+    if let Some(n) = struck_label(&t) {
+        return Some(n);
+    }
     for prefix in ["Claim ", "CLAIM "] {
         if let Some(rest) = t.strip_prefix(prefix) {
             return digits(rest.trim_start()).map(|(n, _)| n);
@@ -468,8 +555,9 @@ pub fn leading_number(text: &str) -> Option<u32> {
         return crate::pipeline::layout::digital::cjk(next).then_some(n);
     }
     let rest = rest.strip_prefix(['.', ')'])?;
-    // Something must follow: a word (`1. A method`) or CJK text (`1.一种`).
-    let next = rest.trim_start().chars().next()?;
+    // Something must follow: a word (`1. A method`) or CJK text (`1.一种`); a stray
+    // underscore OCR put before it doesn't count (`21. _Herstellungsverfahren`).
+    let next = rest.trim_start().trim_start_matches('_').chars().next()?;
     (next.is_alphabetic() || next == '(' || next == '[').then_some(n)
 }
 
@@ -495,6 +583,65 @@ fn comma_number(text: &str) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn claim_one_misread_after_a_heading() {
+        let texts = [
+            "ANSPRÜCHE",
+            "4. Strommesseinrichtung zur Messung eines elektrischen Stroms, mit a) einem Widerstand,",
+            "2. Strommesseinrichtung nach Anspruch 1, dadurch gekennzeichnet, dass …",
+            "3, Strommesseinrichtung nach Anspruch 1, dadurch gekennzeichnet, dass …",
+        ];
+        assert_eq!(claim_starts(&texts), [None, Some(1), Some(2), Some(3)]);
+        // Not without the heading, nor a dependent claim.
+        assert_eq!(claim_starts(&texts[1..]), [None, None, None]);
+    }
+
+    #[test]
+    fn marked_up_claim_sets() {
+        let texts = [
+            "Patentansprüche",
+            "1. Strommesseinrichtung zur Messung eines Stroms.",
+            "2. Strommesseinrichtung nach Anspruch 1, dadurch gekennzeichnet, dass …",
+            "34. Strommesseinrichtung nach Anspruch 1, dadurch gekennzeichnet, dass …",
+            "4*. Strommesseinrichtung nach einem der vorhergehenden Ansprüche, dass …",
+            "64H. Strommesseinrichtung nach Anspruch 4, dadurch gekennzeichnet, dass …",
+            "1149. Herstellungsverfahren für eine Strommesseinrichtung.",
+        ];
+        assert_eq!(
+            claim_starts(&texts),
+            [None, Some(1), Some(2), Some(3), Some(4), Some(6), None]
+        );
+        assert_eq!(renumbered("1149. Herstellungsverfahren", 10), Some(11));
+        assert_eq!(renumbered("34. Strommesseinrichtung", 3), Some(3));
+        assert_eq!(renumbered("34. Strommesseinrichtung", 7), None);
+        assert_eq!(renumbered("3. Strommesseinrichtung", 3), None);
+        assert_eq!(
+            renumbered(
+                "1%. Strommesseinrichtung nach einem der vorhergehenden Ansprüche",
+                11
+            ),
+            Some(11)
+        );
+        assert_eq!(renumbered("1%. Strommesseinrichtung zur Messung", 11), None);
+        assert_eq!(
+            leading_number("21. _Herstellungsverfahren nach Anspruch 19"),
+            Some(21)
+        );
+        assert_eq!(
+            struck_label("{Revendieation4{[Revendication 18] Procédé"),
+            Some(18)
+        );
+        assert_eq!(
+            struck_label("HRevendication3H{Revendication 17] Procédé"),
+            Some(17)
+        );
+        assert_eq!(struck_label("[Revendication 18] Procédé"), None);
+        assert_eq!(
+            leading_number("[Revendication—2HRevendication 16] Vitrage"),
+            Some(16)
+        );
+    }
 
     #[test]
     fn a_claim_number_with_a_comma_continues_a_run_only() {

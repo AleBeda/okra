@@ -1,7 +1,7 @@
 # Progress
 
 **Current phase:** 9 — Hardening and non-patent literature (0.7.0 released 2026-11-30). Public since 2026-11-29 (github.com/AleBeda/okra); 0.5.0 released.
-**Next step:** (2026-12-07) owner's choice: damaged claim-1 numbers in scanned and marked-up claim sets (see last entry); then PLAN's open items.
+**Next step:** (2026-12-07) release 0.13.1 (owner: ADR-0132–0135 together); then PLAN's open items.
 
 ## Phase checklist
 - [x] 0. Scaffold (repo, docs, CI, version/build-time)
@@ -311,3 +311,4 @@
 - 2026-12-07: **ADR-0132** written opinions (owner): garbled PCT form numbers after Form/Formblatt/Formulaire; office words in file names after the wrapper type; manual section on document kinds and file names. Owner to test with an English form-237 wrapper.
 - 2026-12-07: **ADR-0133** (owner's written opinion `WOISA-Written-opinion---Form-237_2.pdf`, kind unknown): canonical file names for every name rule; a form number on page 1 makes an office document. New wrappers EP 22741648, 25165666, 01989669 checked (claims only in patent text); next `regress_ext.sh --new` adds them.
 - 2026-12-07: **ADR-0134** no code blocks in office and party documents (owner: Courier quotes in a search opinion tagged `[[code]]`); `ESOP`/`ESR` office words. Wrappers EP 25759279, 23715825, 23715853 checked: no claims in IPRPs, opinions, search reports. Open (owner to choose): claim sets whose claim 1 number OCR damaged (EP 23715853 priority document `4.` for `1.`; marked-up claims `CLMS-HWA`, a French letter's annex).
+- 2026-12-07: **ADR-0135** damaged claim numbers (owner): claim 1 misread after a heading, renumbering marks in marked-up amended claims, struck word labels split off. Priority document 0 → 24/24, French letter 11 → 19/19, four CLMS-HWA much improved.

@@ -1291,12 +1291,32 @@ fn claim_label_inside(text: &str, k: u32) -> Option<(usize, usize, String)> {
         format!("【請求項{k}】"),
         format!("[請求項{k}]"),
         format!("[权利要求{k}]"),
+        format!("[Revendication {k}]"),
+        format!("[Claim {k}]"),
+        format!("[Anspruch {k}]"),
     ] {
         let mut from = 0;
         while let Some(i) = text[from..].find(&label).map(|i| i + from) {
             let end = i + label.len();
-            if i > 0 && not_digit_after(end) && !text[..i].replace(MARK, "").trim().is_empty() {
-                return Some((i, end, label));
+            // A struck-out old label glued on before it (`verre. {Revendication-9}[Revendication
+            // 13]`, a marked-up claim set) goes with it, and is dropped.
+            let glued = text[..i]
+                .char_indices()
+                .rev()
+                .take_while(|(_, c)| !c.is_whitespace())
+                .last()
+                .map_or(i, |(j, _)| j);
+            let start =
+                if label.starts_with("[R") || label.starts_with("[C") || label.starts_with("[A") {
+                    glued
+                } else {
+                    i
+                };
+            if start > 0
+                && not_digit_after(end)
+                && !text[..start].replace(MARK, "").trim().is_empty()
+            {
+                return Some((start, end, label));
             }
             from = end;
         }
