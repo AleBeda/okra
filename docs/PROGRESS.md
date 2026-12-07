@@ -308,3 +308,4 @@
 - 2026-12-07: **ADR-0131** sideways diagram sheets turned (WO 79/00318: 16 → 32 turned), tables and reference lists no drawing sheets; review page: imperfect verdicts and comments (owner).
 - 2026-12-07: heuristics summaries `docs/SCAN_HEURISTICS.md` and `docs/KIND_HEURISTICS.md` (owner approved).
 - 2026-12-07: **0.13.0** released (owner): ADR-0127–0131.
+- 2026-12-07: **ADR-0132** written opinions (owner): garbled PCT form numbers after Form/Formblatt/Formulaire; office words in file names after the wrapper type; manual section on document kinds and file names. Owner to test with an English form-237 wrapper.

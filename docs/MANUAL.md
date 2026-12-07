@@ -146,6 +146,18 @@ Two text files can be written for each PDF; in the settings, `t` and `m` switch 
 - **`X.txt`**: plain text in reading order, with `[[markers]]` for printed pages and columns, claims, embodiments, drawing sheets, tables and formulas. The first line says what the file is and how to read its markers.
 - **`X.md`**: the same as Markdown: headings, tables and code formatted, the markers in backticks. Easier to read in an editor and well suited to AI tools.
 
+**Patent text and other documents: the file name matters.** okra's patent rules (claims and the claim tree, paragraph-number repairs, embodiments, drawing sheets, the numbering check) apply only to patent text. Applied to a letter or a search report, they would make claims of its numbered points. okra decides what a file is mainly from its **name**, then from its first page:
+
+- an EPO XP number (`XP002712345.pdf`) is non-patent literature;
+- a document of an EPO file wrapper, named as the European Patent Register downloads it (`17830981-2019-01-18-CLMS-Claims.pdf`: application number, date, document type), is decided by its type: claims, description, drawings, abstract, publications, texts for grant, priority and cited patent documents are patent text; any other type (communications, opinions, search reports, replies, forms, receipts) is an *office or party document*, read as plain text. A reply that contains a set of claims under a claims heading keeps its claims;
+- a name that says it is an office document (`WOISA`, `ISR`, `IPRP`, `written opinion`, `search report`: `WO2014161234_WOISA.pdf`) is one;
+- a name that starts with a patent office's code and a number (`EP0000655B1.pdf`, `WO2014161234.pdf`, `US8676707.pdf`) is a patent publication;
+- otherwise the first page decides: INID codes (`(11)`, `(21)`, `(54)` …) make a patent, a DOI or ISSN an article.
+
+Within any document, a page that carries an office form number (`EPO Form 2906`, `Formblatt 1038`, `Formulaire PCT/ISA/237`, `PTO/SB/08`; in documents not taken for patent text also one printed sideways in the margin) is an office page and is read as plain text.
+
+So **keep the names as downloaded**. Renaming a written opinion `WO2014161234.pdf` makes it a patent publication by its name, and only its form numbers keep okra from looking for claims in it; renaming a file-wrapper document loses its type. The per-file log says how each file was decided (`kind  office or party document (file-wrapper document of type 1224)`).
+
 **Embodiments.** Where a description numbers its embodiments explicitly (`Embodiment 1`, `第2実施形態`, `实施例3`, `실시예 4`: typical of Asian applicants), `[[embodiment N]]` marks the one place where embodiment N is explained in detail: its headline if it has one (Japanese publications head each embodiment), else its first mention after the list of drawings. Mentions elsewhere (the list of drawings, "as in Embodiment 1") are not marked, so searching for `[[embodiment 2]]` finds that spot alone.
 
 **Numbering check.** Paragraph and claim numbers run 1, 2, 3 … by rule, so okra checks them in every patent document. Where a number is missing, okra first looks for it between its neighbours (a paragraph number with damaged brackets, `.0177]`, or claims run together on one line) and starts the paragraph or claim there. What is still missing, doubled or out of order is reported after the file (`check the text: paragraph numbers: 0206 missing`) and in the log, so you know which outputs to look at.
@@ -251,8 +263,10 @@ Without `--summary`, every difference is listed first, with its page and a few w
 
 **Judging the differences against the scan.** `--review review.html` writes a page to open in a browser:
 
-- each difference shows both readings and the snippet of the scan where it is, the differing words outlined; *(nothing here)* marks a side without words at that place;
-- keys: **1** first right, **2** second right, **3** both wrong, **0** can't tell, **←** back;
+- each difference shows both readings and the snippet of the scan where it is, the differing words outlined, the characters that differ marked within them; *(nothing here)* marks a side without words at that place; where the second text has its words elsewhere on the page, a second snippet shows that place;
+- keys: **1** first right, **2** second right, **3** both wrong, **0** can't tell, **4** snippet missing or not useful, **←** back;
+- where neither reading is quite right but one is better, or both are acceptable: **5** first better but imperfect, **6** second better but imperfect, **7** both acceptable but imperfect. The estimates count the better side as right and the other as wrong; *both acceptable* counts for neither. The summary also says how often each side was imperfect;
+- **c** opens a comment on the difference (Esc leaves it): a hint for whoever fixes the error, saved with the decisions;
 - the page keeps the tally and estimates each side's errors: its share of the differences (with a 95 % range) and its number of errors in the whole document;
 - by default it shows a random sample of 100 differences, in random order, so you can stop at any point; `--sample 300` for another number, `--sample all` for every difference in reading order;
 - differences of the same pattern are shown only a few times: three samples by default (`--per-pattern 10` for more, `--per-pattern all` for every one). A pattern is the same differing words (`step` / `Step`), with punctuation around them ignored; words differing only in case count as one pattern by the letter that changes (every `said` / `Said`, `space` / `Space` is "case: s → S"). Each sample then stands for its whole pattern, shown as *stands for 116 of its 347*, and the estimates count it so; their 95 % range reflects how few samples there really are;

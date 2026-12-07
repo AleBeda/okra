@@ -72,6 +72,16 @@ const PATENT_TEXT: &[&str] = &[
     "IPEA409ANNEX",
 ];
 
+/// Words in a file name that name an office document (`WOISA`, WIPO's written opinion).
+const OFFICE_WORDS: &[&str] = &["woisa", "wosa", "isr", "iprp", "iper", "isa237", "ipea409"];
+/// Phrases in a file name that name one.
+const OFFICE_PHRASES: &[&str] = &[
+    "written opinion",
+    "search report",
+    "written_opinion",
+    "search_report",
+];
+
 /// INID codes of a patent front page: `(11)`, `(21)`, `(54)` …
 const INID: &[&str] = &[
     "(10)", "(11)", "(12)", "(19)", "(21)", "(22)", "(30)", "(43)", "(51)", "(54)", "(57)", "(71)",
@@ -101,9 +111,6 @@ pub fn decide(filename: &str, page1: Option<&str>) -> (Kind, String) {
     if xp_name(filename) {
         return (Kind::Npl, "file name is an XP number".into());
     }
-    if let Some(office) = lang::office_from_filename(filename) {
-        return (Kind::Patent, format!("file name names office {office}"));
-    }
     // An EPO file-wrapper document: `17830981-2019-01-18-CLMS-Claims.pdf`. Its document
     // type decides: patent text (claims, description, drawings, publications, texts for
     // grant, priority and cited patent documents) or an office or party document, where
@@ -126,6 +133,22 @@ pub fn decide(filename: &str, page1: Option<&str>) -> (Kind, String) {
                 format!("file-wrapper document of type {code}"),
             )
         };
+    }
+    // Not a file-wrapper document (whose type decides above, whatever its description says:
+    // `…-CLMSABEX-Amended claims filed after receipt of (European) search report`): a name
+    // that says the document is an office one, though it starts with a patent number
+    // (`WO2014161234_WOISA.pdf`, as WIPO's Patentscope names a written opinion; owner).
+    let lower = filename.to_lowercase();
+    let words: Vec<&str> = lower.split(|c: char| !c.is_ascii_alphanumeric()).collect();
+    if let Some(w) = OFFICE_WORDS
+        .iter()
+        .find(|w| words.contains(w))
+        .or_else(|| OFFICE_PHRASES.iter().find(|p| lower.contains(*p)))
+    {
+        return (Kind::Office, format!("file name says `{w}`"));
+    }
+    if let Some(office) = lang::office_from_filename(filename) {
+        return (Kind::Patent, format!("file name names office {office}"));
     }
     let Some(text) = page1 else {
         return (Kind::Unknown, "no page-1 text".into());
@@ -179,6 +202,16 @@ mod tests {
                 None
             )
             .0,
+            Kind::Patent
+        );
+        assert_eq!(decide("WO2014161234_WOISA.pdf", None).0, Kind::Office);
+        assert_eq!(
+            decide("WO2014161234 - Written Opinion.pdf", None).0,
+            Kind::Office
+        );
+        assert_eq!(decide("WO2014161234A1.pdf", None).0, Kind::Patent);
+        assert_eq!(
+            decide("13817261-2017-01-02-CLMSABEX-Amended claims filed after receipt of (European) search report.pdf", None).0,
             Kind::Patent
         );
         // Office and party documents of a file wrapper (owner).

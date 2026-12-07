@@ -33,13 +33,19 @@ pub fn form_number<'a>(words: impl IntoIterator<Item = &'a str>) -> Option<Strin
         {
             return Some(format!("EPO Form {n}"));
         }
-        // `Form PCT/ISA/237`, `PCT/ISA/220`.
-        let pct = if bare.eq_ignore_ascii_case("form") {
-            next(1)
+        // `Form PCT/ISA/237`, `PCT/ISA/220`, `Formblatt PCT/ISA/ 237` (a space before the
+        // number: a German written opinion's foot).
+        let named = ["form", "formblatt", "formulaire"]
+            .iter()
+            .any(|f| bare.eq_ignore_ascii_case(f));
+        let (pct, k) = if named { (next(1), 1) } else { (*w, 0) };
+        let joined = if pct.ends_with('/') {
+            format!("{pct}{}", next(k + 1))
         } else {
-            w
+            pct.to_string()
         };
-        if let Some(f) = pct_form(pct) {
+        if let Some(f) = pct_form(&joined).or_else(|| named.then(|| pct_misread(&joined)).flatten())
+        {
             return Some(f);
         }
         // USPTO: `PTO/SB/08`, `PTO/AIA/14`, `PTO-1449`.
@@ -84,6 +90,31 @@ fn pct_form(token: &str) -> Option<String> {
         && n.chars().all(|c| c.is_ascii_digit())
         && parts.next().is_none())
     .then(|| format!("PCT/{office}/{n}"))
+}
+
+/// A PCT form number OCR misread at its small size, after `Form`/`Formblatt`/`Formulaire`
+/// only: the slashes lost or merged into the letters (`PCTASA/237` for `PCT/ISA/237`: a
+/// German written opinion's foot, owner).
+fn pct_misread(token: &str) -> Option<String> {
+    let t: String = token
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect();
+    let rest = t.strip_prefix("PCT")?;
+    let digits = rest.chars().rev().take_while(char::is_ascii_digit).count();
+    if digits != 3 {
+        return None;
+    }
+    let (office, n) = rest.split_at(rest.len() - 3);
+    // The slash before the office is often read as `I`, `1`, `L` or `A`, or lost.
+    let office = match office {
+        o if o.len() <= 4 && o.ends_with("SA") => "ISA",
+        o if o.len() <= 5 && o.ends_with("PEA") => "IPEA",
+        o if o.len() <= 3 && o.ends_with('B') => "IB",
+        o if o.len() <= 3 && o.ends_with("RO") => "RO",
+        _ => return None,
+    };
+    Some(format!("PCT/{office}/{n}"))
 }
 
 /// `PTO/SB/08`, `PTO/AIA/14`, `PTO-1449`.
@@ -132,6 +163,27 @@ mod tests {
         assert_eq!(find("PTO/SB/08 (03-24)").as_deref(), Some("PTO/SB/08"));
         assert_eq!(find("FORM PTO-1449").as_deref(), Some("PTO-1449"));
         assert_eq!(find("EPO FORM P0459").as_deref(), Some("EPO Form P0459"));
+        assert_eq!(
+            find("Formblatt PCT/ISA/ 237 (April 2007)").as_deref(),
+            Some("PCT/ISA/237")
+        );
+        assert_eq!(
+            find("Formblatt PCTASA/237 (April 2007)").as_deref(),
+            Some("PCT/ISA/237")
+        );
+        // Form 237 in the three languages of a written opinion, clean and misread.
+        for foot in [
+            "Form PCT/ISA/237 (Box No. I) (April 2007)",
+            "Form PCTASA/237 (cover sheet) (January 2004)",
+            "Form PCT1ISA/237",
+            "Formblatt PCT/ISA/237 (Feld Nr. V) (April 2005)",
+            "Formblatt PCT/1SA/237",
+            "Formulaire PCT/ISA/237 (feuille de couverture) (avril 2007)",
+            "Formulaire PCTIISA/237 (Cadre No. V)",
+            "Formulaire PCT/ISA/ 237",
+        ] {
+            assert_eq!(find(foot).as_deref(), Some("PCT/ISA/237"), "{foot}");
+        }
     }
 
     #[test]
@@ -141,6 +193,7 @@ mod tests {
             "a form 2906 of the device",
             "[0012] PCT/EP2014/050597 discloses",
             "WO 2016/001908 PCT/IL2014/050597",
+            "PCTASA/237 without the word",
             "1. A method according to claim 2906",
         ] {
             assert_eq!(find(t), None, "{t}");

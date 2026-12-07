@@ -894,18 +894,6 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
     if npl {
         tag_run_in(&mut out);
     }
-    // An office or party document with a claims heading (a reply carrying amended claims:
-    // `Claims 1. A … (paragraphs [0322]-[0325])`, WOREPLY) gets the claim rules only; a
-    // communication's numbered points have no such heading.
-    let claims_heading = opts.kind == Kind::Office
-        && out
-            .iter()
-            .any(|p| !p.raw && claims::is_heading(&p.text.replace(MARK, "")));
-    if claims_heading {
-        join_lone_labels(&mut out);
-        split_run_together_claims(&mut out);
-        tag_claims(&mut out, mermaid);
-    }
     // Paragraphs of pages that carry an office form number (a communication's or form's
     // pages in a bundle, a cover form) are left by the patent rules: marked to skip while
     // they run (owner).
@@ -935,6 +923,18 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
             }
             page += pages_in;
         }
+    }
+    // An office or party document with a claims heading (a reply carrying amended claims:
+    // `Claims 1. A … (paragraphs [0322]-[0325])`, WOREPLY) gets the claim rules only; a
+    // communication's numbered points have no such heading.
+    let claims_heading = opts.kind == Kind::Office
+        && out
+            .iter()
+            .any(|p| !p.raw && claims::is_heading(&p.text.replace(MARK, "")));
+    if claims_heading {
+        join_lone_labels(&mut out);
+        split_run_together_claims(&mut out);
+        tag_claims(&mut out, mermaid);
     }
     if opts.kind.patent() {
         join_lone_labels(&mut out);

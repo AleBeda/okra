@@ -3,6 +3,11 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Fixed
+- PCT written opinions and other PCT forms are no longer read as patent text: their form number is recognised also when OCR garbles it at its small size (`Formblatt PCTASA/237`), in English, German and French, and a file name that says what the document is (`WO2014161234_WOISA.pdf`, `… written opinion …`) makes it an office document.
+
+### Changed
+- The manual explains how okra decides whether a file is patent text, and that the file name matters.
 
 ## [0.13.0] — 2026-12-07
 ### Changed
