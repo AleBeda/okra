@@ -1,7 +1,7 @@
 # Progress
 
 **Current phase:** 9 — Hardening and non-patent literature (0.7.0 released 2026-11-30). Public since 2026-11-29 (github.com/AleBeda/okra); 0.5.0 released.
-**Next step:** (2026-12-07) two heuristics summaries (owner): damaged scans and the second reading; document and page kinds — owner reviews before push.
+**Next step:** (2026-12-07) owner's choice: release the work since 0.12.0 (ADR-0127–0131); open items in PLAN (line-level re-reading for local damage, extreme-noise trigger, SMILES).
 
 ## Phase checklist
 - [x] 0. Scaffold (repo, docs, CI, version/build-time)
@@ -306,3 +306,4 @@
 - 2026-12-07: **ADR-0129** office pages by their form number (owner): 151 of 286 office pages, 1 of 516 patent-text pages (rightly); a WO pamphlet's search report no longer adds claims.
 - 2026-12-07: **ADR-0130** no re-read threshold by office, era or source (owner's idea, measured on the 88–93 band of the extended corpus: 2–7 % substantially changed in every group).
 - 2026-12-07: **ADR-0131** sideways diagram sheets turned (WO 79/00318: 16 → 32 turned), tables and reference lists no drawing sheets; review page: imperfect verdicts and comments (owner).
+- 2026-12-07: heuristics summaries `docs/SCAN_HEURISTICS.md` and `docs/KIND_HEURISTICS.md` (owner approved).
