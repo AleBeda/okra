@@ -3,7 +3,7 @@
 A record of every heuristic tried for deciding which documents and pages get okra's patent rules —
 claims and the claim tree, paragraph-label repairs, embodiments, drawing sheets, the numbering
 check — in the order tried, with its measured effect and whether it was kept (owner, 2026-12-07).
-Compiled from the decision records (ADR-0071, ADR-0127, ADR-0128, ADR-0129, ADR-0131) and PROGRESS.
+Compiled from the decision records (ADR-0071, ADR-0127, ADR-0128, ADR-0129, ADR-0131, ADR-0132) and PROGRESS.
 Keep it up to date: add a row for every heuristic tried, kept or not.
 
 ## Scope and how effects were measured
@@ -28,6 +28,9 @@ Keep it up to date: add a row for every heuristic tried, kept or not.
 | 6 | **A layout model in place of okra's drawing-sheet decision** (docling-layout-heron, Apache-2.0, 164 MB, 0.29 s a page) | On 300 sampled pages ≈93 % right, like okra, with different errors: it misses sparse line drawings; okra missed sideways circuit diagrams and took tables for drawing sheets | Not adopted; okra's two errors fixed (#7, #8) |
 | 7 | **No drawing sheet under a table heading** (`Table 3`, `Tabelle`, `Tableau`) or a reference-list heading, or with eight or more lines of a numeral and a word in one column — unless a figure label is on the page | EP 0 416 833 B1's four table pages, reference-numeral lists in TW I611548 B and a Japanese WO pamphlet read as text; block diagrams (labels scattered) stay sheets | Kept |
 | 8 | **Sideways diagram sheets turned** when they read as garbage upright (see the scans summary) | WO 79/00318: 16 → 32 sideways pages turned | Kept |
+| 9 | **PCT form numbers OCR garbled at their small size**, after `Form`/`Formblatt`/`Formulaire`: slashes lost or misread (`PCTASA/237`), a space before the number | A German written opinion's foot (EP 14716780) found on both pages; no change over the fast regression | Kept |
+| 10 | **Words in the file name that say what the document is** (`WOISA`, `ISR`, `IPRP`, `written opinion`, `search report`), before the office code at its start | `WO2014161234_WOISA.pdf` (Patentscope's naming) an office document, though named after a WO number (owner) | Kept, after #11 |
+| 11 | … before the file-wrapper document type | `…-CLMSABEX-Amended claims filed after receipt of (European) search report.pdf` lost its 37 claims | Fixed: the wrapper type decides first |
 
 ## Where it stands
 
@@ -50,3 +53,6 @@ changes move them).
 | 5 | 888adca | `src/pipeline/mod.rs:216` |
 | 7 | 77c7f5f | `src/pipeline/patent/drawings.rs:43` |
 | 8 | 77c7f5f | `src/pipeline/mod.rs:405` |
+| 9 | d9bea2f | `src/pipeline/patent/forms.rs:98` |
+| 10 | d9bea2f | `src/pipeline/kind.rs:76` |
+| 11 | d9bea2f | `src/pipeline/kind.rs:119` (the wrapper type decides before #10) |
