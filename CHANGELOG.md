@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.13.0] — 2026-12-07
 ### Changed
 - The `okra compare` review page has three more verdicts — first better but imperfect, second better but imperfect, both acceptable but imperfect — and an optional comment per difference (key `c`), saved with the decisions.
 - File-wrapper documents that are not patent text (communications, opinions, search reports, replies, forms, receipts, cited literature) are read without the patent rules: numbered points of a letter no longer become claims, `=` lines of a form no longer formulas. The document type in the file name (`…-2906-…`) decides; the log names it.
