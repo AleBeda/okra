@@ -1,7 +1,7 @@
 # Progress
 
 **Current phase:** 9 — Hardening and non-patent literature (0.7.0 released 2026-11-30). Public since 2026-11-29 (github.com/AleBeda/okra); 0.5.0 released.
-**Next step:** (2026-12-07) release 0.13.1 (owner: ADR-0132–0135 together); then PLAN's open items.
+**Next step:** (2026-12-07) `scripts/regress_ext.sh --new` for the six new wrappers; then PLAN's open items (line-level re-reading, extreme noise, SMILES: owner's decision on model cost).
 
 ## Phase checklist
 - [x] 0. Scaffold (repo, docs, CI, version/build-time)
@@ -313,3 +313,4 @@
 - 2026-12-07: **ADR-0134** no code blocks in office and party documents (owner: Courier quotes in a search opinion tagged `[[code]]`); `ESOP`/`ESR` office words. Wrappers EP 25759279, 23715825, 23715853 checked: no claims in IPRPs, opinions, search reports. Open (owner to choose): claim sets whose claim 1 number OCR damaged (EP 23715853 priority document `4.` for `1.`; marked-up claims `CLMS-HWA`, a French letter's annex).
 - 2026-12-07: **ADR-0135** damaged claim numbers (owner): claim 1 misread after a heading, renumbering marks in marked-up amended claims, struck word labels split off. Priority document 0 → 24/24, French letter 11 → 19/19, four CLMS-HWA much improved.
 - 2026-12-07: **ADR-0136** marked-up amended claims as a sequential renumbering (owner's ground rules): 246 → 287 of 301 claims on 22 annotated sets (`scripts/redline_eval.sh`).
+- 2026-12-07: **0.13.1** released (owner): ADR-0132–0136.
