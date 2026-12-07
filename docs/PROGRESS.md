@@ -1,7 +1,7 @@
 # Progress
 
 **Current phase:** 9 — Hardening and non-patent literature (0.7.0 released 2026-11-30). Public since 2026-11-29 (github.com/AleBeda/okra); 0.5.0 released.
-**Next step:** (2026-12-07) `scripts/regress_ext.sh --new` for the six new wrappers; then PLAN's open items (line-level re-reading, extreme noise, SMILES: owner's decision on model cost).
+**Next step:** (2026-12-07) owner's `okra compare` decisions (ask where they are) → errors by cause; then the line-level re-read as planned in the last entry; later extreme noise, SMILES (owner's decision on model cost), the 14 claims still missing in annotated sets.
 
 ## Phase checklist
 - [x] 0. Scaffold (repo, docs, CI, version/build-time)
@@ -314,3 +314,5 @@
 - 2026-12-07: **ADR-0135** damaged claim numbers (owner): claim 1 misread after a heading, renumbering marks in marked-up amended claims, struck word labels split off. Priority document 0 → 24/24, French letter 11 → 19/19, four CLMS-HWA much improved.
 - 2026-12-07: **ADR-0136** marked-up amended claims as a sequential renumbering (owner's ground rules): 246 → 287 of 301 claims on 22 annotated sets (`scripts/redline_eval.sh`).
 - 2026-12-07: **0.13.1** released (owner): ADR-0132–0136.
+- 2026-12-07: extended regression `--new`: 224 documents of six new wrappers (EP 22741648, 25165666, 01989669, 25759279, 23715825, 23715853) added to the baseline, 46 held out; corpus 1,443 documents. CI: the macOS check was cancelled four times today without a runner (queued 15 min while the release's macOS bundle held the runner), not by pushes; re-run.
+- 2026-12-07: **plan for the line-level re-read** (next session, fresh quota): (1) low-confidence lines on pages that pass the page check, from Tesseract's word confidences; (2) crop each and run PaddleOCR's recognition alone (new in the pool, which reads whole pages today); (3) keep the more plausible reading and rebuild the line's word boxes so the PDF text layer still matches the scan (the delicate part); (4) a "local damage" variant in the degradation series (a scratch or blotch over a few lines), the fast and extended regressions, time in `accurate`. Owner meanwhile: `okra compare` reviews (fast vs accurate on old scans; okra vs Espacenet text layers with `--errors`); decisions files under tests/corpus/.
