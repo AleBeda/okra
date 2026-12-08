@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Regression run over the local corpus (Phase 9): processes every PDF in tests/corpus (not
-# tests/corpus/extended: scripts/regress_ext.sh) with
+# tests/corpus/extended: scripts/regress_ext.sh; nor the owner's reviews in tests/corpus/reviews) with
 # `okra process -o` (text files: txt and md; mermaid on), compares the outputs with the
 # baseline in tests/derived/regress/baseline/ and reports per file: changed lines and time.
 # The corpus and the outputs stay local (gitignored; the corpus may be confidential).
@@ -65,7 +65,7 @@ while IFS= read -r f; do
   printf '%-6s %4s pages %4s s  %s%s\n' "$status" "$pages" "$secs" "$rel" "$claims"
   mv "$CUR/$key" "$PDFS/" 2>/dev/null || true   # the PDF itself is large; text outputs are compared
 done < <(find tests/corpus -name '*.pdf' ! -name '*.ORIG*' ! -path 'tests/corpus/charts/*' \
-  ! -path 'tests/corpus/extended/*' | grep -- "${FILTER:-}" | sort)
+  ! -path 'tests/corpus/extended/*' ! -path 'tests/corpus/reviews/*' | grep -- "${FILTER:-}" | sort)
 secs_all=$(( $(date +%s) - start_all ))
 mv "$PDFS" "$PDFS.TO_BE_DELETED" 2>/dev/null || true
 echo "files: $total, changed: $changed, pages: $pages_all, time: ${secs_all} s ($(( pages_all * 60 / (secs_all > 0 ? secs_all : 1) )) pages/min)"

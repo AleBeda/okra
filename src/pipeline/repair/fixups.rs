@@ -5,13 +5,61 @@
 use crate::pipeline::ocr::PageText;
 use std::collections::HashMap;
 
+/// Line numbers printed before every line, zero-padded and running on from line to line
+/// (`00071 reich dazwischen …`, `00072 die von …`: WO 93/13365 A1, owner's review): when eight
+/// or more lines start with one, running up by one to three a line (blank lines are numbered
+/// too), they are removed, and lines left empty with them. Both readings pass here,
+/// so neither keeps them as text or as paragraph numbers (`[00085]`).
+fn running_line_numbers(page: &mut PageText) -> usize {
+    let number = |w: &str| {
+        (4..=5).contains(&w.len()) && w.starts_with('0') && w.chars().all(|c| c.is_ascii_digit())
+    };
+    let lines: Vec<&crate::pipeline::ocr::Line> = page
+        .paragraphs
+        .iter()
+        .flat_map(|p| &p.lines)
+        .filter(|l| !l.words.is_empty())
+        .collect();
+    let mut found: Vec<(f32, u32)> = lines
+        .iter()
+        .filter(|l| number(&l.words[0].text))
+        .filter_map(|l| Some((l.words[0].y0, l.words[0].text.parse().ok()?)))
+        .collect();
+    // Their own column (Tesseract reads it as a block of one-word lines) or each line's
+    // first word: zero-padded and running on is specific enough, whatever their share.
+    if found.len() < 8 {
+        return 0;
+    }
+    found.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let running = found
+        .windows(2)
+        .filter(|w| (1..=3).contains(&w[1].1.saturating_sub(w[0].1)))
+        .count();
+    if 10 * running < 8 * (found.len() - 1) {
+        return 0;
+    }
+    let mut removed = 0;
+    for p in &mut page.paragraphs {
+        for l in &mut p.lines {
+            if l.words.first().is_some_and(|w| number(&w.text)) {
+                l.words.remove(0);
+                removed += 1;
+            }
+        }
+        p.lines.retain(|l| !l.words.is_empty());
+    }
+    page.paragraphs.retain(|p| !p.lines.is_empty());
+    removed
+}
+
 /// Repairs OCR misreads in place; returns how many words were changed.
+/// - running line numbers removed (`running_line_numbers`).
 /// - `¢)` / `(¢)` → `c)` / `(c)`: a claim or list step "c)" (a cent sign before a
 ///   parenthesis doesn't occur in patents).
 /// - `™` closing a quotation opened by `“` on the same line → `”` (`“admask™` →
 ///   `“admask”`).
 pub fn ocr(page: &mut PageText) -> usize {
-    let mut changed = 0;
+    let mut changed = running_line_numbers(page);
     for line in page.paragraphs.iter_mut().flat_map(|p| p.lines.iter_mut()) {
         // Small-formula repairs (`log,(4` → `log₂(4`): `formula_fixes`.
         let mut i = 0;
@@ -176,6 +224,35 @@ mod tests {
 
     use super::*;
     use crate::pipeline::ocr::{Line, Paragraph, Word};
+
+    #[test]
+    fn running_line_numbers_are_removed() {
+        // WO 93/13365 A1: every line numbered, blank lines too.
+        let rows: Vec<Vec<String>> = (71..84)
+            .map(|n| match n {
+                78 => vec![format!("{n:05}")],
+                _ => vec![format!("{n:05}"), "reich".into(), "dazwischen".into()],
+            })
+            .collect();
+        let refs: Vec<Vec<&str>> = rows
+            .iter()
+            .map(|r| r.iter().map(String::as_str).collect())
+            .collect();
+        let lines: Vec<&[&str]> = refs.iter().map(Vec::as_slice).collect();
+        let mut p = page(&lines);
+        assert_eq!(running_line_numbers(&mut p), 13);
+        let left: Vec<String> = p.paragraphs[0].lines.iter().map(|l| l.text()).collect();
+        assert_eq!(left.len(), 12);
+        assert!(left.iter().all(|t| t == "reich dazwischen"));
+        // Not numbers that don't run on.
+        let mut q = page(&[
+            &["00071", "a"],
+            &["00500", "b"],
+            &["00093", "c"],
+            &["00012", "d"],
+        ]);
+        assert_eq!(running_line_numbers(&mut q), 0);
+    }
 
     fn page(lines: &[&[&str]]) -> PageText {
         let word = |t: &&str| Word {

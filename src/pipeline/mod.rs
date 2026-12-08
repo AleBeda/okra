@@ -368,7 +368,17 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
     // (`ocr::reread`). Its failure keeps Tesseract's reading.
     // Text pages only: a drawing sheet's scattered labels always read with low confidence
     // (US 4 041 467: 117 drawing sheets among its 122 low-confidence pages).
-    let low_confidence = lang.is_latin() && ocr::reread::needed(&text);
+    // Not a page with an office form number: PaddleOCR garbles a form's table (a WO
+    // pamphlet's search report annex, `PCT/ISA/210`: owner's review).
+    let form = patent::forms::form_number(
+        text.paragraphs
+            .iter()
+            .flat_map(|p| &p.lines)
+            .flat_map(|l| &l.words)
+            .map(|w| w.text.as_str()),
+    )
+    .is_some();
+    let low_confidence = lang.is_latin() && ocr::reread::needed(&text) && !form;
     let mut reread = None;
     if low_confidence
         && plan.preset == Preset::Accurate

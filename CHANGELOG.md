@@ -3,6 +3,9 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Fixed
+- Line numbers printed before every line, zero-padded and running on (`00071`, `00072` …, as in some WO pamphlets), are removed instead of staying in the text or passing for paragraph numbers.
+- With `--preset accurate`, pages carrying an office form number (a search report annex) are no longer read a second time: the second recogniser garbled their tables.
 
 ## [0.13.1] — 2026-12-07
 ### Fixed
