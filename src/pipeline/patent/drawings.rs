@@ -338,9 +338,25 @@ pub fn figure(tokens: &[&str]) -> Option<(String, usize)> {
         .strip_prefix("FIGS")
         .or_else(|| upper.strip_prefix("FIG"))?;
     let rest = rest.trim_start_matches(['.', ' ']);
+    // The same part of the token as printed (`FIG.10(b)`, `FIG.4d`: case kept, owner).
+    let rest = first
+        .get(first.len().saturating_sub(rest.len())..)
+        .filter(|r| r.eq_ignore_ascii_case(rest))
+        .unwrap_or(rest);
     // The number as printed: digits, then up to three letters and digits starting with a
     // letter (`3A`, `4d`, Apple's `3Q2`), case kept (owner).
     let number = |t: &str| -> Option<String> {
+        // A suffix in parentheses, kept as printed (`10(a)`, `3(ii)`: owner).
+        let bare = t.trim_end_matches(['.', ',', ':']);
+        if let Some(open) = bare.find('(') {
+            let (n, suffix) = bare.split_at(open);
+            let inner = suffix.strip_prefix('(')?.strip_suffix(')')?;
+            let ok = (1..=3).contains(&n.len())
+                && n.chars().all(|c| c.is_ascii_digit())
+                && (1..=4).contains(&inner.chars().count())
+                && inner.chars().all(|c| c.is_ascii_alphanumeric());
+            return ok.then(|| bare.to_string());
+        }
         let t = t.trim_end_matches(['.', ',', ':', ')']);
         let digits = t.chars().take_while(char::is_ascii_digit).count();
         let suffix = &t[digits..];
@@ -353,10 +369,29 @@ pub fn figure(tokens: &[&str]) -> Option<(String, usize)> {
                 .is_none_or(|c| c.is_ascii_alphabetic());
         ok.then(|| t.to_string())
     };
+    // `FIG. 10 (a)`: the parenthesised suffix as a token of its own.
+    let joined = |n: String, used: usize| -> (String, usize) {
+        match tokens
+            .get(used)
+            .map(|t| t.trim_end_matches(['.', ',', ':']))
+        {
+            Some(t)
+                if !n.contains('(')
+                    && n.chars().all(|c| c.is_ascii_digit())
+                    && t.starts_with('(')
+                    && t.ends_with(')')
+                    && (3..=6).contains(&t.chars().count())
+                    && t[1..t.len() - 1].chars().all(|c| c.is_ascii_alphanumeric()) =>
+            {
+                (format!("FIG. {n}{t}"), used + 1)
+            }
+            _ => (format!("FIG. {n}"), used),
+        }
+    };
     if !rest.is_empty() {
-        return number(rest).map(|n| (format!("FIG. {n}"), 1));
+        return number(rest).map(|n| joined(n, 1));
     }
-    number(tokens.get(1)?).map(|n| (format!("FIG. {n}"), 2))
+    number(tokens.get(1)?).map(|n| joined(n, 2))
 }
 
 /// Figure labels whose letters OCR read as digits (`A` as `4`, `B` as `8`: Apple's italic
@@ -781,8 +816,21 @@ mod tests {
         assert_eq!(figure(&["FIG.", "3Q2"]), Some(("FIG. 3Q2".into(), 2)));
         assert_eq!(figure(&["Fig.", "4d"]), Some(("FIG. 4d".into(), 2)));
         assert_eq!(figure(&["FIG.12B1"]), Some(("FIG. 12B1".into(), 1)));
+        assert_eq!(figure(&["FIG.4d"]), Some(("FIG. 4d".into(), 1)));
         assert_eq!(figure(&["FIG.", "3abcd"]), None);
         assert_eq!(figure(&["FIG.", "3-5"]), None);
+        assert_eq!(figure(&["FIG.", "10(a)"]), Some(("FIG. 10(a)".into(), 2)));
+        assert_eq!(figure(&["FIG.10(b)"]), Some(("FIG. 10(b)".into(), 1)));
+        assert_eq!(
+            figure(&["FIG.", "10", "(a)"]),
+            Some(("FIG. 10(a)".into(), 3))
+        );
+        assert_eq!(figure(&["Fig.", "3(ii)."]), Some(("FIG. 3(ii)".into(), 2)));
+        assert_eq!(figure(&["FIG.", "10(a"]), None);
+        assert_eq!(
+            figure(&["FIG.", "10", "shows"]),
+            Some(("FIG. 10".into(), 2))
+        );
     }
 
     #[test]
