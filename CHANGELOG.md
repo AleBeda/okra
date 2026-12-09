@@ -7,6 +7,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - Line numbers printed before every line, zero-padded and running on (`00071`, `00072` …, as in some WO pamphlets), are removed instead of staying in the text or passing for paragraph numbers.
 - With `--preset accurate`, pages carrying an office form number (a search report annex) are no longer read a second time: the second recogniser garbled their tables.
 
+### Changed
+- `Ctrl+O` lets you choose several folders at once in the system's folder browser; they are added right away and okra returns to its normal mode instead of the input line. The add-directory input line is highlighted.
+
 ## [0.13.1] — 2026-12-07
 ### Fixed
 - Marked-up amended claim sets (claims with annotations) are read as a renumbering: the new claim numbers are chosen so that they run on in sequence, past struck-out old numbers and deleted claims; on 22 such sets okra finds 95 % of the claims, from 82 %.

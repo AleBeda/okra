@@ -473,8 +473,16 @@ fn apply(
     resolved
 }
 
-/// A key in the directory prompt (ADR-0045); false when it ends the prompt.
-fn dir_key(key: KeyEvent, edit: &mut LineEdit, replace: Option<usize>, v: &mut View) -> bool {
+/// A key in the directory prompt (ADR-0045); false when it ends the prompt. `adds`: the
+/// add-directory prompt, where Ctrl+O adds the folders chosen and ends the prompt; in the
+/// output-folder prompt it fills the field with one folder.
+fn dir_key(
+    key: KeyEvent,
+    edit: &mut LineEdit,
+    replace: Option<usize>,
+    adds: bool,
+    v: &mut View,
+) -> bool {
     let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
     let shift = key.modifiers.contains(KeyModifiers::SHIFT);
     let word = ctrl || key.modifiers.contains(KeyModifiers::ALT);
@@ -505,6 +513,18 @@ fn dir_key(key: KeyEvent, edit: &mut LineEdit, replace: Option<usize>, v: &mut V
             let c = dirspec::complete(&edit.text());
             edit.set(&c.text);
             v.completions = c.matches;
+        }
+        KeyCode::Char('o') if ctrl && adds => {
+            let start = dirspec::resolve(&edit.text()).into_iter().next();
+            match crate::browse::pick_folders(start.as_deref()) {
+                // Back to the normal mode with the folders added (owner); Esc in the chooser:
+                // no folder after all.
+                Ok(dirs) => {
+                    add_picked(dirs, replace, v);
+                    return false;
+                }
+                Err(e) => v.message = format!("{e:#}"),
+            }
         }
         KeyCode::Char('o') if ctrl => {
             let start = dirspec::resolve(&edit.text()).into_iter().next();
@@ -545,6 +565,41 @@ fn dir_key(key: KeyEvent, edit: &mut LineEdit, replace: Option<usize>, v: &mut V
         _ => {}
     }
     true
+}
+
+/// Folders chosen in the system's chooser, added as monitored directories (the first one
+/// replacing the entry being edited, if any); what can't be added (already monitored) is
+/// reported.
+fn add_picked(dirs: Vec<PathBuf>, replace: Option<usize>, v: &mut View) {
+    let mut added = 0;
+    let mut errors = Vec::new();
+    for (k, dir) in dirs.iter().enumerate() {
+        let target = if k == 0 { replace } else { None };
+        let others: Vec<PathBuf> = v
+            .settings
+            .dirs
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| Some(*i) != target)
+            .map(|(_, d)| d.clone())
+            .collect();
+        match add_dir(&dir.display().to_string(), &others) {
+            Ok(entry) => {
+                match target {
+                    Some(i) => v.settings.dirs[i] = entry,
+                    None => v.settings.dirs.push(entry),
+                }
+                added += 1;
+            }
+            Err(e) => errors.push(e),
+        }
+    }
+    v.message = match (added, errors.is_empty()) {
+        (_, false) => errors.join("; "),
+        (0, true) => String::new(),
+        (1, true) => "1 directory added".into(),
+        (n, true) => format!("{n} directories added"),
+    };
 }
 
 fn clipboard_set(text: &str, v: &mut View) {
@@ -611,7 +666,7 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
     v.message.clear();
     match v.prompt.take() {
         Some(Prompt::Dir { mut edit, replace }) => {
-            if dir_key(key, &mut edit, replace, v) {
+            if dir_key(key, &mut edit, replace, true, v) {
                 v.prompt = Some(Prompt::Dir { edit, replace });
             }
             return true;
@@ -631,7 +686,7 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
                 KeyCode::Esc => v.prompt = back.map(Prompt::Settings),
                 // The line editing, completion, browser and clipboard of the directory prompt.
                 _ => {
-                    if dir_key(key, &mut edit, None, v) {
+                    if dir_key(key, &mut edit, None, false, v) {
                         v.prompt = Some(Prompt::Dest { which, edit, back });
                     }
                 }
@@ -714,24 +769,20 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
                 replace: None,
             })
         }
-        // The system's folder chooser (Ctrl+O, owner; as in the add prompt); its choice lands
-        // in the prompt to confirm.
+        // The system's folder chooser (Ctrl+O, owner; as in the add prompt): the folders
+        // chosen, one or more, are added and okra stays in the normal mode (owner).
         KeyCode::Char('o') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-            let picked = crate::browse::pick_folder(dirspec::home().as_deref());
-            let text = match picked {
-                Ok(Some(p)) => p.display().to_string(),
-                // Esc in the chooser means "no folder after all" (owner): no prompt.
-                Ok(None) => return true,
+            match crate::browse::pick_folders(dirspec::home().as_deref()) {
+                Ok(dirs) => add_picked(dirs, None, v),
                 // No chooser (Linux without zenity): the folder is typed instead.
                 Err(e) => {
                     v.message = format!("{e:#}; type the folder's path");
-                    String::new()
+                    v.prompt = Some(Prompt::Dir {
+                        edit: LineEdit::default(),
+                        replace: None,
+                    });
                 }
-            };
-            v.prompt = Some(Prompt::Dir {
-                edit: LineEdit::new(&text),
-                replace: None,
-            });
+            }
         }
         KeyCode::Char('e') if v.focus == Focus::Dirs && v.selected < n => {
             let text = v.settings.dirs[v.selected].display().to_string();
@@ -1180,7 +1231,8 @@ fn field_line(label: &str, edit: &LineEdit, width: usize) -> Line<'static> {
     if end < text.len() {
         spans.push(Span::raw("…"));
     }
-    Line::from(spans)
+    // Set off like the status bar, so the line being typed stands out (owner).
+    Line::from(spans).style(status_style())
 }
 
 /// Style of a key in the help line, the settings pane and the help overlay.
@@ -2209,6 +2261,7 @@ mod tests {
             key(KeyCode::Char('a'), KeyModifiers::CONTROL),
             &mut edit,
             Some(0),
+            true,
             &mut v
         ));
         edit.insert(&dir.display().to_string());
@@ -2216,6 +2269,7 @@ mod tests {
             key(KeyCode::Enter, KeyModifiers::NONE),
             &mut edit,
             Some(0),
+            true,
             &mut v
         ));
         assert_eq!(v.settings.dirs[0], dir);

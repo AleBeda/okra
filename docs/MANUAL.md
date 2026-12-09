@@ -54,7 +54,7 @@ Press `a` to add a folder: type its path (`~` is your home folder, `Tab` complet
 
 ![Adding a directory: the path ~/Patents/Inbox typed in the directory field](manual/add-directory.svg)
 
-Or press `Ctrl+O` to pick a folder in the system's folder browser; its choice lands in the same field for you to confirm (`Esc` in the browser means "no folder after all").
+Or press `Ctrl+O` to pick folders in the system's folder browser: one, or several at once (`Cmd`-click or `Ctrl`-click, `Shift`-click); you can still open a folder by double-clicking before choosing. The folders chosen are added right away and okra returns to its normal mode (`Esc` in the browser means "no folder after all"). The field you type in is highlighted like the status bar.
 
 okra then watches the folder: every PDF already in it that okra hasn't processed is queued, and new ones are queued as they arrive, once they stop changing (a file still being copied or downloaded is left until it is complete). Only the folder itself is watched, not its subfolders; for those, see [Folder patterns](#folder-patterns).
 
