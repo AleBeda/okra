@@ -100,6 +100,18 @@ pub fn sheet(lines: &[Line]) -> Option<Sheet> {
     if text_like(lines) {
         return None;
     }
+    let s = sheet_of(lines);
+    (s.label.is_some() || !s.figures.is_empty() || s.numerals.len() >= 2).then_some(s)
+}
+
+/// The sheet as read from a page known to be a drawing sheet (a file wrapper's drawings
+/// document, `-DRAW-`), however much text it carries: a block diagram or flowchart whose
+/// boxes are full sentences passes for a text page (owner, EP 25927573 sheets 2 and 5).
+pub fn sheet_anyway(lines: &[Line]) -> Sheet {
+    sheet_of(lines)
+}
+
+fn sheet_of(lines: &[Line]) -> Sheet {
     let tokens: Vec<&str> = lines
         .iter()
         .flat_map(|l| l.words.iter().map(|w| w.text.as_str()))
@@ -133,13 +145,50 @@ pub fn sheet(lines: &[Line]) -> Option<Sheet> {
             *u = true;
         }
     }
-    // Figure labels, the number on the same line as `FIG.`.
+    // Figure labels, the number on the same line as `FIG.`; cross-references to other
+    // sheets apart, kept only if the sheet has no label of its own (an old circuit sheet's
+    // own label among its `FROM` and `TO` lines: US 4 041 467).
+    let mut pointers: Vec<(String, [f32; 4])> = Vec::new();
     let mut start = 0;
     for l in lines {
         let end = start + l.words.len();
         let mut i = start;
         while i < end {
             if let Some((fig, len)) = figure(&tokens[i..end]) {
+                // A cross-reference to another sheet (`Detect a first operation → TO FIG.
+                // 11(b)`, owner): a `TO`, `FROM` or `SEE` just above the label, overlapping it
+                // across, or just left of it on its line (OCR's reading order puts the arrow's
+                // words elsewhere): no label of this sheet.
+                let fb = boxes[i];
+                let h = (fb[3] - fb[1]).max(1.0);
+                let pointer = tokens.iter().zip(&boxes).any(|(t, tb)| {
+                    // As printed in capitals (`TO`; a drawing's own `connected to` is no
+                    // pointer); `T0`, `1O`, `IO`: OCR's misreadings (EP 25927573 sheet 15).
+                    let printed = t.trim_matches(|c: char| !c.is_alphanumeric());
+                    let w = match printed.replace('0', "O").as_str() {
+                        "1O" | "IO" => "TO".to_string(),
+                        o => o.to_string(),
+                    };
+                    let word = ["TO", "FROM", "SEE", "CONT", "CONTINUED"].contains(&w.as_str());
+                    // Directly above it, its middle over the label, or just left of it.
+                    let middle = (tb[0] + tb[2]) / 2.0;
+                    let above = tb[3] <= fb[1] + 0.3 * h
+                        && fb[1] - tb[3] < h
+                        && middle > fb[0] - h
+                        && middle < fb[2] + h;
+                    let left = (tb[1] - fb[1]).abs() < 0.6 * h
+                        && tb[2] <= fb[0]
+                        && fb[0] - tb[2] < 1.5 * h;
+                    word && (above || left)
+                });
+                if pointer {
+                    for u in &mut used[i..i + len] {
+                        *u = true;
+                    }
+                    pointers.push((fig, boxes[i]));
+                    i += len;
+                    continue;
+                }
                 if !s.figures.contains(&fig) {
                     s.figures.push(fig.clone());
                 }
@@ -161,6 +210,14 @@ pub fn sheet(lines: &[Line]) -> Option<Sheet> {
             i += 1;
         }
         start = end;
+    }
+    if s.figures.is_empty() {
+        for (fig, b) in pointers {
+            if !s.figures.contains(&fig) {
+                s.figures.push(fig.clone());
+            }
+            placed.push((fig, b));
+        }
     }
     let split = s.figures.len() >= 2;
     if split {
@@ -202,7 +259,7 @@ pub fn sheet(lines: &[Line]) -> Option<Sheet> {
             }
         }
     }
-    (s.label.is_some() || !s.figures.is_empty() || s.numerals.len() >= 2).then_some(s)
+    s
 }
 
 /// The figure a word at `b` belongs to: the label nearest below it (patent figures have
@@ -346,8 +403,10 @@ pub fn figure(tokens: &[&str]) -> Option<(String, usize)> {
     // The number as printed: digits, then up to three letters and digits starting with a
     // letter (`3A`, `4d`, Apple's `3Q2`), case kept (owner).
     let number = |t: &str| -> Option<String> {
-        // A suffix in parentheses, kept as printed (`10(a)`, `3(ii)`: owner).
-        let bare = t.trim_end_matches(['.', ',', ':']);
+        // A suffix in parentheses, kept as printed (`10(a)`, `3(ii)`: owner); OCR's cent
+        // sign for `c` (`12(¢)`) repaired.
+        let fixed = t.replace("(¢)", "(c)");
+        let bare = fixed.trim_end_matches(['.', ',', ':']);
         if let Some(open) = bare.find('(') {
             let (n, suffix) = bare.split_at(open);
             let inner = suffix.strip_prefix('(')?.strip_suffix(')')?;
@@ -827,6 +886,7 @@ mod tests {
         );
         assert_eq!(figure(&["Fig.", "3(ii)."]), Some(("FIG. 3(ii)".into(), 2)));
         assert_eq!(figure(&["FIG.", "10(a"]), None);
+        assert_eq!(figure(&["FIG.", "12(¢)"]), Some(("FIG. 12(c)".into(), 2)));
         assert_eq!(
             figure(&["FIG.", "10", "shows"]),
             Some(("FIG. 10".into(), 2))

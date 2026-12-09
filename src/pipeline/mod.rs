@@ -558,6 +558,20 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
             None => (layout, None),
         }
     };
+    // A file wrapper's drawings document: every page is a drawing sheet, however much text
+    // its diagrams carry (owner, EP 25927573: a landscape block diagram, two flowcharts of
+    // full sentences).
+    if layout.drawing.is_none()
+        && kind::drawings_document(plan.path.file_name().and_then(|n| n.to_str()).unwrap_or(""))
+    {
+        let lines: Vec<ocr::Line> = text
+            .paragraphs
+            .iter()
+            .flat_map(|p| p.lines.iter().cloned())
+            .collect();
+        layout.drawing = Some(patent::drawings::sheet_anyway(&lines));
+        layout.evidence.text_page = false;
+    }
     layout.evidence.dithered = dithered;
     // The form number, also printed sideways in a margin (`EPO FORM P0459` up the left edge
     // of a search report's annex): the margins read turned, in office documents and those of

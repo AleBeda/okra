@@ -61,6 +61,14 @@ pub fn canonical_name(name: &str) -> String {
         .join(" ")
 }
 
+/// Whether a file is a file wrapper's drawings document (`17830981-2019-01-18-DRAW-Drawings.pdf`):
+/// every page a drawing sheet.
+pub fn drawings_document(filename: &str) -> bool {
+    let name = canonical_name(filename);
+    let digits = name.bytes().take_while(u8::is_ascii_digit).count();
+    digits == 8 && name.split(' ').nth(4) == Some("draw")
+}
+
 /// The EPO's XP number as a file name (`xp 81787270`, `xp002464573`, canonical).
 fn xp_name(name: &str) -> bool {
     let n = name.trim_start_matches(|c: char| !c.is_ascii_alphanumeric());
@@ -237,6 +245,13 @@ mod tests {
         );
         assert_eq!(decide("WO2014161234A1.pdf", None).0, Kind::Patent);
         assert_eq!(decide("ESOP-Written-opinion_2.pdf", None).0, Kind::Office);
+        assert!(drawings_document("25927573-2026-10-05-DRAW-Drawings.pdf"));
+        assert!(!drawings_document(
+            "25759279-2025-09-22-ISA-DRAW26-Substitute sheet.pdf"
+        ));
+        assert!(!drawings_document(
+            "25927573-2026-10-05-DESC-Description.pdf"
+        ));
         assert_eq!(decide("EP3614251_ESOP.pdf", None).0, Kind::Office);
         // Spaces, hyphens and underscores are one separator, case doesn't matter (owner).
         for (a, b) in [

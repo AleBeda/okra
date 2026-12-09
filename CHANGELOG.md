@@ -4,6 +4,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 ### Fixed
+- Every page of a file wrapper's drawings document is read as a drawing sheet, also block diagrams and flowcharts full of text; a reference to another sheet (`TO FIG. 11(b)`, `CONT. FROM FIG. 12(b)`) is no longer listed as a figure of the sheet.
 - Figure labels with a suffix in parentheses (`FIG. 10(a)`, `FIG. 10 (a)`, `FIG. 3(ii)`) are recognised on drawing sheets, and a suffix glued to the label keeps its case (`FIG.4d` stays `FIG. 4d`).
 - Line numbers printed before every line, zero-padded and running on (`00071`, `00072` …, as in some WO pamphlets), are removed instead of staying in the text or passing for paragraph numbers.
 - With `--preset accurate`, pages carrying an office form number (a search report annex) are no longer read a second time: the second recogniser garbled their tables.
