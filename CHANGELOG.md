@@ -8,6 +8,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - With `--preset accurate`, pages carrying an office form number (a search report annex) are no longer read a second time: the second recogniser garbled their tables.
 
 ### Changed
+- A marker reference, `docs/MARKERS.md`: every marker okra writes, what it means, when it is written, how far it can be trusted, and its counterpart in the patent offices' XML.
 - `Ctrl+O` lets you choose several folders at once in the system's folder browser; they are added right away and okra returns to its normal mode instead of the input line. The add-directory input line is highlighted.
 
 ## [0.13.1] — 2026-12-07

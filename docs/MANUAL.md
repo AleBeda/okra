@@ -143,7 +143,7 @@ The pane shows how many folders an entry stands for (`→ 14 dirs`). New folders
 
 Two text files can be written for each PDF; in the settings, `t` and `m` switch them on and off:
 
-- **`X.txt`**: plain text in reading order, with `[[markers]]` for printed pages and columns, claims, embodiments, drawing sheets, tables and formulas. The first line says what the file is and how to read its markers.
+- **`X.txt`**: plain text in reading order, with `[[markers]]` for printed pages and columns, claims, embodiments, drawing sheets, tables and formulas. The first line says what the file is and how to read its markers. Every marker, what it means and how far it can be trusted: [the marker reference](MARKERS.md).
 - **`X.md`**: the same as Markdown: headings, tables and code formatted, the markers in backticks. Easier to read in an editor and well suited to AI tools.
 
 **Patent text and other documents: the file name matters.** okra's patent rules (claims and the claim tree, paragraph-number repairs, embodiments, drawing sheets, the numbering check) apply only to patent text. Applied to a letter or a search report, they would make claims of its numbered points. okra decides what a file is mainly from its **name**, then from its first page. In the name, spaces, hyphens and underscores count as the same separator and capitals don't matter (`Written-opinion`, `written_opinion` and `WRITTEN OPINION` are read alike):

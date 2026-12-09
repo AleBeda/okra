@@ -1,0 +1,93 @@
+# okra's markers: a reference
+
+okra writes each document's text with **markers**: short tags in double brackets that make
+the structure a reader sees explicit — where a printed page begins, where each claim begins
+and which claims it depends on, which pages are drawing sheets. A reader can search for
+them, and an AI tool can rely on them instead of guessing the structure from the words
+(this kind of markup is also called *semantic annotation*).
+
+This page lists every marker: what it means, when okra writes it, how it looks in `X.txt`
+and in `X.md`, how far it can be trusted, and its counterpart in the full-text XML the
+patent offices publish (the EPO's and USPTO's XML, WIPO standard ST.36), where there is one.
+The first line of every text file repeats, briefly, the meaning of the markers it uses.
+
+## How markers are written
+
+- In `X.txt` a marker stands in the text as is: `[[claim 3]] 3. The device of claim 1 …`.
+- In `X.md` the same marker is in backticks (`` `[[claim 3]]` ``), so Markdown viewers show
+  it as code and don't take the brackets for a link.
+- A marker is never part of the document's own words: removing every `[[…]]` gives the text
+  as printed, in reading order.
+- Paragraph and claim numbers are kept **as printed** (`[0012]`, `[48]`, `【0012】`, `1.`),
+  next to the markers; okra never renumbers.
+
+## All markers
+
+| Marker | Meaning | When | Trust | Office XML |
+|---|---|---|---|---|
+| **▸ PAGES AND COLUMNS** | | | | |
+| `[[page N]]` | Printed page N begins here; paragraphs and hyphenated words run on across it | Every document | As printed; else the PDF page number | — |
+| `[[cover page N]]` | An unnumbered front page (N: the PDF page number) | Unnumbered front pages | As above | — |
+| `[[col. N]]` | Printed column N begins here | Column-numbered publications (older EP, US) | As printed | — |
+| **▸ CLAIMS** | | | | |
+| `[[claim N]]` | Claim N begins here | Claim sets in patent text ¹ | Numbering checked ² | `<claim num>` |
+| `[[claim tree]]` | The claim set's dependencies follow: `1 ← 2, 3` means claims 2 and 3 refer back to claim 1 | Claim sets with dependencies | Read from the claim texts ³ | `<claim-ref>` |
+| **▸ DESCRIPTION** | | | | |
+| `[[embodiment N]]` | Embodiment N is explained in detail here (its headline, or its first mention after the list of drawings) | Explicitly numbered embodiments | Only that place, not mentions | — |
+| `[[formula (N)]]` | A display formula, numbered N if printed (`[[formula]]` if not) | Formulas set apart | As read ⁴ | `<maths>` |
+| `[[table]]` … `[[end table]]` | A table, as a pipe table (first row: the header) | Ruled tables, born-digital PDFs ⁵ | Cells exact ⁶ | `<tables>` |
+| `[[code]]` … `[[end code]]` | Program code, line breaks and indentation as printed | Monospace lines, born-digital PDFs ⁷ | As extracted | — |
+| `[[footnote]]` | A footnote, moved after the paragraph it interrupted | Born-digital PDFs | As extracted | — |
+| **▸ DRAWINGS** | | | | |
+| `[[drawing sheet N/M]]` | Sheet N of M; then its figures, its reference signs with their terms (`Reference signs: 130 code data; …`), other numerals and words | Pages read as drawing sheets ⁸ | Terms from the description ⁹ | `<figure>` |
+| `[[FIG. N]]` | Figure N on that sheet | Figure labels on a sheet | As read (OCR) | `<figure num>`, `<figref>` |
+| **▸ ARTICLES, BOOKS, STANDARDS** | | | | |
+| `[[section N]]` | The heading of section N, as numbered (`[[section]]` if unnumbered) | Numbered or styled headings | As printed | — |
+| `[[abstract]]`, `[[keywords]]` | The abstract, the keywords | Where headed so | As printed | — |
+| `[[contents]]` | A table of contents: headings and page numbers, not text | Where present | — | — |
+| `[[references]]` | The bibliography begins: cited works, not the document's own content | Where headed so | — | — |
+| `[[epo stamp]]` | The stamp the EPO added (XP number, download date): not part of the document | EPO copies of articles | — | — |
+
+1. Claims, publications, texts for grant, priority documents; not office or party documents,
+   unless they carry a claims heading (a reply with amended claims).
+2. Claims run 1, 2, 3 … by rule: gaps, doubles or numbers out of order are reported after the
+   file and in the log. In marked-up amended claims the numbers are inferred from the
+   renumbering.
+3. "according to claim 1", "nach Anspruch 1", "selon la revendication 1", "請求項1に記載の" …;
+   "any of the preceding claims" counts as all earlier claims. A claim never right of an
+   arrow is independent. With Mermaid charts on (settings `c`) the tree is also drawn as a
+   chart: independent claims as rounded boxes, dependent ones as rectangles; it starts with a
+   comment (`%% okra: claim dependencies read from the claim texts …`).
+4. Its lines are as read: symbols, sub- and superscripts, fractions and roots may be missing or
+   wrong; check the PDF.
+5. Their borders are exact vector lines. Tables on scanned pages are not yet reconstructed and
+   come out as lines of text (planned).
+6. A cell spanning several columns or rows appears in one of them.
+7. Not in office or party documents, where monospace text is quoted prior art.
+8. Sideways sheets are turned and read; pages of tables and reference lists are not drawing
+   sheets.
+9. The terms for reference signs come from the description; a numeral it doesn't explain is
+   listed as an other numeral. With Mermaid charts on, flowcharts and block diagrams are
+   redrawn as charts (boxes with numbers and texts, arrows, Yes/No labels), each starting with
+   a comment that it is an uncertain machine reading and its size (`%% okra: uncertain machine
+   reading of a flowchart drawing (5 boxes, 4 arrows) …`): simple charts on clean scans usually
+   come out right, complex ones may be partial; check important charts against the drawing.
+
+## Documents without the patent markers
+
+okra decides what each file is — patent text, an office or party document, an article — mainly
+from its file name, then from its first page (see the manual: *Patent text and other
+documents: the file name matters*). Office and party documents (communications, search
+reports and opinions, letters, forms) and pages carrying an office form number get no claim,
+embodiment, drawing-sheet or code markers; their text is plain, with `[[page N]]` only. The
+per-file log says how each file was decided.
+
+## Stability
+
+The markers are part of okra's output contract. A new marker is added to this page and to the
+first line of the text files that use it; a change to an existing marker's form or meaning is
+recorded in the changelog as a change, not slipped in.
+
+Planned (see docs/PLAN.md): tables on scanned pages; deleted and inserted text in marked-up
+amendments (`~~deleted~~`, `<ins>inserted</ins>`); independent claims defined by reference to
+another category drawn as independent claims.
