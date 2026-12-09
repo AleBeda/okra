@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.13.2] — 2026-12-09
 ### Fixed
 - Every page of a file wrapper's drawings document is read as a drawing sheet, also block diagrams and flowcharts full of text; a reference to another sheet (`TO FIG. 11(b)`, `CONT. FROM FIG. 12(b)`) is no longer listed as a figure of the sheet.
 - Figure labels with a suffix in parentheses (`FIG. 10(a)`, `FIG. 10 (a)`, `FIG. 3(ii)`) are recognised on drawing sheets, and a suffix glued to the label keeps its case (`FIG.4d` stays `FIG. 4d`).
