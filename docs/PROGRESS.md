@@ -1,7 +1,7 @@
 # Progress
 
 **Current phase:** 9 — Hardening and non-patent literature (0.7.0 released 2026-11-30). Public since 2026-11-29 (github.com/AleBeda/okra); 0.5.0 released.
-**Next step:** (2026-12-08) front-page reading order by blocks (owner: white-space chunks on old documents, columns on two-column ones), for both readings; no second reading on front pages if it still loses INID codes; measure with `okra compare --decisions` on the owner's eight reviews (tests/corpus/reviews) and the extended corpus. The newly wrong spot of WO 93/13365 (last entry). Then PLAN phase 15, tables on scanned pages (ruled first). Then the line-level re-read as planned; later the order-free front-page comparison if still needed, extreme noise, SMILES (phase 12, after the tables; owner's decision on model cost), the 14 claims still missing in annotated sets.
+**Next step:** (2026-12-10) INID markers on front pages (PLAN 18), and with them a field-by-field comparison of front pages in `okra compare`; then PLAN phase 15, tables on scanned pages (ruled first); then the line-level re-read; later extreme noise, SMILES (phase 12; owner's decision on model cost), the 14 claims still missing in annotated sets, EP 25927573 sheets 2 and 5 labels.
 
 ## Phase checklist
 - [x] 0. Scaffold (repo, docs, CI, version/build-time)
@@ -336,3 +336,4 @@
 - 2026-12-10: owner: the folder chooser opens in the parent of the directory added last (the monitored directories are saved, so across restarts too); a path typed in the prompt still comes first; home if none.
 - 2026-12-10: owner: INID markers on front pages (`[[INID 21]]`, codes restored from the field labels where OCR garbled them) planned as PLAN phase 18, right after the front-page blocks.
 - 2026-12-10: owner: the chooser opened in the home folder once all directories were removed; the folder of the last addition is now saved in the settings (`browse_dir`), kept after removal and across restarts.
+- 2026-12-10: **front-page reading order, two attempts, neither committed** (patches in tests/derived/patches/, gitignored). Measured as fast-vs-accurate differences on page 1 of the owner's reviews (US 3,551,724 / FR 2,456,304 / DE 2,439,604 / WO 2024/238178; before 27/19/12/3): (1) white-space block cut of both readings (lines split at wide gaps, gutters first, sides ≥35 % wide): 19/17/0/3, but 45 files changed in the fast regression, several worse (a KR WO pamphlet's columns interleaved, US 6,049,854's labels torn from values); (2) the second reading put in Tesseract's line order: 21/20/13/22. Next instead: INID markers (PLAN phase 18), then compare front pages field by field by INID code (order-free).
