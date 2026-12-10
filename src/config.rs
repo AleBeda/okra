@@ -47,6 +47,9 @@ pub struct Settings {
     pub orig_dir: String,
     pub txt_dir: String,
     pub md_dir: String,
+    /// Where the folder chooser opens (owner): the parent folder of the last directory
+    /// added, kept when that directory is removed again; `""` = none yet.
+    pub browse_dir: String,
 }
 
 impl Default for Settings {
@@ -72,6 +75,7 @@ impl Default for Settings {
             orig_dir: crate::job::ORIGINALS.into(),
             txt_dir: String::new(),
             md_dir: String::new(),
+            browse_dir: String::new(),
         }
     }
 }
@@ -167,6 +171,7 @@ mod tests {
             orig_dir: "ORIGINALS".into(),
             txt_dir: "text".into(),
             md_dir: String::new(),
+            browse_dir: "/a".into(),
         };
         s.save(&p).unwrap();
         assert_eq!(Settings::load(&p).unwrap(), s);

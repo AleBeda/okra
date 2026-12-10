@@ -335,3 +335,4 @@
 - 2026-12-10: owner tested `Ctrl+O` with several folders on Windows (0.13.2): works.
 - 2026-12-10: owner: the folder chooser opens in the parent of the directory added last (the monitored directories are saved, so across restarts too); a path typed in the prompt still comes first; home if none.
 - 2026-12-10: owner: INID markers on front pages (`[[INID 21]]`, codes restored from the field labels where OCR garbled them) planned as PLAN phase 18, right after the front-page blocks.
+- 2026-12-10: owner: the chooser opened in the home folder once all directories were removed; the folder of the last addition is now saved in the settings (`browse_dir`), kept after removal and across restarts.

@@ -500,10 +500,13 @@ fn dir_key(
                 .map(|(_, d)| d.clone())
                 .collect();
             match add_dir(&unescape_path(&edit.text()), &others) {
-                Ok(entry) => match replace {
-                    Some(i) => v.settings.dirs[i] = entry,
-                    None => v.settings.dirs.push(entry),
-                },
+                Ok(entry) => {
+                    remember_browse(&entry, v);
+                    match replace {
+                        Some(i) => v.settings.dirs[i] = entry,
+                        None => v.settings.dirs.push(entry),
+                    }
+                }
                 Err(e) => v.message = e,
             }
             return false;
@@ -572,9 +575,14 @@ fn dir_key(
 }
 
 /// Where the folder chooser opens: the parent folder of the directory added last, where
-/// the last choice was made (owner: the monitored directories often share a parent), else
-/// the home folder. The monitored directories are saved, so this holds across restarts.
+/// the last choice was made (owner: the monitored directories often share a parent), saved
+/// in the settings so it holds after that directory is removed again and across restarts;
+/// without one, the parent of the last monitored directory, else the home folder.
 fn browse_start(v: &View) -> Option<PathBuf> {
+    let saved = PathBuf::from(&v.settings.browse_dir);
+    if !v.settings.browse_dir.is_empty() && saved.is_dir() {
+        return Some(saved);
+    }
     v.settings
         .dirs
         .iter()
@@ -587,6 +595,18 @@ fn browse_start(v: &View) -> Option<PathBuf> {
         .filter_map(|d| d.parent().map(Path::to_path_buf))
         .find(|p| p.is_dir())
         .or_else(dirspec::home)
+}
+
+/// The parent folder of a directory just added, saved as where the chooser opens next.
+fn remember_browse(entry: &Path, v: &mut View) {
+    if let Some(parent) = dirspec::resolve(&entry.display().to_string())
+        .into_iter()
+        .next()
+        .and_then(|d| d.parent().map(Path::to_path_buf))
+        .filter(|p| p.is_dir())
+    {
+        v.settings.browse_dir = parent.display().to_string();
+    }
 }
 
 /// Folders chosen in the system's chooser, added as monitored directories (the first one
@@ -607,6 +627,7 @@ fn add_picked(dirs: Vec<PathBuf>, replace: Option<usize>, v: &mut View) {
             .collect();
         match add_dir(&dir.display().to_string(), &others) {
             Ok(entry) => {
+                remember_browse(&entry, v);
                 match target {
                     Some(i) => v.settings.dirs[i] = entry,
                     None => v.settings.dirs.push(entry),
@@ -1876,6 +1897,10 @@ mod tests {
         assert_eq!(browse_start(&v), Some(base.join("one")));
         v.settings.dirs.clear();
         assert_eq!(browse_start(&v), dirspec::home());
+        // Saved where the last one was added: kept after it is removed again (owner).
+        add_picked(vec![b.clone()], None, &mut v);
+        v.settings.dirs.clear();
+        assert_eq!(browse_start(&v), Some(base.join("two")));
     }
 
     fn view() -> View {

@@ -4,7 +4,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 ### Changed
-- `Ctrl+O` opens the folder browser in the folder holding the directory added last, instead of the home folder.
+- `Ctrl+O` opens the folder browser in the folder holding the directory added last, instead of the home folder; okra remembers that folder in its settings, also after the directory is removed again.
 
 ## [0.13.2] — 2026-12-09
 ### Fixed
