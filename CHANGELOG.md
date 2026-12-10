@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Changed
+- `Ctrl+O` opens the folder browser in the folder holding the directory added last, instead of the home folder.
 
 ## [0.13.2] — 2026-12-09
 ### Fixed

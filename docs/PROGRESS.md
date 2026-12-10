@@ -333,3 +333,4 @@
 - 2026-12-09: **ADR-0140** (owner's drawings file, EP 25927573 wrapper, not cleared): every page of a `-DRAW-` document a drawing sheet; cross-references (`TO`/`FROM FIG.`) no labels unless the sheet has none of its own; `12(¢)`. 20 of 22 sheets right (0.13.0: 5). Open: sheet 2's sideways FIG. 2 label, sheet 5's FIG. 7.
 - 2026-12-09: **0.13.2** released (owner): ADR-0137–0140, marker reference, figure labels with parentheses.
 - 2026-12-10: owner tested `Ctrl+O` with several folders on Windows (0.13.2): works.
+- 2026-12-10: owner: the folder chooser opens in the parent of the directory added last (the monitored directories are saved, so across restarts too); a path typed in the prompt still comes first; home if none.

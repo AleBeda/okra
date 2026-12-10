@@ -515,7 +515,11 @@ fn dir_key(
             v.completions = c.matches;
         }
         KeyCode::Char('o') if ctrl && adds => {
-            let start = dirspec::resolve(&edit.text()).into_iter().next();
+            let start = dirspec::resolve(&edit.text())
+                .into_iter()
+                .next()
+                .filter(|p| p.is_dir())
+                .or_else(|| browse_start(v));
             match crate::browse::pick_folders(start.as_deref()) {
                 // Back to the normal mode with the folders added (owner); Esc in the chooser:
                 // no folder after all.
@@ -565,6 +569,24 @@ fn dir_key(
         _ => {}
     }
     true
+}
+
+/// Where the folder chooser opens: the parent folder of the directory added last, where
+/// the last choice was made (owner: the monitored directories often share a parent), else
+/// the home folder. The monitored directories are saved, so this holds across restarts.
+fn browse_start(v: &View) -> Option<PathBuf> {
+    v.settings
+        .dirs
+        .iter()
+        .rev()
+        .filter_map(|d| {
+            dirspec::resolve(&d.display().to_string())
+                .into_iter()
+                .next()
+        })
+        .filter_map(|d| d.parent().map(Path::to_path_buf))
+        .find(|p| p.is_dir())
+        .or_else(dirspec::home)
 }
 
 /// Folders chosen in the system's chooser, added as monitored directories (the first one
@@ -772,7 +794,7 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
         // The system's folder chooser (Ctrl+O, owner; as in the add prompt): the folders
         // chosen, one or more, are added and okra stays in the normal mode (owner).
         KeyCode::Char('o') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-            match crate::browse::pick_folders(dirspec::home().as_deref()) {
+            match crate::browse::pick_folders(browse_start(v).as_deref()) {
                 Ok(dirs) => add_picked(dirs, None, v),
                 // No chooser (Linux without zenity): the folder is typed instead.
                 Err(e) => {
@@ -1839,6 +1861,22 @@ mod tests {
     use crate::sched::FileStatus;
     use ratatui::Terminal;
     use ratatui::backend::TestBackend;
+
+    #[test]
+    fn the_chooser_opens_where_the_last_choice_was_made() {
+        let base = std::env::temp_dir().join(format!("okra-browse-{}", std::process::id()));
+        let (a, b) = (base.join("one/inbox"), base.join("two/inbox"));
+        std::fs::create_dir_all(&a).unwrap();
+        std::fs::create_dir_all(&b).unwrap();
+        let mut v = view();
+        v.settings.dirs = vec![a.clone(), b.clone()];
+        assert_eq!(browse_start(&v), Some(base.join("two")));
+        // The last one gone: the one before it.
+        v.settings.dirs = vec![a.clone(), base.join("gone/inbox")];
+        assert_eq!(browse_start(&v), Some(base.join("one")));
+        v.settings.dirs.clear();
+        assert_eq!(browse_start(&v), dirspec::home());
+    }
 
     fn view() -> View {
         View {
