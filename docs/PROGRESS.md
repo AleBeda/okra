@@ -334,3 +334,4 @@
 - 2026-12-09: **0.13.2** released (owner): ADR-0137–0140, marker reference, figure labels with parentheses.
 - 2026-12-10: owner tested `Ctrl+O` with several folders on Windows (0.13.2): works.
 - 2026-12-10: owner: the folder chooser opens in the parent of the directory added last (the monitored directories are saved, so across restarts too); a path typed in the prompt still comes first; home if none.
+- 2026-12-10: owner: INID markers on front pages (`[[INID 21]]`, codes restored from the field labels where OCR garbled them) planned as PLAN phase 18, right after the front-page blocks.
