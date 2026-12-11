@@ -142,11 +142,57 @@ pub fn load(path: &Path, pdfium: Option<&Pdfium>) -> Result<Side> {
         Some(rest) if okra => rest,
         _ => text.as_str(),
     };
-    Ok(Side {
-        label,
-        okra,
-        pages: split_pages(body),
-    })
+    let mut pages = split_pages(body);
+    if okra {
+        for (_, text) in &mut pages {
+            *text = sort_inid_fields(text);
+        }
+    }
+    Ok(Side { label, okra, pages })
+}
+
+/// A front page's bibliographic fields in the order of their INID codes (owner): the order
+/// in which two readings put a front page's scattered fields is no difference worth
+/// judging, their content is. A field runs from its `[[INID NN]]` marker (in backticks in
+/// Markdown) to the next one or the end of its paragraph; the fields, sorted by code (equal
+/// codes in their order: several inventors), take the place of the first; the text around
+/// them stays where it was.
+fn sort_inid_fields(page: &str) -> String {
+    let marker_at = |s: &str, from: usize| -> Option<(usize, u32)> {
+        let i = from + s[from..].find("[[INID ")?;
+        let code = s.get(i + 7..i + 9)?.parse().ok()?;
+        let start = if s[..i].ends_with('`') { i - 1 } else { i };
+        Some((start, code))
+    };
+    let Some((first, _)) = marker_at(page, 0) else {
+        return page.to_string();
+    };
+    let mut fields: Vec<(u32, String)> = Vec::new();
+    let mut rest = String::new();
+    let mut at = first;
+    while let Some((start, code)) = marker_at(page, at) {
+        rest.push_str(&page[at..start]);
+        let body = start + page[start..].find("]]").map_or(0, |e| e + 2);
+        let next = marker_at(page, body).map(|(n, _)| n);
+        let para = page[body..].find("\n\n").map(|e| body + e);
+        let end = match (next, para) {
+            (Some(n), Some(p)) => n.min(p),
+            (Some(n), None) => n,
+            (None, Some(p)) => p,
+            (None, None) => page.len(),
+        };
+        fields.push((code, page[start..end].trim().to_string()));
+        at = end;
+    }
+    rest.push_str(&page[at..]);
+    fields.sort_by_key(|f| f.0);
+    let sorted: Vec<String> = fields.into_iter().map(|f| f.1).collect();
+    format!(
+        "{}{}\n\n{}",
+        &page[..first],
+        sorted.join("\n\n"),
+        rest.trim_start()
+    )
 }
 
 /// A text's pages: at okra's `[[page N]]` markers (the text before the first is the front
@@ -178,6 +224,22 @@ fn split_pages(text: &str) -> Vec<(String, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inid_fields_compared_in_code_order() {
+        let a = "United States Patent\n\n[[INID 72]] [72] Inventor W. Nevins\n\n[[INID 22]] [22] Filed June 16, 1967 [[INID 21]] [21] Appl. No. 646,602\n\nABSTRACT: A cathode.";
+        let b = "United States Patent\n\n[[INID 21]] [21] Appl. No. 646,602\n\n[[INID 22]] [22] Filed June 16, 1967\n\n[[INID 72]] [72] Inventor W. Nevins\n\nABSTRACT: A cathode.";
+        assert_eq!(sort_inid_fields(a), sort_inid_fields(b));
+        assert!(sort_inid_fields(a).starts_with("United States Patent\n\n[[INID 21]] [21] Appl."));
+        assert!(sort_inid_fields(a).ends_with("ABSTRACT: A cathode."));
+        // Markdown's backticks go with their marker; several inventors keep their order.
+        let md = "`[[INID 72]]` A. One\n\n`[[INID 21]]` 646,602\n\n`[[INID 72]]` B. Two";
+        assert_eq!(
+            sort_inid_fields(md),
+            "`[[INID 21]]` 646,602\n\n`[[INID 72]]` A. One\n\n`[[INID 72]]` B. Two\n\n"
+        );
+        assert_eq!(sort_inid_fields("no fields here"), "no fields here");
+    }
 
     #[test]
     fn pages_split_at_okra_markers_or_form_feeds() {

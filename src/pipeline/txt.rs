@@ -78,6 +78,13 @@ pub fn declaration(source: &str, paragraphs: &[Paragraph], markdown: bool) -> St
     if used(|m| matches!(m, Marker::Claim(_))) {
         say("[[claim N]] marks where claim N begins.");
     }
+    if used(|m| matches!(m, Marker::Inid(_))) {
+        say(
+            "[[INID NN]] marks a bibliographic field of the front page by its INID code (WIPO \
+             ST.9: 21 application number, 22 filing date, 72 inventor …), restored from the \
+             field's label where OCR garbled the printed code.",
+        );
+    }
     if used(|m| matches!(m, Marker::Embodiment(_))) {
         say("[[embodiment N]] marks where the description explains embodiment N in detail.");
     }
@@ -153,6 +160,8 @@ pub enum Marker {
     ClaimTree,
     /// Where embodiment N is explained in detail (`patent::embodiments`).
     Embodiment(u32),
+    /// A front page's bibliographic field and its INID code (`patent::inid`, PLAN 18).
+    Inid(u32),
     /// A display formula, with its printed number (`pipeline::formulas`).
     Formula(Option<String>),
     /// A footnote moved after the paragraph it interrupted (`pipeline::footnotes`).
@@ -194,6 +203,7 @@ impl Marker {
             Marker::Claim(n) => format!("[[claim {n}]]"),
             Marker::ClaimTree => "[[claim tree]]".into(),
             Marker::Embodiment(n) => format!("[[embodiment {n}]]"),
+            Marker::Inid(n) => format!("[[INID {n:02}]]"),
             Marker::Formula(Some(n)) => format!("[[formula ({n})]]"),
             Marker::Formula(None) => "[[formula]]".into(),
             Marker::Section(Some(n)) => format!("[[section {n}]]"),
@@ -948,6 +958,7 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
         split_trailing_headlines(&mut out);
         tag_claims(&mut out, mermaid);
         tag_embodiments(&mut out);
+        tag_inid(&mut out);
     }
     for p in out.iter_mut().filter(|p| p.office) {
         p.raw = false;
@@ -1497,6 +1508,42 @@ fn tag_run_in(paragraphs: &mut [Paragraph]) {
             .count();
         p.text = format!("{} {rest}", marks(lead + 1));
         p.markers.insert(lead, marker);
+    }
+}
+
+/// Puts an `[[INID NN]]` marker before each bibliographic field of the front page
+/// (`patent::inid`): the paragraphs before page 2 begins (cover pages and page 1).
+fn tag_inid(paragraphs: &mut [Paragraph]) {
+    let mut found: Vec<(usize, Vec<(usize, u32)>)> = Vec::new();
+    for (i, p) in paragraphs.iter().enumerate() {
+        if p.markers
+            .iter()
+            .any(|m| matches!(m, Marker::Page(n) if n == "page 2"))
+        {
+            break;
+        }
+        let sheet = p
+            .markers
+            .iter()
+            .any(|m| matches!(m, Marker::Page(n) if n.starts_with("drawing")));
+        if p.raw || p.office || sheet {
+            continue;
+        }
+        found.push((i, crate::pipeline::patent::inid::fields(&p.text)));
+    }
+    // A front page has two fields or more: a page 1 of description with one stray code
+    // (a French A1 begins with its description) gets none.
+    if found.iter().map(|(_, f)| f.len()).sum::<usize>() < 2 {
+        return;
+    }
+    for (i, fields) in found {
+        let p = &mut paragraphs[i];
+        // From the end, so earlier offsets stay valid.
+        for &(at, code) in fields.iter().rev() {
+            let lead = p.text[..at].chars().filter(|&c| c == MARK).count();
+            p.text.insert_str(at, &format!("{MARK} "));
+            p.markers.insert(lead, Marker::Inid(code));
+        }
     }
 }
 

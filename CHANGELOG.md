@@ -3,6 +3,9 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- `[[INID NN]]` markers before the bibliographic fields of a patent's front page, by their INID code (WIPO ST.9); where OCR garbled the printed code, it is restored from the field's label.
+
 ### Changed
 - `Ctrl+O` opens the folder browser in the folder holding the directory added last, instead of the home folder; okra remembers that folder in its settings, also after the directory is removed again.
 

@@ -5,5 +5,6 @@ pub mod claims;
 pub mod drawings;
 pub mod embodiments;
 pub mod forms;
+pub mod inid;
 pub mod numbering;
 pub mod paranum;
