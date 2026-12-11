@@ -1,8 +1,8 @@
-<!-- FR_3147484_A1.pdf as text, by okra 0.10.2. [[page N]] marks where printed page N begins ([[cover page N]]: unnumbered front pages; the PDF page number where none is printed); paragraphs and hyphenated words run on across them. [[drawing sheet N/M]] is a drawing sheet: its figures ([[FIG. N]]), its reference signs with the terms the description gives them, and its other words. [[claim N]] marks where claim N begins. [[claim tree]] before a claim set gives its dependencies (`1 ← 2, 3` means claims 2 and 3 refer back to claim 1; a claim never right of an arrow is independent). [[formula (N)]] marks a display formula (numbered N if printed): its line(s) are as read, so symbols, sub- and superscripts, fractions and roots may be missing or wrong; check the PDF. -->
+<!-- FR_3147484_A1.pdf as text, by okra 0.13.2. [[page N]] marks where printed page N begins ([[cover page N]]: unnumbered front pages; the PDF page number where none is printed); paragraphs and hyphenated words run on across them. [[drawing sheet N/M]] is a drawing sheet: its figures ([[FIG. N]]), its reference signs with the terms the description gives them, and its other words. [[claim N]] marks where claim N begins. [[INID NN]] marks a bibliographic field of the front page by its INID code (WIPO ST.9: 21 application number, 22 filing date, 72 inventor …), restored from the field's label where OCR garbled the printed code. [[claim tree]] before a claim set gives its dependencies (`1 ← 2, 3` means claims 2 and 3 refer back to claim 1; a claim never right of an arrow is independent). [[formula (N)]] marks a display formula (numbered N if printed): its line(s) are as read, so symbols, sub- and superscripts, fractions and roots may be missing or wrong; check the PDF. -->
 
 [[cover page 1]] FR 3 147 484 - A1
 
-RÉPUBLIQUE FRANÇAISE (19) N° de publication : 3 147 484
+RÉPUBLIQUE FRANÇAISE [[INID 19]] (19) N° de publication : 3 147 484
 
 (à n’utiliser que pour les
 
@@ -16,9 +16,9 @@ COURBEVOIE @ Int CI : H 10 N 30/092 (2023.01), H 10 N 35/80, 39/00
 
 (2 DEMANDE DE BREVET D'INVENTION A1
 
-@) Date de dépôt : 29.03.23.
+[[INID 22]] @) Date de dépôt : 29.03.23.
 
-Priorité :
+[[INID 30]] Priorité :
 
 Date de mise à la disposition du public de la demande : 04.10.24 Bulletin 24/40.
 
@@ -28,13 +28,13 @@ Références à d’autres documents nationaux apparentés :
 
 e Demande(s) d’extension :
 
-Demandeur(s) : CENTRE NATIONAL DE LA RECHERCHE SCIENTIFIQUE Etablissement public national à caractère administratif — FR et SORBONNE UNIVERSITE Etablissement public national à caractère scientifique culturel et professionnel — FR.
+[[INID 71]] Demandeur(s) : CENTRE NATIONAL DE LA RECHERCHE SCIENTIFIQUE Etablissement public national à caractère administratif — FR et SORBONNE UNIVERSITE Etablissement public national à caractère scientifique culturel et professionnel — FR.
 
-@ Inventeur(s): BECERRA Loic, MARANGOLO Massimiliano, MALLERON Kévin, ACEVEDO Ulises, HUANG Tianwen, TALLEB Hakeim et GENSBITTEL Aurélie.
+[[INID 72]] @ Inventeur(s): BECERRA Loic, MARANGOLO Massimiliano, MALLERON Kévin, ACEVEDO Ulises, HUANG Tianwen, TALLEB Hakeim et GENSBITTEL Aurélie.
 
-(3 Titulaire(s) : CENTRE NATIONAL DE LA RECHERCHE SCIENTIFIQUE Etablissement public national à caractère administratif, SORBONNE UNI-VERSITE Etablissement public national à caractère scientifique culturel et professionnel.
+[[INID 73]] (3 Titulaire(s) : CENTRE NATIONAL DE LA RECHERCHE SCIENTIFIQUE Etablissement public national à caractère administratif, SORBONNE UNI-VERSITE Etablissement public national à caractère scientifique culturel et professionnel.
 
-Mandataire(s) : GEVERS & ORES.
+[[INID 74]] Mandataire(s) : GEVERS & ORES.
 
 Association de matériaux piézoélectrique et magnétostrictif pour l'obtention d'un matériau composite magnétoélectrique exhibant un comportement auto-polarisé.
 
