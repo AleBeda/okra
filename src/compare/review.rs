@@ -37,6 +37,47 @@ pub struct Scan<'a> {
     pub side: usize,
     pub is_input: bool,
     pub pdfium: &'a pdfium_render::prelude::Pdfium,
+    /// The other side's own PDF over the same scan (okra's `fast/X.pdf` beside `fast/X.txt`),
+    /// whose text layer holds that side's words; without it they are looked for in `path`.
+    pub other: Option<&'a Path>,
+}
+
+/// A PDF's text layer as words.
+fn layer_of(doc: &pdfium_render::prelude::PdfDocument) -> Result<Layer> {
+    let mut words = Vec::new();
+    for (p, page) in doc.pages().iter().enumerate() {
+        for (w, b) in layer_words(raster::text_words(&page, DPI)?) {
+            words.push((p, key(&w), b));
+        }
+    }
+    let mut by_key: HashMap<String, Vec<usize>> = HashMap::new();
+    for (i, (_, k, _)) in words.iter().enumerate() {
+        by_key.entry(k.clone()).or_default().push(i);
+    }
+    Ok(Layer { words, by_key })
+}
+
+/// Whether a page is a sequence listing (nucleotide or amino-acid sequences: `<210>`,
+/// `<400>`, `SEQ ID NO` with runs of `acgt…`, or long runs of amino-acid names): its
+/// differences can't be checked by eye and are left out of the review (owner).
+pub fn sequence_page(text: &str) -> bool {
+    let tags = text.contains("<210>") && text.contains("<400>");
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let nucleotides = words
+        .iter()
+        .filter(|w| w.len() >= 10 && w.chars().all(|c| "acgtunACGTUN".contains(c)))
+        .count();
+    let amino = words
+        .iter()
+        .filter(|w| {
+            [
+                "Ala", "Arg", "Asn", "Asp", "Cys", "Gln", "Glu", "Gly", "His", "Ile", "Leu", "Lys",
+                "Met", "Phe", "Pro", "Ser", "Thr", "Trp", "Tyr", "Val",
+            ]
+            .contains(w)
+        })
+        .count();
+    tags || nucleotides >= 5 || (text.contains("SEQ ID NO") && nucleotides >= 2) || amino >= 30
 }
 
 /// Writes the review page: `sample` differences in random order (reproducible), or with
@@ -50,55 +91,92 @@ pub fn page(
 ) -> Result<String> {
     let al = &c.alignment;
     let n = al.differences.len();
-    let order = match sample {
-        Some(_) => pick(n, n),
-        None => (0..n).collect(),
+    // Differences on sequence-listing pages, left out (owner).
+    let on_sequences = |d: &super::align::Difference| {
+        [(0, &d.a), (1, &d.b)].iter().any(|&(s, r)| {
+            let t = &al.tokens[s];
+            t.get(r.start.min(t.len().saturating_sub(1)))
+                .and_then(|t| c.cleaned[s].pages.get(t.page))
+                .is_some_and(|(_, text)| sequence_page(text))
+        })
     };
-    let picks = super::patterns::sample(al, &order, per, sample);
-    let picked: Vec<usize> = picks.iter().map(|p| p.index).collect();
-    let pattern_count = super::patterns::sizes(al).len();
-    let mut snippets: HashMap<usize, String> = HashMap::new();
-    // A second place, where the other reading is when that is elsewhere on the scan.
-    let mut snippets2: HashMap<usize, String> = HashMap::new();
+    type Place = (usize, Option<[f32; 4]>, [f32; 4]);
+    // Each side's place on the scan, each found in its own PDF's text layer (owner: the two
+    // texts often pointed to different places, and the snippets missed).
+    let mut places: HashMap<usize, (Option<Place>, Option<Place>)> = HashMap::new();
+    let mut doc_and_side = None;
     if let Some(Scan {
         path,
         side,
         is_input,
         pdfium,
+        other,
     }) = scan
     {
         let doc = raster::open(pdfium, path)?;
-        let mut words = Vec::new();
-        for (p, page) in doc.pages().iter().enumerate() {
-            for (w, b) in layer_words(raster::text_words(&page, DPI)?) {
-                words.push((p, key(&w), b));
-            }
-        }
-        let mut by_key: HashMap<String, Vec<usize>> = HashMap::new();
-        for (i, (_, k, _)) in words.iter().enumerate() {
-            by_key.entry(k.clone()).or_default().push(i);
-        }
-        let layer = Layer { words, by_key };
-        let mut rendered: HashMap<usize, GrayImage> = HashMap::new();
-        for &n in &picked {
-            let d = &al.differences[n];
+        let layer = layer_of(&doc)?;
+        let other_layer = match other {
+            Some(o) => Some(layer_of(&raster::open(pdfium, o)?)?),
+            None => None,
+        };
+        for (k, d) in al.differences.iter().enumerate() {
             let toks = &al.tokens[side];
             let r = if side == 0 { &d.a } else { &d.b };
             let expected = is_input
                 .then(|| toks.get(r.start.min(toks.len().saturating_sub(1))))
                 .flatten()
                 .and_then(|t| c.cleaned[side].source.get(t.page).copied());
-            // The other reading's place too (owner: the two readings sometimes were of
-            // different places, and the page showed only one of them).
-            let (other, ro) = if side == 0 { (1, &d.b) } else { (0, &d.a) };
+            let (o, ro) = if side == 0 { (1, &d.b) } else { (0, &d.a) };
+            let oexpected = other_layer.as_ref().and_then(|_| {
+                let t = &al.tokens[o];
+                t.get(ro.start.min(t.len().saturating_sub(1)))
+                    .and_then(|t| c.cleaned[o].source.get(t.page).copied())
+            });
             let here = locate_any(&layer, toks, r, expected);
-            let there = locate_any(&layer, &al.tokens[other], ro, None);
-            let apart = |a: &(usize, Option<[f32; 4]>, [f32; 4]),
-                         b: &(usize, Option<[f32; 4]>, [f32; 4])| {
-                a.0 != b.0
-                    || ((a.2[1] + a.2[3]) - (b.2[1] + b.2[3])).abs() / 2.0
-                        > 0.5 * (a.2[3] - a.2[1]).max(1.0)
-            };
+            let there = locate_any(
+                other_layer.as_ref().unwrap_or(&layer),
+                &al.tokens[o],
+                ro,
+                oexpected,
+            );
+            places.insert(k, (here, there));
+        }
+        doc_and_side = Some(doc);
+    }
+    let apart = |a: &Place, b: &Place| {
+        a.0 != b.0
+            || ((a.2[1] + a.2[3]) - (b.2[1] + b.2[3])).abs() / 2.0
+                > 2.0 * (a.2[3] - a.2[1]).max(1.0)
+    };
+    // An order difference: both sides found, in different places (more than two lines
+    // apart): the readings put the same text in a different order, nothing to judge.
+    let order_difference = |k: usize| {
+        places
+            .get(&k)
+            .is_some_and(|(h, t)| matches!((h, t), (Some(h), Some(t)) if apart(h, t)))
+    };
+    let sequences = (0..n).filter(|&k| on_sequences(&al.differences[k])).count();
+    let ordered = (0..n)
+        .filter(|&k| !on_sequences(&al.differences[k]) && order_difference(k))
+        .count();
+    let keep = |k: &usize| !on_sequences(&al.differences[*k]) && !order_difference(*k);
+    let order: Vec<usize> = match sample {
+        Some(_) => pick(n, n),
+        None => (0..n).collect(),
+    }
+    .into_iter()
+    .filter(keep)
+    .collect();
+    let picks = super::patterns::sample(al, &order, per, sample);
+    let picked: Vec<usize> = picks.iter().map(|p| p.index).collect();
+    let pattern_count = super::patterns::sizes(al).len();
+    let mut snippets: HashMap<usize, String> = HashMap::new();
+    // A second place, where the other reading is when that is elsewhere on the scan.
+    let mut snippets2: HashMap<usize, String> = HashMap::new();
+    if let Some(doc) = doc_and_side {
+        let mut rendered: HashMap<usize, GrayImage> = HashMap::new();
+        for &n in &picked {
+            let (here, there) = places.get(&n).copied().unwrap_or((None, None));
             let (first, second) = match (here, there) {
                 (Some(h), Some(t)) if apart(&h, &t) => (Some(h), Some(t)),
                 (Some(h), _) => (Some(h), None),
@@ -156,14 +234,22 @@ pub fn page(
         ),
         None => String::new(),
     };
+    let left_out = match (ordered, sequences) {
+        (0, 0) => String::new(),
+        (o, 0) => format!("; {o} order differences left out (the same text in another order)"),
+        (0, q) => format!("; {q} on sequence-listing pages left out"),
+        (o, q) => format!(
+            "; {o} order differences (the same text in another order) and {q} on sequence-listing pages left out"
+        ),
+    };
     let how = match sample {
         Some(_) => format!(
-            "a random sample of {} of the {} differences{per_text}",
+            "a random sample of {} of the {} differences{per_text}{left_out}",
             picked.len(),
             al.differences.len()
         ),
         None => format!(
-            "{} of the {} differences, in reading order{per_text}",
+            "{} of the {} differences, in reading order{per_text}{left_out}",
             picked.len(),
             al.differences.len()
         ),
@@ -710,6 +796,18 @@ show();
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sequence_listing_pages() {
+        assert!(sequence_page("<210> 1 <211> 120 <212> DNA <400> 1 atgcgtacgt tagcatgcat"));
+        assert!(sequence_page(
+            "SEQ ID NO: 3 atgcgtacgtta ccgtagcatgca gattacagattaca"
+        ));
+        let amino = "Met Ala Gly Ser ".repeat(10);
+        assert!(sequence_page(&amino));
+        assert!(!sequence_page("The sequence of SEQ ID NO: 3 encodes a protein."));
+        assert!(!sequence_page("A method for coating glass with a layer of silver."));
+    }
 
     #[test]
     fn decisions_are_named_after_the_document() {

@@ -643,6 +643,11 @@ fn main() -> Result<()> {
                 let okra_side = usize::from(!c.sides[0].okra && c.sides[1].okra);
                 let scan =
                     okra::compare::scan_for_review(&first, &second, okra_side, scan.as_deref());
+                // The other side's own PDF over the same scan, for its words' places.
+                let other_pdf = scan.as_ref().and_then(|(p, s)| {
+                    let other = if *s == 0 { &second } else { &first };
+                    okra::compare::own_pdf(other).filter(|o| o != p)
+                });
                 if scan.is_none() {
                     eprintln!(
                         "no PDF with a text layer for the snippets: the review page has none (--scan)"
@@ -670,6 +675,7 @@ fn main() -> Result<()> {
                             side: *s,
                             is_input: p == &first || p == &second,
                             pdfium: pdf,
+                            other: other_pdf.as_deref(),
                         }
                     }),
                     sample,

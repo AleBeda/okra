@@ -97,6 +97,23 @@ pub fn scan_for_review(
     pdf.exists().then_some((pdf, okra_side))
 }
 
+/// A text's own PDF: the file itself if it is one, else okra's PDF beside its text
+/// (`X.txt` → `X.pdf`), if it exists.
+pub fn own_pdf(text: &Path) -> Option<std::path::PathBuf> {
+    if text
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
+    {
+        return Some(text.to_path_buf());
+    }
+    let name = text.file_name()?.to_string_lossy().into_owned();
+    let stem = ["_md.txt", ".md.txt", ".txt", ".md"]
+        .iter()
+        .find_map(|e| name.strip_suffix(e))?;
+    let pdf = text.with_file_name(format!("{stem}.pdf"));
+    pdf.exists().then_some(pdf)
+}
+
 /// Loads a side: a PDF's text layer page by page, or a text file split at okra's page markers
 /// (`[[page 4]]`) or at form feeds.
 pub fn load(path: &Path, pdfium: Option<&Pdfium>) -> Result<Side> {

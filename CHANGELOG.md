@@ -7,6 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - `[[INID NN]]` markers before the bibliographic fields of a patent's front page, by their INID code (WIPO ST.9); where OCR garbled the printed code, it is restored from the field's label.
 
 ### Changed
+- The `okra compare` review page looks up each side's place in its own PDF: differences that are the same text in another order, and differences on sequence-listing pages, are left out of the sample, and the snippets show where each side's words really are.
 - `Ctrl+O` opens the folder browser in the folder holding the directory added last, instead of the home folder; okra remembers that folder in its settings, also after the directory is removed again.
 
 ## [0.13.2] — 2026-12-09
