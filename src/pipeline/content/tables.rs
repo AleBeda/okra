@@ -11,6 +11,8 @@ use crate::pipeline::ocr::{Line, Word};
 pub struct Table {
     pub bbox: [f32; 4],
     pub rows: Vec<Vec<String>>,
+    /// Its rules read from a scanned page's image (`rules::from_image`), not the PDF's paths.
+    pub from_image: bool,
 }
 
 /// A rule is at most this thick (pixels at 300 dpi: ~1.5 pt) and this long.
@@ -116,32 +118,79 @@ pub fn detect(rules: &[[f32; 4]], lines: &[&Line]) -> Vec<Table> {
                 cells[r][c].push((w.y0, w.x0, w.text.clone()));
             }
         }
-        let mut rows: Vec<Vec<String>> = cells
+        // Each cell's lines top to bottom (a new line when the top moves by more than half a
+        // word's height), words left to right: (top, text).
+        let cell_lines = |mut words: Vec<(f32, f32, String)>| -> Vec<(f32, String)> {
+            words.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let mut lines: Vec<Vec<(f32, f32, String)>> = Vec::new();
+            for w in words {
+                match lines.last_mut() {
+                    Some(l) if (w.0 - l[0].0).abs() < 15.0 => l.push(w),
+                    _ => lines.push(vec![w]),
+                }
+            }
+            lines
+                .into_iter()
+                .map(|mut l| {
+                    l.sort_by(|a, b| a.1.total_cmp(&b.1));
+                    let top = l[0].0;
+                    (
+                        top,
+                        l.into_iter().map(|w| w.2).collect::<Vec<_>>().join(" "),
+                    )
+                })
+                .collect()
+        };
+        let mut rows: Vec<Vec<String>> = Vec::new();
+        for row in cells {
+            let lines: Vec<Vec<(f32, String)>> = row.into_iter().map(cell_lines).collect();
+            // A ruled row whose cells stack several values line by line (a table body with no
+            // rules between its rows: EP 0 416 833 B1 Table 3): one row per text line, the
+            // lines matched across the cells by their height.
+            // Two cells or more stacking short values (numbers, codes): a cell of wrapped prose
+            // (a datasheet's descriptions, a list of compound names) stays one cell.
+            let stacked = lines
+                .iter()
+                .filter(|c| {
+                    let short = c.iter().filter(|l| l.1.chars().count() <= 12).count();
+                    c.len() >= 3 && short * 10 >= c.len() * 8
+                })
+                .count()
+                >= 2;
+            if !stacked {
+                rows.push(
+                    lines
+                        .into_iter()
+                        .map(|c| c.into_iter().map(|l| l.1).collect::<Vec<_>>().join(" "))
+                        .collect(),
+                );
+                continue;
+            }
+            let mut tops: Vec<f32> = lines.iter().flatten().map(|l| l.0).collect();
+            tops.sort_by(f32::total_cmp);
+            let mut bands: Vec<f32> = Vec::new();
+            for t in tops {
+                if bands.last().is_none_or(|&b| t - b >= 15.0) {
+                    bands.push(t);
+                }
+            }
+            for band in bands {
+                rows.push(
+                    lines
+                        .iter()
+                        .map(|c| {
+                            c.iter()
+                                .filter(|l| l.0 >= band && l.0 - band < 15.0)
+                                .map(|l| l.1.clone())
+                                .collect::<Vec<_>>()
+                                .join(" ")
+                        })
+                        .collect(),
+                );
+            }
+        }
+        let mut rows: Vec<Vec<String>> = rows
             .into_iter()
-            .map(|row| {
-                row.into_iter()
-                    .map(|mut words| {
-                        // Lines of a cell top to bottom (a new line when the top moves by
-                        // more than half a word's height), words left to right.
-                        words.sort_by(|a, b| a.0.total_cmp(&b.0));
-                        let mut lines: Vec<Vec<(f32, f32, String)>> = Vec::new();
-                        for w in words {
-                            match lines.last_mut() {
-                                Some(l) if (w.0 - l[0].0).abs() < 15.0 => l.push(w),
-                                _ => lines.push(vec![w]),
-                            }
-                        }
-                        lines
-                            .into_iter()
-                            .map(|mut l| {
-                                l.sort_by(|a, b| a.1.total_cmp(&b.1));
-                                l.into_iter().map(|w| w.2).collect::<Vec<_>>().join(" ")
-                            })
-                            .collect::<Vec<_>>()
-                            .join(" ")
-                    })
-                    .collect()
-            })
             .filter(|row: &Vec<String>| row.iter().any(|c| !c.is_empty()))
             .collect();
         if rows.len() < 2 {
@@ -163,7 +212,11 @@ pub fn detect(rules: &[[f32; 4]], lines: &[&Line]) -> Vec<Table> {
                 .collect();
             *r = kept;
         }
-        out.push(Table { bbox, rows });
+        out.push(Table {
+            bbox,
+            rows,
+            from_image: false,
+        });
     }
     out
 }
@@ -342,7 +395,11 @@ pub fn detect_open(rules: &[[f32; 4]], lines: &[&Line], taken: &[Table]) -> Vec<
             }
         }
         if table.len() >= 2 {
-            out.push(Table { bbox, rows: table });
+            out.push(Table {
+                bbox,
+                rows: table,
+                from_image: false,
+            });
             i = bottom + 1;
         } else {
             i += 1;
@@ -368,8 +425,41 @@ pub fn holds(t: &Table, l: &Line) -> bool {
     let (Some(a), Some(z)) = (l.words.first(), l.words.last()) else {
         return false;
     };
-    let (cx, cy) = ((a.x0 + z.x1) / 2.0, (a.y0 + a.y1) / 2.0);
-    cx >= t.bbox[0] && cx <= t.bbox[2] && cy >= t.bbox[1] && cy <= t.bbox[3]
+    let cy = (a.y0 + a.y1) / 2.0;
+    // From the PDF's rules (exact): the line's middle inside the box.
+    if !t.from_image {
+        let cx = (a.x0 + z.x1) / 2.0;
+        return cx >= t.bbox[0] && cx <= t.bbox[2] && cy >= t.bbox[1] && cy <= t.bbox[3];
+    }
+    // Every word inside the table's box: a line reaching out of it (prose beside a ruled
+    // header) stays in the text, whose words would go into no cell and be lost (US 12 116 349:
+    // `(AVICEL PH 102) sachet`).
+    cy >= t.bbox[1]
+        && cy <= t.bbox[3]
+        && l.words.iter().all(|w| {
+            // A character's width of slack: cell text touching the frame's rule.
+            let cx = (w.x0 + w.x1) / 2.0;
+            cx >= t.bbox[0] - 40.0 && cx <= t.bbox[2] + 40.0
+        })
+}
+
+/// Whether a page carries a table caption (`Table 3`, `TABLE II`, `Tabelle 1`, `Tableau 2`):
+/// where a scanned page's ruling lines are worth finding in its image (PLAN 15).
+pub fn captioned(lines: &[&Line]) -> bool {
+    lines.iter().any(|l| {
+        let mut w = l.words.iter().map(|w| w.text.as_str());
+        let first = w.next().unwrap_or("").trim_end_matches(['.', ':']);
+        let caption = ["table", "tabelle", "tableau", "tab"]
+            .iter()
+            .any(|c| first.eq_ignore_ascii_case(c));
+        caption
+            && w.next().is_some_and(|n| {
+                let n = n.trim_end_matches(['.', ':', ')']);
+                !n.is_empty()
+                    && (n.chars().all(|c| c.is_ascii_digit())
+                        || n.chars().all(|c| matches!(c, 'I' | 'V' | 'X')))
+            })
+    })
 }
 
 #[cfg(test)]

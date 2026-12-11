@@ -249,10 +249,19 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
             // by OCR: a figure is often an embedded image whose labels are not in the PDF's
             // text, and a vector figure's labels come out of the render as well.
             let lines: Vec<&ocr::Line> = layout.body.iter().flat_map(|b| &b.lines).collect();
-            let rules = render.rules(path, index)?;
+            let mut rules = render.rules(path, index)?;
+            // No vector rules, but a table caption: a scan with a text layer (Espacenet's
+            // B1), its ruling lines in the image (PLAN 15).
+            let from_image = rules.is_empty() && tables::captioned(&lines);
+            if from_image {
+                rules = content::rules::from_image(&render.image(path, index)?, DPI);
+            }
             layout.evidence.hrules = tables::wide_rules(&rules, w as f32);
             let mut found = tables::detect(&rules, &lines);
             found.extend(tables::detect_open(&rules, &lines, &found));
+            for t in &mut found {
+                t.from_image = from_image;
+            }
             layout.tables = found;
             // Diagrams drawn as vectors are read from the PDF's shapes and text (ADR-0068),
             // each under its figure; else, in NPL, from the render.
@@ -571,6 +580,20 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
             .collect();
         layout.drawing = Some(patent::drawings::sheet_anyway(&lines));
         layout.evidence.text_page = false;
+    }
+    // A table on a scanned page: its ruling lines read from the image, its cells filled
+    // with the OCR's words (PLAN 15); only where a table caption is (`Table 3`).
+    {
+        let lines: Vec<&ocr::Line> = layout.body.iter().flat_map(|b| &b.lines).collect();
+        if tables::captioned(&lines) {
+            let rules = content::rules::from_image(&image, DPI);
+            let mut found = tables::detect(&rules, &lines);
+            found.extend(tables::detect_open(&rules, &lines, &found));
+            for t in &mut found {
+                t.from_image = true;
+            }
+            layout.tables = found;
+        }
     }
     layout.evidence.dithered = dithered;
     // The form number, also printed sideways in a margin (`EPO FORM P0459` up the left edge

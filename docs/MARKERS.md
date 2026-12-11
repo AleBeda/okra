@@ -37,7 +37,7 @@ The first line of every text file repeats, briefly, the meaning of the markers i
 | **▸ DESCRIPTION** | | | | |
 | `[[embodiment N]]` | Embodiment N is explained in detail here (its headline, or its first mention after the list of drawings) | Explicitly numbered embodiments | Only that place, not mentions | — |
 | `[[formula (N)]]` | A display formula, numbered N if printed (`[[formula]]` if not) | Formulas set apart | As read ⁴ | `<maths>` |
-| `[[table]]` … `[[end table]]` | A table, as a pipe table (first row: the header) | Ruled tables, born-digital PDFs ⁵ | Cells exact ⁶ | `<tables>` |
+| `[[table]]` … `[[end table]]` | A table, as a pipe table (first row: the header) | Ruled tables ⁵ | Cells exact ⁶ | `<tables>` |
 | `[[code]]` … `[[end code]]` | Program code, line breaks and indentation as printed | Monospace lines, born-digital PDFs ⁷ | As extracted | — |
 | `[[footnote]]` | A footnote, moved after the paragraph it interrupted | Born-digital PDFs | As extracted | — |
 | **▸ DRAWINGS** | | | | |
@@ -62,8 +62,9 @@ The first line of every text file repeats, briefly, the meaning of the markers i
    comment (`%% okra: claim dependencies read from the claim texts …`).
 4. Its lines are as read: symbols, sub- and superscripts, fractions and roots may be missing or
    wrong; check the PDF.
-5. Their borders are exact vector lines. Tables on scanned pages are not yet reconstructed and
-   come out as lines of text (planned).
+5. In born-digital PDFs their borders are exact vector lines; on scanned pages with a table
+   caption the ruling lines are found in the image. Tables without rules (columns aligned by
+   white space only) are not yet reconstructed and come out as lines of text (planned).
 6. A cell spanning several columns or rows appears in one of them.
 7. Not in office or party documents, where monospace text is quoted prior art.
 8. Sideways sheets are turned and read; pages of tables and reference lists are not drawing

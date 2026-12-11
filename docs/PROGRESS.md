@@ -1,7 +1,7 @@
 # Progress
 
 **Current phase:** 9 — Hardening and non-patent literature (0.7.0 released 2026-11-30). Public since 2026-11-29 (github.com/AleBeda/okra); 0.5.0 released.
-**Next step:** (2026-12-11) owner's checks of INID markers against the scans and the four reviews; then PLAN phase 15, tables on scanned pages (ruled first); then the line-level re-read; later extreme noise, SMILES (phase 12; owner's decision on model cost), the 14 claims still missing in annotated sets, EP 25927573 sheets 2 and 5 labels.
+**Next step:** (2026-12-11) PLAN 15b, unruled tables (columns aligned by white space; first case: US tables whose boxed header is found but whose body stays text); then 15c; then the line-level re-read; later extreme noise, SMILES (phase 12; owner's decision on model cost), the 14 claims still missing in annotated sets, EP 25927573 sheets 2 and 5 labels; owner's INID check of seven front pages.
 
 ## Phase checklist
 - [x] 0. Scaffold (repo, docs, CI, version/build-time)
@@ -340,3 +340,4 @@
 - 2026-12-11: **ADR-0141** INID markers on front pages and field-by-field comparison in `okra compare` (owner). Fast regression: 63 documents, markers only. docs/MARKERS.md row and note 10 waiting for the owner's review. Owner reviewing four more fast-vs-accurate documents (WO 2018/175733, EP 0 000 017, US 4,038,895, WO 79/00318).
 - 2026-12-11: owner's reviews 9–12 (tests/corpus/reviews/okra_compare_009–012): EP 0 000 017 A1 accurate 36 / fast 18 / both wrong 19 / can't tell 18 / bad snippet 6; US 4,038,895 A 13/6/2/4/12; WO 79/00318 A1 15/8/1/7/1; WO 2018/175733 A1 not decided (sequence listings). Owner: snippets often missing or off-centre; the two texts often pointed to different places in the PDF; sequences can't be checked by hand. Comment: a margin line number `15` kept (EP 0 000 017). Proposed: locate each side's words in its own PDF (fast/X.pdf, accurate/X.pdf): differences whose sides lie apart are order differences, counted apart and left out of the sample; snippets cut where each side's words are; sequence-listing pages left out.
 - 2026-12-11: **ADR-0142** review page: each side located in its own PDF; order differences and sequence-listing pages left out of the sample (owner's reviews 9–12).
+- 2026-12-11: **ADR-0143** PLAN 15a scanned ruled tables: rules from the image on captioned pages, stacked rows split. EPO XML: EP 90309597 42 → 84 % cells, EP 89908987 7 → 43 %. Next: 15b unruled tables (a US table's body below its boxed header), then 15c tables in drawings.

@@ -799,14 +799,20 @@ mod tests {
 
     #[test]
     fn sequence_listing_pages() {
-        assert!(sequence_page("<210> 1 <211> 120 <212> DNA <400> 1 atgcgtacgt tagcatgcat"));
+        assert!(sequence_page(
+            "<210> 1 <211> 120 <212> DNA <400> 1 atgcgtacgt tagcatgcat"
+        ));
         assert!(sequence_page(
             "SEQ ID NO: 3 atgcgtacgtta ccgtagcatgca gattacagattaca"
         ));
         let amino = "Met Ala Gly Ser ".repeat(10);
         assert!(sequence_page(&amino));
-        assert!(!sequence_page("The sequence of SEQ ID NO: 3 encodes a protein."));
-        assert!(!sequence_page("A method for coating glass with a layer of silver."));
+        assert!(!sequence_page(
+            "The sequence of SEQ ID NO: 3 encodes a protein."
+        ));
+        assert!(!sequence_page(
+            "A method for coating glass with a layer of silver."
+        ));
     }
 
     #[test]

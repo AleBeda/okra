@@ -4,6 +4,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 ### Added
+- Tables on scanned pages: their ruling lines are found in the page image (on pages with a table caption), so they come out as pipe tables like born-digital ones; a table body without rules between its rows is split into one row per line.
 - `[[INID NN]]` markers before the bibliographic fields of a patent's front page, by their INID code (WIPO ST.9); where OCR garbled the printed code, it is restored from the field's label.
 
 ### Changed

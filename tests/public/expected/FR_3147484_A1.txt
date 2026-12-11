@@ -1,4 +1,4 @@
-<!-- FR_3147484_A1.pdf as text, by okra 0.13.2. [[page N]] marks where printed page N begins ([[cover page N]]: unnumbered front pages; the PDF page number where none is printed); paragraphs and hyphenated words run on across them. [[drawing sheet N/M]] is a drawing sheet: its figures ([[FIG. N]]), its reference signs with the terms the description gives them, and its other words. [[claim N]] marks where claim N begins. [[INID NN]] marks a bibliographic field of the front page by its INID code (WIPO ST.9: 21 application number, 22 filing date, 72 inventor …), restored from the field's label where OCR garbled the printed code. [[claim tree]] before a claim set gives its dependencies (`1 ← 2, 3` means claims 2 and 3 refer back to claim 1; a claim never right of an arrow is independent). [[formula (N)]] marks a display formula (numbered N if printed): its line(s) are as read, so symbols, sub- and superscripts, fractions and roots may be missing or wrong; check the PDF. -->
+<!-- FR_3147484_A1.pdf as text, by okra 0.13.2. [[page N]] marks where printed page N begins ([[cover page N]]: unnumbered front pages; the PDF page number where none is printed); paragraphs and hyphenated words run on across them. [[drawing sheet N/M]] is a drawing sheet: its figures ([[FIG. N]]), its reference signs with the terms the description gives them, and its other words. [[claim N]] marks where claim N begins. [[INID NN]] marks a bibliographic field of the front page by its INID code (WIPO ST.9: 21 application number, 22 filing date, 72 inventor …), restored from the field's label where OCR garbled the printed code. [[claim tree]] before a claim set gives its dependencies (`1 ← 2, 3` means claims 2 and 3 refer back to claim 1; a claim never right of an arrow is independent). [[table]] … [[end table]] enclose a table, as a pipe table (first row: the header; a cell spanning columns or rows appears in one of them). [[formula (N)]] marks a display formula (numbered N if printed): its line(s) are as read, so symbols, sub- and superscripts, fractions and roots may be missing or wrong; check the PDF. -->
 
 [[cover page 1]] FR 3 147 484 - A1
 
@@ -188,7 +188,17 @@ Résultats et discussion
 
 [0061] Grâce aux résultats présentés dans cette partie il est montré que l’origine de l'anisotropie magnétique réside dans la différence entre le coefficient d'expansion thermique (CTE) du Ni et celui du LiNbO4. Les épaisseurs des deux couches de Ni sont de 10μm chacune et celle du substrat de LINbO; est de 100 μm. Des effets similaires ont été observés pour des épaisseurs des Ni de 35μm. En effet, les échantillons sont chauffés pendant le dépôt en raison de l'exposition au plasma et de la température de dépôt imposée au substrat, puis refroidis à la température ambiante (= 300K) après la procédure de croissance par pulvérisation cathodique. Ainsi, les films de nickel des échantillons tri-couches sont sujets à des contraintes résiduelles 7” liées aux effets de la dilatation thermique, c'est-à-dire, la formule très générale or,ij= Ce, ijkl (as-af)kl AT , où Ÿ et Gf sont respectivement les coefficients de dilatation thermique du substrat LINbO; et du film de Ni, 47 la différence entre la température ambiante et la température pendant le processus de dépôt par pulvérisation cathodique, et Ce, ijK/ est le tenseur élastique du film de nickel. Les expérimentations présentée à la suite étudient la contrainte (résiduelle) biaxiale dans le plan, induite dans les films de nickel, c'est-à-dire O7 XX et O7, YY, Puisque le CTE du substrat LINbO, dans la direction x est plus élevé que le CTE du nickel, comme le montre le tableau 1 (as-af > O), une contrainte résiduelle négative (compressive) se développe lors du refroidissement de l'échantillon. En revanche, le coefficient de dilatation thermique du substrat LINbO; dans la direction y est inférieur au CTE du nickel, comme indiqué dans le tableau 1 (&s- af < Ô) conduisant à une contrainte résiduelle positive (d'extension) en condition de refroidissement. Ainsi, la contrainte résiduelle est anisotrope à température ambiante conduisant à l'anisotropie magnétique observée. En effet, l'ordre de grandeur de la contrainte résiduelle peut être évalué en considérant un AT estimé à -100 K dû à la procédure de croissance et un module d'Young du Nickel Ce = 207 GPa. Il s'avère que la contrainte résiduelle attendue, Ÿ”, sera de l'ordre de 50 MPa, avec des signes opposés dans les directions x et y.
 
-[[page 11]] [0062] [Tableaux1] a dans la direction x a dans la direction [K"] y [K"] Nickel 13x10 13x106 (YX1) 36° LiNbO3 15.4x10° 10.23x106 (YX1) 163° LINbO3 15.4x106 10.9x106 Tableau 1: CTE du nickel af et des substrats LNO as
+[[page 11]] [0062] [Tableaux1]
+
+[[table]]
+|  | a dans la direction x [K"] | a dans la direction y [K"] |
+| --- | --- | --- |
+| Nickel | 13x10 | 13x106 |
+| (YX1) 36° LiNbO3 | 15.4x10° | 10.23x106 |
+| (YX1) 163° LINbO3 | 15.4x106 | 10.9x106 |
+[[end table]]
+
+Tableau 1: CTE du nickel af et des substrats LNO as
 
 [0063] Sonder l'anisotropie magnétique induite par la contrainte par des mesures magnétiques et structurelles
 
@@ -202,7 +212,19 @@ Résultats et discussion
 
 [0068] L'existence de contraintes résiduelles est confirmée par une détermination directe et quantitative des modifications de l'espacement atomique du film de nickel par XRD phi-scan le long des directions x et y. Nous comparons l'espacement atomique correspondant au pic (311), d311, dans le film de nickel déposé sur le LINbO; avec le film de nickel libre après retrait du substrat. Comme le montre la [Fig.9], par un ajustement des pics mesurés (311) à l'aide de la fonction Pseudo-Voigt, la valeur de d311 peut être estimée dans les directions x et y. La variation négative (positive) mesurée de l'espacement atomique indique une contrainte résiduelle négative (positive) en x (y).
 
-[[page 12]] [0069] [Tableaux2] Ni en tri-couche Ni isolé Ni en tri-couche Ni isolé (direction x) (direction x) (direction y) (direction y) 20 [degré] 93.0401 93.0127 92.9828 93.0318 ds, [A] 1.0625 1.0627 1.0630 1.0626 Changement -0.0002 0.0004 d’espace atomique [À] Tableau 2. Estimation de la variation de l'espacement atomique Références
+[[page 12]] [0069] [Tableaux2]
+
+[[table]]
+|  | Ni en tri-couche (direction x) | Ni isolé (direction x) | Ni en tri-couche (direction y) | Ni isolé (direction y) |
+| --- | --- | --- | --- | --- |
+| 20 [degré] | 93.0401 | 93.0127 | 92.9828 | 93.0318 |
+| ds, [A] | 1.0625 | 1.0627 | 1.0630 | 1.0626 |
+| Changement | -0.0002 |  | 0.0004 |  |
+| d’espace |  |  |  |  |
+| atomique [À] |  |  |  |  |
+[[end table]]
+
+Tableau 2. Estimation de la variation de l'espacement atomique Références
 
 [0070] Le tableau 3 suivant liste les références citées précédemment dans le texte :
 
