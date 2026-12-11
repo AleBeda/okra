@@ -29,6 +29,8 @@ The first line of every text file repeats, briefly, the meaning of the markers i
 | `[[page N]]` | Printed page N begins here; paragraphs and hyphenated words run on across it | Every document | As printed; else the PDF page number | — |
 | `[[cover page N]]` | An unnumbered front page (N: the PDF page number) | Unnumbered front pages | As above | — |
 | `[[col. N]]` | Printed column N begins here | Column-numbered publications (older EP, US) | As printed | — |
+| **▸ FRONT PAGE** | | | | |
+| `[[INID NN]]` | A bibliographic field of the front page, by its INID code (21 application number, 22 filing date, 72 inventor …) | Front pages (cover pages and page 1) of patent text | Code as printed, or restored from the field's label ¹⁰ | EP bibliographic XML: `<B210>`, `<B220>`, `<B721>` … |
 | **▸ CLAIMS** | | | | |
 | `[[claim N]]` | Claim N begins here | Claim sets in patent text ¹ | Numbering checked ² | `<claim num>` |
 | `[[claim tree]]` | The claim set's dependencies follow: `1 ← 2, 3` means claims 2 and 3 refer back to claim 1 | Claim sets with dependencies | Read from the claim texts ³ | `<claim-ref>` |
@@ -72,6 +74,10 @@ The first line of every text file repeats, briefly, the meaning of the markers i
    a comment that it is an uncertain machine reading and its size (`%% okra: uncertain machine
    reading of a flowchart drawing (5 boxes, 4 arrows) …`): simple charts on clean scans usually
    come out right, complex ones may be partial; check important charts against the drawing.
+10. INID codes are WIPO standard ST.9. OCR often garbles the printed code (`1211` for `[21]`,
+    `@`, `®`, `©` for the circled codes of German and French front pages); where a field label
+    follows such a remnant (`Appl. No.`, `Anmeldetag`, `Date de dépôt` …), the code is taken
+    from the label. A code that is unreadable and has no label after it is not marked.
 
 ## Documents without the patent markers
 
