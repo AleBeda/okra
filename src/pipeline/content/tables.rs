@@ -13,6 +13,9 @@ pub struct Table {
     pub rows: Vec<Vec<String>>,
     /// Its rules read from a scanned page's image (`rules::from_image`), not the PDF's paths.
     pub from_image: bool,
+    /// How many columns each cell covers (row by row, as `rows`): 1, more for a cell spanning
+    /// columns (its text in its first column), 0 for a column it covers.
+    pub spans: Vec<Vec<usize>>,
 }
 
 /// A rule is at most this thick (pixels at 300 dpi: ~1.5 pt) and this long.
@@ -118,6 +121,27 @@ pub fn detect(rules: &[[f32; 4]], lines: &[&Line]) -> Vec<Table> {
                 cells[r][c].push((w.y0, w.x0, w.text.clone()));
             }
         }
+        // A cell spanning columns: where no vertical rule crosses a row at a column edge, the
+        // cells on both sides are one, its text in the leftmost (a heading over the table whose
+        // column rule starts below it: EP 89908987's `Beispiel Nr.`).
+        let verticals: Vec<[f32; 4]> = g.iter().map(|&i| rules[i]).filter(vertical).collect();
+        let mut grid_spans: Vec<Vec<usize>> = vec![vec![1; xs.len() - 1]; ys.len() - 1];
+        for ((row, band), spans) in cells.iter_mut().zip(ys.windows(2)).zip(&mut grid_spans) {
+            let (top, bottom) = (band[0], band[1]);
+            for c in (1..xs.len() - 1).rev() {
+                let edge = verticals.iter().any(|v| {
+                    ((v[0] + v[2]) / 2.0 - xs[c]).abs() <= TOUCH
+                        && v[1].max(top) < v[3].min(bottom)
+                        && v[3].min(bottom) - v[1].max(top) >= 0.5 * (bottom - top)
+                });
+                if !edge {
+                    let moved = std::mem::take(&mut row[c]);
+                    row[c - 1].extend(moved);
+                    spans[c - 1] += spans[c];
+                    spans[c] = 0;
+                }
+            }
+        }
         // Each cell's lines top to bottom (a new line when the top moves by more than half a
         // word's height), words left to right: (top, text).
         let cell_lines = |mut words: Vec<(f32, f32, String)>| -> Vec<(f32, String)> {
@@ -142,7 +166,8 @@ pub fn detect(rules: &[[f32; 4]], lines: &[&Line]) -> Vec<Table> {
                 .collect()
         };
         let mut rows: Vec<Vec<String>> = Vec::new();
-        for row in cells {
+        let mut row_spans: Vec<Vec<usize>> = Vec::new();
+        for (row, gs) in cells.into_iter().zip(grid_spans) {
             let lines: Vec<Vec<(f32, String)>> = row.into_iter().map(cell_lines).collect();
             // A ruled row whose cells stack several values line by line (a table body with no
             // rules between its rows: EP 0 416 833 B1 Table 3): one row per text line, the
@@ -164,6 +189,7 @@ pub fn detect(rules: &[[f32; 4]], lines: &[&Line]) -> Vec<Table> {
                         .map(|c| c.into_iter().map(|l| l.1).collect::<Vec<_>>().join(" "))
                         .collect(),
                 );
+                row_spans.push(gs);
                 continue;
             }
             let mut tops: Vec<f32> = lines.iter().flatten().map(|l| l.0).collect();
@@ -174,25 +200,72 @@ pub fn detect(rules: &[[f32; 4]], lines: &[&Line]) -> Vec<Table> {
                     bands.push(t);
                 }
             }
-            for band in bands {
-                rows.push(
-                    lines
-                        .iter()
+            // A header's lines above the values (`GTSup` / `(MMIO` / `Offset` / `0030h)` over
+            // `0 | X | X`): the bands before the first band of values are one header row.
+            let band_cells = |band: f32| -> Vec<String> {
+                lines
+                    .iter()
+                    .map(|c| {
+                        c.iter()
+                            .filter(|l| l.0 >= band && l.0 - band < 15.0)
+                            .map(|l| l.1.clone())
+                            .collect::<Vec<_>>()
+                            .join(" ")
+                    })
+                    .collect()
+            };
+            // A value: short, at most two letters, no parenthesis (`0030h)` ends a header line).
+            let value = |t: &str| {
+                let letters = t.chars().filter(|c| c.is_alphabetic()).count();
+                t.chars().count() <= 8 && letters <= 2 && !t.contains(['(', ')'])
+            };
+            let values_from = bands.iter().position(|&b| {
+                let cells = band_cells(b);
+                let filled: Vec<&String> = cells.iter().filter(|c| !c.is_empty()).collect();
+                2 * filled.iter().filter(|c| value(c)).count() > filled.len()
+            });
+            let bands = match values_from {
+                Some(k) if k >= 2 => {
+                    let header: Vec<String> = (0..lines.len())
                         .map(|c| {
-                            c.iter()
-                                .filter(|l| l.0 >= band && l.0 - band < 15.0)
-                                .map(|l| l.1.clone())
+                            bands[..k]
+                                .iter()
+                                .map(|&b| band_cells(b)[c].clone())
+                                .filter(|t| !t.is_empty())
                                 .collect::<Vec<_>>()
                                 .join(" ")
                         })
-                        .collect(),
-                );
+                        .collect();
+                    rows.push(header);
+                    row_spans.push(gs.clone());
+                    bands[k..].to_vec()
+                }
+                _ => bands,
+            };
+            for band in bands {
+                let cells = band_cells(band);
+                let filled: Vec<usize> =
+                    (0..cells.len()).filter(|&c| !cells[c].is_empty()).collect();
+                // A band whose only filled cell is wrapped prose continues the row above
+                // (a description column's second line).
+                if let [c] = filled[..]
+                    && !value(&cells[c])
+                    && cells[c].split_whitespace().count() >= 2
+                    && let Some(prev) = rows.last_mut()
+                    && !prev[c].is_empty()
+                {
+                    prev[c] = format!("{} {}", prev[c], cells[c]);
+                    continue;
+                }
+                rows.push(cells);
+                row_spans.push(gs.clone());
             }
         }
-        let mut rows: Vec<Vec<String>> = rows
+        let (mut rows, mut spans): (Vec<Vec<String>>, Vec<Vec<usize>>) = rows
             .into_iter()
-            .filter(|row: &Vec<String>| row.iter().any(|c| !c.is_empty()))
-            .collect();
+            .zip(row_spans)
+            .filter(|(row, _)| row.iter().any(|c| !c.is_empty()))
+            .unzip();
         if rows.len() < 2 {
             continue;
         }
@@ -202,6 +275,26 @@ pub fn detect(rules: &[[f32; 4]], lines: &[&Line]) -> Vec<Table> {
             .collect();
         if used.iter().filter(|&&u| u).count() < 2 {
             continue;
+        }
+        // A dropped column covered by a spanning cell narrows it; a spanning cell starting in
+        // a dropped column hands its span on.
+        for sp in &mut spans {
+            for c in (0..cols).filter(|&c| !used[c]) {
+                if sp[c] == 0 {
+                    if let Some(k) = (0..c).rev().find(|&k| sp[k] > 0) {
+                        sp[k] -= 1;
+                    }
+                } else if sp[c] > 1 && c + 1 < cols {
+                    sp[c + 1] = sp[c] - 1;
+                }
+            }
+            let kept: Vec<usize> = sp
+                .drain(..)
+                .zip(&used)
+                .filter(|(_, u)| **u)
+                .map(|(s, _)| s)
+                .collect();
+            *sp = kept;
         }
         for r in &mut rows {
             let kept: Vec<String> = r
@@ -216,6 +309,7 @@ pub fn detect(rules: &[[f32; 4]], lines: &[&Line]) -> Vec<Table> {
             bbox,
             rows,
             from_image: false,
+            spans,
         });
     }
     out
@@ -395,10 +489,12 @@ pub fn detect_open(rules: &[[f32; 4]], lines: &[&Line], taken: &[Table]) -> Vec<
             }
         }
         if table.len() >= 2 {
+            let spans = table.iter().map(|r| vec![1; r.len()]).collect();
             out.push(Table {
                 bbox,
                 rows: table,
                 from_image: false,
+                spans,
             });
             i = bottom + 1;
         } else {
@@ -409,6 +505,54 @@ pub fn detect_open(rules: &[[f32; 4]], lines: &[&Line], taken: &[Table]) -> Vec<
 }
 
 /// A table as a pipe table: the first row as the header, `|` in cells escaped.
+/// A table as text: a pipe table, or an HTML table where cells span columns (pipe tables can't
+/// say so; PLAN 15 item 3), its first row as the header.
+pub fn table_text(t: &Table) -> String {
+    if merged(t) {
+        html_table(t)
+    } else {
+        pipe_table(t)
+    }
+}
+
+/// Whether a cell spans columns.
+pub fn merged(t: &Table) -> bool {
+    t.spans.iter().flatten().any(|&s| s > 1)
+}
+
+fn html_table(t: &Table) -> String {
+    format!("<table>\n{}\n</table>", html_rows(t, true))
+}
+
+/// A table's rows as HTML rows, the first as the header if `header` (not when they continue
+/// a table from the page before).
+pub fn html_rows(t: &Table, header: bool) -> String {
+    let esc = |s: &str| {
+        s.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+    };
+    let mut out = Vec::new();
+    for (i, (row, spans)) in t.rows.iter().zip(&t.spans).enumerate() {
+        let tag = if i == 0 && header { "th" } else { "td" };
+        let cells: String = row
+            .iter()
+            .zip(spans)
+            .filter(|(_, s)| **s > 0)
+            .map(|(c, &s)| {
+                let span = if s > 1 {
+                    format!(" colspan=\"{s}\"")
+                } else {
+                    String::new()
+                };
+                format!("<{tag}{span}>{}</{tag}>", esc(c))
+            })
+            .collect();
+        out.push(format!("<tr>{cells}</tr>"));
+    }
+    out.join("\n")
+}
+
 pub fn pipe_table(t: &Table) -> String {
     let row = |cells: &[String]| {
         let cells: Vec<String> = cells.iter().map(|c| c.replace('|', "\\|")).collect();

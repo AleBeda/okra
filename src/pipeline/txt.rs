@@ -119,8 +119,9 @@ pub fn declaration(source: &str, paragraphs: &[Paragraph], markdown: bool) -> St
     }
     if used(|m| matches!(m, Marker::Table)) {
         say(
-            "[[table]] … [[end table]] enclose a table, as a pipe table (first row: the \
-             header; a cell spanning columns or rows appears in one of them).",
+            "[[table]] … [[end table]] enclose a table, as a pipe table, or as an HTML table \
+             where a cell spans columns (first row: the header; a cell spanning rows appears \
+             in one of them).",
         );
     }
     if used(|m| matches!(m, Marker::Code)) {
@@ -731,26 +732,41 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                                     && last_table.is_some_and(|(at, n)| {
                                         at + 1 == out.len() && n == cols && cur.is_empty()
                                     })
-                                    && pending.iter().all(|m| matches!(m, Marker::Page(_)));
+                                    && pending.iter().all(|m| matches!(m, Marker::Page(_)))
+                                    // An HTML table takes any rows; a pipe table only
+                                    // rows without spanning cells.
+                                    && (!tables::merged(page_tables[t])
+                                        || last_table
+                                            .is_some_and(|(at, _)| out[at].text.contains("</table>")));
                                 if continued {
                                     written[t] = true;
                                     let (at, _) = last_table.unwrap();
-                                    let rows: Vec<String> =
-                                        sanitize(&tables::pipe_table(page_tables[t]))
-                                            .lines()
-                                            .enumerate()
-                                            .filter(|(i, _)| *i != 1)
-                                            .map(|(_, l)| l.to_string())
-                                            .collect();
-                                    let text = &mut out[at].text;
-                                    text.truncate(text.len() - MARK.len_utf8() - 1);
-                                    *text += &format!("\n{}\n{MARK}", rows.join("\n"));
+                                    if out[at].text.contains("</table>") {
+                                        // Into the HTML table, before its end.
+                                        let rows =
+                                            sanitize(&tables::html_rows(page_tables[t], false));
+                                        let text = &mut out[at].text;
+                                        if let Some(end) = text.rfind("</table>") {
+                                            text.insert_str(end, &format!("{rows}\n"));
+                                        }
+                                    } else {
+                                        let rows: Vec<String> =
+                                            sanitize(&tables::pipe_table(page_tables[t]))
+                                                .lines()
+                                                .enumerate()
+                                                .filter(|(i, _)| *i != 1)
+                                                .map(|(_, l)| l.to_string())
+                                                .collect();
+                                        let text = &mut out[at].text;
+                                        text.truncate(text.len() - MARK.len_utf8() - 1);
+                                        *text += &format!("\n{}\n{MARK}", rows.join("\n"));
+                                    }
                                 } else if !written[t] {
                                     written[t] = true;
                                     // A paragraph number printed left of the table's first
                                     // row (KR: `[0043]` before `탐지 작업 | 접근`): the
                                     // paragraph that is the table, its number kept before it.
-                                    let table = sanitize(&tables::pipe_table(page_tables[t]));
+                                    let table = sanitize(&tables::table_text(page_tables[t]));
                                     if let Some(token) = text[0].split_whitespace().next()
                                         && crate::pipeline::patent::numbering::label(token)
                                             .is_some()
