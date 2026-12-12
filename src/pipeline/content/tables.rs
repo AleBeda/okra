@@ -405,11 +405,33 @@ pub fn detect_open(rules: &[[f32; 4]], lines: &[&Line], taken: &[Table]) -> Vec<
             i += 1;
             continue;
         };
-        // top, header rule, bottom — when the first gap holds one or two lines (a header).
+        // top, header rule, bottom — when a third rule of the same width follows with the
+        // table's body above it: a header of one or two lines, or a taller one over at least as
+        // many rows (US tables: `Kd (uM)` / `BRAF` / `Ex. BRAF V600E …` over five rows), but
+        // never with a caption in between (the next table's top rule: US 12 116 349 lost a
+        // formulation table to its neighbour).
         let header_rows = rows_of(&between(top.0, top.1, top.2, lines_h[first].2)).len();
         let (mid, bottom) = match stack.get(1) {
-            Some(&second) if header_rows <= 2 => (Some(first), second),
-            _ => (None, first),
+            Some(&second) => {
+                let body = between(top.0, top.1, lines_h[first].2, lines_h[second].2);
+                let body_rows = rows_of(&body);
+                let caption = body_rows.iter().any(|r| {
+                    let first_word = r
+                        .iter()
+                        .min_by(|a, b| a.x0.total_cmp(&b.x0))
+                        .map_or("", |w| w.text.as_str());
+                    ["TABLE", "Table", "Example", "EXAMPLE"].contains(&first_word)
+                });
+                if !body.is_empty()
+                    && !caption
+                    && (header_rows <= 2 || body_rows.len() >= header_rows)
+                {
+                    (Some(first), second)
+                } else {
+                    (None, first)
+                }
+            }
+            None => (None, first),
         };
         let (x0, x1, y0, y1) = (top.0, top.1, top.2, lines_h[bottom].2);
         let bbox = [x0, y0, x1, y1];

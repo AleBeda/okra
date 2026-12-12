@@ -3,6 +3,9 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Fixed
+- Tables without vertical lines whose header runs over several lines (common in US patents) are read whole, header and body, instead of stopping at the header.
+
 ### Added
 - Tables with a heading spanning several columns are written as HTML tables (`colspan`), which keep their structure; multi-line table headers stay one header row.
 - Tables on scanned pages: their ruling lines are found in the page image (on pages with a table caption), so they come out as pipe tables like born-digital ones; a table body without rules between its rows is split into one row per line.

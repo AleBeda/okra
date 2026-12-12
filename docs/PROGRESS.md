@@ -342,3 +342,4 @@
 - 2026-12-11: **ADR-0142** review page: each side located in its own PDF; order differences and sequence-listing pages left out of the sample (owner's reviews 9–12).
 - 2026-12-11: **ADR-0143** PLAN 15a scanned ruled tables: rules from the image on captioned pages, stacked rows split. EPO XML: EP 90309597 42 → 84 % cells, EP 89908987 7 → 43 %. Next: 15b unruled tables (a US table's body below its boxed header), then 15c tables in drawings.
 - 2026-12-12: **ADR-0144** PLAN 15 items 1–3: header lines joined, cells spanning columns, HTML tables where they do. EPO XML cells 85 % / 47 %. docs/MARKERS.md note 6 waiting for the owner's review. Next: item 4, unruled tables (US bodies below a boxed header).
+- 2026-12-12: PLAN 15 item 4 first case (ADR-0055 addendum): open tables with a header taller than two lines read whole (guards: body as tall as the header, no caption in it). Rest of item 4 (columns aligned by white space without any rules) open.
