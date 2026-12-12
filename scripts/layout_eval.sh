@@ -31,7 +31,7 @@ ref_pages ep_a1 $C/gt/EP3614251A1.pdf '^EP 3 614 251 A1$'
 ref_pages ep_b1 $C/gt/EP3614251B1.pdf '^EP 3 614 251 B1$'
 ref_pages de_u1 $C/gt/DE202013012697U1.pdf '^DE 20 2013 012 697 U1|^[0-9]+/[0-9]+$'
 ref_pages kr_b1 $C/gt/KR101444091B1.pdf '^등록특허 10-1444091$'
-ref_pages cn_b $C/CN_110262743_B.pdf '^CN 110262743 B$|^(说|明|书|权|利|要|求)$|^[0-9]+/[0-9]+ 页$'
+ref_pages cn_b $C/cn/CN_110262743_B.pdf '^CN 110262743 B$|^(说|明|书|权|利|要|求)$|^[0-9]+/[0-9]+ 页$'
 ref_pages jp_a $C/gt/JP2024177045A.pdf '^\([0-9]+\)$|^JP 2024-177045 A 2024\.12\.19$'
 mkdir -p $R/us_b2; cp $O/bench/us/gt_body.txt $R/us_b2/body.txt
 # Dithered EPO scan (ADR-0038): the WO A1 pamphlet of EP24727998 (image only, cache from

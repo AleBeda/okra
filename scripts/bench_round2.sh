@@ -14,9 +14,9 @@ EVAL=target/release/examples/ocr_eval
 
 # name | scan pdf | gt pdf (page-aligned) or "" | pages | tesseract lang | cjk flag
 SETS=(
-  "de|$C/DE_202013012697_U1.pdf|$C/gt/DE202013012697U1.pdf|2 4 6 8 10 12 14 16 18 20|deu|"
-  "kr|$C/KR_101444091_B1.pdf|$C/gt/KR101444091B1.pdf|4 7 10 13 16 19 22 25|kor|--cjk"
-  "us|$C/US_9977536_B2.pdf||$(seq -s ' ' 34 55)|eng|"
+  "de|$C/de/DE_202013012697_U1.pdf|$C/gt/DE202013012697U1.pdf|2 4 6 8 10 12 14 16 18 20|deu|"
+  "kr|$C/kr/KR_101444091_B1.pdf|$C/gt/KR101444091B1.pdf|4 7 10 13 16 19 22 25|kor|--cjk"
+  "us|$C/us/US_9977536_B2.pdf||$(seq -s ' ' 34 55)|eng|"
 )
 CROP=${CROP:-0}
 
