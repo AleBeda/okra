@@ -11,7 +11,7 @@ Status: **active development**; until 1.0, markers and settings may still change
 
 ## Performance
 
-On scans of known text, okra reads 92–100% of the words correctly depending on language and document (Chinese, Korean and German at the top); skew up to 4°, scans down to 120 dpi, JPEG and fax-like scans hardly change that, and all 651 claims of 25 hand-counted documents are found. Charts, tables and speed: [docs/PERFORMANCE.md](docs/PERFORMANCE.md). What the Markdown output looks like (pages, columns, line numbers removed, claims, formulas, chemical formulas, drawing sheets, flowcharts as Mermaid), with snippets of the original pages: [docs/SHOWCASE.md](docs/SHOWCASE.md).
+On scans of known text, okra reads 92–100% of the words correctly depending on language and document (Chinese, Korean and German at the top); skew up to 4°, scans down to 120 dpi, JPEG and fax-like scans hardly change that, and all 651 claims of 25 hand-counted documents are found. Charts, tables and speed: [docs/PERFORMANCE.md](docs/PERFORMANCE.md). What the Markdown output looks like (pages, columns, line numbers removed, claims, formulas, chemical formulas, drawing sheets, flowcharts as Mermaid), with snippets of the original pages: [docs/SHOWCASE.md](docs/SHOWCASE.md). What okra was tested on (about 1,600 documents and 22,000 pages from eleven patent offices, WIPO included, and the literature) and how: [docs/TESTING.md](docs/TESTING.md).
 
 ## Install
 
@@ -49,6 +49,6 @@ scripts/bundle.sh                 # portable bundle in dist/ (needs cargo-about)
 
 Release: bump `version` in `Cargo.toml`, move the CHANGELOG's Unreleased section under `## [X.Y.Z] — date`, commit, then `git tag vX.Y.Z && git push origin vX.Y.Z`. The `release` workflow builds, smoke-tests and publishes the bundles (ADR-0035).
 
-Docs: [PLAN](docs/PLAN.md) · [PROGRESS](docs/PROGRESS.md) · [DECISIONS](docs/DECISIONS.md) · [ARCHITECTURE](docs/ARCHITECTURE.md) · [LAYOUTS](docs/LAYOUTS.md)
+Docs: [PLAN](docs/PLAN.md) · [PROGRESS](docs/PROGRESS.md) · [DECISIONS](docs/DECISIONS.md) · [ARCHITECTURE](docs/ARCHITECTURE.md) · [LAYOUTS](docs/LAYOUTS.md) · [TESTING](docs/TESTING.md)
 
 License: MIT (dependency audit: ADR-0022).
