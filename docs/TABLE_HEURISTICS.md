@@ -93,7 +93,7 @@ later changes move them).
 | 10 | 84607b4 | `src/pipeline/content/tables.rs:204`, `src/pipeline/content/tables.rs:249` |
 | 11 | 84607b4 | `src/pipeline/content/tables.rs:124` |
 | 12 | 84607b4 | `src/pipeline/content/tables.rs:632`, `src/pipeline/txt.rs:738` |
-| 14 | COMMIT1 | `src/pipeline/content/tables.rs:421`, `src/pipeline/content/tables.rs:594` |
-| 15 | COMMIT1 | `src/pipeline/content/tables.rs:456` |
-| 18 | COMMIT2 | `src/pipeline/content/tables.rs:676`, `src/pipeline/mod.rs:599` |
-| 20 | COMMIT2 | `src/pipeline/content/tables.rs:710`, `src/pipeline/txt.rs:765` |
+| 14 | 159b60e | `src/pipeline/content/tables.rs:421`, `src/pipeline/content/tables.rs:594` |
+| 15 | 159b60e | `src/pipeline/content/tables.rs:456` |
+| 18 | 159b60e | `src/pipeline/content/tables.rs:676`, `src/pipeline/mod.rs:599` |
+| 20 | 159b60e | `src/pipeline/content/tables.rs:710`, `src/pipeline/txt.rs:765` |
