@@ -182,6 +182,38 @@ pub fn detect(rules: &[[f32; 4]], lines: &[&Line]) -> Vec<Table> {
                 })
                 .count()
                 >= 2;
+            // A first column of entry numbers, one per line, beside entries wrapped over lines
+            // (EP 89908987: `11` … `15` beside compound names, each with its melting point):
+            // each number starts a row, and the other cells' lines go to the number at or
+            // above them. Plain numbers only: a datasheet stacks a bit range over an offset
+            // (`2` / `+00`, `19:0` / `+04`) in one entry.
+            let key = |t: &str| {
+                let n = t.strip_suffix('.').unwrap_or(t);
+                (1..=4).contains(&n.len()) && n.chars().all(|c| c.is_ascii_digit())
+            };
+            let keyed = lines.len() >= 2
+                && lines[0].len() >= 2
+                && lines[0].iter().all(|l| key(&l.1))
+                && lines[1..].iter().any(|c| c.len() >= lines[0].len());
+            if !stacked && keyed {
+                let tops: Vec<f32> = lines[0].iter().map(|l| l.0).collect();
+                for (k, &top) in tops.iter().enumerate() {
+                    let next = tops.get(k + 1).copied().unwrap_or(f32::MAX);
+                    let row: Vec<String> = lines
+                        .iter()
+                        .map(|c| {
+                            c.iter()
+                                .filter(|l| (k == 0 || l.0 >= top - 15.0) && l.0 < next - 15.0)
+                                .map(|l| l.1.clone())
+                                .collect::<Vec<_>>()
+                                .join(" ")
+                        })
+                        .collect();
+                    rows.push(row);
+                    row_spans.push(gs.clone());
+                }
+                continue;
+            }
             if !stacked {
                 rows.push(
                     lines
@@ -405,6 +437,11 @@ pub fn detect_open(rules: &[[f32; 4]], lines: &[&Line], taken: &[Table]) -> Vec<
             i += 1;
             continue;
         };
+        if let Some((t, last)) = ruled_rows(&lines_h, i, &verticals, taken, &between) {
+            out.push(t);
+            i = last + 1;
+            continue;
+        }
         // top, header rule, bottom — when a third rule of the same width follows with the
         // table's body above it: a header of one or two lines, or a taller one over a body set
         // in columns: two rows of several cells, or a first one with words and the rest under
@@ -561,6 +598,117 @@ pub fn detect_open(rules: &[[f32; 4]], lines: &[&Line], taken: &[Table]) -> Vec<
         }
     }
     out
+}
+
+/// A table ruled between its rows (a standard's definition tables: `Name | Definition`, a
+/// rule under every entry, an entry's definition wrapped over several lines and paragraphs):
+/// from the rule `start` of `lines_h`, four rules or more of its width one below the other,
+/// each band between two of them set in two columns or more (a band of prose, a caption or
+/// nothing ends the run). One row per band, its words in the table's columns line by line
+/// (another row where a band's line fills the first cell anew); the first band the header. With fewer rules, `detect_open`'s top, header and bottom rules
+/// read it. Returns the table and the index of its last rule.
+fn ruled_rows<'a>(
+    lines_h: &[(f32, f32, f32)],
+    start: usize,
+    verticals: &[&[f32; 4]],
+    taken: &[Table],
+    between: &dyn Fn(f32, f32, f32, f32) -> Vec<&'a Word>,
+) -> Option<(Table, usize)> {
+    let top = lines_h[start];
+    let same_width = |b: &(f32, f32, f32)| {
+        (top.0 - b.0).abs() < 4.0 * TOUCH && (top.1 - b.1).abs() < 4.0 * TOUCH
+    };
+    let mut chain = vec![start];
+    for (j, l) in lines_h.iter().enumerate().skip(start + 1) {
+        let last = lines_h[*chain.last().unwrap()];
+        if l.2 - last.2 > OPEN_MAX_HEIGHT / 2.0 {
+            break;
+        }
+        if !same_width(l) {
+            continue;
+        }
+        let band = between(top.0, top.1, last.2, l.2);
+        let caption = band
+            .iter()
+            .min_by(|a, b| (a.y0, a.x0).partial_cmp(&(b.y0, b.x0)).unwrap())
+            .is_some_and(|w| ["TABLE", "Table", "Example", "EXAMPLE"].contains(&w.text.as_str()));
+        if band.is_empty() || caption || x_groups(&band, gap_of(&band)).len() < 2 {
+            break;
+        }
+        chain.push(j);
+    }
+    if chain.len() < 4 {
+        return None;
+    }
+    let last = *chain.last().unwrap();
+    let (x0, x1, y0, y1) = (top.0, top.1, top.2, lines_h[last].2);
+    let crossed = verticals
+        .iter()
+        .any(|v| v[0] > x0 && v[2] < x1 && v[1] < y1 && v[3] > y0);
+    let overlaps = taken
+        .iter()
+        .any(|t| t.bbox[0] < x1 && t.bbox[2] > x0 && t.bbox[1] < y1 && t.bbox[3] > y0);
+    let inside = between(x0, x1, y0, y1);
+    if crossed || overlaps {
+        return None;
+    }
+    let gap = gap_of(&inside);
+    let cols = x_groups(&inside, gap);
+    if cols.len() < 2 {
+        return None;
+    }
+    let col_of = |w: &Word| {
+        let cx = (w.x0 + w.x1) / 2.0;
+        cols.iter()
+            .position(|c| cx >= c.0 - gap && cx <= c.1 + gap)
+            .unwrap_or(0)
+    };
+    // One row per band; within a band a line whose first cell is filled starts another row,
+    // unless the first cell so far ends with a comma or a hyphen (a list of names, a broken
+    // word): a thesis's table ruled between groups of rows (`RQ1`, `RQ2` …).
+    let mut rows: Vec<Vec<String>> = Vec::new();
+    for w in chain.windows(2) {
+        let mut band: Vec<Vec<String>> = Vec::new();
+        for line in rows_of(&between(x0, x1, lines_h[w[0]].2, lines_h[w[1]].2)) {
+            let mut line = line.clone();
+            line.sort_by(|a, b| a.x0.total_cmp(&b.x0));
+            let mut cells = vec![String::new(); cols.len()];
+            for word in line {
+                let c = &mut cells[col_of(word)];
+                if !c.is_empty() {
+                    c.push(' ');
+                }
+                c.push_str(&word.text);
+            }
+            let new_row = band.last().is_none_or(|r: &Vec<String>| {
+                !cells[0].is_empty() && !r[0].ends_with([',', '-', '–'])
+            });
+            if new_row {
+                band.push(cells);
+                continue;
+            }
+            let last = band.last_mut().unwrap();
+            for (l, c) in last.iter_mut().zip(cells) {
+                if !c.is_empty() {
+                    if !l.is_empty() {
+                        l.push(' ');
+                    }
+                    l.push_str(&c);
+                }
+            }
+        }
+        rows.extend(band);
+    }
+    let spans = rows.iter().map(|r| vec![1; r.len()]).collect();
+    Some((
+        Table {
+            bbox: [x0, y0, x1, y1],
+            rows,
+            from_image: false,
+            spans,
+        },
+        last,
+    ))
 }
 
 /// The white space that parts columns: 0.8 of the words' median height (about a line's).
@@ -919,6 +1067,90 @@ mod tests {
         // A filled first cell, or other columns: not joined.
         assert_eq!(join_cut_row("| a | b |", &row(&["x", "y"])), None);
         assert_eq!(join_cut_row("| a | b |", &row(&["", "y", "z"])), None);
+    }
+
+    #[test]
+    fn entry_numbers_split_a_ruled_row() {
+        // EP 89908987: a header row, then one ruled row holding entries 11 and 12, each a
+        // compound name wrapped over two lines.
+        let mut rules = Vec::new();
+        for x in [0.0, 100.0, 700.0] {
+            rules.push([x, 0.0, x + 2.0, 240.0]);
+        }
+        for y in [0.0, 40.0, 240.0] {
+            rules.push([0.0, y, 700.0, y + 2.0]);
+        }
+        let line = |ws: Vec<Word>| Line { words: ws };
+        let lines = [
+            line(vec![
+                word("Nr.", 10.0, 10.0),
+                word("Verbindung", 110.0, 10.0),
+            ]),
+            line(vec![
+                word("11", 10.0, 50.0),
+                word("1-Benzyl-5-decyloxy-", 110.0, 50.0),
+            ]),
+            line(vec![word("pyridon;", 110.0, 90.0)]),
+            line(vec![
+                word("12", 10.0, 140.0),
+                word("1-Benzyl-2-hydroxy-", 110.0, 140.0),
+            ]),
+            line(vec![
+                word("pyridon,", 110.0, 180.0),
+                word("Schmp.", 210.0, 180.0),
+            ]),
+        ];
+        let refs: Vec<&Line> = lines.iter().collect();
+        let t = detect(&rules, &refs);
+        assert_eq!(t.len(), 1);
+        assert_eq!(
+            t[0].rows,
+            [
+                ["Nr.", "Verbindung"],
+                ["11", "1-Benzyl-5-decyloxy- pyridon;"],
+                ["12", "1-Benzyl-2-hydroxy- pyridon, Schmp."],
+            ]
+        );
+    }
+
+    #[test]
+    fn rules_between_rows_make_one_table() {
+        // A standard's definition table: a rule under every entry, a definition wrapped over
+        // two lines; then prose and the rule of the next table.
+        let ys = [0.0, 60.0, 160.0, 220.0, 400.0];
+        let rules: Vec<[f32; 4]> = ys.iter().map(|&y| [0.0, y, 700.0, y + 4.0]).collect();
+        let line = |ws: Vec<Word>| Line { words: ws };
+        let lines = [
+            line(vec![
+                word("Name", 10.0, 20.0),
+                word("Definition", 300.0, 20.0),
+            ]),
+            line(vec![
+                word("minPUSize", 10.0, 80.0),
+                word("Describes", 300.0, 80.0),
+            ]),
+            line(vec![
+                word("the", 300.0, 120.0),
+                word("minimum.", 340.0, 120.0),
+            ]),
+            line(vec![
+                word("avgPUSize", 10.0, 180.0),
+                word("Average.", 300.0, 180.0),
+            ]),
+            line(vec![word("Then", 10.0, 300.0), word("prose", 60.0, 300.0)]),
+        ];
+        let refs: Vec<&Line> = lines.iter().collect();
+        let t = detect_open(&rules, &refs, &[]);
+        assert_eq!(t.len(), 1);
+        assert_eq!(
+            t[0].rows,
+            [
+                ["Name", "Definition"],
+                ["minPUSize", "Describes the minimum."],
+                ["avgPUSize", "Average."],
+            ]
+        );
+        assert!(!holds(&t[0], &lines[4]));
     }
 
     #[test]

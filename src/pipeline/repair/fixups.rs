@@ -3,7 +3,7 @@
 //! line ends. Pure functions; each repair is narrow enough to be safe without a dictionary.
 
 use crate::pipeline::ocr::PageText;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// Line numbers printed before every line, zero-padded and running on from line to line
 /// (`00071 reich dazwischen …`, `00072 die von …`: WO 93/13365 A1, owner's review): when eight
@@ -113,6 +113,38 @@ pub fn ocr(page: &mut PageText) -> usize {
     changed
 }
 
+fn hangul(c: char) -> bool {
+    ('\u{AC00}'..='\u{D7AF}').contains(&c)
+}
+
+/// The Hangul words written in the middle of a line in the document (neither first nor last
+/// on it, where a word may be a fragment), without surrounding punctuation: the evidence for
+/// `hangul_space`.
+pub fn hangul_words<'a>(lines: impl IntoIterator<Item = &'a str>) -> HashSet<String> {
+    let mut out = HashSet::new();
+    for line in lines {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        for w in words.iter().skip(1).take(words.len().saturating_sub(2)) {
+            let w = trim(w);
+            if w.chars().any(hangul) {
+                out.insert(w.to_string());
+            }
+        }
+    }
+    out
+}
+
+/// Whether a Korean line ending in the word `a` and the next line starting with `b` meet
+/// between two words (a space) or inside one (Korean breaks words at any syllable at a line
+/// end, without a hyphen): inside one when the document writes `a` and `b` together
+/// elsewhere (`정` / `보를`: `정보를`); two words when it writes both apart and never
+/// together (`시스템의` / `개념도`). Otherwise inside one, as Chinese and Japanese lines join.
+pub fn hangul_space(a: &str, b: &str, words: &HashSet<String>) -> bool {
+    let (a, b) = (trim(a), trim(b));
+    let glued = format!("{a}{b}");
+    !words.contains(&glued) && words.contains(a) && words.contains(b)
+}
+
 /// How often each word is written inside a line in the document, lower-cased, without
 /// surrounding punctuation; a line's last word is left out if it ends with a hyphen (a
 /// line-end split such as `embodi-`), and so is the first word of the line after it (the
@@ -191,6 +223,21 @@ fn trim(w: &str) -> &str {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn korean_line_ends_by_the_documents_words() {
+        let words = super::hangul_words([
+            "방송 관련된 정보를 수신한다",
+            "통신 시스템의 개념도 이다",
+            "이 시스템의 구성",
+        ]);
+        // Written together elsewhere: one word broken at the line end.
+        assert!(!super::hangul_space("정", "보를", &words));
+        // Both written apart, never together: two words.
+        assert!(super::hangul_space("시스템의", "개념도", &words));
+        // Unknown: joined, as before.
+        assert!(!super::hangul_space("모듈", "에서", &words));
+    }
+
     #[test]
     fn a_paragraph_number_gets_its_opening_bracket_back() {
         let mut p = crate::pipeline::ocr::PageText {

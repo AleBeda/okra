@@ -7,7 +7,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - Tables without vertical lines whose header runs over several lines (common in US patents) are read whole, header and body, instead of stopping at the header.
 - Such tables are also read whole when a centred caption stands between their top rule and their header, or when the header has many more lines than the table has rows; a chart's frame is not taken for a table.
 - A table row cut by a page break is joined again when the rest of it continues a sentence.
+- Tables with a rule under every row (definition tables of standards: name, definition) are read as one table, a row per entry, instead of several small tables with entries left as text between them.
 - Korean descriptions read by PaddleOCR no longer break a numbered paragraph after its first line.
+- Korean lines are joined with a space where they end between two words and without one where a word is broken at the line end, decided by the document's own words; before, every Korean line end was joined without a space.
+- Tables whose ruled rows each hold several numbered entries (lists of compounds in chemistry patents) are split into one row per entry instead of one cell holding several entries.
 - `[[INID NN]]` markers on more front pages: codes printed beside the masthead (`(19)`, `(11)`, `(10)`) no longer disappear as a page header or turn into the page number; fields continued on the second page (`(51)`, `(52)`, `(56)`) are marked; labels of EP, FR, DE and US front pages are recognised where OCR garbled the code (`Publication number`, `Representative`, `Designated Contracting States`, `Liste des documents cités` …); a WO pamphlet's second cover page counts as front page; a field's label is no longer marked in description text after the front page.
 
 ### Added

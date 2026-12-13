@@ -429,6 +429,8 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
         .map(|l| l.text())
         .collect();
     let counts = fixups::word_counts(lines.iter().map(String::as_str));
+    // Korean words written within lines: where a line ends inside a word or between two.
+    let hangul = fixups::hangul_words(lines.iter().map(String::as_str));
     // Word pairs written side by side: the evidence for splitting words OCR ran together.
     let pairs = crate::pipeline::repair::runtogether::pair_counts(lines.iter().map(String::as_str));
     // The document reads as chemistry (`mi.` after a number is `ml.` there).
@@ -462,7 +464,7 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
     let flush = |cur: &mut Vec<String>, markers: &mut Vec<Marker>, out: &mut Vec<Paragraph>| {
         if !cur.is_empty() {
             // Per paragraph too: an English B1 has German and French claims.
-            let text = join_lines(cur);
+            let text = join_lines(cur, &hangul);
             let by_halves = by_halves && hyphenates_compounds(&text);
             let joined = dehyphenate_keeping(&text, |stem, next| {
                 fixups::keep_hyphen(&counts, stem, next, by_halves)
@@ -876,9 +878,10 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                             .iter()
                             .map(|l| sanitize(&l.text()))
                             .collect();
-                        let text = dehyphenate_keeping(&join_lines(&lines), |stem, next| {
-                            fixups::keep_hyphen(&counts, stem, next, by_halves)
-                        });
+                        let text =
+                            dehyphenate_keeping(&join_lines(&lines, &hangul), |stem, next| {
+                                fixups::keep_hyphen(&counts, stem, next, by_halves)
+                            });
                         let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
                         // After the paragraph still open (it may run on past the note). A
                         // note without its own mark (`1`, `*`, `†`) continues the last one.
@@ -1819,11 +1822,23 @@ fn annotation(words: &[String]) -> (String, Vec<String>) {
 }
 
 /// Joins a paragraph's lines with line breaks, except between two CJK characters, which
-/// are written without a space (Chinese and Japanese don't separate words).
-fn join_lines(lines: &[String]) -> String {
+/// are written without a space (Chinese and Japanese don't separate words); between two
+/// Hangul syllables, Korean words being separated by spaces, as the document's own words
+/// (`hangul`, `fixups::hangul_space`) say.
+fn join_lines(lines: &[String], hangul: &std::collections::HashSet<String>) -> String {
     let mut out = String::new();
     for l in lines {
-        let cjk_break = out.chars().last().is_some_and(cjk) && l.chars().next().is_some_and(cjk);
+        let cjk_break = out.chars().last().is_some_and(cjk)
+            && l.chars().next().is_some_and(cjk)
+            && !(out
+                .chars()
+                .last()
+                .is_some_and(|c| ('\u{AC00}'..='\u{D7AF}').contains(&c))
+                && fixups::hangul_space(
+                    out.split_whitespace().last().unwrap_or(""),
+                    l.split_whitespace().next().unwrap_or(""),
+                    hangul,
+                ));
         if !out.is_empty() && !cjk_break {
             out.push('\n');
         }

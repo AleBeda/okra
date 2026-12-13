@@ -50,20 +50,29 @@ refresh the figures with each minor release (`scripts/release_data.sh`).
 | 19 | #18 without the cell and prose filter | Junk tables from the boxes of drawings not known as drawings: rotated sheets (DE 10 2023 107 060, EP 1 725 046, EP 87309082), a memory map inside a US description (US 6,049,854), a flowchart sheet (EP 1 058 924) | Dropped |
 | 20 | **A row cut by a page break**: the first row of a continued pipe table joins the previous page's last row when its first cell is empty and every filled cell starts with a lower-case letter | A standard's `… optional byte-order` / `mark.` one row; 1 of 98 continued tables in the corpus | Kept |
 | 21 | #20 with "first cell empty" alone | Would join the new entries of WO 2025/049645's table, listed under a first cell spanning rows (`Bifidobacterium longum`) | Dropped |
+| 22 | **Tables ruled between their rows**: four rules or more of the same width one below the other, each band between two of them in two columns or more (a band of prose, a caption or nothing ends the run): one row per band, its lines joined cell by cell, another row where a line fills the first cell anew (unless that cell so far ends with a comma or a hyphen: a list of names), the first band the header | XP 30277541's definition tables 47 → 31 tables, every entry in its table (`minPUSize` was text between two fragments); a thesis's research-question table and a paper's comparison table whole; no word lost or added | Kept |
+| 23 | **A ruled row split at its entry numbers**: when the first cell stacks two plain numbers or more (digits only), one per line, beside cells with as many lines or more, each number starts a row and the other cells' lines go to the number at or above them | EP 89908987 47 → 73 % (`11` … `15` beside five compound names were one row; all 16 XML tables now matched); EP 90309597 unchanged | Kept |
+| 24 | #22 with one row per band only | A thesis's table ruled between groups of rows merged `RQ1` and `RQ2` into one row | Dropped |
+| 25 | #23 with any short code as an entry number | A datasheet's bit range over its offset (`2` / `+00`) split into two rows, the description cut in two | Dropped |
 
 ## Where it stands
 
-- **EPO XML (cells exactly right):** EP 90309597 85 %, EP 89908987 47 % (2026-12-13). The
-  second is held back by long compound names, where one OCR slip spoils a cell (PLAN 15 item 7).
+- **EPO XML (cells exactly right):** EP 90309597 85 %, EP 89908987 73 % (2026-12-13). The
+  second's misses were thought to be OCR slips in long compound names (PLAN 15 item 7); counted
+  cell by cell, nearly all were names read right but put in the wrong row (several entries per
+  ruled row, #23). What is left is mostly rows and headers, not characters.
 - **Corpus (2026-12-13, 195 files):** 776 tables in 32 files, 105 of them HTML tables, before
   #18 and #20; most in standards and datasheets (born-digital), then US and EP patents.
-- **Open:** tables without any rule; cells spanning rows; long cells spoiled by one OCR slip;
-  definition tables ruled between every entry, read as several small tables (XP 30277541);
+- **Open:** tables without any rule; cells spanning rows; words hyphenated at a line end inside a cell are not joined (`clas- sification`);
   columns closer than about a line's height merge (an ACL paper; US 12 116 349's capsule table,
   columns 25 and 100); two drawings still pass #18 (a paper's block diagram, a Japanese
   front-page drawing: frames of long labels on a page with some prose); tables in drawings.
 
 ## Lessons
+
+- **Count the errors before choosing the remedy.** Item 7 was planned as a second OCR reading
+  of long cells; sorting EP 89908987's wrong cells showed one OCR slip among 169 — the rest were
+  right text in the wrong row. The fix was a rule of a dozen lines, at no cost in time.
 
 - **Every guard needs its counter-example in the corpus before it is trusted.** Three of the
   taller-header guards (#13, #16, #17) each fixed one document and broke another; only the full
@@ -97,3 +106,5 @@ later changes move them).
 | 15 | 159b60e | `src/pipeline/content/tables.rs:456` |
 | 18 | 159b60e | `src/pipeline/content/tables.rs:676`, `src/pipeline/mod.rs:599` |
 | 20 | 159b60e | `src/pipeline/content/tables.rs:710`, `src/pipeline/txt.rs:765` |
+| 22 | (next commit) | `src/pipeline/content/tables.rs` (`ruled_rows`) |
+| 23 | (next commit) | `src/pipeline/content/tables.rs` (`keyed`, in `detect`) |
