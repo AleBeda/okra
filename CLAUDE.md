@@ -18,7 +18,7 @@ The pages that report results go stale between releases (owner, 2026-12-13). Wit
 - Run `scripts/release_data.sh` on an idle machine (hours; `QUICK=1`: regression, figures and showcase only). It writes `tests/derived/release/<version>-<date>/`.
 - From its data, update `docs/PERFORMANCE.md`, `docs/SHOWCASE.md`, `docs/TESTING.md` and every `docs/*_HEURISTICS.md`: figures, "where it stands" sections, rows for heuristics tried since the last update, and the appendix of commits and code locations.
 - PERFORMANCE, SHOWCASE and TESTING are public pages: the owner reviews them locally before they are pushed.
-- The user's manual (owner, 2026-12-13): if the UI changed since the last release (keys, screens, settings, help), `docs/MANUAL.md`, its screenshots (`cargo run --example manual_screens -- docs/manual`), the help text (`src/help.rs`) and `packaging/README.txt` match it. Better still, update them in the commit that changes the UI.
+- The user's manual (owner, 2026-12-13): if the UI changed since the last release (keys, screens, settings, help), `docs/MANUAL.md`, its screenshots (`cargo run --example manual_screens -- docs/manual`), the help text (`src/help.rs`) and `packaging/README.txt` match it, and every settings-file entry is in the manual's appendix (options that are only in the settings file, for rare needs, are documented only there). Better still, update them in the commit that changes the UI or adds a setting.
 
 ## Conventions
 - `cargo fmt`, `cargo clippy -- -D warnings` and `cargo test` must pass before committing (CI enforces this on macOS and Windows).

@@ -2,7 +2,7 @@
 
 okra turns patent PDFs, scanned or born-digital, into searchable PDFs and clean text, by itself, for every PDF that lands in the folders you tell it to watch. This manual walks through it from the first start; the screens are okra's own (version 0.14.0; the files shown are examples).
 
-Contents: [Why okra](#why-okra) · [Installation](#installation) · [First run](#first-run-the-terminal-ui) · [Watching folders](#watching-folders) · [Processing and progress](#processing-files-and-progress) · [Parallel and in turn](#what-runs-in-parallel-and-what-in-turn) · [Cores](#cores) · [The log](#the-log) · [Folder patterns](#folder-patterns) · [Text outputs](#text-outputs-txt-and-md) · [Mermaid and other options](#mermaid-charts-and-other-options) · [Clearing and forgetting](#clearing-the-queue-and-the-log-forgetting-files) · [Command line](#the-command-line) · [Comparing with another text](#comparing-okra-with-another-text-experimental) · [Settings, state and log files](#settings-state-and-log-files) · [Feedback](#feedback)
+Contents: [Why okra](#why-okra) · [Installation](#installation) · [First run](#first-run-the-terminal-ui) · [Watching folders](#watching-folders) · [Processing and progress](#processing-files-and-progress) · [Parallel and in turn](#what-runs-in-parallel-and-what-in-turn) · [Cores](#cores) · [The log](#the-log) · [Folder patterns](#folder-patterns) · [Text outputs](#text-outputs-txt-and-md) · [Mermaid and other options](#mermaid-charts-and-other-options) · [Clearing and forgetting](#clearing-the-queue-and-the-log-forgetting-files) · [Command line](#the-command-line) · [Comparing with another text](#comparing-okra-with-another-text-experimental) · [Settings, state and log files](#settings-state-and-log-files) · [Feedback](#feedback) · [Appendix: the settings file](#appendix-the-settings-file)
 
 ## Why okra
 
@@ -301,7 +301,7 @@ All plain files you can look at:
 | State database (what was processed) | `~/Library/Application Support/okra/state.sqlite` | `%LOCALAPPDATA%\okra\state.sqlite` | `~/.local/share/okra/state.sqlite` (`$XDG_DATA_HOME`) |
 | Log (plain text) | `okra.log` next to the state database | the same | the same |
 
-- **Settings** are written by the UI when you change something. You can edit the file with any text editor while okra is not running; a missing entry takes its default. Entries: `dirs` (watched folders, highest priority first), `cores` (0 = all), `language`, `txt`, `md`, `md_name`, `mermaid`, `deskew`, `pdf_dir`, `orig_dir`, `txt_dir`, `md_dir`, and the UI's pane sizes and window size. `--settings FILE` uses another file.
+- **Settings** are written by the UI when you change something. You can edit the file with any text editor while okra is not running; a missing entry takes its default. Every entry is listed in the [appendix](#appendix-the-settings-file). `--settings FILE` uses another file.
 - **The state database** remembers each file by its content (and okra's outputs by theirs), with failures and dismissals. It is an SQLite file; `okra forget` is the safe way to change it. Deleting it makes okra forget everything (files okra converted are still skipped, by their marker). `--state FILE` or the `OKRA_STATE` variable uses another one.
 - **`okra.log`** records per file: the folder it was found in, when it was detected, started and finished, the pages OCR'd or born-digital, dithering, the language and the files written. Beyond 5 MB it is renamed `okra.log.1` and a new one begun.
 
@@ -310,3 +310,27 @@ All plain files you can look at:
 Bug reports, suggestions and questions are welcome as [issues on GitHub](https://github.com/AleBeda/okra/issues). Please say which okra version you use (the first line of the UI, or `okra --version`) and on which system.
 
 Sample PDFs help a lot, but only if they are **not confidential**: share them as a temporary link (Dropbox, WeTransfer, Storage.to) in the issue, never as an attachment: attachments on GitHub are public and hard to remove.
+
+## Appendix: the settings file
+
+For advanced use. Most entries are also in the settings screen (`s`) and on the command line, and are easier to change there. An entry marked *file only* can be changed only here: these are rarely needed, so they are kept out of the screen. Edit the file while okra is not running; a missing entry takes its default.
+
+| Entry | Default | Values | Also in |
+|---|---|---|---|
+| `dirs` | `[]` | watched folders and patterns, highest priority first | `a`, `Ctrl+O`, `--dir` |
+| `cores` | `0` | worker threads; `0` = all cores | `+` `-`, `--cores` |
+| `language` | `"auto"` | `auto`, `eng`, `deu`, `fra`, `jpn`, `kor`, `chi_sim`, `chi_tra` | `l`, `--lang` |
+| `txt` | `true` | write `X.txt` | `t`, `--text` |
+| `md` | `false` | write the Markdown file | `m`, `--text` |
+| `md_name` | `"md"` | `md`, `md.txt`, `_md.txt` | `n`, `--md-name` |
+| `mermaid` | `false` | Mermaid charts in the text files | `c`, `--mermaid` |
+| `deskew` | `true` | straighten and clean scanned pages | `d`, `--no-deskew` |
+| `preset` | `"fast"` | `fast`, `accurate` | `p`, `--preset` |
+| `reorder_pdf` | `false` | line numbers no longer text in the PDF | `r`, `--reorder-pdf` |
+| `log` | `"off"` | per-file log: `off`, `summary`, `detail` | `g`, `--log` |
+| `pdf_dir`, `orig_dir`, `txt_dir`, `md_dir`, `log_dir` | `""`, `"ORIGINALS"`, `""`, `""`, `"LOGS"` | where the files go; `""` = next to `X.pdf`, a relative folder is relative to it | `P` `O` `T` `M` `G`, `--pdf-dir` … |
+| `split`, `log_height` | `40`, `8` | the UI's pane sizes (percent; rows) | resize mode (`R`) |
+| `window_cols`, `window_rows` | `0`, `0` | the window size asked for at start (`0` = none saved) | kept from the last session |
+| `browse_dir` | `""` | where the folder browser opens | kept when a folder is added |
+
+No entry is *file only* yet.
