@@ -3,7 +3,7 @@
 (PLAN 15): for each XML table the okra table sharing most cells, and how many of the XML's cells
 okra has with exactly the same text (spaces and case ignored). Pipe and HTML tables are read.
 
-Usage: scripts/table_eval.py XML1 MD1 [XML2 MD2 ...]
+Usage: scripts/table_eval.py [-v] XML1 MD1 [XML2 MD2 ...]   (-v: a line per XML table)
 e.g.   scripts/table_eval.py tests/corpus/espacenet/EP90309597NWB1/EP90309597NWB1.xml out/EP90309597NWB1.md
 Measured 2026-12-12: EP90309597NWB1 85 %, EP89908987NWB1 47 % (ADR-0143, ADR-0144).
 """
@@ -26,7 +26,8 @@ def md_tables(p):
             cells=[norm(c) for l in b.split('\n') if l.startswith('|') and not l.startswith('| ---') for c in l.strip().strip('|').split('|')]
         out.append([c for c in cells if c])
     return out
-pairs=sys.argv[1:]
+verbose=sys.argv[1:2]==['-v']
+pairs=sys.argv[1+verbose:]
 for xmlp,mdp in zip(pairs[0::2],pairs[1::2]):
     X=xml_tables(xmlp); M=md_tables(mdp)
     tot=hit=0; found=0
@@ -34,4 +35,6 @@ for xmlp,mdp in zip(pairs[0::2],pairs[1::2]):
         best=max(M,key=lambda m: sum((Counter(xt)&Counter(m)).values()),default=[])
         h=sum((Counter(xt)&Counter(best)).values()) if best else 0
         tot+=len(xt); hit+=h; found+= h>0.3*len(xt)
+        if verbose:
+            print(f"  {h:4}/{len(xt):<4} {' | '.join(xt[:4])[:90]}")
     print(f"{mdp.split('/')[-1]}: XML tables {len(X)}, okra tables {len(M)}, matched {found}; cells right {hit}/{tot} ({100*hit//max(tot,1)} %)")

@@ -263,6 +263,8 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
             layout.evidence.hrules = tables::wide_rules(&rules, w as f32);
             let mut found = tables::detect(&rules, &lines);
             found.extend(tables::detect_open(&rules, &lines, &found));
+            let blocks: Vec<&[ocr::Line]> = layout.body.iter().map(|b| &b.lines[..]).collect();
+            found.extend(tables::detect_unruled(&blocks, &found));
             for t in &mut found {
                 t.from_image = from_image;
             }
@@ -600,6 +602,8 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
             let mut found = tables::detect(&rules, &lines);
             if captioned {
                 found.extend(tables::detect_open(&rules, &lines, &found));
+                let blocks: Vec<&[ocr::Line]> = layout.body.iter().map(|b| &b.lines[..]).collect();
+                found.extend(tables::detect_unruled(&blocks, &found));
             } else {
                 found.retain(|t| tables::plausible(t, &lines));
             }

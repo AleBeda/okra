@@ -20,6 +20,15 @@ CJK = {"chi_sim", "chi_tra", "jpn", "kor"}
 TABLE_XML = [
     "tests/corpus/espacenet/EP90309597NWB1/EP90309597NWB1.xml",
     "tests/corpus/espacenet/EP89908987NWB1/EP89908987NWB1.xml",
+    "tests/corpus/espacenet/EP10075154NWB1/EP10075154NWB1.xml",
+    "tests/corpus/espacenet/EP93120283NWB1/EP93120283NWB1.xml",
+    "tests/corpus/espacenet/EP95929591NWB1/EP95929591NWB1.xml",
+    "tests/corpus/espacenet/EP95931822NWB1/EP95931822NWB1.xml",
+    "tests/corpus/espacenet/EP97905191NWB1/EP97905191NWB1.xml",
+    "tests/corpus/espacenet/EP97930274NWB2/EP97930274NWB2.xml",
+    "tests/corpus/espacenet/EP98117605NWB1/EP98117605NWB1.xml",
+    "tests/corpus/espacenet/EP10767165NWB1/EP10767165NWB1.xml",
+    "tests/corpus/espacenet/EP16702586NWB1/EP16702586NWB1.xml",
 ]
 MARKERS = [
     ("tables", r"\[\[table\]\]"),

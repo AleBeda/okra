@@ -512,7 +512,13 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
         }
     };
     for (i, page) in pages.iter().enumerate() {
-        if !pending.is_empty() {
+        // A table continued over the page before (its page marker waiting for what follows)
+        // may go on over this one too: its markers keep waiting, as a paragraph of their own
+        // they would part the table's pages (every other page joined).
+        let table_open = cur.is_empty()
+            && last_table.is_some_and(|(at, _)| at + 1 == out.len())
+            && pending.iter().all(|m| matches!(m, Marker::Page(_)));
+        if !pending.is_empty() && !table_open {
             flush(&mut cur, &mut markers, &mut out);
             alone(&mut pending, &mut out);
         }

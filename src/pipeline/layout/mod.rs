@@ -1290,7 +1290,20 @@ pub fn analyze(page: &PageText) -> PageLayout {
         // is still split at claim and paragraph numbers (TW: `風格。` `【請求項39】…` in
         // one OCR paragraph).
         if drawing.is_none() {
-            let blocks: Vec<Vec<Line>> = out.body.iter().map(|b| b.lines.clone()).collect();
+            // EP's margin line numbers (5 … 55) on a page whose table or sequence listing is
+            // an image: removed (only they: the table's own small numbers stay).
+            let margin = drawings::margin_numbers(&lines);
+            let mut blocks: Vec<Vec<Line>> = Vec::new();
+            for b in &out.body {
+                let (gone, kept): (Vec<Line>, Vec<Line>) =
+                    b.lines.iter().cloned().partition(|l| {
+                        matches!(&l.words[..], [w] if margin.contains(&(w.x0.to_bits(), w.y0.to_bits())))
+                    });
+                out.removed.extend(gone);
+                if !kept.is_empty() {
+                    blocks.push(kept);
+                }
+            }
             let (blocks, splits) = paragraphs::split_at_numbers(blocks);
             out.evidence.number_splits = splits;
             out.body = blocks

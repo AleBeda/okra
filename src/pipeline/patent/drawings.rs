@@ -91,7 +91,53 @@ pub fn text_like(lines: &[Line]) -> bool {
     // Starts within two line heights of the median start.
     let column = xs.iter().filter(|&&x| (x - median).abs() <= 2.0).count();
     let list = listed >= 8 && 2 * listed >= texts.len() && 10 * column >= 7 * listed;
-    table || heading || list
+    table || heading || list || line_numbered(lines)
+}
+
+/// The line numbers of an EP description page in its margin (`5`, `10`, `15` … `55`, each
+/// alone on its line, one above the other): no drawing sheet has them, while a description
+/// page whose table or sequence listing is an image has little text of its own and its
+/// margin numbers pass for reference numerals (EP 3 242 684 B1: a gene table as an image, read
+/// as `[[drawing sheet 1/72]]`). Six numbers or more, steps of five down one column; a
+/// flowchart's step numbers go in tens or stand apart.
+pub fn line_numbered(lines: &[Line]) -> bool {
+    !margin_numbers(lines).is_empty()
+}
+
+/// The words of `line_numbered`'s run of margin line numbers, by their position (x0, y0 as
+/// bits); empty if there is none.
+pub fn margin_numbers(lines: &[Line]) -> Vec<(u32, u32)> {
+    let mut marks: Vec<(f32, f32, u32)> = lines
+        .iter()
+        .filter_map(|l| match &l.words[..] {
+            [w] => w
+                .text
+                .parse::<u32>()
+                .ok()
+                .filter(|n| n % 5 == 0 && (5..=95).contains(n))
+                .map(|n| (w.y0, w.x0, n)),
+            _ => None,
+        })
+        .collect();
+    marks.sort_by(|a, b| a.0.total_cmp(&b.0));
+    // The longest run of consecutive steps of five, top to bottom, in one column.
+    let (mut best, mut best_end, mut run) = (0, 0, 0);
+    for i in 0..marks.len() {
+        run = match i.checked_sub(1).map(|j| marks[j]) {
+            Some(p) if marks[i].2 == p.2 + 5 && (marks[i].1 - p.1).abs() < 60.0 => run + 1,
+            _ => 1,
+        };
+        if run > best {
+            (best, best_end) = (run, i);
+        }
+    }
+    if best < 6 {
+        return Vec::new();
+    }
+    marks[best_end + 1 - best..=best_end]
+        .iter()
+        .map(|m| (m.1.to_bits(), m.0.to_bits()))
+        .collect()
 }
 
 /// The sheet as read from the words of a non-text page; `None` if it doesn't look like a
@@ -832,6 +878,33 @@ pub fn fill_labels(labels: &mut [Option<(u32, u32)>]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn lone(t: &str, x: f32, y: f32) -> Line {
+        Line {
+            words: vec![Word {
+                text: t.into(),
+                x0: x,
+                y0: y,
+                x1: x + 30.0,
+                y1: y + 30.0,
+                style: Default::default(),
+            }],
+        }
+    }
+
+    #[test]
+    fn margin_line_numbers_make_no_drawing_sheet() {
+        // An EP description page whose table is an image: its margin numbers 5 … 55.
+        let page: Vec<Line> = (1..=11)
+            .map(|k| lone(&(5 * k).to_string(), 100.0, 250.0 * k as f32))
+            .collect();
+        assert!(text_like(&page) && sheet(&page).is_none());
+        // A flowchart's step numbers, in tens: still a sheet.
+        let chart: Vec<Line> = (1..=6)
+            .map(|k| lone(&(10 * k).to_string(), 800.0, 300.0 * k as f32))
+            .collect();
+        assert!(!text_like(&chart) && sheet(&chart).is_some());
+    }
 
     #[test]
     fn figure_letters_read_as_digits() {

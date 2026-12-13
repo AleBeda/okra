@@ -4,9 +4,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 ### Added
+- Tables without any rules, columns aligned by white space only, under a table caption (`Table III`): written as tables (PLAN 15 (b)).
 - `--npl-figure-charts` (and `npl_figure_charts` in the settings file): with Mermaid on, also read by OCR the figures that are pictures in born-digital papers, books and datasheets, to find charts there. Not in the settings screen; every settings-file entry is now listed in the manual's appendix.
 
 ### Fixed
+- Boxed tables whose rows have no rules between them (a list of components beside their amounts) were read as one row: one row per line now.
+- A table continued over many pages was joined only every other page.
+- EP description pages whose table or sequence listing is an image were taken for drawing sheets (their margin line numbers counted as reference numerals); on such pages the margin numbers no longer stay in the text.
 - The numbering check no longer counts the bracketed field codes of old US front pages (`[21] Appl. No.`) as paragraph numbers, which reported dozens of numbers missing.
 
 ### Changed

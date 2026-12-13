@@ -167,7 +167,7 @@ pub fn detect(rules: &[[f32; 4]], lines: &[&Line]) -> Vec<Table> {
         };
         let mut rows: Vec<Vec<String>> = Vec::new();
         let mut row_spans: Vec<Vec<usize>> = Vec::new();
-        for (row, gs) in cells.into_iter().zip(grid_spans) {
+        for (r, (row, gs)) in cells.into_iter().zip(grid_spans).enumerate() {
             let lines: Vec<Vec<(f32, String)>> = row.into_iter().map(cell_lines).collect();
             // A ruled row whose cells stack several values line by line (a table body with no
             // rules between its rows: EP 0 416 833 B1 Table 3): one row per text line, the
@@ -195,6 +195,9 @@ pub fn detect(rules: &[[f32; 4]], lines: &[&Line]) -> Vec<Table> {
                 && lines[0].len() >= 2
                 && lines[0].iter().all(|l| key(&l.1))
                 && lines[1..].iter().any(|c| c.len() >= lines[0].len());
+            // Values beside names, line by line (`aligned`), unless the first column numbers
+            // the entries.
+            let stacked = stacked || (r > 0 && !keyed && aligned(&lines));
             if !stacked && keyed {
                 let tops: Vec<f32> = lines[0].iter().map(|l| l.0).collect();
                 for (k, &top) in tops.iter().enumerate() {
@@ -345,6 +348,37 @@ pub fn detect(rules: &[[f32; 4]], lines: &[&Line]) -> Vec<Table> {
         });
     }
     out
+}
+
+/// A ruled row whose body has no rules between its rows, one cell of values beside a cell of
+/// names (EP 2 423 290 B1's prescriptions: `1-Menthol` … `Peppermint type flavor (mfd. by
+/// Takasago …)` beside `30.0` … `balance`): a cell of three short lines or more (at most 12
+/// characters each, two thirds of them values: numbers, grades, signs), each at the height
+/// of a line of another cell with about as many lines (at most half as many again: not a
+/// description wrapped over many lines beside a few bit ranges). Not in a table's first
+/// row, whose header cells wrap line by line too (`Admixtures` / `(weight %)`). A name wrapped over two
+/// lines then continues its row (the band splitting joins a lone line of words). Two stacked
+/// values (a datasheet's `2` / `+00` in one entry) are not enough.
+fn aligned(cells: &[Vec<(f32, String)>]) -> bool {
+    // A value: a number (one letter at most: `30.0`, `10%`, `2.5 x 105`), a grade (`A`, `++`)
+    // or a sign; not a word of a wrapped phrase (a paper's `Intel` / `RealSense` / `depth` /
+    // `camera`, one word a line), a name with digits (a datasheet's `GPIO[17]#`, `G1/S4`), nor
+    // an item of a bulleted list (`• G3`).
+    let value = |t: &str| {
+        let bullet = t.starts_with(['•', '·', '*']) && t.chars().count() > 2;
+        let letters = t.chars().filter(|c| c.is_alphabetic()).count();
+        !bullet && (letters <= 1 || t.chars().count() <= 2)
+    };
+    cells.iter().enumerate().any(|(i, c)| {
+        c.len() >= 3
+            && c.iter().all(|l| l.1.chars().count() <= 12)
+            && 3 * c.iter().filter(|l| value(&l.1)).count() >= 2 * c.len()
+            && cells.iter().enumerate().any(|(j, o)| {
+                j != i
+                    && 2 * o.len() <= 3 * c.len()
+                    && c.iter().all(|l| o.iter().any(|m| (m.0 - l.0).abs() < 15.0))
+            })
+    })
 }
 
 /// Shortest rule of an open table, pixels (~ a third of a column).
@@ -909,20 +943,140 @@ pub fn holds(t: &Table, l: &Line) -> bool {
 /// Whether a page carries a table caption (`Table 3`, `TABLE II`, `Tabelle 1`, `Tableau 2`):
 /// where a scanned page's ruling lines are worth finding in its image (PLAN 15).
 pub fn captioned(lines: &[&Line]) -> bool {
-    lines.iter().any(|l| {
-        let mut w = l.words.iter().map(|w| w.text.as_str());
-        let first = w.next().unwrap_or("").trim_end_matches(['.', ':']);
-        let caption = ["table", "tabelle", "tableau", "tab"]
-            .iter()
-            .any(|c| first.eq_ignore_ascii_case(c));
-        caption
-            && w.next().is_some_and(|n| {
-                let n = n.trim_end_matches(['.', ':', ')']);
-                !n.is_empty()
-                    && (n.chars().all(|c| c.is_ascii_digit())
-                        || n.chars().all(|c| matches!(c, 'I' | 'V' | 'X')))
-            })
-    })
+    lines.iter().any(|l| caption(l))
+}
+
+/// Whether a line starts with a table caption: `Table 3`, `TABLE II`, `Tabelle 1`, `Tableau 2`.
+fn caption(l: &Line) -> bool {
+    let mut w = l.words.iter().map(|w| w.text.as_str());
+    let first = w.next().unwrap_or("").trim_end_matches(['.', ':']);
+    let caption = ["table", "tabelle", "tableau", "tab"]
+        .iter()
+        .any(|c| first.eq_ignore_ascii_case(c));
+    caption
+        && w.next().is_some_and(|n| {
+            let n = n.trim_end_matches(['.', ':', ')']);
+            !n.is_empty()
+                && (n.chars().all(|c| c.is_ascii_digit())
+                    || n.chars().all(|c| matches!(c, 'I' | 'V' | 'X')))
+        })
+}
+
+/// Tables without any rules (PLAN 15 (b)), columns aligned by white space only: a layout
+/// block that starts with a table caption (`Table III`), then title lines in one piece
+/// (`Segmentation Scheme for Alpha Interferon`, kept as text), then rows whose words fall
+/// into columns parted by white channels running through every row (wider than `gap_of`,
+/// about a line's height). Most rows must have two cells or more; a row with an empty first
+/// column continues the row above (a cell's text wrapped), as in `detect_open`; the first
+/// row is the header. Not a list of tables (a caption on two lines or more under the first).
+/// Only captioned blocks: elsewhere columns of words are as often a
+/// front page's fields, a list of references or a formula. Blocks overlapping `taken` are
+/// skipped.
+pub fn detect_unruled(blocks: &[&[Line]], taken: &[Table]) -> Vec<Table> {
+    let mut out = Vec::new();
+    for lines in blocks {
+        let Some(first) = lines.first() else {
+            continue;
+        };
+        if !caption(first) {
+            continue;
+        }
+        let all: Vec<&Word> = lines.iter().flat_map(|l| &l.words).collect();
+        let gap = gap_of(&all);
+        let split = |l: &Line| x_groups(&l.words.iter().collect::<Vec<_>>(), gap).len() >= 2;
+        // The caption, and the title lines under it in one piece.
+        let lead = 1 + lines[1..].iter().take_while(|l| !split(l)).count();
+        let body = &lines[lead..];
+        // A list of tables (`Table 34: COMPLETION_WAIT Fields . . . 117`, a caption a line):
+        // no table.
+        if body.iter().filter(|l| caption(l)).count() >= 2 {
+            continue;
+        }
+        let multi = body.iter().filter(|l| split(l)).count();
+        if body.len() < 2 || multi < 2 || 5 * multi < 3 * body.len() {
+            continue;
+        }
+        let words: Vec<&Word> = body.iter().flat_map(|l| &l.words).collect();
+        // Columns through every row; through the rows under the header if a header cell
+        // bridges two columns (`# Permutations of all Sequence Variations`).
+        let mut cols = x_groups(&words, gap);
+        if cols.len() < 2 {
+            let rest: Vec<&Word> = body[1..].iter().flat_map(|l| &l.words).collect();
+            cols = x_groups(&rest, gap);
+        }
+        if cols.len() < 2 {
+            continue;
+        }
+        let col_of = |w: &Word| {
+            let cx = (w.x0 + w.x1) / 2.0;
+            let dist = |c: &(f32, f32)| {
+                if cx < c.0 {
+                    c.0 - cx
+                } else if cx > c.1 {
+                    cx - c.1
+                } else {
+                    0.0
+                }
+            };
+            (0..cols.len())
+                .min_by(|&a, &b| dist(&cols[a]).total_cmp(&dist(&cols[b])))
+                .unwrap_or(0)
+        };
+        let mut rows: Vec<Vec<String>> = Vec::new();
+        for l in body {
+            let mut cells = vec![String::new(); cols.len()];
+            let mut sorted: Vec<&Word> = l.words.iter().collect();
+            sorted.sort_by(|a, b| a.x0.total_cmp(&b.x0));
+            for w in sorted {
+                let c = &mut cells[col_of(w)];
+                if !c.is_empty() {
+                    c.push(' ');
+                }
+                c.push_str(&w.text);
+            }
+            let n = rows.len();
+            match rows.last_mut() {
+                // A cell's text wrapped: the row's first column empty (not under the header).
+                Some(last) if n > 1 && cells[0].is_empty() => {
+                    for (a, b) in last.iter_mut().zip(cells) {
+                        if !b.is_empty() {
+                            if !a.is_empty() {
+                                a.push(' ');
+                            }
+                            a.push_str(&b);
+                        }
+                    }
+                }
+                _ => rows.push(cells),
+            }
+        }
+        if rows.len() < 2 {
+            continue;
+        }
+        // The box: the rows' words, from the first row's middle to the last's (a born-digital
+        // word box includes the line spacing and reaches into the title above).
+        let mid = |l: &Line| {
+            let n = l.words.len().max(1) as f32;
+            l.words.iter().map(|w| (w.y0 + w.y1) / 2.0).sum::<f32>() / n
+        };
+        let x0 = words.iter().map(|w| w.x0).fold(f32::MAX, f32::min);
+        let x1 = words.iter().map(|w| w.x1).fold(f32::MIN, f32::max);
+        let (y0, y1) = (mid(&body[0]) - 1.0, mid(&body[body.len() - 1]) + 1.0);
+        let bbox = [x0 - 1.0, y0, x1 + 1.0, y1];
+        if taken.iter().any(|t| {
+            t.bbox[0] < bbox[2] && t.bbox[2] > bbox[0] && t.bbox[1] < bbox[3] && t.bbox[3] > bbox[1]
+        }) {
+            continue;
+        }
+        let spans = rows.iter().map(|r| vec![1; r.len()]).collect();
+        out.push(Table {
+            bbox,
+            rows,
+            from_image: false,
+            spans,
+        });
+    }
+    out
 }
 
 #[cfg(test)]
@@ -1242,5 +1396,99 @@ mod tests {
         }];
         let refs: Vec<&Line> = lines.iter().collect();
         assert!(detect(&rules, &refs).is_empty());
+    }
+
+    fn line(ws: &[(&str, f32)], y: f32) -> Line {
+        Line {
+            words: ws.iter().map(|&(t, x)| word(t, x, y)).collect(),
+        }
+    }
+
+    #[test]
+    fn captioned_block_without_rules_is_a_table() {
+        let block = [
+            line(&[("Table", 250.0), ("III", 310.0)], 0.0),
+            line(&[("Segmentation", 200.0), ("Scheme", 330.0)], 30.0),
+            line(
+                &[
+                    ("Segment", 0.0),
+                    ("Amino", 200.0),
+                    ("Acids", 260.0),
+                    ("Alleles", 400.0),
+                ],
+                60.0,
+            ),
+            line(&[("1", 0.0), ("1-21", 200.0), ("5", 400.0)], 90.0),
+            line(&[("2", 0.0), ("22-51", 200.0), ("10", 400.0)], 120.0),
+        ];
+        let t = detect_unruled(&[&block[..]], &[]);
+        assert_eq!(t.len(), 1);
+        assert_eq!(
+            t[0].rows,
+            vec![
+                vec![
+                    "Segment".to_string(),
+                    "Amino Acids".into(),
+                    "Alleles".into()
+                ],
+                vec!["1".into(), "1-21".into(), "5".into()],
+                vec!["2".into(), "22-51".into(), "10".into()],
+            ]
+        );
+        // Caption and title stay text.
+        assert!(!holds(&t[0], &block[0]) && !holds(&t[0], &block[1]) && holds(&t[0], &block[2]));
+        // Prose that mentions a table is none.
+        let prose = [
+            line(
+                &[
+                    ("Table", 0.0),
+                    ("III", 60.0),
+                    ("and", 100.0),
+                    ("Figure", 140.0),
+                ],
+                0.0,
+            ),
+            line(
+                &[
+                    ("give", 0.0),
+                    ("the", 50.0),
+                    ("precise", 90.0),
+                    ("locations", 170.0),
+                ],
+                30.0,
+            ),
+        ];
+        assert!(detect_unruled(&[&prose[..]], &[]).is_empty());
+    }
+
+    #[test]
+    fn values_beside_names_split_into_rows() {
+        // A box: header row, then one body row whose cells hold three lines each, no rules
+        // between them (EP 2 423 290 B1's prescriptions).
+        let mut rules = Vec::new();
+        for x in [0.0, 300.0, 600.0] {
+            rules.push([x, 0.0, x + 2.0, 130.0]);
+        }
+        for y in [0.0, 40.0, 130.0] {
+            rules.push([0.0, y, 600.0, y + 2.0]);
+        }
+        let lines = [
+            line(&[("Components", 10.0), ("Amount", 310.0)], 10.0),
+            line(&[("Menthol", 10.0), ("30.0", 310.0)], 50.0),
+            line(&[("Glycerin", 10.0), ("1.0", 310.0)], 75.0),
+            line(&[("Sorbitol", 10.0), ("balance", 310.0)], 100.0),
+        ];
+        let refs: Vec<&Line> = lines.iter().collect();
+        let t = detect(&rules, &refs);
+        assert_eq!(t.len(), 1);
+        assert_eq!(
+            t[0].rows,
+            vec![
+                vec!["Components".to_string(), "Amount".into()],
+                vec!["Menthol".into(), "30.0".into()],
+                vec!["Glycerin".into(), "1.0".into()],
+                vec!["Sorbitol".into(), "balance".into()],
+            ]
+        );
     }
 }
