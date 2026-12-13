@@ -1,6 +1,6 @@
 # <img src="logo/okra-icon.svg" alt="" height="34"> okra user manual
 
-okra turns patent PDFs, scanned or born-digital, into searchable PDFs and clean text, by itself, for every PDF that lands in the folders you tell it to watch. This manual walks through it from the first start; the screens are okra's own (version 0.7.4; the files shown are examples).
+okra turns patent PDFs, scanned or born-digital, into searchable PDFs and clean text, by itself, for every PDF that lands in the folders you tell it to watch. This manual walks through it from the first start; the screens are okra's own (version 0.14.0; the files shown are examples).
 
 Contents: [Why okra](#why-okra) · [Installation](#installation) · [First run](#first-run-the-terminal-ui) · [Watching folders](#watching-folders) · [Processing and progress](#processing-files-and-progress) · [Parallel and in turn](#what-runs-in-parallel-and-what-in-turn) · [Cores](#cores) · [The log](#the-log) · [Folder patterns](#folder-patterns) · [Text outputs](#text-outputs-txt-and-md) · [Mermaid and other options](#mermaid-charts-and-other-options) · [Clearing and forgetting](#clearing-the-queue-and-the-log-forgetting-files) · [Command line](#the-command-line) · [Comparing with another text](#comparing-okra-with-another-text-experimental) · [Settings, state and log files](#settings-state-and-log-files) · [Feedback](#feedback)
 
@@ -54,7 +54,7 @@ Press `a` to add a folder: type its path (`~` is your home folder, `Tab` complet
 
 ![Adding a directory: the path ~/Patents/Inbox typed in the directory field](manual/add-directory.svg)
 
-Or press `Ctrl+O` to pick folders in the system's folder browser: one, or several at once (`Cmd`-click or `Ctrl`-click, `Shift`-click); you can still open a folder by double-clicking before choosing. The browser opens in the folder holding the directory you added last, where monitored directories often sit side by side. The folders chosen are added right away and okra returns to its normal mode (`Esc` in the browser means "no folder after all"). The field you type in is highlighted like the status bar.
+Or press `Ctrl+O` to pick folders in the system's folder browser: one, or several at once (`Cmd`-click or `Ctrl`-click, `Shift`-click); you can still open a folder by double-clicking before choosing. The browser opens in the folder holding the directory you added last, where monitored directories often sit side by side; okra remembers that folder in its settings, also after you remove the directory again. The folders chosen are added right away and okra returns to its normal mode (`Esc` in the browser means "no folder after all"). The field you type in is highlighted like the status bar.
 
 okra then watches the folder: every PDF already in it that okra hasn't processed is queued, and new ones are queued as they arrive, once they stop changing (a file still being copied or downloaded is left until it is complete). Only the folder itself is watched, not its subfolders; for those, see [Folder patterns](#folder-patterns).
 

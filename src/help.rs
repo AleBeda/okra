@@ -245,7 +245,7 @@ pub const KEYS: &[(Option<&str>, &str)] = &[
     ),
     (
         Some("^O"),
-        "add a directory chosen in the system's folder browser",
+        "add directories chosen in the system's folder browser (one or several)",
     ),
     (
         Some("Q"),
