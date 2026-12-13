@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.14.0] — 2026-12-13
 ### Fixed
 - Tables without vertical lines whose header runs over several lines (common in US patents) are read whole, header and body, instead of stopping at the header.
 - Such tables are also read whole when a centred caption stands between their top rule and their header, or when the header has many more lines than the table has rows; a chart's frame is not taken for a table.

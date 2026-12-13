@@ -93,18 +93,18 @@ later changes move them).
 | # | Commit | Where |
 |---|---|---|
 | 1 | cd8cc32 | `src/pipeline/content/tables.rs:89` |
-| 2 | cd8cc32 | `src/pipeline/txt.rs:731` |
-| 3 | cd8cc32 | `src/pipeline/txt.rs:583` |
-| 4 | feba283 | `src/pipeline/content/tables.rs:373` |
-| 5 | 2a5df07 | `src/pipeline/content/rules.rs:19`, `src/pipeline/content/tables.rs:763` |
-| 6 | 2a5df07 | `src/pipeline/content/tables.rs:172` |
-| 8 | 2a5df07 | `src/pipeline/content/tables.rs:739` |
-| 10 | 84607b4 | `src/pipeline/content/tables.rs:204`, `src/pipeline/content/tables.rs:249` |
+| 2 | cd8cc32 | `src/pipeline/txt.rs:733` |
+| 3 | cd8cc32 | `src/pipeline/txt.rs:585` |
+| 4 | feba283 | `src/pipeline/content/tables.rs:405` |
+| 5 | 2a5df07 | `src/pipeline/content/rules.rs:19`, `src/pipeline/content/tables.rs:911` |
+| 6 | 2a5df07 | `src/pipeline/content/tables.rs:177` |
+| 8 | 2a5df07 | `src/pipeline/content/tables.rs:887` |
+| 10 | 84607b4 | `src/pipeline/content/tables.rs:236`, `src/pipeline/content/tables.rs:281` |
 | 11 | 84607b4 | `src/pipeline/content/tables.rs:124` |
-| 12 | 84607b4 | `src/pipeline/content/tables.rs:632`, `src/pipeline/txt.rs:738` |
-| 14 | 159b60e | `src/pipeline/content/tables.rs:421`, `src/pipeline/content/tables.rs:594` |
-| 15 | 159b60e | `src/pipeline/content/tables.rs:456` |
-| 18 | 159b60e | `src/pipeline/content/tables.rs:676`, `src/pipeline/mod.rs:599` |
-| 20 | 159b60e | `src/pipeline/content/tables.rs:710`, `src/pipeline/txt.rs:765` |
-| 22 | (next commit) | `src/pipeline/content/tables.rs` (`ruled_rows`) |
-| 23 | (next commit) | `src/pipeline/content/tables.rs` (`keyed`, in `detect`) |
+| 12 | 84607b4 | `src/pipeline/content/tables.rs:780`, `src/pipeline/txt.rs:740` |
+| 14 | 159b60e | `src/pipeline/content/tables.rs:458`, `src/pipeline/content/tables.rs:742` |
+| 15 | 159b60e | `src/pipeline/content/tables.rs:493` |
+| 18 | 159b60e | `src/pipeline/content/tables.rs:824`, `src/pipeline/mod.rs:599` |
+| 20 | 159b60e | `src/pipeline/content/tables.rs:858`, `src/pipeline/txt.rs:767` |
+| 22 | b4e870e | `src/pipeline/content/tables.rs:610` |
+| 23 | b4e870e | `src/pipeline/content/tables.rs:194` |
