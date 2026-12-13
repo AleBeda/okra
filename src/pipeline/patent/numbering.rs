@@ -71,20 +71,28 @@ pub fn damaged_label(token: &str, k: u32, width: usize) -> bool {
 }
 
 /// The paragraph numbers of okra's text, in order: a label at the start of a line, after
-/// okra's markers (`[[page 30]] [00207] …`, in Markdown `` `[[page 30]]` [00207] ``).
+/// okra's markers (`[[page 30]] [00207] …`, in Markdown `` `[[page 30]]` [00207] ``). A
+/// front-page field (`[[INID 21]] [21] Appl. No.`) is no paragraph.
 pub fn paragraph_numbers(text: &str) -> Vec<u32> {
     let mut out = Vec::new();
     for line in text.lines() {
         let mut t = line.trim_start();
+        let mut inid = false;
         loop {
             let s = t.trim_start_matches('`');
             match s
                 .strip_prefix("[[")
-                .and_then(|r| r.find("]]").map(|i| &r[i + 2..]))
+                .and_then(|r| r.find("]]").map(|i| (r.starts_with("INID "), &r[i + 2..])))
             {
-                Some(rest) => t = rest.trim_start_matches('`').trim_start(),
+                Some((field, rest)) => {
+                    inid |= field;
+                    t = rest.trim_start_matches('`').trim_start();
+                }
                 None => break,
             }
+        }
+        if inid {
+            continue;
         }
         if let Some((n, _)) = label(t) {
             out.push(n);
@@ -188,5 +196,15 @@ mod tests {
             ["paragraph numbers: 3 missing; 4 twice", "claims: 3 missing"]
         );
         assert!(check("[0001] a\n[0002] b\n[[claim 1]] 1. x\n").is_empty());
+    }
+
+    #[test]
+    fn front_page_fields_are_no_paragraphs() {
+        // US 5 937 170's front page: bracketed INID codes, then a description without labels.
+        let text = "[[page 1]] [[INID 19]] [19] United States Patent\n\
+                    [[INID 21]] [21] Appl. No.: 08/804,342\n\
+                    `[[INID 22]]` [22] Filed: Feb. 21, 1997\n[0001] a\n[0002] b\n";
+        assert_eq!(paragraph_numbers(text), [1, 2]);
+        assert!(check(text).is_empty());
     }
 }

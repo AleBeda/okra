@@ -94,7 +94,7 @@ numbers in a Japanese pamphlet whose brackets and spaces OCR lost together. Each
 numbers, so such a file can be checked by hand. Six of the 24 are a false alarm of the check
 itself: the bracketed INID codes of old US front pages (`[21] Appl. No.`, `[22] Filed`, `[51]`)
 are counted as WO-style paragraph numbers (US 4 041 467, US 5 913 228 and its copies,
-US 5 937 170, US 6 049 854); the check should leave out lines marked `[[INID NN]]` (open).
+US 5 937 170, US 6 049 854). Since then (after 0.14.0) the check leaves out lines marked `[[INID NN]]`: these six are no longer flagged, nor HK 40075306 B, whose front-page codes `[11]`, `[12]` … were counted as its paragraphs 11, 12 … twice (17 files flagged).
 
 Lost numbers hunted on 2026-12-06 (#40–#47), by cause: a text page read as a drawing sheet; a
 number alone above a formula or table image, dropped as a page number or glued to the next block;

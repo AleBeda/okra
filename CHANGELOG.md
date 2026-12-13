@@ -6,6 +6,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 ### Added
 - `--npl-figure-charts` (and `npl_figure_charts` in the settings file): with Mermaid on, also read by OCR the figures that are pictures in born-digital papers, books and datasheets, to find charts there. Not in the settings screen; every settings-file entry is now listed in the manual's appendix.
 
+### Fixed
+- The numbering check no longer counts the bracketed field codes of old US front pages (`[21] Appl. No.`) as paragraph numbers, which reported dozens of numbers missing.
+
 ### Changed
 - With Mermaid on, figures that are pictures in born-digital literature are no longer read by OCR unless asked for (above): it took several seconds per figure and found few charts. Such documents are now about 15 times faster with Mermaid on.
 
