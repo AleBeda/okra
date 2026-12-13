@@ -97,6 +97,9 @@ def table(title, counter, docs_pages, order=None):
     for k in keys:
         if counter[k]:
             out.append(f"| {k} | {counter[k]} | {docs_pages[k]:,} |")
+    total_docs = sum(counter[k] for k in keys)
+    total_pages = sum(docs_pages[k] for k in keys)
+    out.append(f"| **Total** | **{total_docs}** | **{total_pages:,}** |")
     return out
 
 

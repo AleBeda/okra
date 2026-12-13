@@ -60,12 +60,14 @@ date. Languages are as okra detected them per document.
 | KR | 5 | 229 |
 | JP | 4 | 100 |
 | HK | 2 | 78 |
+| **Total** | **195** | **6,741** |
 
 | Kind | Documents | Pages |
 |---|---|---|
 | register document | 96 | 2,054 |
 | patent publication | 78 | 3,173 |
 | non-patent literature | 21 | 1,514 |
+| **Total** | **195** | **6,741** |
 
 | Language (as okra detected it) | Documents | Pages |
 |---|---|---|
@@ -75,6 +77,7 @@ date. Languages are as okra detected them per document.
 | French | 9 | 237 |
 | Korean | 8 | 491 |
 | Japanese | 5 | 165 |
+| **Total** | **195** | **6,741** |
 
 | Era (year published; a register document's date) | Documents | Pages |
 |---|---|---|
@@ -84,6 +87,7 @@ date. Languages are as okra detected them per document.
 | 2011 and later | 153 | 4,419 |
 | unknown | 3 | 95 |
 | – | 21 | 1,514 |
+| **Total** | **195** | **6,741** |
 
 ### Extended regression (`scripts/regress_ext.sh`, for key decisions)
 
@@ -101,11 +105,13 @@ date. Languages are as okra detected them per document.
 | GB | 6 | 68 |
 | DE | 5 | 49 |
 | TW | 4 | 159 |
+| **Total** | **1443** | **15,071** |
 
 | Kind | Documents | Pages |
 |---|---|---|
 | register document | 1148 | 6,702 |
 | patent publication | 295 | 8,369 |
+| **Total** | **1443** | **15,071** |
 
 | Language (as okra detected it) | Documents | Pages |
 |---|---|---|
@@ -115,6 +121,7 @@ date. Languages are as okra detected them per document.
 | Japanese | 66 | 1,343 |
 | Chinese | 45 | 794 |
 | Korean | 25 | 376 |
+| **Total** | **1443** | **15,071** |
 
 | Era (year published; a register document's date) | Documents | Pages |
 |---|---|---|
@@ -123,5 +130,6 @@ date. Languages are as okra detected them per document.
 | 2000–2010 | 558 | 4,081 |
 | 2011 and later | 818 | 9,308 |
 | unknown | 19 | 506 |
+| **Total** | **1443** | **15,071** |
 
 Figures of 13 December 2026.
