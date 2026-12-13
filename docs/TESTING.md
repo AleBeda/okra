@@ -24,7 +24,7 @@ each minor release.
     in [PERFORMANCE.md](PERFORMANCE.md));
   - claims found, against the true count of 25 documents counted by hand;
   - tables, against the tables of the EPO's XML of two granted patents (`scripts/table_eval.py`);
-  - flowcharts, against 15 charts drawn by hand as references (`scripts/flowchart_score.py`);
+  - flowcharts, against 22 charts (flowcharts and block diagrams) drawn by hand as references (`scripts/flowchart_score.py`);
   - the owner's reviews: front pages, claims and descriptions checked against the page images,
     and okra's text compared with the EPO's full text (`okra compare`).
 - **Unit and integration tests** (`cargo test`), run by CI on macOS and Windows for every push:
