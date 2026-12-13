@@ -84,12 +84,17 @@ it up to date: add a row for every heuristic tried, kept or not.
 
 ## Where the corpus stands
 
-Okra's numbering check over the 190 regression outputs (2026-12-04) still flags some files. Most
+**Claims:** all 651 claims of the 25 counted documents found, every document exactly (2026-12-13, release 0.14.0).
+
+Okra's numbering check over the 195 regression outputs (2026-12-13) flags 24 files. Most
 are documents without a full numbering of their own: amended descriptions and claims, replies that
 quote a few paragraphs, partial documents, reference lists. The rest are paragraphs whose number
-OCR lost completely, usually beside formulas or images (EP 1 725 046 B1: 0266), and paragraph
+OCR lost completely, usually beside formulas or images, and paragraph
 numbers in a Japanese pamphlet whose brackets and spaces OCR lost together. Each report names the
-numbers, so such a file can be checked by hand.
+numbers, so such a file can be checked by hand. Six of the 24 are a false alarm of the check
+itself: the bracketed INID codes of old US front pages (`[21] Appl. No.`, `[22] Filed`, `[51]`)
+are counted as WO-style paragraph numbers (US 4 041 467, US 5 913 228 and its copies,
+US 5 937 170, US 6 049 854); the check should leave out lines marked `[[INID NN]]` (open).
 
 Lost numbers hunted on 2026-12-06 (#40–#47), by cause: a text page read as a drawing sheet; a
 number alone above a formula or table image, dropped as a page number or glued to the next block;
@@ -97,6 +102,9 @@ a number swallowed by a table's first row; hanging numbers that lost a bracket i
 After them the check flags no missing number in the CN, KR, EP B1 and French A1 files of the
 corpus but FR 3 132 576 A1 (2) and US 2010/0282467 A1 (2, old invisible OCR layer); duplicates in
 HK 4 0075306 B are a different matter.
+
+Running line numbers in a WO pamphlet's margin (`00071`, `00072` …) no longer become
+paragraph numbers: they are removed before either reading is used (scans summary, #15).
 
 ## Appendix: where the kept heuristics are
 
@@ -116,45 +124,45 @@ changes move them).
 | 8 | 27bd854 | `src/pipeline/patent/claims.rs:52` |
 | 9 | 2461544 | `src/pipeline/layout/mod.rs:415` |
 | 10 | 2461544 | `src/pipeline/patent/claims.rs:427` |
-| 11 | 12cff7c | `src/pipeline/mod.rs:781` |
-| 12 | 12cff7c | `src/pipeline/mod.rs:932` |
+| 11 | 12cff7c | `src/pipeline/mod.rs:837` |
+| 12 | 12cff7c | `src/pipeline/mod.rs:988` |
 | 13 | 12cff7c | `src/pipeline/layout/paragraphs.rs:42` |
 | 14 | 12cff7c | `src/pipeline/patent/claims.rs:52` |
 | 16 | 325f6bf | `src/pipeline/layout/paragraphs.rs:396` |
 | 17 | 12cff7c | `src/pipeline/patent/claims.rs:164` |
 | 18 | 12cff7c | `src/pipeline/patent/claims.rs:52` |
-| 19 | 0271be1 | `src/pipeline/repair/fixups.rs:13` |
+| 19 | 0271be1 | `src/pipeline/repair/fixups.rs:61` |
 | 21 | de5ff6e | `src/pipeline/layout/mod.rs:723` |
-| 22 | 1d128c0 | `src/pipeline/mod.rs:781` |
-| 23 | 1d128c0 | `src/pipeline/mod.rs:853` |
-| 24 | 1d128c0 | `src/pipeline/txt.rs:1258` |
+| 22 | 1d128c0 | `src/pipeline/mod.rs:837` |
+| 23 | 1d128c0 | `src/pipeline/mod.rs:909` |
+| 24 | 1d128c0 | `src/pipeline/txt.rs:1302` |
 | 25 | 1d128c0 | `src/pipeline/patent/claims.rs:18` |
 | 26 | b10d272 | `src/pipeline/layout/mod.rs:812` |
 | 27 | b10d272 | `src/pipeline/patent/numbering.rs:98` |
-| 28 | b10d272 | `src/pipeline/txt.rs:1051` |
-| 29 | b10d272 | `src/pipeline/txt.rs:1141` |
-| 30 | b10d272 | `src/pipeline/txt.rs:993` |
-| 31 | b10d272 | `src/pipeline/layout/digital.rs:149` |
+| 28 | b10d272 | `src/pipeline/txt.rs:1095` |
+| 29 | b10d272 | `src/pipeline/txt.rs:1185` |
+| 30 | b10d272 | `src/pipeline/txt.rs:1037` |
+| 31 | b10d272 | `src/pipeline/layout/digital.rs:150` |
 | 32 | b10d272 | `src/pipeline/patent/claims.rs:434` |
-| 33 | b10d272 | `src/pipeline/txt.rs:886` |
+| 33 | b10d272 | `src/pipeline/txt.rs:929` |
 | 34 | b10d272 | `src/pipeline/patent/embodiments.rs:187` |
 | 35 | e4469cb | `src/pipeline/layout/margins.rs:40` |
 | 36 | e4469cb | `src/pipeline/layout/mod.rs:799` |
 | 38 | e4469cb | `src/pipeline/layout/mod.rs:431` |
 | 39 | e4469cb | `src/pipeline/layout/mod.rs:495` |
-| 40 | e09718f | `src/pipeline/layout/mod.rs:1223` |
+| 40 | e09718f | `src/pipeline/layout/mod.rs:1240` |
 | 41 | e09718f | `src/pipeline/layout/margins.rs:162` |
 | 42 | e09718f | `src/pipeline/layout/paragraphs.rs:182` |
-| 43 | e09718f | `src/pipeline/txt.rs:1322` |
-| 44 | e09718f | `src/pipeline/txt.rs:726` |
+| 43 | e09718f | `src/pipeline/txt.rs:1366` |
+| 44 | e09718f | `src/pipeline/txt.rs:744` |
 | 45 | e09718f | `src/pipeline/layout/paragraphs.rs:94` |
-| 47 | e09718f | `src/pipeline/layout/mod.rs:1004` |
-| 48 | 09b6528 | `src/pipeline/txt.rs:1223` |
-| 49 | 09b6528 | `src/pipeline/txt.rs:1236` |
-| 50 | 09b6528 | `src/pipeline/txt.rs:1240` |
-| 51 | 09b6528 | `src/pipeline/txt.rs:1264` |
+| 47 | e09718f | `src/pipeline/layout/mod.rs:1021` |
+| 48 | 09b6528 | `src/pipeline/txt.rs:1267` |
+| 49 | 09b6528 | `src/pipeline/txt.rs:1280` |
+| 50 | 09b6528 | `src/pipeline/txt.rs:1284` |
+| 51 | 09b6528 | `src/pipeline/txt.rs:1308` |
 | 52 | e505417 | `src/pipeline/patent/claims.rs:65` |
 | 53 | e505417 | `src/pipeline/patent/claims.rs:183` |
-| 54 | e505417 | `src/pipeline/patent/claims.rs:218`, `src/pipeline/txt.rs:1301` |
+| 54 | e505417 | `src/pipeline/patent/claims.rs:218`, `src/pipeline/txt.rs:1345` |
 | 55 | e505417 | `src/pipeline/patent/claims.rs:201`, `src/pipeline/patent/claims.rs:559` |
 | 56 | 6b9f530 | `src/pipeline/patent/claims.rs:193`, `src/pipeline/patent/claims.rs:243` |

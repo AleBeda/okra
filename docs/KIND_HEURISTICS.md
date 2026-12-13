@@ -3,7 +3,8 @@
 A record of every heuristic tried for deciding which documents and pages get okra's patent rules —
 claims and the claim tree, paragraph-label repairs, embodiments, drawing sheets, the numbering
 check — in the order tried, with its measured effect and whether it was kept (owner, 2026-12-07).
-Compiled from the decision records (ADR-0071, ADR-0127, ADR-0128, ADR-0129, ADR-0131, ADR-0132, ADR-0133) and PROGRESS.
+Compiled from the decision records (ADR-0071, ADR-0127, ADR-0128, ADR-0129, ADR-0131, ADR-0132, ADR-0133, ADR-0134,
+ADR-0140) and PROGRESS.
 Keep it up to date: add a row for every heuristic tried, kept or not.
 
 ## Scope and how effects were measured
@@ -33,13 +34,18 @@ Keep it up to date: add a row for every heuristic tried, kept or not.
 | 11 | … before the file-wrapper document type | `…-CLMSABEX-Amended claims filed after receipt of (European) search report.pdf` lost its 37 claims | Fixed: the wrapper type decides first |
 | 12 | **One canonical file name for every name rule** (owner): lower case, no extension, spaces, hyphens and underscores one separator | `Written-opinion---Form-237` read as `written opinion form 237`; names in two spellings decide alike | Kept |
 | 13 | **A form number on page 1 makes an office document** when the name and INID codes leave the kind open | The owner's `WOISA-Written-opinion---Form-237_2.pdf` had been `unknown`, so read as patent text; `Form-237_2.pdf` now an office document by `PCT/ISA/237 on page 1` | Kept |
+| 14 | **No code blocks in office and party documents**: neither monospace lines nor program syntax tagged `[[code]]` there; quotations stay untagged | The extended corpus's ten documents with code blocks were all office or party documents (OCR'd letterheads, prior art quoted in Courier): now none; patents and articles keep both rules | Kept |
+| 15 | **Every page of a file wrapper's drawings document is a drawing sheet**, however much text it carries | The owner's drawings file: a landscape block diagram and two flowcharts of full sentences had passed for text pages; three pages of drawings documents in the regression now sheets | Kept |
+| 16 | **Cross-references to other sheets are no labels of the sheet**: `TO`, `FROM`, `SEE`, `CONT` in capitals (or OCR's `T0`, `IO`) less than a line height above a label with its middle over it, or just left of it on its line; kept when the sheet has no label of its own | The owner's drawings file: 20 of 22 sheets with exactly their own figures (before: 5); facing sheets of EP 24943010 no longer list each other's figures | Kept |
+| 17 | #16 in any case and within two line heights | Real labels dropped in 12 documents; US 4 041 467 lost 17 labels of old circuit sheets | Dropped |
 
 ## Where it stands
 
 Office and party documents of a file wrapper are read as plain text, by their document type and,
 page by page, by their form number. Letters, sequence listings and cited literature carry no form
 number; their document type decides. Not reached: a reference list with a figure-label line on
-the same page (EP 1 758 005 A1).
+the same page (EP 1 758 005 A1). Uncaptioned table grids on scanned pages are looked for only on
+text pages, never on drawing sheets or office form pages (see the tables summary, #18).
 
 ## Appendix: where the kept heuristics are
 
@@ -50,13 +56,16 @@ changes move them).
 | # | Commit | Where |
 |---|---|---|
 | 2 | c1d3500 | `src/pipeline/kind.rs:55`, `src/pipeline/kind.rs:16` |
-| 3 | c1d3500 | `src/pipeline/txt.rs:900` |
-| 4 | 888adca | `src/pipeline/patent/forms.rs:14`, `src/pipeline/txt.rs:912` |
+| 3 | c1d3500 | `src/pipeline/txt.rs:943` |
+| 4 | 888adca | `src/pipeline/patent/forms.rs:14`, `src/pipeline/txt.rs:955` |
 | 5 | 888adca | `src/pipeline/mod.rs:216` |
 | 7 | 77c7f5f | `src/pipeline/patent/drawings.rs:43` |
-| 8 | 77c7f5f | `src/pipeline/mod.rs:405` |
+| 8 | 77c7f5f | `src/pipeline/mod.rs:424` |
 | 9 | d9bea2f | `src/pipeline/patent/forms.rs:98` |
-| 10 | d9bea2f | `src/pipeline/kind.rs:76` |
-| 11 | d9bea2f | `src/pipeline/kind.rs:119` (the wrapper type decides before #10) |
+| 10 | d9bea2f | `src/pipeline/kind.rs:84` |
+| 11 | d9bea2f | `src/pipeline/kind.rs:127` (the wrapper type decides before #10) |
 | 12 | 496bb71 | `src/pipeline/kind.rs:47` |
-| 13 | 496bb71 | `src/pipeline/kind.rs:187` |
+| 13 | 496bb71 | `src/pipeline/kind.rs:195` |
+| 14 | 11ba8b6 | `src/pipeline/txt.rs:562` |
+| 15 | 32f4ef3 | `src/pipeline/kind.rs:66`, `src/pipeline/mod.rs:574` |
+| 16 | 32f4ef3 | `src/pipeline/patent/drawings.rs:158` |

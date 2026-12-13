@@ -61,11 +61,13 @@ refresh the figures with each minor release (`scripts/release_data.sh`).
   second's misses were thought to be OCR slips in long compound names (PLAN 15 item 7); counted
   cell by cell, nearly all were names read right but put in the wrong row (several entries per
   ruled row, #23). What is left is mostly rows and headers, not characters.
-- **Corpus (2026-12-13, 195 files):** 776 tables in 32 files, 105 of them HTML tables, before
-  #18 and #20; most in standards and datasheets (born-digital), then US and EP patents.
-- **Open:** tables without any rule; cells spanning rows; words hyphenated at a line end inside a cell are not joined (`clas- sification`);
-  columns closer than about a line's height merge (an ACL paper; US 12 116 349's capsule table,
-  columns 25 and 100); two drawings still pass #18 (a paper's block diagram, a Japanese
+- **Corpus (2026-12-13, release 0.14.0, 195 files):** 772 tables in 38 files, 108 of them HTML
+  tables; most in standards and datasheets (born-digital), then US and EP patents. Before #18–#23:
+  776 tables in 32 files (grids without a caption added files; definition tables once cut into
+  pieces are one table each).
+- **Open:** tables without any rule; cells spanning rows; words hyphenated at a line end inside a
+  cell are not joined (`clas- sification`); columns closer than about a line's height merge (an
+  ACL paper; US 12 116 349's capsule table, columns 25 and 100); two drawings still pass #18 (a paper's block diagram, a Japanese
   front-page drawing: frames of long labels on a page with some prose); tables in drawings.
 
 ## Lessons

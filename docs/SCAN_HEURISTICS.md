@@ -2,8 +2,8 @@
 
 A record of every heuristic tried for telling a badly read scan from a good one and for reading it
 better, in the order tried, with its measured effect and whether it was kept (owner, 2026-12-07).
-Compiled from the decision records (ADR-0124, ADR-0126, ADR-0127, ADR-0128, ADR-0130, ADR-0131) and
-PROGRESS. Keep it up to date: add a row for every heuristic tried, kept or not.
+Compiled from the decision records (ADR-0124, ADR-0126, ADR-0127, ADR-0128, ADR-0130, ADR-0131, ADR-0137,
+ADR-0145) and PROGRESS. Keep it up to date: add a row for every heuristic tried, kept or not.
 
 ## Scope and how effects were measured
 
@@ -35,6 +35,8 @@ PROGRESS. Keep it up to date: add a row for every heuristic tried, kept or not.
 | 12 | **Skipping a second reading when Tesseract's text already looks clean** | Saves 4–12 % of re-reads and loses real gains (of 407 pages: 90 kept Tesseract's reading, 90 changed under 10 %, 227 substantially) | Rejected |
 | 13 | **A higher threshold by office, era or source** (owner's idea: scanners improved at known dates) | Pages at 88–93: 2–7 % substantially changed in every group (publications before 1980: 3 %); not worth 0.5 s a page | Rejected |
 | 14 | **Garbage text pages tried turned 90° and 270°**, a turn kept when it reads clearly more plausible text | WO 79/00318: 16 → 32 sideways pages turned, 76 → 80 drawing sheets; US 8 676 707 sheet 19 turned right | Kept |
+| 15 | **Running line numbers removed** in both readings: eight lines or more opening with a zero-padded number of four or five digits that runs up by one to three from line to line lose it, lines left empty go; no share of the page's lines required (Tesseract reads the number column as a block of one-word lines) | WO 93/13365 A1 (owner's review): running numbers 98 → 1 (`fast`) and 0 (`accurate`), bogus paragraph numbers 19 → 0; of the owner's decided spots 36 no longer differ; no change over the regression | Kept |
+| 16 | **No second reading on a page with an office form number** | A WO pamphlet's search report annex (`PCT/ISA/210`), whose table PaddleOCR garbled, kept as Tesseract read it | Kept |
 
 ## Where it stands
 
@@ -42,6 +44,11 @@ PROGRESS. Keep it up to date: add a row for every heuristic tried, kept or not.
 as `fast` on clean ones (see docs/PERFORMANCE.md). Not reached: damage confined to a few lines (a
 page's mean confidence hides it; reading only the doubtful lines again would be the remedy), and
 pages so noisy that Tesseract returns only a few right words.
+
+OCR engines change underneath okra: after a macOS update (2026-12-13) every CJK output of the
+regression changed (PaddleOCR; Tesseract's Latin outputs did not), the text 99.6–100 % the same
+but paragraphs split differently. Where the new reading was worse it was fixed (a Korean paragraph
+number now returned on one line with its text, ADR-0145), elsewhere it was accepted.
 
 ## Appendix: where the kept heuristics are
 
@@ -57,5 +64,7 @@ changes move them).
 | 6 | e3f067c | `src/pipeline/ocr/reread.rs:36` |
 | 8 | e3f067c | `src/pipeline/ocr/reread.rs:21` |
 | 10 | c1d3500 | `src/pipeline/layout/order.rs:49` |
-| 11 | e3f067c | `src/pipeline/mod.rs:371` |
-| 14 | 77c7f5f | `src/pipeline/mod.rs:405` |
+| 11 | e3f067c | `src/pipeline/mod.rs:390` |
+| 14 | 77c7f5f | `src/pipeline/mod.rs:424` |
+| 15 | f7f7f5e | `src/pipeline/repair/fixups.rs:13` |
+| 16 | f7f7f5e | `src/pipeline/mod.rs:382` |

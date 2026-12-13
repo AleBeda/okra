@@ -100,6 +100,7 @@ No measurable cost without chemistry, so the repairs always run: no `--chem` swi
 - **Chemical-name repair** (#23–#29) repairs only `l` misread; other slips in names (`5` for `S`, a lost letter) stay. Roman numerals (#30–#31) and the formula leftovers (#32–#34) followed; a bond between longer groups (`R⁷—NH₂`) keeps its dash.
 
 - **Superscripts dropped by OCR** (`R is` for `R⁵ is`: no mark left to replace) or not read surely (`R®` for `R⁹`) stay as read; superscripts on other letters (`X¹`, `L²`, `Z⁻`) are not handled.
+- **Compound names in tables:** a misplaced name was a table's row structure, not a misread (EP 89908987: one OCR slip in 169 wrong cells); see the tables summary, #23.
 - **`S(O)₂`:** the subscript falls outside the word box OCR gives; not handled.
 - **Some two-digit subscripts stay garbled** (a `0` read alone is rarely sure).
 - **PaddleOCR for formula words** (#6): only behind a `--chem` option, as it loads a model for
