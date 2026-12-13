@@ -13,13 +13,19 @@ refresh the figures with each minor release (`scripts/release_data.sh`).
   born-digital and scanned pages. Written between `[[table]]` and `[[end table]]` as a pipe
   table, or as an HTML table where a cell spans columns (ADR-0144); the table's words leave the
   running text.
-- **Not covered yet:** tables without any rule (columns aligned by white space only, PLAN 15
-  (b)), cells spanning rows, tables in drawings (PLAN 15 (c)).
+- **Tables without any rule** (columns aligned by white space only, PLAN 15 (b)): only under
+  a table caption (#26).
+- **Not covered yet:** uncaptioned tables without rules, cells spanning rows, sideways tables,
+  tables in drawings (PLAN 15 (c)).
 - **Measured with:**
-  - `scripts/table_eval.py`: the EPO's XML of two B1 publications holds their tables as markup;
-    for each XML table, the okra table sharing most cells, and the share of the XML's cells okra
-    has with exactly the same text (spaces and case aside). EP 0 416 833 B1 (EP 90309597, two
-    tables of numbers) and the B1 of EP 89908987 (sixteen tables of compound names).
+  - `scripts/table_eval.py` (`scripts/table_eval_all.sh` for all; `-v`: a line per table): the
+    EPO's XML of a B publication holds its tables as markup; for each XML table, the okra table
+    sharing most cells, and the share of the XML's cells okra has with exactly the same text
+    (spaces and case aside). Until 2026-12-13 two B1 publications: EP 0 416 833 B1 (EP
+    90309597, two tables of numbers) and the B1 of EP 89908987 (sixteen tables of compound
+    names); since then eleven (#26 on), 7,873 cells: chemistry, pharmacology, materials,
+    biology, in English, German and French, tables ruled, open, without rules, over several
+    pages, as images on text pages.
   - The corpus regression (`scripts/regress.sh`, 140–195 files over time): what changed in every
     output; it judges change, not correctness, so every changed table was looked at.
   - Single tables checked against the page: US 12 116 349 Tables 1 and 2, US 2010/0282467
@@ -54,10 +60,24 @@ refresh the figures with each minor release (`scripts/release_data.sh`).
 | 23 | **A ruled row split at its entry numbers**: when the first cell stacks two plain numbers or more (digits only), one per line, beside cells with as many lines or more, each number starts a row and the other cells' lines go to the number at or above them | EP 89908987 47 → 73 % (`11` … `15` beside five compound names were one row; all 16 XML tables now matched); EP 90309597 unchanged | Kept |
 | 24 | #22 with one row per band only | A thesis's table ruled between groups of rows merged `RQ1` and `RQ2` into one row | Dropped |
 | 25 | #23 with any short code as an entry number | A datasheet's bit range over its offset (`2` / `+00`) split into two rows, the description cut in two | Dropped |
+| 26 | **Captioned tables without any rule**: a layout block that starts with a table caption (`Table III`), title lines in one piece under it (kept as text), then rows whose words fall into columns parted by white channels through every row (through the rows under the header when a header cell bridges two columns); most rows with two cells or more; a row with an empty first column continues the row above; not a list of tables (a caption a line) | EP 2 202 308 B1 0 → 41 % (Table III exact); US 4,041,467's Table 4 a table | Kept |
+| 27 | **Values beside names**: a ruled row whose cells hold several lines with no rules between them split line by line also when only one cell stacks values (three short lines or more, two thirds of them numbers, grades or signs: one letter at most, not a bullet) beside lines of another cell, with about as many lines, at the same heights; a name wrapped over two lines continues its row; not in a table's first row, nor beside entry numbers (#23) | EP 2 423 290 B1 33 → 87 %, EP 0 880 564 B1 19 → 62 %, EP 0 893 409 B1 46 → 56 % | Kept |
+| 28 | #27 with any short lines as values, or values beside any number of lines | A paper's cells wrapped one word a line (`Intel` / `RealSense` / `depth` / `camera`, XP 34155405), a datasheet's signal names (`GPIO[17]#`), states (`G1/S4`), bulleted items (`• G3`) and bit ranges beside long descriptions split into rows | Dropped |
+| 29 | #27 in a table's first row too | A header wrapped line by line (`Admixtures` / `(weight %)`, EP 0 804 331 B1) split into three header rows | Dropped |
+| 30 | **Continued tables over many pages**: the page marker a continued table leaves waiting stays waiting at the next page start (it had become a paragraph of its own, which parted the table: every other page joined) | EP 3 242 684 B1's gene table over six pages one table (50 → 81 % for the document); WO 2025/049645's table and its cut row joined; a datasheet's tables continued over up to seven pages | Kept |
+| 31 | **EP margin line numbers make no drawing sheet**: six or more of `5`, `10` … in steps of five, each alone on its line, down one column; on a page with little text of its own (a table or a sequence listing as an image) only these lines are removed | EP 3 242 684 B1: pages with a gene table as an image no longer `[[drawing sheet 1/72]]`; EP 4 024 803 A1 p. 11 without `5` … `55`; EP 0 416 833 B1 p. 13 85 → 100 % | Kept |
+| 32 | #31 laying the page out as a text page | Its line-number removal also took a scanned table's first columns of small numbers (EP 0 416 833 B1 p. 13, 85 → 75 %) | Dropped |
+| 33 | #30 dropping a header repeated on the continued page | No cell gained; between a datasheet's register tables joined as one (`Bit \| Description` each, nothing between) the repeated header is the only mark where the next begins | Dropped |
+| 34 | #26 on any captioned block | A datasheet's list of tables (`Table 34: COMPLETION_WAIT Fields . . . 117`) read as a table | Dropped |
 
 ## Where it stands
 
-- **EPO XML (cells exactly right):** EP 90309597 85 %, EP 89908987 73 % (2026-12-13). The
+- **EPO XML, eleven publications (cells exactly right, 2026-12-13):** 76.3 % of 7,873 (60.7 %
+  before #26–#31). EP 0 416 833 B1 100 %, EP 0 804 331 B1 88 %, EP 2 423 290 B1 87 %, EP 3 242
+  684 B1 81 %, EP 0 942 928 B2 80 %, EP 89908987 73 %, EP 0 609 533 B1 70 %, EP 0 880 564 B1
+  62 %, EP 0 893 409 B1 56 %, EP 2 202 308 B1 41 %, EP 0 777 732 B1 26 % (sideways tables, primers
+  as images).
+- **The first two (2026-12-13, before #26):** EP 90309597 85 %, EP 89908987 73 %. The
   second's misses were thought to be OCR slips in long compound names (PLAN 15 item 7); counted
   cell by cell, nearly all were names read right but put in the wrong row (several entries per
   ruled row, #23). What is left is mostly rows and headers, not characters.
@@ -65,7 +85,9 @@ refresh the figures with each minor release (`scripts/release_data.sh`).
   tables; most in standards and datasheets (born-digital), then US and EP patents. Before #18–#23:
   776 tables in 32 files (grids without a caption added files; definition tables once cut into
   pieces are one table each).
-- **Open:** tables without any rule; cells spanning rows; words hyphenated at a line end inside a
+- **Open:** tables without any rule and without a caption (EP 2 202 308 B1's Table I continued
+  under its title alone); multi-line headers of tables without rules; sideways tables (EP 0 777
+  732 B1 Table 3, EP 3 242 684 B1 pp. 33–34 read transposed); cells spanning rows; words hyphenated at a line end inside a
   cell are not joined (`clas- sification`); columns closer than about a line's height merge (an
   ACL paper; US 12 116 349's capsule table, columns 25 and 100); two drawings still pass #18 (a paper's block diagram, a Japanese
   front-page drawing: frames of long labels on a page with some prose); tables in drawings.
@@ -110,3 +132,7 @@ later changes move them).
 | 20 | 159b60e | `src/pipeline/content/tables.rs:858`, `src/pipeline/txt.rs:767` |
 | 22 | b4e870e | `src/pipeline/content/tables.rs:610` |
 | 23 | b4e870e | `src/pipeline/content/tables.rs:194` |
+| 26 | 73bb787 | `src/pipeline/content/tables.rs:975`, `src/pipeline/mod.rs:267`, `src/pipeline/mod.rs:606` |
+| 27 | 73bb787 | `src/pipeline/content/tables.rs:362`, `src/pipeline/content/tables.rs:200` |
+| 30 | 73bb787 | `src/pipeline/txt.rs:518` |
+| 31 | 73bb787 | `src/pipeline/patent/drawings.rs:109`, `src/pipeline/patent/drawings.rs:94`, `src/pipeline/layout/mod.rs:1295` |
