@@ -73,6 +73,10 @@ struct Cli {
     /// selected and copied without them; born-digital PDFs are rewritten too (original kept).
     #[arg(long, help_heading = "Terminal UI options")]
     reorder_pdf: bool,
+    /// With --mermaid, in non-patent literature also read the figures of born-digital pages
+    /// by OCR to find charts drawn as images (slow: seconds per figure; few charts).
+    #[arg(long, help_heading = "Terminal UI options")]
+    npl_figure_charts: bool,
     /// Directory for the OCR'd PDF [default: the input file's folder]; relative paths are
     /// relative to each input file's folder (as for the next three).
     #[arg(long, value_name = "DIR", help_heading = "Terminal UI options")]
@@ -164,6 +168,10 @@ enum Command {
         /// selected and copied without them; born-digital PDFs are rewritten too.
         #[arg(long)]
         reorder_pdf: bool,
+        /// With --mermaid, in non-patent literature also read the figures of born-digital
+        /// pages by OCR to find charts drawn as images (slow; few charts).
+        #[arg(long)]
+        npl_figure_charts: bool,
         /// Directory for the OCR'd PDF [default: the input file's folder]; relative paths are
         /// relative to each input file's folder (as for the next three).
         #[arg(long, value_name = "DIR")]
@@ -239,6 +247,10 @@ enum Command {
         /// selected and copied without them; born-digital PDFs are rewritten too.
         #[arg(long)]
         reorder_pdf: bool,
+        /// With --mermaid, in non-patent literature also read the figures of born-digital
+        /// pages by OCR to find charts drawn as images (slow; few charts).
+        #[arg(long)]
+        npl_figure_charts: bool,
         /// Directory for the OCR'd PDF [default: the input file's folder]; relative paths are
         /// relative to each input file's folder (as for the next three).
         #[arg(long, value_name = "DIR")]
@@ -453,6 +465,9 @@ fn main() -> Result<()> {
             if cli.reorder_pdf {
                 session.reorder_pdf = true;
             }
+            if cli.npl_figure_charts {
+                session.npl_figure_charts = true;
+            }
             if let Some(l) = cli.log {
                 session.log = l;
             }
@@ -495,6 +510,7 @@ fn main() -> Result<()> {
             no_deskew,
             preset,
             reorder_pdf,
+            npl_figure_charts,
             pdf_dir,
             originals_dir,
             txt_dir,
@@ -522,6 +538,7 @@ fn main() -> Result<()> {
             let (mermaid, no_deskew) = (mermaid || cli.mermaid, no_deskew || cli.no_deskew);
             let preset = preset.or(cli.preset).unwrap_or_default();
             let reorder_pdf = reorder_pdf || cli.reorder_pdf;
+            let npl_figure_charts = npl_figure_charts || cli.npl_figure_charts;
             let render = Render::start()?;
             match output {
                 Some(output) => {
@@ -543,6 +560,7 @@ fn main() -> Result<()> {
                         !no_deskew,
                         preset,
                         reorder_pdf,
+                        npl_figure_charts,
                         (log, &outputs),
                         !no_progress,
                     )?
@@ -557,6 +575,7 @@ fn main() -> Result<()> {
                         deskew: !no_deskew,
                         preset,
                         reorder_pdf,
+                        npl_figure_charts,
                         log,
                         dirs: outputs,
                     };
@@ -733,6 +752,7 @@ fn main() -> Result<()> {
             no_deskew,
             preset,
             reorder_pdf,
+            npl_figure_charts,
             pdf_dir,
             originals_dir,
             txt_dir,
@@ -759,6 +779,7 @@ fn main() -> Result<()> {
             let (mermaid, no_deskew) = (mermaid || cli.mermaid, no_deskew || cli.no_deskew);
             let preset = preset.or(cli.preset).unwrap_or_default();
             let reorder_pdf = reorder_pdf || cli.reorder_pdf;
+            let npl_figure_charts = npl_figure_charts || cli.npl_figure_charts;
             let opts = job::Options {
                 language: lang_of(lang)?,
                 txt,
@@ -768,6 +789,7 @@ fn main() -> Result<()> {
                 deskew: !no_deskew,
                 preset,
                 reorder_pdf,
+                npl_figure_charts,
                 log,
                 dirs: outputs,
             };
@@ -1113,6 +1135,7 @@ fn process_to(
     deskew: bool,
     preset: pipeline::Preset,
     reorder_pdf: bool,
+    npl_figure_charts: bool,
     log: (job::LogLevel, &job::Dirs),
     show_progress: bool,
 ) -> Result<()> {
@@ -1127,6 +1150,7 @@ fn process_to(
     plan.deskew = deskew;
     plan.preset = preset;
     plan.reorder_pdf = reorder_pdf;
+    plan.npl_figure_charts = npl_figure_charts;
     let planned = start.elapsed();
     let total = plan.info.pages();
     // Time per page, summed over the workers: in the OCR engines, and in all.

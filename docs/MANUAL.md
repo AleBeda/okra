@@ -177,6 +177,8 @@ These are in the settings (`s`), each with its key.
 - **`c` — Mermaid charts.** With this on, the text files get charts written in [Mermaid](https://mermaid.js.org/), which GitHub, many editors and AI tools draw as diagrams:
   - the **claim tree**: which claim depends on which, drawn from the claim texts;
   - **flowcharts and block diagrams** on drawing sheets, redrawn as charts: boxes with their numbers and texts, arrows, Yes/No labels. This is a machine reading of a drawing: simple charts on clean scans usually come out right, complex ones may be partial. Each chart starts with a comment saying so; check important charts against the drawing.
+
+  In papers, books, datasheets and other literature, charts are found in the figures where the PDF draws them as lines and text. Figures that are pictures in a born-digital PDF are read by OCR only if you ask for it (`--npl-figure-charts`, or `npl_figure_charts` in the [settings file](#appendix-the-settings-file)): it takes several seconds per figure and finds few charts, so it is off by default and not in the settings screen.
 - **`d` — deskew.** On by default: scanned pages are straightened, their dark borders cropped, and laid out on US Letter (US documents) or A4. Off: pages stay as scanned (OCR still runs).
 - **`p` — preset.** `fast` (the default) for everyday transcription, for instance to give the text to a language model; `accurate` for archiving, where accuracy matters more than time: it adds passes that cost more. Scanned English, German and French pages that OCR read with low confidence (dust and scratches, heavy noise, a low resolution) are read a second time with another recogniser (PaddleOCR), and the reading that looks more like text is kept; on badly damaged scans this recovers much of the text (see [Performance](PERFORMANCE.md)), clean pages are read once as before. Formulas, Greek letters and symbol names are read again with a larger recognition model. Every improvement that costs about 1 % of time or less runs in both. With the per-file log on, the log says which pages were read again; with `fast`, it says when pages were read with low confidence.
 - **`r` — reorder PDF.** Off by default. On: the line numbers okra finds in the margin or between the columns are no longer text in the PDF, so you can highlight or copy a passage without them, in any viewer (macOS Preview included). The page still shows the same digits; paragraph and claim numbers stay with their text. This applies to born-digital PDFs too, which okra otherwise leaves untouched: with this on, a born-digital PDF with line numbers is rewritten, and its original kept in `ORIGINALS` as for scans.
@@ -225,6 +227,7 @@ The options match the UI's settings, for that run only (the settings file keeps 
 | `--no-deskew` | deskew off |
 | `--preset fast\|accurate` | preset |
 | `--reorder-pdf` | reorder PDF on |
+| `--npl-figure-charts` | with `--mermaid`, charts also in literature figures that are pictures (not in the UI) |
 | `--log summary\|detail` | per-file log |
 | `--pdf-dir`, `--originals-dir`, `--txt-dir`, `--md-dir`, `--log-dir DIR` | where the files go |
 | `--dir DIR` (UI only, repeatable) | watched folders for this session |
@@ -313,7 +316,7 @@ Sample PDFs help a lot, but only if they are **not confidential**: share them as
 
 ## Appendix: the settings file
 
-For advanced use. Most entries are also in the settings screen (`s`) and on the command line, and are easier to change there. An entry marked *file only* can be changed only here: these are rarely needed, so they are kept out of the screen. Edit the file while okra is not running; a missing entry takes its default.
+For advanced use. Most entries are also in the settings screen (`s`) and on the command line, and are easier to change there. Entries rarely needed are kept out of the settings screen: they are set here or on the command line (*not in the UI*). Edit the file while okra is not running; a missing entry takes its default.
 
 | Entry | Default | Values | Also in |
 |---|---|---|---|
@@ -327,10 +330,10 @@ For advanced use. Most entries are also in the settings screen (`s`) and on the 
 | `deskew` | `true` | straighten and clean scanned pages | `d`, `--no-deskew` |
 | `preset` | `"fast"` | `fast`, `accurate` | `p`, `--preset` |
 | `reorder_pdf` | `false` | line numbers no longer text in the PDF | `r`, `--reorder-pdf` |
+| `npl_figure_charts` | `false` | with `mermaid`, figures that are pictures in born-digital literature read by OCR to find charts (slow) | `--npl-figure-charts`; *not in the UI* |
 | `log` | `"off"` | per-file log: `off`, `summary`, `detail` | `g`, `--log` |
 | `pdf_dir`, `orig_dir`, `txt_dir`, `md_dir`, `log_dir` | `""`, `"ORIGINALS"`, `""`, `""`, `"LOGS"` | where the files go; `""` = next to `X.pdf`, a relative folder is relative to it | `P` `O` `T` `M` `G`, `--pdf-dir` … |
 | `split`, `log_height` | `40`, `8` | the UI's pane sizes (percent; rows) | resize mode (`R`) |
 | `window_cols`, `window_rows` | `0`, `0` | the window size asked for at start (`0` = none saved) | kept from the last session |
 | `browse_dir` | `""` | where the folder browser opens | kept when a folder is added |
 
-No entry is *file only* yet.

@@ -417,6 +417,7 @@ pub fn options(s: &Settings) -> job::Options {
         deskew: s.deskew,
         preset: s.preset,
         reorder_pdf: s.reorder_pdf,
+        npl_figure_charts: s.npl_figure_charts,
         log: s.log,
         dirs: job::Dirs {
             pdf: s.pdf_dir.clone(),

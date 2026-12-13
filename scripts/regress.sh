@@ -35,7 +35,8 @@ while IFS= read -r f; do
   key=$(printf '%s' "$rel" | tr '/ ' '__')
   pages=$(pdfinfo "$f" 2>/dev/null | awk '/^Pages/{print $2}')
   t0=$(date +%s)
-  if ! "$OKRA" process "$f" --text txt,md --mermaid -o "$CUR/$key" </dev/null >/dev/null 2>"$CUR/$key.err"; then
+  # --npl-figure-charts (off by default, ADR-0147) keeps that pass under test.
+  if ! "$OKRA" process "$f" --text txt,md --mermaid --npl-figure-charts -o "$CUR/$key" </dev/null >/dev/null 2>"$CUR/$key.err"; then
     echo "FAILED  $rel"; continue
   fi
   secs=$(( $(date +%s) - t0 ))

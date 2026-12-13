@@ -18,10 +18,11 @@ The pages that report results go stale between releases (owner, 2026-12-13). Wit
 - Run `scripts/release_data.sh` on an idle machine (hours; `QUICK=1`: regression, figures and showcase only). It writes `tests/derived/release/<version>-<date>/`.
 - From its data, update `docs/PERFORMANCE.md`, `docs/SHOWCASE.md`, `docs/TESTING.md` and every `docs/*_HEURISTICS.md`: figures, "where it stands" sections, rows for heuristics tried since the last update, and the appendix of commits and code locations.
 - PERFORMANCE, SHOWCASE and TESTING are public pages: the owner reviews them locally before they are pushed.
-- The user's manual (owner, 2026-12-13): if the UI changed since the last release (keys, screens, settings, help), `docs/MANUAL.md`, its screenshots (`cargo run --example manual_screens -- docs/manual`), the help text (`src/help.rs`) and `packaging/README.txt` match it, and every settings-file entry is in the manual's appendix (options that are only in the settings file, for rare needs, are documented only there). Better still, update them in the commit that changes the UI or adds a setting.
+- The user's manual (owner, 2026-12-13): if the UI changed since the last release (keys, screens, settings, help), `docs/MANUAL.md`, its screenshots (`cargo run --example manual_screens -- docs/manual`), the help text (`src/help.rs`) and `packaging/README.txt` match it, and every settings-file entry is in the manual's appendix. Rarely needed options have a settings-file entry and a command-line flag but no place in the UI (owner, 2026-12-13: no settings-file-only options, so scripts can set every option without a settings file). Better still, update them in the commit that changes the UI or adds a setting.
 
 ## Conventions
 - `cargo fmt`, `cargo clippy -- -D warnings` and `cargo test` must pass before committing (CI enforces this on macOS and Windows).
+- A plain `cargo test` skips the public-documents test locally (no runtime files in `target/debug`). After any change to okra's output, run `cargo test --release --test public`; if the differences are intended, `OKRA_BLESS=1 cargo test --release --test public`, review the diff and commit it with the change.
 - Keep the dependency licenses MIT-compatible: no AGPL/GPL (e.g. no MuPDF). Check before adding a crate and note it in DECISIONS.md.
 - Sample PDFs live in `tests/corpus/` (gitignored, may be confidential). Don't commit them unless the owner has cleared it.
 - Version + build time come from `src/version.rs` (set by `build.rs`). The UI must display `LONG_VERSION`.

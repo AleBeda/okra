@@ -33,6 +33,10 @@ pub struct Settings {
     /// Line numbers (margin, gutter) no longer text in the PDF, so a passage is selected and
     /// copied without them; born-digital PDFs are rewritten too (ADR-0107).
     pub reorder_pdf: bool,
+    /// In non-patent literature, born-digital pages with a figure caption also rendered and
+    /// read by OCR to find charts drawn as images (ADR-0147): slow, few charts, off by default.
+    /// Settings file and command line only, not in the UI.
+    pub npl_figure_charts: bool,
     /// The per-file log (owner): `off`, `summary` or `detail`; written to `log_dir`.
     pub log: crate::job::LogLevel,
     /// Where the per-file logs go (`LOGS` inside the input file's folder by default).
@@ -67,6 +71,7 @@ impl Default for Settings {
             deskew: true,
             preset: crate::pipeline::Preset::Fast,
             reorder_pdf: false,
+            npl_figure_charts: false,
             log: crate::job::LogLevel::Off,
             log_dir: crate::job::LOGS.into(),
             window_cols: 0,
@@ -163,6 +168,7 @@ mod tests {
             deskew: true,
             preset: crate::pipeline::Preset::Accurate,
             reorder_pdf: true,
+            npl_figure_charts: true,
             log: crate::job::LogLevel::Detail,
             log_dir: "logs".into(),
             window_cols: 120,

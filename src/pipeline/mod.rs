@@ -120,6 +120,9 @@ pub struct Plan {
     /// Line numbers no longer text in the PDF (ADR-0107): left out of the OCR text layer, and
     /// on born-digital pages redrawn as stencils.
     pub reorder_pdf: bool,
+    /// Born-digital NPL pages with a figure caption also rendered and OCR'd to find charts
+    /// drawn as images (ADR-0147); the caller sets it.
+    pub npl_figure_charts: bool,
 }
 
 /// A scan with a text overlay (ADR-0037, ADR-0040). Its own text is redrawn as images and
@@ -197,6 +200,7 @@ pub fn plan(
         sheet,
         preset: Preset::Fast,
         reorder_pdf: false,
+        npl_figure_charts: false,
     })
 }
 
@@ -316,6 +320,7 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
                 }
             }
             if plan.mermaid
+                && plan.npl_figure_charts
                 && layout.flowcharts.is_empty()
                 && plan.kind.npl()
                 && npl_figure(&layout)

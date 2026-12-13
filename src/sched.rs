@@ -563,6 +563,7 @@ fn prepare(shared: &Shared, item: Item, engines: &mut Engines) {
             p.deskew = shared.opts().deskew;
             p.preset = shared.opts().preset;
             p.reorder_pdf = shared.opts().reorder_pdf;
+            p.npl_figure_charts = shared.opts().npl_figure_charts;
             Arc::new(p)
         }
         Err(e) => return failed(shared, item, &path, &hash, e),
