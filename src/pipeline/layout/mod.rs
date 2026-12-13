@@ -925,6 +925,18 @@ const RUNNING_BAND: f32 = 0.15;
 /// A running-line candidate: block, line, at the top, protected (`running_lines`), key.
 type Candidate = (usize, usize, bool, bool, String);
 
+/// Whether a line opens with a bracketed code, however garbled (`[11]`, `(1]`, `(19)`): a
+/// front-page field, on a page known to be one.
+fn opens_field(l: &Line) -> bool {
+    l.words.first().is_some_and(|w| {
+        let t = w.text.as_str();
+        t.chars().count() <= 4
+            && t.starts_with(['(', '['])
+            && t.ends_with([')', ']'])
+            && t.chars().any(|c| c.is_ascii_digit())
+    })
+}
+
 fn running_lines(pages: &mut [Option<&mut PageLayout>]) {
     let n = pages.iter().flatten().count();
     // Per page: (block, line, top?) of the candidates, and their keys.
@@ -992,7 +1004,12 @@ fn running_lines(pages: &mut [Option<&mut PageLayout>]) {
                     } else {
                         (0..b).rev().find_map(|k| l.body[k].lines.last()).or(before)
                     };
+                    // A field of the first page (`[11] 4,041,467`, read `(1] 4,041,467`: the
+                    // patent number every page's header repeats) is protected too (owner's
+                    // INID check).
+                    let field = page == 0 && opens_field(&l.body[b].lines[i]);
                     let protected = numbered_line(&l.body[b].lines, i)
+                        || field
                         || prev.is_some_and(|p| continues_line(p, &l.body[b].lines[i]));
                     (b, i, t, protected)
                 })
@@ -1357,6 +1374,20 @@ pub fn analyze(page: &PageText) -> PageLayout {
         }) {
             side.truncate(k);
         }
+    }
+    // A front page's fields are no page furniture: on a page where three lines or more open
+    // with a printed INID code, those lines stay in the body, garbled codes too (owner's INID
+    // check: US 4,041,467's `[11] 4,041,467`, read `(1]`, repeats the running header; DE
+    // 103 13 645's `(19)` was taken for the page number). A JP page's `(12) JP 2024-…`
+    // header is alone.
+    let opens_code = |l: &Line| {
+        l.words
+            .first()
+            .is_some_and(|w| crate::pipeline::patent::inid::printed(&w.text).is_some())
+    };
+    if lines.iter().filter(|l| opens_code(l)).count() >= 3 {
+        hi.retain(|&i| !opens_field(&lines[i]));
+        fi.retain(|&i| !opens_field(&lines[i]));
     }
     let header: Vec<&Line> = hi.iter().map(|&i| &lines[i]).collect();
     let footer: Vec<&Line> = fi.iter().map(|&i| &lines[i]).collect();

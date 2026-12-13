@@ -27,8 +27,10 @@ EVAL=${EVAL:-target/release/examples/ocr_eval}
 OUT=tests/derived/degrade/$(date +%Y%m%d-%H%M%S)
 mkdir -p "$OUT"
 
-# language, pages: PDF:first-last, several joined with + (description pages).
-SAMPLES="
+# language (or language/name), pages: PDF:first-last, several joined with + (description
+# pages). SAMPLES in the environment replaces them (scripts/release_data.sh: whole
+# publications, ARTEFACT=clean).
+DEFAULT_SAMPLES="
 eng tests/corpus/ep/EP1058924B1.pdf:3-12
 deu tests/corpus/de/DE102023124586A1.pdf:3-12
 fra tests/corpus/fr/EP_4024803_A1.pdf:6-9+tests/corpus/fr/EP_4024803_A1.pdf:12-12+tests/corpus/fr/EP_4024803_A1.pdf:19-19
@@ -36,6 +38,7 @@ chi_sim tests/corpus/hk/HK40068085A.pdf:5-14
 jpn tests/corpus/jp/JP7698797B2.pdf:3-12
 kor tests/corpus/kr/KR20250078468A.pdf:6-15
 "
+SAMPLES=${SAMPLES:-$DEFAULT_SAMPLES}
 # artefact, level, render dpi, ImageMagick operations on each 300-dpi (or lower) page.
 # Noise (owner): single black pixels at random, 1, 4 or 16 specks per character of a typical
 # patent page (5,000 characters; owner, 2026-12-06: 1/20 and 1/5 hardly mattered), at the
@@ -74,11 +77,12 @@ jpeg|30|300|-quality 30
 jpeg|15|300|-quality 15
 "
 printf 'lang\tartefact\tlevel\tsecs\tcer\tprecision\trecall\tf1\tparanum\n' > "$OUT/scores.tsv"
-echo "$SAMPLES" | while read -r lang spec; do
-  [[ -z $lang ]] && continue
+echo "$SAMPLES" | while read -r tag spec; do
+  [[ -z $tag ]] && continue
+  lang=${tag%%/*}   # a tag is the language, or language/name (several samples per language)
   [[ -n ${ONLY:-} && $lang != "$ONLY" ]] && continue
-  d="$OUT/$lang"; mkdir -p "$d"
-  scratch="tests/derived/degrade/work/$lang"; mkdir -p "$scratch/pages" "$scratch/v"  # overwritten
+  d="$OUT/$tag"; mkdir -p "$d"
+  scratch="tests/derived/degrade/work/$tag"; mkdir -p "$scratch/pages" "$scratch/v"  # overwritten
   k=0
   for part in ${spec//+/ }; do
     pdf=${part%:*} range=${part##*:}
@@ -130,8 +134,8 @@ echo "$SAMPLES" | while read -r lang spec; do
     secs=$(( $(date +%s) - t0 ))
     cp "$v/hyp.txt" "$keep/hyp.txt"
     score=$("$EVAL" "$d/ref.txt" "$keep/hyp.txt" $cjk 2>/dev/null | sed 's/[a-zA-Z_]*=//g')
-    printf '%s\t%s\t%s\t%s\t%s\n' "$lang" "$art" "$level" "$secs" "$score" >> "$OUT/scores.tsv"
-    echo "$lang $art $level: $score"
+    printf '%s\t%s\t%s\t%s\t%s\n' "$tag" "$art" "$level" "$secs" "$score" >> "$OUT/scores.tsv"
+    echo "$tag $art $level: $score"
   done
 done
 echo "scores: $OUT/scores.tsv"

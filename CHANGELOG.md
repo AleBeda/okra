@@ -5,10 +5,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 ## [Unreleased]
 ### Fixed
 - Tables without vertical lines whose header runs over several lines (common in US patents) are read whole, header and body, instead of stopping at the header.
+- Such tables are also read whole when a centred caption stands between their top rule and their header, or when the header has many more lines than the table has rows; a chart's frame is not taken for a table.
+- A table row cut by a page break is joined again when the rest of it continues a sentence.
+- Korean descriptions read by PaddleOCR no longer break a numbered paragraph after its first line.
+- `[[INID NN]]` markers on more front pages: codes printed beside the masthead (`(19)`, `(11)`, `(10)`) no longer disappear as a page header or turn into the page number; fields continued on the second page (`(51)`, `(52)`, `(56)`) are marked; labels of EP, FR, DE and US front pages are recognised where OCR garbled the code (`Publication number`, `Representative`, `Designated Contracting States`, `Liste des documents cités` …); a WO pamphlet's second cover page counts as front page; a field's label is no longer marked in description text after the front page.
 
 ### Added
 - Tables with a heading spanning several columns are written as HTML tables (`colspan`), which keep their structure; multi-line table headers stay one header row.
 - Tables on scanned pages: their ruling lines are found in the page image (on pages with a table caption), so they come out as pipe tables like born-digital ones; a table body without rules between its rows is split into one row per line.
+- Tables on scanned pages without a table caption (a table continued from the page before, tables in letters and search reports) are found where their ruling lines form a grid of filled cells on a page of text; boxes in drawings are left alone.
 - `[[INID NN]]` markers before the bibliographic fields of a patent's front page, by their INID code (WIPO ST.9); where OCR garbled the printed code, it is restored from the field's label.
 
 ### Changed

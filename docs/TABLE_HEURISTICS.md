@@ -1,0 +1,99 @@
+# Tables: what was tried
+
+A record of every heuristic tried for finding tables and reading them into rows and cells, in the
+order tried, with its measured effect and whether it was kept (owner, 2026-12-13). Compiled from
+the decision records (ADR-0055 and its addendum on open tables, ADR-0143, ADR-0144 and its
+addenda) and PROGRESS. Keep it up to date: add a row for every heuristic tried, kept or not, and
+refresh the figures with each minor release (`scripts/release_data.sh`).
+
+## Scope and how effects were measured
+
+- **Ruled tables** (a grid of vertical and horizontal rules) and **open tables** (horizontal
+  rules only: a top rule, a header rule, a bottom rule; most journals and US patents), on
+  born-digital and scanned pages. Written between `[[table]]` and `[[end table]]` as a pipe
+  table, or as an HTML table where a cell spans columns (ADR-0144); the table's words leave the
+  running text.
+- **Not covered yet:** tables without any rule (columns aligned by white space only, PLAN 15
+  (b)), cells spanning rows, tables in drawings (PLAN 15 (c)).
+- **Measured with:**
+  - `scripts/table_eval.py`: the EPO's XML of two B1 publications holds their tables as markup;
+    for each XML table, the okra table sharing most cells, and the share of the XML's cells okra
+    has with exactly the same text (spaces and case aside). EP 0 416 833 B1 (EP 90309597, two
+    tables of numbers) and the B1 of EP 89908987 (sixteen tables of compound names).
+  - The corpus regression (`scripts/regress.sh`, 140–195 files over time): what changed in every
+    output; it judges change, not correctness, so every changed table was looked at.
+  - Single tables checked against the page: US 12 116 349 Tables 1 and 2, US 2010/0282467
+    Tables 1 and 2, 3GPP's Table 5.1-1, the definition tables of two MPEG standards.
+
+## The heuristics, in order
+
+| # | Heuristic | Effect (measured or observed) | Kept? |
+|---|---|---|---|
+| 1 | **Ruled grids from the PDF's vector paths**: thin paths (≤ 1.5 pt) that touch form groups; ≥ 3 vertical and ≥ 3 horizontal positions make a grid (a frame around a listing does not); each word to the cell holding its centre; empty rows and columns dropped; two rows and two used columns at least | 3GPP's Table 5.1-1 (11 columns) one table; the tables of three standards and three papers clean; patents unchanged | Kept |
+| 2 | **A table resuming at the top of the next page with as many columns** continues the previous one, the page marker after it | 3GPP's Table 5.1-1 over two pages one table | Kept |
+| 3 | A table whose lines are mostly program code stays a code block | Indentation kept where it matters | Kept |
+| 4 | **Open tables**: a stack of 2–3 horizontal rules of the same width (≥ 200 px, within 2400 px, no vertical rule between, not overlapping a ruled table): top, a header rule when the first gap holds one or two lines, bottom; rows are the lines between; columns are white channels through every row wider than 0.8 × the median word height; a row with an empty first column continues the row above | ISO 21000-7: 6 → 40 tables; Springer's ten tables with wrapped cells joined; results tables of IEEE, LNCS and ACL papers | Kept |
+| 5 | **Ruling lines from the image** on scanned pages: dark runs ≥ 1 cm long, ≤ 0.7 mm thick, breaks of 4 px bridged (letter strokes and dot leaders are shorter); only on pages with a table caption (`Table 3`, `TABLE II`, `Tabelle`, `Tableau`) | EP 90309597 42 → 84 %, EP 89908987 7 → 43 %; new tables in seven documents, no word lost | Kept |
+| 6 | **Stacked rows split**: a ruled row in which two cells or more stack three short values (lines of 12 characters or less) becomes one row per text line, matched across cells by height | A table body without rules between its rows read row by row | Kept |
+| 7 | The same split also for cells of wrapped prose or long names | Prose and compound names cut into fragment rows | Dropped |
+| 8 | **Lines held by an image table only when every word is inside its box** (a character's slack); tables from vector rules keep "the line's middle inside" | US 12 116 349: a line of prose reaching into a scanned frame no longer loses its outside words | Kept |
+| 9 | The strict rule of #8 for vector tables too | Tables whose rows reach past their rules dropped | Dropped |
+| 10 | **Header lines joined**: in a split row, the lines above the first line of values (short, at most two letters, no parenthesis) are one header row; a line whose only filled cell is wrapped prose continues the row above | A datasheet's header of short wrapped words one row again (`GTSup (MMIO Offset 0030h) \| … \| Address Translation Features …`); nine documents with joined headers | Kept |
+| 11 | **Cells spanning columns**: a row is split at a column edge only where a vertical rule crosses half of it at least; elsewhere the cells on both sides are one | EP 89908987's `Beispiel Nr.` (its column rule starts below it) found: 43 → 47 % | Kept |
+| 12 | **HTML tables** where a cell spans columns (`<th colspan="3">`), pipe tables otherwise; a continued table joins an HTML table before its end, a pipe table only with rows without spanning cells | EP 90309597 84 → 85 % (`d = 1` / `d = 2` over three columns each); seven documents with HTML tables; no word lost or added | Kept |
+| 13 | **Taller open-table headers** (three lines or more) taken when the body below has at least as many rows and no caption (`TABLE 6`, `Example B-1`: the next table's top rule) | US 12 116 349 Table 1 whole; US 2010/0282467 55 → 63 table rows; a first version without the caption guard lost a formulation table to its neighbour. Still text: Table 2 (eight header lines over five rows) | Superseded by #15 |
+| 14 | **A caption between the top rule and the table** stays text, the table starting below it (never above the top rule: born-digital word boxes include the line spacing); a caption line has three words or more, two thirds of them of two letters or more, no column gap, over half the table's width, centred with a margin on each side; rules with only caption lines between them are no table | US 12 116 349 Table 2 whole; not a row of values whose boxes touch (US 12 128 039 `Initial T = 0 …`), nor justified prose between two tables (a standard) | Kept |
+| 15 | **Taller headers over a body set in columns**: two rows of two cells or more, or a first row of two cells or more with words whose other lines stay under its second column | US 12 116 349 Table 2 (five rows); US 2010/0282467 Tables 1 and 2 whole (eleven and four columns), their rows no longer a run of text; a standard's definition tables (each entry wrapped over several lines) kept | Kept |
+| 16 | #15 with two rows of several cells only | A paper's chart frame (axis labels over tick numbers and the axis title) read as a table; three definition tables of a standard lost | Dropped |
+| 17 | #15 without "under its second column" | A numbered heading over prose (`L.2.4  Semantics …`) taken for the body of a definition table's first entry; that table lost | Dropped |
+| 18 | **Grids without a caption on scanned pages** (not drawing sheets, not office forms), kept only when their cells are mostly filled (two thirds, a spanning cell counted once) with text of 12 characters on average, on a page with 15 % of its words or more in lower case | A table continued from the page before (WO 2025/049645: enzymes and where they are described); the fee tables of EPO letters, a supplementary European search report; no drawing read as a table but two | Kept |
+| 19 | #18 without the cell and prose filter | Junk tables from the boxes of drawings not known as drawings: rotated sheets (DE 10 2023 107 060, EP 1 725 046, EP 87309082), a memory map inside a US description (US 6,049,854), a flowchart sheet (EP 1 058 924) | Dropped |
+| 20 | **A row cut by a page break**: the first row of a continued pipe table joins the previous page's last row when its first cell is empty and every filled cell starts with a lower-case letter | A standard's `… optional byte-order` / `mark.` one row; 1 of 98 continued tables in the corpus | Kept |
+| 21 | #20 with "first cell empty" alone | Would join the new entries of WO 2025/049645's table, listed under a first cell spanning rows (`Bifidobacterium longum`) | Dropped |
+
+## Where it stands
+
+- **EPO XML (cells exactly right):** EP 90309597 85 %, EP 89908987 47 % (2026-12-13). The
+  second is held back by long compound names, where one OCR slip spoils a cell (PLAN 15 item 7).
+- **Corpus (2026-12-13, 195 files):** 776 tables in 32 files, 105 of them HTML tables, before
+  #18 and #20; most in standards and datasheets (born-digital), then US and EP patents.
+- **Open:** tables without any rule; cells spanning rows; long cells spoiled by one OCR slip;
+  definition tables ruled between every entry, read as several small tables (XP 30277541);
+  columns closer than about a line's height merge (an ACL paper; US 12 116 349's capsule table,
+  columns 25 and 100); two drawings still pass #18 (a paper's block diagram, a Japanese
+  front-page drawing: frames of long labels on a page with some prose); tables in drawings.
+
+## Lessons
+
+- **Every guard needs its counter-example in the corpus before it is trusted.** Three of the
+  taller-header guards (#13, #16, #17) each fixed one document and broke another; only the full
+  regression showed it.
+- **A table found where there is none costs more than a table missed.** A missed table stays
+  readable text; a drawing's boxes read as a table scramble its labels into cells. So the
+  uncaptioned grids (#18) ask for evidence of a real table, not the absence of a drawing.
+- **Measure page by page before choosing a threshold.** The share of lower-case words separated
+  drawings from text pages only together with the cell statistics; either alone let through
+  junk or dropped the CJK search reports' tables.
+
+## Appendix: where the kept heuristics are
+
+Each kept heuristic of the table above with the commit that introduced it (`git show HASH`) and
+where it is implemented now (line numbers as of the commit that last updated this appendix;
+later changes move them).
+
+| # | Commit | Where |
+|---|---|---|
+| 1 | cd8cc32 | `src/pipeline/content/tables.rs:89` |
+| 2 | cd8cc32 | `src/pipeline/txt.rs:731` |
+| 3 | cd8cc32 | `src/pipeline/txt.rs:583` |
+| 4 | feba283 | `src/pipeline/content/tables.rs:373` |
+| 5 | 2a5df07 | `src/pipeline/content/rules.rs:19`, `src/pipeline/content/tables.rs:763` |
+| 6 | 2a5df07 | `src/pipeline/content/tables.rs:172` |
+| 8 | 2a5df07 | `src/pipeline/content/tables.rs:739` |
+| 10 | 84607b4 | `src/pipeline/content/tables.rs:204`, `src/pipeline/content/tables.rs:249` |
+| 11 | 84607b4 | `src/pipeline/content/tables.rs:124` |
+| 12 | 84607b4 | `src/pipeline/content/tables.rs:632`, `src/pipeline/txt.rs:738` |
+| 14 | COMMIT1 | `src/pipeline/content/tables.rs:421`, `src/pipeline/content/tables.rs:594` |
+| 15 | COMMIT1 | `src/pipeline/content/tables.rs:456` |
+| 18 | COMMIT2 | `src/pipeline/content/tables.rs:676`, `src/pipeline/mod.rs:599` |
+| 20 | COMMIT2 | `src/pipeline/content/tables.rs:710`, `src/pipeline/txt.rs:765` |

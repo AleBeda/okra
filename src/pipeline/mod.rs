@@ -582,13 +582,22 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         layout.evidence.text_page = false;
     }
     // A table on a scanned page: its ruling lines read from the image, its cells filled
-    // with the OCR's words (PLAN 15); only where a table caption is (`Table 3`).
+    // with the OCR's words (PLAN 15). Where a table caption is (`Table 3`), ruled and open
+    // tables; on other text pages only full grids that look like tables, filled cells on a
+    // page with prose (PLAN 15 item 5: a table continued from the page before has no
+    // caption; `tables::plausible`), not on drawing sheets or office forms, whose boxes are
+    // no tables.
     {
         let lines: Vec<&ocr::Line> = layout.body.iter().flat_map(|b| &b.lines).collect();
-        if tables::captioned(&lines) {
+        let captioned = tables::captioned(&lines);
+        if captioned || (layout.drawing.is_none() && page_form(&text).is_none()) {
             let rules = content::rules::from_image(&image, DPI);
             let mut found = tables::detect(&rules, &lines);
-            found.extend(tables::detect_open(&rules, &lines, &found));
+            if captioned {
+                found.extend(tables::detect_open(&rules, &lines, &found));
+            } else {
+                found.retain(|t| tables::plausible(t, &lines));
+            }
             for t in &mut found {
                 t.from_image = true;
             }

@@ -5,6 +5,15 @@
 //! German and French front pages); where it does, the field's label names the code
 //! (`Appl. No.` 21, `Anmeldetag` 22, `Date de dépôt` 22). Pure functions.
 
+/// The code of a token printed with both brackets (`(51)`, `[56]`): a field's code as
+/// printed, not OCR's guess at one.
+pub fn printed(token: &str) -> Option<u32> {
+    let t = token.trim_end_matches([',', '.', ':']);
+    (t.starts_with(['(', '[', '{']) && t.ends_with([')', ']', '}']))
+        .then(|| code_token(t))
+        .flatten()
+}
+
 /// Whether `n` is an INID code (ST.9): the bibliographic data elements in use.
 pub fn valid(n: u32) -> bool {
     matches!(n, 10..=19 | 21..=27 | 30..=34 | 40..=48 | 51..=58 | 60..=68 | 71..=76 | 81..=89)
@@ -31,9 +40,19 @@ pub fn code_token(token: &str) -> Option<u32> {
 /// Field labels and the INID code they name (lower case, as printed after the code), in
 /// English, German and French; the longest first where one starts another.
 const LABELS: &[(&str, u32)] = &[
+    ("united states patent", 19),
+    ("deutsches patent- und markenamt", 19),
+    ("europäisches patentamt", 19),
+    ("european patent office", 19),
+    ("république française", 19),
+    ("patent no", 10),
+    ("publication number", 11),
     ("patent number", 11),
     ("n° de publication", 11),
     ("numéro de publication", 11),
+    ("european patent specification", 12),
+    ("european patent application", 12),
+    ("demande de brevet d'invention", 12),
     ("appl. no", 21),
     ("application number", 21),
     ("aktenzeichen", 21),
@@ -47,6 +66,8 @@ const LABELS: &[(&str, u32)] = &[
     ("priority", 30),
     ("priorité", 30),
     ("offenlegungstag", 43),
+    ("date de mise à la disposition du public", 43),
+    ("publication of the grant", 45),
     ("date of publication", 43),
     ("date of patent", 45),
     ("patented", 45),
@@ -58,6 +79,8 @@ const LABELS: &[(&str, u32)] = &[
     ("bezeichnung", 54),
     ("titre", 54),
     ("references cited", 56),
+    ("liste des documents cités", 56),
+    ("références à d'autres documents nationaux", 60),
     ("abstract", 57),
     ("zusammenfassung", 57),
     ("abrégé", 57),
@@ -70,20 +93,83 @@ const LABELS: &[(&str, u32)] = &[
     ("erfinder", 72),
     ("inventeur", 72),
     ("assignee", 73),
+    ("proprietor", 73),
     ("titulaire", 73),
     ("vertreter", 74),
     ("mandataire", 74),
     ("attorney", 74),
+    ("representative", 74),
+    ("designated contracting states", 84),
 ];
+
+/// Labels printed with either of two codes, told apart by the digit a garbled code kept: US
+/// grants `[19] United States Patent` until 2000, `(12) United States Patent` since
+/// (`a2y United States Patent`).
+const ALTERNATIVES: &[(&str, u32)] = &[("united states patent", 12)];
+
+/// The other code of the label at the start of `s`, if it is printed with either of two.
+fn alternative(s: &str) -> Option<u32> {
+    let lower = s.to_lowercase();
+    ALTERNATIVES
+        .iter()
+        .find(|&&(label, _)| lower.starts_with(label))
+        .map(|&(_, alt)| alt)
+}
 
 /// The code a field label at the start of `s` names, if one does (a whole word: `Filed`, not
 /// `Filedes`).
 fn label_code(s: &str) -> Option<u32> {
-    let lower = s.to_lowercase();
+    // OCR's curly apostrophe (`N° d’enregistrement`).
+    let lower = s.to_lowercase().replace('’', "'");
     LABELS.iter().find_map(|&(label, code)| {
         let rest = lower.strip_prefix(label)?;
         (!rest.starts_with(char::is_alphanumeric)).then_some(code)
     })
+}
+
+/// A label of four words or more (`Publication of the grant`, `Designated Contracting
+/// States`) marks its field wherever it stands: no running text reads like it, and on
+/// two-column front pages OCR often runs it on after the other column's words.
+fn long_label(s: &str) -> bool {
+    let lower = s.to_lowercase().replace('’', "'");
+    LABELS.iter().any(|&(label, _)| {
+        label.split_whitespace().count() >= 4
+            && lower
+                .strip_prefix(label)
+                .is_some_and(|rest| !rest.starts_with(char::is_alphanumeric))
+    })
+}
+
+/// How many words the label at the start of `s` has.
+fn label_words(s: &str) -> usize {
+    let lower = s.to_lowercase().replace('’', "'");
+    LABELS
+        .iter()
+        .find(|&&(label, _)| {
+            lower
+                .strip_prefix(label)
+                .is_some_and(|rest| !rest.starts_with(char::is_alphanumeric))
+        })
+        .map_or(1, |&(label, _)| label.split_whitespace().count())
+}
+
+/// The code of the label at the start of `s` beside a garbled code: the label's, or its
+/// alternative when the garbled code kept the alternative's last digit and not the label's
+/// (`a2y` 12, `(9` 19).
+fn code_after(garbled: &str, s: &str, code: u32) -> u32 {
+    let has = |n: u32| garbled.contains(char::from_digit(n % 10, 10).unwrap_or('?'));
+    alternative(s)
+        .filter(|&alt| has(alt) && !has(code))
+        .unwrap_or(code)
+}
+
+/// A US patent number as printed on a grant's front page: `4,041,467`, `10,123,456`.
+fn us_number(t: &str) -> bool {
+    let groups: Vec<&str> = t.split(',').collect();
+    groups.len() == 3
+        && (1..=2).contains(&groups[0].len())
+        && groups[1..].iter().all(|g| g.len() == 3)
+        && groups.iter().all(|g| g.chars().all(|c| c.is_ascii_digit()))
 }
 
 /// A token that stands where a code was printed but reads as no code: OCR's garbling of a
@@ -103,7 +189,8 @@ fn garbled(token: &str) -> bool {
 /// The fields of a front-page paragraph: for each, the byte offset in `text` where its
 /// marker goes and its INID code. A printed code marks its field; a garbled one marks it
 /// when a label follows it, the code taken from the label; a label opening the paragraph
-/// marks its field too. A label after a printed code adds nothing.
+/// marks its field too. A label after a printed code adds nothing, nor the same code right
+/// after its label.
 pub fn fields(text: &str) -> Vec<(usize, u32)> {
     let mut tokens: Vec<(usize, &str)> = Vec::new();
     let mut at = 0;
@@ -140,8 +227,29 @@ pub fn fields(text: &str) -> Vec<(usize, u32)> {
             .get(i + 1)
             .is_some_and(|&(next, _)| label_code(&text[next..]).is_some());
         if let Some(code) = code_token(word).filter(|_| !numeral && (whole || labelled)) {
+            // A code with one bracket only is OCR's guess at a circled code: the label after
+            // it is surer (`66) References cited`, printed 56).
+            let label = tokens
+                .get(i + 1)
+                .and_then(|&(next, _)| label_code(&text[next..]));
+            let code = match label {
+                Some(l) if !whole => l,
+                _ => code,
+            };
             out.push((off, code));
             coded_upto = i + 2;
+            continue;
+        }
+        // A garbled code opening the paragraph before a US patent number (`(1] 4,041,467`:
+        // `[11]` as OCR read it).
+        if i == 0
+            && code_token(word).is_none()
+            && word.starts_with(['(', '['])
+            && word.chars().count() <= 4
+            && tokens.get(1).is_some_and(|&(_, n)| us_number(n))
+        {
+            out.push((off, 11));
+            coded_upto = 2;
             continue;
         }
         let Some(code) = label_code(&text[off..]) else {
@@ -152,13 +260,40 @@ pub fn fields(text: &str) -> Vec<(usize, u32)> {
         }
         match i.checked_sub(1).map(|k| tokens[k]) {
             Some((prev_off, prev)) if garbled(prev) && code_token(prev).is_none() => {
-                out.push((prev_off, code));
+                out.push((prev_off, code_after(prev, &text[off..], code)));
+            }
+            // A label printed with either of two codes needs the code beside it to tell
+            // which (`United States Patent (9`; alone it may be `(12)`'s, split off by OCR).
+            None if alternative(&text[off..]).is_some() => {
+                let after = label_words(&text[off..]);
+                if let Some(&(_, next)) = tokens.get(i + after)
+                    && garbled(next)
+                    && next.starts_with(['(', '[', '{'])
+                {
+                    out.push((off, code_after(next, &text[off..], code)));
+                }
             }
             None => out.push((off, code)),
+            Some(_) if long_label(&text[off..]) => out.push((off, code)),
             _ => {}
         }
         coded_upto = i + 1;
     }
+    // A code met again right after its field's label (three words at most between): one
+    // field, marked once (a French front page read `RÉPUBLIQUE FRANÇAISE (19) N° de
+    // publication`, its label and code both 19). Further away it is another field of the same
+    // code: an EP front page's `Inventor :` before each inventor, a bilingual WO pamphlet's
+    // `(54) Title: …` and `(54) 发明名称: …`.
+    let mut kept: Vec<(usize, u32)> = Vec::new();
+    out.retain(|&(at, code)| {
+        let again = kept
+            .iter()
+            .any(|&(a, c)| c == code && a < at && text[a..at].split_whitespace().count() <= 3);
+        if !again {
+            kept.push((at, code));
+        }
+        !again
+    });
     out
 }
 
@@ -207,6 +342,36 @@ mod tests {
         // Not a label word in running text, nor a word that only starts like one.
         assert!(fields("The patent was filed in 1967 by the inventor.").is_empty());
         assert!(fields("Filedes 3").is_empty());
+        // Owner's check of seven front pages (2026-12-12): labels of masthead and EP/FR fields,
+        // an alternative code told by the digit kept, a half-bracketed code under its label.
+        let codes = |t: &str| fields(t).iter().map(|f| f.1).collect::<Vec<_>>();
+        assert_eq!(codes("a2y United States Patent"), [12]);
+        assert_eq!(codes("United States Patent (9"), [19]);
+        assert!(codes("United States Patent").is_empty());
+        assert_eq!(codes("10) Patent No.: US 9,977,536 B2"), [10]);
+        assert_eq!(codes("® 66) References cited: FR-A-2302636"), [56]);
+        assert_eq!(codes("COURBEVOIE @ N° d’enregistrement national :"), [21]);
+        assert_eq!(
+            codes("167 Mountain Avenue Publication of the grant of the European patent: 28.05.80"),
+            [45]
+        );
+        assert_eq!(codes("RÉPUBLIQUE FRANÇAISE"), [19]);
+        assert_eq!(
+            codes("RÉPUBLIQUE FRANÇAISE (19) N° de publication : 3 147 484"),
+            [19]
+        );
+        assert_eq!(
+            codes("(54) Title: KEY INTERACTION METHOD (54) 发明名称:按键交互的方法"),
+            [54, 54]
+        );
+        assert_eq!(
+            codes("(US) Inventor : Figueroa, Lorraine 434 Main Street (US) Inventor : Patterson"),
+            [72, 72]
+        );
+        assert_eq!(codes("(1] 4,041,467"), [11]);
+        assert!(codes("(1] 4.5 g").is_empty());
+        assert_eq!(printed("(51)"), Some(51));
+        assert_eq!(printed("51)"), None);
         // After a marker's stand-in: the field still starts the paragraph.
         assert_eq!(fields("\u{E000} Anmeldetag: 17. 8.74"), [(4, 22)]);
     }

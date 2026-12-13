@@ -406,11 +406,40 @@ pub fn detect_open(rules: &[[f32; 4]], lines: &[&Line], taken: &[Table]) -> Vec<
             continue;
         };
         // top, header rule, bottom — when a third rule of the same width follows with the
-        // table's body above it: a header of one or two lines, or a taller one over at least as
-        // many rows (US tables: `Kd (uM)` / `BRAF` / `Ex. BRAF V600E …` over five rows), but
-        // never with a caption in between (the next table's top rule: US 12 116 349 lost a
-        // formulation table to its neighbour).
-        let header_rows = rows_of(&between(top.0, top.1, top.2, lines_h[first].2)).len();
+        // table's body above it: a header of one or two lines, or a taller one over a body set
+        // in columns: two rows of several cells, or a first one with words and the rest under
+        // its second column (a standard's definition table, each entry's text wrapped over
+        // several lines; not a numbered heading over prose), not a chart's frame (axis
+        // labels over a line of tick numbers and the axis title) (US tables: `Kd (uM)` / `BRAF` / `Ex. BRAF V600E …` over five rows; US
+        // 12 116 349 Table 2: eight header lines over five rows), but never with a caption in
+        // between nor prose (the next table's top rule: US 12 116 349 lost a formulation table
+        // to its neighbour).
+        // A caption between the top rule and the table (US 12 116 349 Table 2: four centred
+        // lines of prose, the rule under them read shorter): its lines stay text, the table
+        // starts below them; only a caption between two rules is no table at all.
+        let head = rows_of(&between(top.0, top.1, top.2, lines_h[first].2));
+        let lead = head
+            .iter()
+            .take_while(|r| caption_line(r, top.0, top.1))
+            .count();
+        if lead > 0 && lead == head.len() {
+            i += 1;
+            continue;
+        }
+        let header_rows = head.len() - lead;
+        // Below the caption's last line (its words' centres): never above the top rule, where
+        // born-digital word boxes, which include the line spacing, would reach (a standard's
+        // `using the following structure:` taken into its table).
+        let y_start = match lead {
+            0 => top.2,
+            k => {
+                head[k - 1]
+                    .iter()
+                    .map(|w| (w.y0 + w.y1) / 2.0)
+                    .fold(top.2, f32::max)
+                    + 1.0
+            }
+        };
         let (mid, bottom) = match stack.get(1) {
             Some(&second) => {
                 let body = between(top.0, top.1, lines_h[first].2, lines_h[second].2);
@@ -424,7 +453,25 @@ pub fn detect_open(rules: &[[f32; 4]], lines: &[&Line], taken: &[Table]) -> Vec<
                 });
                 if !body.is_empty()
                     && !caption
-                    && (header_rows <= 2 || body_rows.len() >= header_rows)
+                    && (header_rows <= 2 || {
+                        let multi: Vec<&Vec<&Word>> = body_rows
+                            .iter()
+                            .filter(|r| x_groups(r, gap_of(&body)).len() >= 2)
+                            .collect();
+                        multi.len() >= 2
+                            || body_rows.first().is_some_and(|r| {
+                                let gap = gap_of(&body);
+                                let g = x_groups(r, gap);
+                                g.len() >= 2
+                                    && r.iter().any(|w| {
+                                        w.text.chars().filter(|c| c.is_alphabetic()).count() >= 2
+                                    })
+                                    && body_rows[1..]
+                                        .iter()
+                                        .flatten()
+                                        .all(|w| w.x0 >= g[1].0 - gap)
+                            })
+                    })
                 {
                     (Some(first), second)
                 } else {
@@ -433,7 +480,7 @@ pub fn detect_open(rules: &[[f32; 4]], lines: &[&Line], taken: &[Table]) -> Vec<
             }
             None => (None, first),
         };
-        let (x0, x1, y0, y1) = (top.0, top.1, top.2, lines_h[bottom].2);
+        let (x0, x1, y0, y1) = (top.0, top.1, y_start, lines_h[bottom].2);
         let bbox = [x0, y0, x1, y1];
         let crossed = verticals
             .iter()
@@ -448,18 +495,8 @@ pub fn detect_open(rules: &[[f32; 4]], lines: &[&Line], taken: &[Table]) -> Vec<
         }
         let rows = rows_of(&inside);
         // Columns: white channels through every row, wider than about a line's height.
-        let mut heights: Vec<f32> = inside.iter().map(|w| w.y1 - w.y0).collect();
-        heights.sort_by(f32::total_cmp);
-        let gap = 0.8 * heights[heights.len() / 2];
-        let mut spans: Vec<(f32, f32)> = inside.iter().map(|w| (w.x0, w.x1)).collect();
-        spans.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let mut cols: Vec<(f32, f32)> = Vec::new();
-        for (a, z) in spans {
-            match cols.last_mut() {
-                Some(c) if a <= c.1 + gap => c.1 = c.1.max(z),
-                _ => cols.push((a, z)),
-            }
-        }
+        let gap = gap_of(&inside);
+        let cols = x_groups(&inside, gap);
         if cols.len() < 2 || rows.len() < 2 {
             i += 1;
             continue;
@@ -526,6 +563,50 @@ pub fn detect_open(rules: &[[f32; 4]], lines: &[&Line], taken: &[Table]) -> Vec<
     out
 }
 
+/// The white space that parts columns: 0.8 of the words' median height (about a line's).
+fn gap_of(ws: &[&Word]) -> f32 {
+    let mut heights: Vec<f32> = ws.iter().map(|w| w.y1 - w.y0).collect();
+    heights.sort_by(f32::total_cmp);
+    heights.get(heights.len() / 2).map_or(0.0, |h| 0.8 * h)
+}
+
+/// The words' x extents merged where less than `gap` apart, left to right: the columns of
+/// a table, a single one for prose.
+fn x_groups(ws: &[&Word], gap: f32) -> Vec<(f32, f32)> {
+    let mut spans: Vec<(f32, f32)> = ws.iter().map(|w| (w.x0, w.x1)).collect();
+    spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut out: Vec<(f32, f32)> = Vec::new();
+    for (a, z) in spans {
+        match out.last_mut() {
+            Some(c) if a <= c.1 + gap => c.1 = c.1.max(z),
+            _ => out.push((a, z)),
+        }
+    }
+    out
+}
+
+/// A line of a table's caption: three words or more, most of them words (two letters or
+/// more), no column gap, over half the width between `x0` and `x1`, centred with a margin
+/// on each side. Not a row of values whose word boxes touch (US 12 128 039: `Initial T = 0
+/// 25° C./60% RH 2 2 3 3`, boxes spread evenly over the line), nor justified prose between
+/// two tables, which fills the width or, its last line, starts at the left (a standard's
+/// `… it will be the end of the file.` taken for a caption).
+fn caption_line(row: &[&Word], x0: f32, x1: f32) -> bool {
+    let width = x1 - x0;
+    let g = x_groups(row, gap_of(row));
+    let words = row
+        .iter()
+        .filter(|w| w.text.chars().filter(|c| c.is_alphabetic()).count() >= 2)
+        .count();
+    let (left, right) = g.first().map_or((0.0, 0.0), |g| (g.0 - x0, x1 - g.1));
+    row.len() >= 3
+        && 3 * words >= 2 * row.len()
+        && g.len() == 1
+        && g[0].1 - g[0].0 >= 0.5 * width
+        && left.min(right) >= 0.01 * width
+        && (left - right).abs() < 0.1 * width
+}
+
 /// A table as a pipe table: the first row as the header, `|` in cells escaped.
 /// A table as text: a pipe table, or an HTML table where cells span columns (pipe tables can't
 /// say so; PLAN 15 item 3), its first row as the header.
@@ -584,6 +665,74 @@ pub fn pipe_table(t: &Table) -> String {
     out.push(format!("|{}", " --- |".repeat(t.rows[0].len())));
     out.extend(t.rows[1..].iter().map(|r| row(r)));
     out.join("\n")
+}
+
+/// A grid found without a caption on a scanned page (PLAN 15 item 5) taken for a table: its
+/// cells mostly filled (two thirds at least, a cell spanning columns counted once) with text
+/// of some length (12 characters on average), and the page around it with prose (`lines`:
+/// 15 % of its words or more in lower case, three letters or more). Not the boxes of a
+/// drawing that isn't known as one (a rotated sheet, a block diagram inside the description:
+/// short labels, many cells empty, the page's words capitals and numerals).
+pub fn plausible(t: &Table, lines: &[&Line]) -> bool {
+    let cells: Vec<&String> = t
+        .rows
+        .iter()
+        .enumerate()
+        .flat_map(|(r, row)| {
+            row.iter()
+                .enumerate()
+                .filter(move |&(c, _)| t.spans.get(r).and_then(|s| s.get(c)) != Some(&0))
+                .map(|(_, cell)| cell)
+        })
+        .collect();
+    let filled: Vec<&&String> = cells.iter().filter(|c| !c.trim().is_empty()).collect();
+    let chars: usize = filled.iter().map(|c| c.chars().count()).sum();
+    let words: Vec<&str> = lines
+        .iter()
+        .flat_map(|l| l.words.iter().map(|w| w.text.as_str()))
+        .collect();
+    let lower = words
+        .iter()
+        .filter(|w| w.chars().count() >= 3 && w.chars().all(char::is_lowercase))
+        .count();
+    !filled.is_empty()
+        && 3 * filled.len() >= 2 * cells.len()
+        && chars >= 12 * filled.len()
+        && 100 * lower >= 15 * words.len()
+}
+
+/// A row cut by a page break (PLAN 15 item 6): `first`, the first row of a table continued
+/// on the next page, carries on `last`, the pipe-table line of the previous page's last row,
+/// when its first cell is empty and each filled cell starts with a lower-case letter (a
+/// standard's `… little-endian byte` / `mark.`). Then the two as one pipe-table line, each
+/// cell's text run on. Not a row under a cell spanning rows, whose first cell is empty too
+/// but whose text starts a new entry (`Bifidobacterium longum`).
+pub fn join_cut_row(last: &str, first: &[String]) -> Option<String> {
+    let inner = last.strip_prefix("| ")?.strip_suffix(" |")?;
+    let cells: Vec<&str> = inner.split(" | ").collect();
+    let filled: Vec<&String> = first.iter().filter(|c| !c.is_empty()).collect();
+    let cut = cells.len() == first.len()
+        && first.first().is_some_and(String::is_empty)
+        && !filled.is_empty()
+        && filled
+            .iter()
+            .all(|c| c.chars().next().is_some_and(char::is_lowercase));
+    if !cut {
+        return None;
+    }
+    let joined: Vec<String> = cells
+        .iter()
+        .zip(first)
+        .map(|(a, b)| {
+            let b = b.replace('|', "\\|");
+            match (a.is_empty(), b.is_empty()) {
+                (_, true) => a.to_string(),
+                (true, false) => b,
+                (false, false) => format!("{a} {b}"),
+            }
+        })
+        .collect();
+    Some(format!("| {} |", joined.join(" | ")))
 }
 
 /// Whether a line lies in a table: its centre inside the table's box.
@@ -749,6 +898,103 @@ mod tests {
         let mut ruled = rules.clone();
         ruled.push([350.0, 0.0, 352.0, 300.0]);
         assert!(detect_open(&ruled, &refs, &[]).is_empty());
+    }
+
+    #[test]
+    fn row_cut_by_a_page_break() {
+        let row = |c: &[&str]| c.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            join_cut_row(
+                "| stringUTF16 | UTF16 refers to … byte |",
+                &row(&["", "mark."])
+            ),
+            Some("| stringUTF16 | UTF16 refers to … byte mark. |".to_string())
+        );
+        // A new row under a cell spanning rows: not joined.
+        let new_entry = row(&["", "Bifidobacterium longum", "Accession no. Q84BY1"]);
+        assert_eq!(
+            join_cut_row("|  | Agrobacterium vitis | NCBI P33910 |", &new_entry),
+            None
+        );
+        // A filled first cell, or other columns: not joined.
+        assert_eq!(join_cut_row("| a | b |", &row(&["x", "y"])), None);
+        assert_eq!(join_cut_row("| a | b |", &row(&["", "y", "z"])), None);
+    }
+
+    #[test]
+    fn caption_and_tall_header_over_fewer_rows() {
+        // Top rule, a centred caption, three header lines, header rule, two rows, bottom rule
+        // (US 12 116 349 Table 2: no caption rule found, eight header lines over five rows).
+        let rules = vec![
+            [0.0, 0.0, 700.0, 4.0],
+            [0.0, 200.0, 700.0, 204.0],
+            [0.0, 300.0, 700.0, 304.0],
+        ];
+        let prose = |y: f32| Line {
+            words: [
+                "Example",
+                "1",
+                "is",
+                "breaking",
+                "the",
+                "paradoxical",
+                "activation",
+            ]
+            .iter()
+            .scan(116.0, |x, t| {
+                let w = word(t, *x, y);
+                *x = w.x1 + 8.0;
+                Some(w)
+            })
+            .collect(),
+        };
+        let lines = [
+            prose(20.0),
+            Line {
+                words: vec![word("conc.", 300.0, 80.0)],
+            },
+            Line {
+                words: vec![word("at", 300.0, 120.0), word("Maximum", 550.0, 120.0)],
+            },
+            Line {
+                words: vec![
+                    word("Ex.", 10.0, 160.0),
+                    word("HCT", 300.0, 160.0),
+                    word("effect", 550.0, 160.0),
+                ],
+            },
+            Line {
+                words: vec![
+                    word("1", 10.0, 220.0),
+                    word("6.9", 300.0, 220.0),
+                    word("43%", 550.0, 220.0),
+                ],
+            },
+            Line {
+                words: vec![
+                    word("2", 10.0, 260.0),
+                    word("10.6", 300.0, 260.0),
+                    word("46%", 550.0, 260.0),
+                ],
+            },
+        ];
+        let refs: Vec<&Line> = lines.iter().collect();
+        let t = detect_open(&rules, &refs, &[]);
+        assert_eq!(t.len(), 1);
+        assert_eq!(
+            t[0].rows,
+            vec![
+                vec![
+                    "Ex.".to_string(),
+                    "conc. at HCT".into(),
+                    "Maximum effect".into()
+                ],
+                vec!["1".into(), "6.9".into(), "43%".into()],
+                vec!["2".into(), "10.6".into(), "46%".into()],
+            ]
+        );
+        // The caption stays text.
+        assert!(!holds(&t[0], &lines[0]) && holds(&t[0], &lines[1]));
     }
 
     #[test]

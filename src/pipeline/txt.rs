@@ -750,7 +750,7 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                                             text.insert_str(end, &format!("{rows}\n"));
                                         }
                                     } else {
-                                        let rows: Vec<String> =
+                                        let mut rows: Vec<String> =
                                             sanitize(&tables::pipe_table(page_tables[t]))
                                                 .lines()
                                                 .enumerate()
@@ -759,7 +759,21 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                                                 .collect();
                                         let text = &mut out[at].text;
                                         text.truncate(text.len() - MARK.len_utf8() - 1);
-                                        *text += &format!("\n{}\n{MARK}", rows.join("\n"));
+                                        // A row cut by the page break: its rest joins the
+                                        // previous page's last row.
+                                        let from = text.rfind('\n').map_or(0, |i| i + 1);
+                                        if let Some(row) = tables::join_cut_row(
+                                            &text[from..],
+                                            &page_tables[t].rows[0],
+                                        ) {
+                                            text.truncate(from);
+                                            *text += &sanitize(&row);
+                                            rows.remove(0);
+                                        }
+                                        if !rows.is_empty() {
+                                            *text += &format!("\n{}", rows.join("\n"));
+                                        }
+                                        *text += &format!("\n{MARK}");
                                     }
                                 } else if !written[t] {
                                     written[t] = true;
@@ -1528,14 +1542,32 @@ fn tag_run_in(paragraphs: &mut [Paragraph]) {
 }
 
 /// Puts an `[[INID NN]]` marker before each bibliographic field of the front page
-/// (`patent::inid`): the paragraphs before page 2 begins (cover pages and page 1).
+/// (`patent::inid`): the paragraphs of the first page (all cover pages, or page 1), and on the
+/// page after it the fields that page 1 opened and it carries on (US 9,977,536 B2: `(51)`,
+/// `(52)`, `(56)` again on page 2; KR: `(52)`, `(72)`), printed with both brackets, two at
+/// least. Not past a drawing sheet: a long US grant has no `[[page 2]]` (its text pages
+/// follow the drawings), and `Priority Signals.` opening a paragraph of its description was
+/// marked as a field.
 fn tag_inid(paragraphs: &mut [Paragraph]) {
     let mut found: Vec<(usize, Vec<(usize, u32)>)> = Vec::new();
+    let mut next_page: Vec<(usize, Vec<(usize, u32)>)> = Vec::new();
+    let mut pages_seen = 0;
     for (i, p) in paragraphs.iter().enumerate() {
-        if p.markers
-            .iter()
-            .any(|m| matches!(m, Marker::Page(n) if n == "page 2"))
-        {
+        let mut stop = false;
+        for m in &p.markers {
+            if let Marker::Page(n) = m {
+                // Cover pages are all front page (a WO pamphlet's `[[cover page 2]]` with the
+                // rest of `(84)` and the abstract `(57)`).
+                if pages_seen == 1 && n.starts_with("cover page") {
+                    continue;
+                }
+                pages_seen += 1;
+                // The second page: a text page carries the front page on, anything else
+                // (a drawing sheet) ends it; the third ends it.
+                stop |= pages_seen > 2 || (pages_seen == 2 && !n.starts_with("page "));
+            }
+        }
+        if stop {
             break;
         }
         let sheet = p
@@ -1545,12 +1577,31 @@ fn tag_inid(paragraphs: &mut [Paragraph]) {
         if p.raw || p.office || sheet {
             continue;
         }
-        found.push((i, crate::pipeline::patent::inid::fields(&p.text)));
+        let fields = crate::pipeline::patent::inid::fields(&p.text);
+        if pages_seen <= 1 {
+            found.push((i, fields));
+        } else {
+            next_page.push((i, fields));
+        }
     }
     // A front page has two fields or more: a page 1 of description with one stray code
     // (a French A1 begins with its description) gets none.
     if found.iter().map(|(_, f)| f.len()).sum::<usize>() < 2 {
         return;
+    }
+    let opened: Vec<u32> = found
+        .iter()
+        .flat_map(|(_, f)| f.iter().map(|x| x.1))
+        .collect();
+    for (i, fields) in &mut next_page {
+        let text = &paragraphs[*i].text;
+        fields.retain(|&(at, code)| {
+            let token = text[at..].split_whitespace().next().unwrap_or("");
+            opened.contains(&code) && crate::pipeline::patent::inid::printed(token) == Some(code)
+        });
+    }
+    if next_page.iter().map(|(_, f)| f.len()).sum::<usize>() >= 2 {
+        found.extend(next_page);
     }
     for (i, fields) in found {
         let p = &mut paragraphs[i];

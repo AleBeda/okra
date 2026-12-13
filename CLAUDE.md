@@ -13,6 +13,12 @@ Batch OCR of patent-publication PDFs appearing in monitored directories. Rust; T
 - Update `CHANGELOG.md` for user-visible changes. Bump semver in `Cargo.toml` when releasing.
 - Commit and push to `origin main` (https://github.com/AleBeda/okra, public since 2026-11-29; the old private repo is `okra-archive`).
 
+## Minor release (x.Y.0, not patch releases)
+The pages that report results go stale between releases (owner, 2026-12-13). With each minor release:
+- Run `scripts/release_data.sh` on an idle machine (hours; `QUICK=1`: regression, figures and showcase only). It writes `tests/derived/release/<version>-<date>/`.
+- From its data, update `docs/PERFORMANCE.md`, `docs/SHOWCASE.md`, `docs/TESTING.md` and every `docs/*_HEURISTICS.md`: figures, "where it stands" sections, rows for heuristics tried since the last update, and the appendix of commits and code locations.
+- PERFORMANCE, SHOWCASE and TESTING are public pages: the owner reviews them locally before they are pushed.
+
 ## Conventions
 - `cargo fmt`, `cargo clippy -- -D warnings` and `cargo test` must pass before committing (CI enforces this on macOS and Windows).
 - Keep the dependency licenses MIT-compatible: no AGPL/GPL (e.g. no MuPDF). Check before adding a crate and note it in DECISIONS.md.

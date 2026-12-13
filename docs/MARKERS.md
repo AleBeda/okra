@@ -62,8 +62,9 @@ The first line of every text file repeats, briefly, the meaning of the markers i
    comment (`%% okra: claim dependencies read from the claim texts …`).
 4. Its lines are as read: symbols, sub- and superscripts, fractions and roots may be missing or
    wrong; check the PDF.
-5. In born-digital PDFs their borders are exact vector lines; on scanned pages with a table
-   caption the ruling lines are found in the image. Tables without rules (columns aligned by
+5. In born-digital PDFs their borders are exact vector lines; on scanned pages the ruling lines
+   are found in the image: with a table caption, also tables ruled only above and below; without
+   one, full grids of filled cells on a page of text. Tables without rules (columns aligned by
    white space only) are not yet reconstructed and come out as lines of text (planned).
 6. A table with a cell spanning several columns (a heading over a group of columns) is written
    as an HTML table, `<th colspan="3">`, which LLMs and Markdown viewers read; a cell spanning

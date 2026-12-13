@@ -145,7 +145,8 @@ pub(crate) fn extent(l: &Line) -> (f32, f32, f32, f32) {
 /// horizontally), after a paragraph gap, or at a CJK paragraph's first-line indent: a line
 /// of CJK text indented one to four characters past the line before, the line after it back
 /// at that edge (Chinese descriptions mark paragraphs only so: WO 2025/255847 A1 ran each
-/// page into one paragraph; a hanging indent, later lines indented, is the other shape).
+/// page into one paragraph; a hanging indent, later lines indented, is the other shape), but
+/// not after a line opening with a paragraph number, which hangs in the margin.
 pub(crate) fn blocks(lines: Vec<Line>) -> Vec<Paragraph> {
     let extents: Vec<(f32, f32, f32, f32)> = lines.iter().map(extent).collect();
     let cjk = |l: &Line| {
@@ -162,6 +163,19 @@ pub(crate) fn blocks(lines: Vec<Line>) -> Vec<Paragraph> {
     let breaks: Vec<bool> = (0..lines.len())
         .map(|k| {
             if k == 0 || !cjk(&lines[k]) || !cjk(&lines[k - 1]) {
+                return false;
+            }
+            // Not the text beside a hanging paragraph number (KR: `[0033] 방송 …` read as one
+            // line by PaddleOCR, its second line under the text, not the number), also with a
+            // bracket lost (`0033]`, repaired later).
+            if lines[k - 1].words.first().is_some_and(|w| {
+                let t = w.text.as_str();
+                let digits = t.trim_matches(['[', ']', '【', '】']);
+                crate::pipeline::patent::paranum::is_paragraph_number(t)
+                    || (digits.len() != t.len()
+                        && (3..=5).contains(&digits.len())
+                        && digits.chars().all(|c| c.is_ascii_digit()))
+            }) {
                 return false;
             }
             let (p, e) = (extents[k - 1], extents[k]);
@@ -500,6 +514,41 @@ mod tests {
             .iter()
             .map(|b| b.lines.iter().map(Line::text).collect())
             .collect()
+    }
+
+    #[test]
+    fn cjk_text_beside_a_paragraph_number_is_no_indent() {
+        let w = |t: &str, x0: f32, x1: f32, y: f32| Word {
+            text: t.to_string(),
+            x0,
+            y0: y,
+            x1,
+            y1: y + 30.0,
+            style: Default::default(),
+        };
+        let line = |ws: Vec<Word>| Line { words: ws };
+        // KR: `[0033]` (read `0033]`) and its text one line; the second line under the text, four
+        // characters right of the number; then the next numbered paragraph.
+        let lines = vec![
+            line(vec![
+                w("0033]", 100.0, 200.0, 100.0),
+                w("방송 수신 정", 230.0, 1900.0, 100.0),
+            ]),
+            line(vec![w("보를 수신한다.", 230.0, 500.0, 145.0)]),
+            line(vec![
+                w("[0034]", 100.0, 200.0, 190.0),
+                w("이동통신 모듈", 230.0, 1900.0, 190.0),
+            ]),
+        ];
+        let p = blocks(lines);
+        assert_eq!(p.len(), 1, "{p:?}");
+        // An indented CJK first line still starts a paragraph.
+        let lines = vec![
+            line(vec![w("以手机平板电脑", 100.0, 1900.0, 100.0)]),
+            line(vec![w("在按键集成更多", 190.0, 1900.0, 145.0)]),
+            line(vec![w("为按键的小型化", 100.0, 1900.0, 190.0)]),
+        ];
+        assert_eq!(blocks(lines).len(), 2);
     }
 
     #[test]
