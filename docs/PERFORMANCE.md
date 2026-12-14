@@ -112,6 +112,8 @@ Whole publications, including front pages, tables, formulas and drawing sheets; 
 
 One value per cell where both presets read the same; otherwise fast → **accurate**. Noise 16× at 150 and 120 dpi leaves too little readable text to trigger the second reading. `accurate` takes about as long as `fast` on clean scans and up to about three times as long on scans damaged throughout.
 
+For real old and damaged scans (typewritten pages, faint copies, a search report, typed equations, drawn formulas), with the page beside okra's text, from pages read almost as well as clean ones to pages beyond reach, see [Old and damaged scans](SHOWCASE.md#old-and-damaged-scans) in the showcase.
+
 ## Claims
 
 **Method.** The number of claims okra marks in its text output, compared with the true number counted by hand, on scanned and born-digital documents from the EP register (claims, amended claims with annotations, texts intended for grant, claims translations, WO pamphlets) and on FR, HK, KR, TW and US publications.

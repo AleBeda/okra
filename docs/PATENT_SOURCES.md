@@ -26,7 +26,8 @@ publishes.
 
 ## Europe: EPO
 
-Documents: EP 3 614 251 A1 (flowchart transcriptions).
+Documents: EP 3 614 251 A1 (flowchart transcriptions); EP 0 000 017 A1, EP 0 014 057 B1,
+EP 0 112 169 A2 and EP 0 197 157 B1 (page excerpts).
 
 Source: European Patent Office (EPO). Published European patent applications and
 patents are official publications of the EPO; the EPO's website terms exempt official
@@ -42,7 +43,7 @@ acknowledged when reused.
 
 ## Germany: DPMA
 
-Documents: DE 103 13 645 B4.
+Documents: DE 103 13 645 B4; DE 1 952 862 A1 (page excerpt).
 
 Source: Deutsches Patent- und Markenamt (DPMA). German patent documents are official
 publications of the DPMA. Under § 5(2) of the German Copyright Act (UrhG), official works
@@ -52,7 +53,7 @@ document is reproduced unchanged and with its source, as that provision requires
 
 ## France: INPI
 
-Documents: FR 3 147 484 A1.
+Documents: FR 3 147 484 A1; FR 2 418 222 A2 (page excerpt).
 
 Source: Institut national de la propriété industrielle (INPI). The INPI makes French patent
 publications available for reuse under its reuse licence, with attribution of the source.

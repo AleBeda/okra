@@ -242,7 +242,118 @@ flowchart TD
 
 *All nine boxes, their numbers and the eight arrows found; every box text as printed.*
 
+## Old and damaged scans
+
+The pages above are clean. Much of the prior art is not: typewritten pages from the 1960s to the 1980s, copied and scanned more than once, faint, speckled and skewed. The six pages below show what to expect from okra on them, from pages read almost as well as clean ones to pages it cannot read. They are not a benchmark: measured figures for damaged scans are in [PERFORMANCE.md](PERFORMANCE.md#damaged-scans-with---preset-accurate). The text is okra's (0.14.0 with the fixes since, `okra --text md`), from the default preset, `fast`, unless noted.
+
+### Better than expected
+
+**Typewritten claims, 1969.** Faded typewriter type, a dark gutter shadow down both margins, a ring drawn by hand around claim 1:
+
+![DE 1 952 862 A1, page 3: typewritten claims 1 and 2, gutter shadow on both sides, a hand-drawn ring around the number 1](showcase/de1952862-p3-claims.png)
+
+*DE 1 952 862 A1 (filed 1969), page 3 of the PDF.*
+
+```markdown
+`[[claim tree]]` 1 ← 2, 7, 8; 2 ← 3, 4, 5, 6, 8; 3 ← 5, 6, 8; 4 ← 5, 6, 8; 5 ← 6, 8; 6 ← 8; 7 ← 8; 9
+
+`[[claim 1]]` { 1. Verfahren zum Herstellen einer Preßverbindung zwischen einem für eine Beanspruchung in seiner Längsrichtung geschenen langgestreckten Kürper, insbesondere einem Stahlseil, und einem den langgestreckten Körper in einem Kanal aufnehmenden Klem Mmenkörper, dadurch gekennzeichnet, daß Partikel (6) vor dem Verpressen des Klemmenkörpers‘ (7) in“den:!Kanal‘ ". (4) eingebracht und fest mit der Wandung des Kanals verbunden werden.
+
+`[[claim 2]]` E 42. Verfahren nach Anspruch 1, dadurch gekennzeichnet, daß ‘die Partikel (6) mit.els eines aushärtenden, im ausgehärte- ‚ten Zustand temperatur- und druckfesten Bindemittels (5) mit: ;der Kanalwandung verbunden werden und daß das Verpressen nach dem Aushärten erfolgt,
+```
+
+*Every claim found and the claim tree complete; a few words misread (`geschenen`, `Kürper`) and the speckled shadow read as stray marks (`in“den:!Kanal‘`, `E 42.` for `2.`).*
+
+**Small type, uneven ink, 1985.** A granted European patent with long chemical names, read against the EPO's own full text of it:
+
+![EP 0 014 057 B1, page 2: the start of the description in small type](showcase/ep0014057-p2-description.png)
+
+*EP 0 014 057 B1 (1985), page 2 of the PDF.*
+
+```markdown
+This invention relates to guanidine derivatives which are histamine H—2 antagonists and which inhibit gastric acid secretion.
+
+it is postulated that the physiologically-active compound histamine, which occurs naturally within the animal body, is able to combine, in the course of exerting its activity, with certain specific receptors of which there are at least two distinct and separate types. The first has been named the H—1 receptor {Ash and Schild, Brit.J. Pharmac., 1966, 27, 427) and the action of histamine at this receptor is blocked (antagonised) by classical “antihistamine’ drugs such as mepyramine. …
+```
+
+*93 % of okra's words agree with the EPO's text of the whole patent (94 % with `--preset accurate`); EP 0 000 655 B1 (1980) agrees at 95 %. Most differences are single characters (`it` for `It`, `{` for `(`) and the formulas.*
+
+### Partly readable
+
+**A page stamped "BAD ORIGINAL", 1984.** The first line is printed so faintly that its letters break apart; the rest of the page is typewritten clearly:
+
+![EP 0 112 169 A2, page 3: a faint first line, then clear typewritten text and a structural formula](showcase/ep0112169-p3-bad-original.png)
+
+*EP 0 112 169 A2 (1984), page 3 of the PDF.*
+
+```markdown
+Hoiroen o jert of this dnvention tc Frovidge e p}r‘.cQ:.l.'?.:,z..!xsg conpocition thet is suitzble for exposure by either argon-ion lec:ir or tungsten helide light. kecording to the invention, there is provided a photoconductive composition comprising at least one photoconductor and, as sensitiser, a compound having the formula:
+
+C E CH
+
+vherein R represents alkyl;
+
+R1 represents alkyl or aryl;
+```
+
+*The broken first line is lost ("It is an object of this invention to provide a photoconductive composition that is suitable for exposure by either argon-ion laser or tungsten halide light"); the text recovers within two lines. The structural formula is not read (see below).*
+
+**A search report filled in on a typewriter, 1978.** Faint grey form lines and a typewritten citation, the kind of page `--preset accurate` is for: pages read with low confidence are read a second time with another recogniser.
+
+![EP 0 000 017 A1, search report: a typewritten citation "FR - A - 2 323 629 (ICI) & DE - A - 2 540 823" in a faint printed form](showcase/ep0000017-search-report.png)
+
+*EP 0 000 017 A1 (1978), the European search report (page 43 of the PDF).*
+
+With `--preset fast`:
+
+```markdown
+rie vn > FR- A D 503 620 (ICZI) 15 ‘ EL 2 man N AT 1 J Q t & DE — A- 2540 522 ] . A ; \* Patentansprüche, Seiten 24-25 + ; { 1 \_ d j \| \| \| \| \| ! i ] . 1 ; ; \| ı A013 9/22 i ; C 07 D 249/08 ! …
+```
+
+With `--preset accurate`:
+
+```markdown
+FR - A - 2 323 629 (ICI) & DE - A - 2. 540 823 \* Patentanspriche, Seiten 24-25 \*
+```
+
+*`fast` reads the form's lines as text and gets both document numbers wrong; `accurate` gets the cited documents right. The form's printed headings stay garbled in both (`Rectercherbericht`).*
+
+### Beyond reach
+
+**Typed equations.** Equations set on a typewriter with Greek letters, subscripts and superscripts on separate half-lines:
+
+![EP 0 197 157 B1, page 5: a typewritten equation with μ, φ, ρ, subscripts and superscripts](showcase/ep0197157-p5-equations.png)
+
+*EP 0 197 157 B1 (1991), page 5 of the PDF.*
+
+```markdown
+`[[formula]]` X a = ( ki /sin 0) X 1 0 x [1 -exp {- (us”
+
+; / sin O+U 1\* /sin O4) X Ts } ]
+
+`[[formula (2)]]` x [(W, x (u/p)\* )
+\+ (u 1" /sin O +4 4° /sin 0 à ) )
+(2)
+```
+
+*The equations are found and marked `[[formula]]`, but the symbols are lost: μ is read as `u`, φ as `0` or `O`, and the indices are lost. Read such passages from the page.*
+
+**Drawn structural formulas.** Rings, bonds and substituents drawn by hand or with a stencil, here between lines of typewriter text:
+
+![FR 2 418 222 A2, page 2: a structural formula with a benzene ring, OH, X1, X2, X3 and C=N-CnH2n-COR](showcase/fr2418222-p2-formula.png)
+
+*FR 2 418 222 A2 (1979), page 2 of the PDF.*
+
+```markdown
+`[[formula]]` OH
+C=N- CH, - COR (I)
+2n
+X3
+```
+
+*Only the letters around the drawing are read, out of order. okra does not read drawn structures yet, on scans or born-digital pages; the drawing is the reference.*
+
 ---
 
-<sub>**About these examples.** The Markdown above is okra's output, copied unchanged (`…` marks where it was shortened). Patent documents and scans vary enormously, so results on other documents may differ: check important text, claims and charts against the original. For a rough idea, on our own (small) test set okra marked all 651 claims of 25 hand-counted documents, found about 34 of 38 flowcharts and block diagrams in two scanned US patents, and read 92–100 % of the words correctly in scans, depending on language and document. More figures: [PERFORMANCE.md](PERFORMANCE.md). The page crops come from US patent documents (source: USPTO); sources and notices: [PATENT_SOURCES.md](PATENT_SOURCES.md).</sub>
+<sub>**About these examples.** The Markdown above is okra's output, copied unchanged (`…` marks where it was shortened). Patent documents and scans vary enormously, so results on other documents may differ: check important text, claims and charts against the original. For a rough idea, on our own (small) test set okra marked all 651 claims of 25 hand-counted documents, found about 34 of 38 flowcharts and block diagrams in two scanned US patents, and read 92–100 % of the words correctly in scans, depending on language and document. More figures: [PERFORMANCE.md](PERFORMANCE.md). The page crops come from US, European, German and French patent documents (sources: USPTO, EPO, DPMA, INPI); sources and notices: [PATENT_SOURCES.md](PATENT_SOURCES.md).</sub>
 
