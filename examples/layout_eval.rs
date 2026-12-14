@@ -187,6 +187,7 @@ fn main() {
         &txt::Options {
             mermaid: false,
             kind: okra::pipeline::kind::Kind::Patent,
+            ..Default::default()
         },
     );
     if dump {

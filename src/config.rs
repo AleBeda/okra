@@ -37,6 +37,10 @@ pub struct Settings {
     /// read by OCR to find charts drawn as images (ADR-0147): slow, few charts, off by default.
     /// Settings file and command line only, not in the UI.
     pub npl_figure_charts: bool,
+    /// Struck and inserted text of marked-up documents as CriticMarkup (`{--…--}`,
+    /// `{++…++}`) instead of `~~…~~` and `<ins>…</ins>` (ADR-0139). Settings file and
+    /// command line only, not in the UI.
+    pub critic_markup: bool,
     /// The per-file log (owner): `off`, `summary` or `detail`; written to `log_dir`.
     pub log: crate::job::LogLevel,
     /// Where the per-file logs go (`LOGS` inside the input file's folder by default).
@@ -72,6 +76,7 @@ impl Default for Settings {
             preset: crate::pipeline::Preset::Fast,
             reorder_pdf: false,
             npl_figure_charts: false,
+            critic_markup: false,
             log: crate::job::LogLevel::Off,
             log_dir: crate::job::LOGS.into(),
             window_cols: 0,
@@ -169,6 +174,7 @@ mod tests {
             preset: crate::pipeline::Preset::Accurate,
             reorder_pdf: true,
             npl_figure_charts: true,
+            critic_markup: true,
             log: crate::job::LogLevel::Detail,
             log_dir: "logs".into(),
             window_cols: 120,

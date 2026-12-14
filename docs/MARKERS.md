@@ -43,6 +43,9 @@ The first line of every text file repeats, briefly, the meaning of the markers i
 | **▸ DRAWINGS** | | | | |
 | `[[drawing sheet N/M]]` | Sheet N of M; then its figures, its reference signs with their terms (`Reference signs: 130 code data; …`), other numerals and words | Pages read as drawing sheets ⁸ | Terms from the description ⁹ | `<figure>` |
 | `[[FIG. N]]` | Figure N on that sheet | Figure labels on a sheet | As read (OCR) | `<figure num>`, `<figref>` |
+| **▸ MARKED-UP DOCUMENTS** | | | | |
+| `~~text~~` | Struck through: deleted by the amendment | Marked-up claims and descriptions ¹¹ | As seen in the scan (lines) | — |
+| `<ins>text</ins>` | Underlined: inserted by the amendment | As above ¹¹ | As above | — |
 | **▸ ARTICLES, BOOKS, STANDARDS** | | | | |
 | `[[section N]]` | The heading of section N, as numbered (`[[section]]` if unnumbered) | Numbered or styled headings | As printed | — |
 | `[[abstract]]`, `[[keywords]]` | The abstract, the keywords | Where headed so | As printed | — |
@@ -65,7 +68,8 @@ The first line of every text file repeats, briefly, the meaning of the markers i
 5. In born-digital PDFs their borders are exact vector lines; on scanned pages the ruling lines
    are found in the image: with a table caption, also tables ruled only above and below; without
    one, full grids of filled cells on a page of text. Tables without rules (columns aligned by
-   white space only) are not yet reconstructed and come out as lines of text (planned).
+   white space only) are reconstructed under a table caption (`Table 3`) or a `(continued)`
+   line, also sideways ones; others come out as lines of text.
 6. A table with a cell spanning several columns (a heading over a group of columns) is written
    as an HTML table, `<th colspan="3">`, which LLMs and Markdown viewers read; a cell spanning
    rows appears in one of them.
@@ -82,6 +86,13 @@ The first line of every text file repeats, briefly, the meaning of the markers i
     `@`, `®`, `©` for the circled codes of German and French front pages); where a field label
     follows such a remnant (`Appl. No.`, `Anmeldetag`, `Date de dépôt` …), the code is taken
     from the label. A code that is unreadable and has no label after it is not marked.
+11. Only in documents that say they are marked up: the file name (the Register's annotated
+    amendments, `…-CLMS-HWA-Amended claims with annotations`; `annotations`, `redline`,
+    `marked up`, `tracked changes`) or page 1 (`with annotations`, `marked-up copy` …), and only
+    on scanned pages for now. The lines are found in the image and removed before OCR, so struck
+    words are read too. A struck or underlined word narrower than about two short words may be
+    missed. `--critic-markup` (or `critic_markup` in the settings file) writes CriticMarkup
+    instead: `{--deleted--}`, `{++inserted++}`.
 
 ## Documents without the patent markers
 

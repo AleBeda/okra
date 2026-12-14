@@ -51,6 +51,14 @@ fn main() -> anyhow::Result<()> {
         "header={:?} footer={:?} cont={}",
         e.header, e.footer, e.continuations
     );
+    for t in &layout.tables {
+        println!(
+            "table {:?} {} rows, first {:?}",
+            t.bbox,
+            t.rows.len(),
+            t.rows.first()
+        );
+    }
     for (i, b) in layout.body.iter().enumerate() {
         let (y0, y1) = (b.lines[0].words[0].y0, b.lines.last().unwrap().words[0].y1);
         let text: Vec<String> = b.lines.iter().map(|l| l.text()).collect();
@@ -59,6 +67,17 @@ fn main() -> anyhow::Result<()> {
             b.continues,
             text.join(" ⏎ ")
         );
+        // WORDS=1: each line's words with their boxes.
+        if std::env::var_os("WORDS").is_some() {
+            for l in &b.lines {
+                let ws: Vec<String> = l
+                    .words
+                    .iter()
+                    .map(|w| format!("{}@{:.0},{:.0}-{:.0},{:.0}", w.text, w.x0, w.y0, w.x1, w.y1))
+                    .collect();
+                println!("     {}", ws.join(" "));
+            }
+        }
     }
     Ok(())
 }

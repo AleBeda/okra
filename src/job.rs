@@ -45,6 +45,8 @@ pub struct Options {
     pub reorder_pdf: bool,
     /// Born-digital NPL figures read by OCR to find charts (ADR-0147).
     pub npl_figure_charts: bool,
+    /// Struck and inserted text as CriticMarkup (ADR-0139).
+    pub critic_markup: bool,
     /// Where the outputs go (ADR-0069).
     pub dirs: Dirs,
 }
@@ -913,6 +915,7 @@ pub fn run(
             plan.preset = opts.preset;
             plan.reorder_pdf = opts.reorder_pdf;
             plan.npl_figure_charts = opts.npl_figure_charts;
+            plan.critic_markup = opts.critic_markup;
             let total = plan.info.pages();
             let mut pages = Vec::with_capacity(total);
             for i in 0..total {

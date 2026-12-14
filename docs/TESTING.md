@@ -33,7 +33,8 @@ each minor release.
 What each heuristic changed on these suites is recorded in the heuristics pages:
 [scans](SCAN_HEURISTICS.md), [document kinds](KIND_HEURISTICS.md),
 [paragraph and claim numbers](NUMBERING_HEURISTICS.md), [tables](TABLE_HEURISTICS.md),
-[chemistry](CHEMISTRY_HEURISTICS.md), [flowcharts](FLOWCHART_HEURISTICS.md).
+[chemistry](CHEMISTRY_HEURISTICS.md), [flowcharts](FLOWCHART_HEURISTICS.md),
+[struck and underlined text](REDLINE_HEURISTICS.md).
 
 ## The corpus in figures
 

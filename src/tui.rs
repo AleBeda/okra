@@ -418,6 +418,7 @@ pub fn options(s: &Settings) -> job::Options {
         preset: s.preset,
         reorder_pdf: s.reorder_pdf,
         npl_figure_charts: s.npl_figure_charts,
+        critic_markup: s.critic_markup,
         log: s.log,
         dirs: job::Dirs {
             pdf: s.pdf_dir.clone(),

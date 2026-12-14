@@ -199,7 +199,18 @@ pub fn fields(text: &str) -> Vec<(usize, u32)> {
         // Not the text pass's stand-ins for markers already there (private-use characters).
         let marker = word.chars().all(|c| ('\u{E000}'..='\u{F8FF}').contains(&c));
         if !word.is_empty() && !marker {
-            tokens.push((at, word));
+            // A code run into CJK text (`(19)日本国特許庁(JP)`, a JP B2's born-digital front
+            // page): the code a token of its own.
+            let glued = word.len() > 4
+                && word.is_char_boundary(4)
+                && code_token(&word[..4]).is_some()
+                && word[4..].chars().next().is_some_and(|c| !c.is_ascii());
+            if glued {
+                tokens.push((at, &word[..4]));
+                tokens.push((at + 4, &word[4..]));
+            } else {
+                tokens.push((at, word));
+            }
         }
         at += piece.len();
     }
@@ -310,6 +321,15 @@ mod tests {
         assert_eq!(code_token("(20)"), None);
         assert_eq!(code_token("21"), None);
         assert_eq!(code_token("(2006.01)"), None);
+    }
+
+    #[test]
+    fn codes_run_into_cjk_text() {
+        // JP 7 863 724 B2's born-digital front page.
+        let t = "(12)特 許 公 報(B2) (11)特許番号特許第7863724号 (24)登録日 令和8年5月14日";
+        let f: Vec<(usize, u32)> = fields(t);
+        assert_eq!(f.iter().map(|f| f.1).collect::<Vec<_>>(), [12, 11, 24]);
+        assert_eq!(&t[f[1].0..f[1].0 + 4], "(11)");
     }
 
     #[test]

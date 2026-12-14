@@ -106,10 +106,17 @@ pub const MIN_OSD_CONFIDENCE_TO_CJK: f32 = 0.5;
 
 /// Offices whose publications are in one language (ADR-0021). EP and WO publish in
 /// several languages, so they're not decisive.
-const OFFICES: [(&str, Option<Lang>); 11] = [
+const OFFICES: [(&str, Option<Lang>); 17] = [
     ("US", Some(Lang::Eng)),
     ("GB", Some(Lang::Eng)),
+    ("AU", Some(Lang::Eng)),
+    ("IN", Some(Lang::Eng)),
+    ("SG", Some(Lang::Eng)),
     ("DE", Some(Lang::Deu)),
+    ("AT", Some(Lang::Deu)),
+    // Several languages each: the text decides.
+    ("CH", None),
+    ("CA", None),
     ("FR", Some(Lang::Fra)),
     ("JP", Some(Lang::Jpn)),
     ("KR", Some(Lang::Kor)),
@@ -157,7 +164,12 @@ pub fn office_from_text(text: &str) -> Option<&'static str> {
         if !boundary {
             continue;
         }
-        for (office, _) in OFFICES {
+        // Not the offices whose codes are common words in capitals (`FILED IN 1998`,
+        // `AT 25 °C`, `CA 94043`): their file names name them.
+        for (office, _) in OFFICES
+            .iter()
+            .filter(|(o, _)| !["AU", "IN", "SG", "AT", "CH", "CA"].contains(o))
+        {
             let n = office.len();
             if i + n >= chars.len() || chars[i..i + n].iter().copied().ne(office.chars()) {
                 continue;
@@ -468,6 +480,10 @@ mod tests {
         );
         assert_eq!(office_from_text("FR 3 147 484 - A1"), Some("FR"));
         assert_eq!(office_from_text("WORD 12 and EPOCH 3"), None);
+        assert_eq!(office_from_text("FILED IN 1998 US 4,003,850"), Some("US"));
+        assert_eq!(office_from_filename("AT_521334_B1.pdf"), Some("AT"));
+        assert_eq!(office_language("AT"), Some(Lang::Deu));
+        assert_eq!(office_language("CH"), None);
     }
 
     #[test]

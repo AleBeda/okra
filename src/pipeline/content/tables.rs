@@ -962,6 +962,50 @@ fn caption(l: &Line) -> bool {
         })
 }
 
+/// A line saying a table goes on from the page before: `(continued)`, `(Fortsetzung)`,
+/// `(suite)`, alone on its line (EP 0 777 732 B1 p. 54).
+fn continued(l: &Line) -> bool {
+    let t = l.text().to_lowercase();
+    let t = t.trim().trim_matches(['(', ')', '.', ' ']);
+    ["continued", "cont'd", "fortsetzung", "suite"].contains(&t)
+}
+
+/// Whether a block's text runs down or up the page (a sideways table on a born-digital
+/// page): in most lines of two words or more, the words lie one under the other, not side by
+/// side.
+fn sideways(lines: &[Line]) -> bool {
+    let multi: Vec<&Line> = lines.iter().filter(|l| l.words.len() >= 2).collect();
+    let down = multi
+        .iter()
+        .filter(|l| {
+            let xs = l.words.iter().map(|w| w.x0);
+            let spread = xs.clone().fold(f32::MIN, f32::max) - xs.fold(f32::MAX, f32::min);
+            let ys = l.words.iter().map(|w| w.y0);
+            let run = ys.clone().fold(f32::MIN, f32::max) - ys.fold(f32::MAX, f32::min);
+            spread < 0.5 * (l.words[0].x1 - l.words[0].x0) && run > spread
+        })
+        .count();
+    !multi.is_empty() && 2 * down > multi.len()
+}
+
+/// A line of turned text in reading coordinates: read upwards (EP's landscape tables), the
+/// page's y downwards is the line's x backwards, the page's x its y.
+fn turn_line(l: &Line) -> Line {
+    let mut words: Vec<Word> = l
+        .words
+        .iter()
+        .map(|w| Word {
+            x0: -w.y1,
+            x1: -w.y0,
+            y0: w.x0,
+            y1: w.x1,
+            ..w.clone()
+        })
+        .collect();
+    words.sort_by(|a, b| a.x0.total_cmp(&b.x0));
+    Line { words }
+}
+
 /// Tables without any rules (PLAN 15 (b)), columns aligned by white space only: a layout
 /// block that starts with a table caption (`Table III`), then title lines in one piece
 /// (`Segmentation Scheme for Alpha Interferon`, kept as text), then rows whose words fall
@@ -974,16 +1018,58 @@ fn caption(l: &Line) -> bool {
 /// skipped.
 pub fn detect_unruled(blocks: &[&[Line]], taken: &[Table]) -> Vec<Table> {
     let mut out = Vec::new();
-    for lines in blocks {
-        let Some(first) = lines.first() else {
+    for (bi, block) in blocks.iter().enumerate() {
+        let Some(first) = block.first() else {
             continue;
         };
-        if !caption(first) {
+        if !caption(first) && !continued(first) {
             continue;
         }
+        // A sideways table (a born-digital page set in landscape, EP 0 777 732 B1 Table 3):
+        // its words turned into reading order for the columns; the box stays the page's.
+        let turned = sideways(block);
+        let turn = |l: &Line| if turned { turn_line(l) } else { l.clone() };
+        let mut orig: Vec<&Line> = block.iter().collect();
+        let mut lines: Vec<Line> = block.iter().map(turn).collect();
         let all: Vec<&Word> = lines.iter().flat_map(|l| &l.words).collect();
         let gap = gap_of(&all);
         let split = |l: &Line| x_groups(&l.words.iter().collect::<Vec<_>>(), gap).len() >= 2;
+        // Rows the layout put in blocks of their own (a sideways table's, each with a wrapped
+        // cell): the following blocks while their first line falls into columns.
+        // Its parts in the table's columns so far: each over one column, none past the
+        // table's right side (a paragraph after the table, `[0145]  Brackets indicate …`,
+        // splits at its number but runs on across the page; the left side may hold row
+        // names under an empty corner: `< 10 g` under `control (n = 41)  GTG (n = 93)`).
+        let fits = |lines: &[Line], l: &Line| {
+            let lead = 1 + lines[1..].iter().take_while(|l| !split(l)).count();
+            let ws: Vec<&Word> = lines[lead.min(lines.len())..]
+                .iter()
+                .flat_map(|l| &l.words)
+                .collect();
+            let cols = x_groups(&ws, gap);
+            let Some(right) = cols.last() else {
+                return true;
+            };
+            x_groups(&l.words.iter().collect::<Vec<_>>(), gap)
+                .iter()
+                .all(|g| {
+                    g.1 <= right.1 + 2.0 * gap
+                        && cols.iter().filter(|c| g.0 < c.1 && g.1 > c.0).count() <= 1
+                })
+        };
+        let mut joined = 0;
+        for next in &blocks[bi + 1..] {
+            if next
+                .first()
+                .is_none_or(|l| caption(l) || !split(&turn(l)) || !fits(&lines, &turn(l)))
+            {
+                break;
+            }
+            orig.extend(next.iter());
+            lines.extend(next.iter().map(turn));
+            joined += 1;
+        }
+        let lines = &lines[..];
         // The caption, and the title lines under it in one piece.
         let lead = 1 + lines[1..].iter().take_while(|l| !split(l)).count();
         let body = &lines[lead..];
@@ -993,7 +1079,12 @@ pub fn detect_unruled(blocks: &[&[Line]], taken: &[Table]) -> Vec<Table> {
             continue;
         }
         let multi = body.iter().filter(|l| split(l)).count();
-        if body.len() < 2 || multi < 2 || 5 * multi < 3 * body.len() {
+        // The other lines short (a cell wrapped: `40` under `39`), or few: not prose.
+        let short = body
+            .iter()
+            .filter(|l| !split(l))
+            .all(|l| l.words.len() <= 3);
+        if body.len() < 2 || multi < 2 || (5 * multi < 3 * body.len() && !short) {
             continue;
         }
         let words: Vec<&Word> = body.iter().flat_map(|l| &l.words).collect();
@@ -1059,13 +1150,43 @@ pub fn detect_unruled(blocks: &[&[Line]], taken: &[Table]) -> Vec<Table> {
             let n = l.words.len().max(1) as f32;
             l.words.iter().map(|w| (w.y0 + w.y1) / 2.0).sum::<f32>() / n
         };
-        let x0 = words.iter().map(|w| w.x0).fold(f32::MAX, f32::min);
-        let x1 = words.iter().map(|w| w.x1).fold(f32::MIN, f32::max);
-        let (y0, y1) = (mid(&body[0]) - 1.0, mid(&body[body.len() - 1]) + 1.0);
-        let bbox = [x0 - 1.0, y0, x1 + 1.0, y1];
+        // A `(continued)` line goes into the box, out of the text: the table then joins the
+        // one it continues (the text writer joins tables only across nothing but a page break).
+        let from = if continued(first) { 0 } else { lead };
+        let page_words: Vec<&Word> = orig[from..].iter().flat_map(|l| &l.words).collect();
+        let x0 = page_words.iter().map(|w| w.x0).fold(f32::MAX, f32::min);
+        let x1 = page_words.iter().map(|w| w.x1).fold(f32::MIN, f32::max);
+        let bbox = if turned {
+            // Turned, the rows run across the page: the box is the rows' words.
+            let y0 = page_words.iter().map(|w| w.y0).fold(f32::MAX, f32::min);
+            let y1 = page_words.iter().map(|w| w.y1).fold(f32::MIN, f32::max);
+            [x0 - 1.0, y0 - 1.0, x1 + 1.0, y1 + 1.0]
+        } else {
+            // A quarter of a line's height of slack: a skewed scan's first word sits lower
+            // than the line's middle, and its line stayed in the text too (US 4,041,467).
+            let slack = 0.25 * gap / 0.8;
+            let (y0, y1) = (mid(orig[from]) - slack, mid(orig[orig.len() - 1]) + slack);
+            [x0 - 1.0, y0, x1 + 1.0, y1]
+        };
         if taken.iter().any(|t| {
             t.bbox[0] < bbox[2] && t.bbox[2] > bbox[0] && t.bbox[1] < bbox[3] && t.bbox[3] > bbox[1]
         }) {
+            continue;
+        }
+        // No line of another block inside the box: the table would take it out of the text
+        // and put it in no cell (WO 96/05309, a scanned table set sideways: `D7S2185` and
+        // its primers lost).
+        let inside = |l: &Line| {
+            l.words.first().is_some_and(|w| {
+                let (cx, cy) = ((w.x0 + w.x1) / 2.0, (w.y0 + w.y1) / 2.0);
+                cx >= bbox[0] && cx <= bbox[2] && cy >= bbox[1] && cy <= bbox[3]
+            })
+        };
+        if blocks
+            .iter()
+            .enumerate()
+            .any(|(k, b)| (k < bi || k > bi + joined) && b.iter().any(inside))
+        {
             continue;
         }
         let spans = rows.iter().map(|r| vec![1; r.len()]).collect();
@@ -1490,5 +1611,90 @@ mod tests {
                 vec!["Sorbitol".into(), "balance".into()],
             ]
         );
+    }
+
+    #[test]
+    fn sideways_table_across_blocks() {
+        // A landscape table on a portrait page: each line at one x, read upwards (y falls);
+        // each row a block of its own, the second SEQ ID wrapped under the first.
+        let up = |t: &str, x: f32, y: f32| Word {
+            text: t.into(),
+            x0: x,
+            y0: y - 10.0 * t.chars().count() as f32,
+            x1: x + 20.0,
+            y1: y,
+            style: Default::default(),
+        };
+        let vline = |ws: &[(&str, f32)], x: f32| Line {
+            words: ws.iter().map(|&(t, y)| up(t, x, y)).collect(),
+        };
+        let b0 = [
+            vline(&[("Table", 2000.0), ("3", 1930.0)], 0.0),
+            vline(&[("Name", 3000.0), ("Size", 2000.0), ("SEQ", 1000.0)], 40.0),
+            vline(
+                &[("sWSS1734", 3000.0), ("72", 2000.0), ("39", 1000.0)],
+                80.0,
+            ),
+            vline(&[("40", 1000.0)], 105.0),
+        ];
+        let b1 = [
+            vline(
+                &[("sWSS494", 3000.0), ("112", 2000.0), ("41", 1000.0)],
+                160.0,
+            ),
+            vline(&[("42", 1000.0)], 185.0),
+        ];
+        let t = detect_unruled(&[&b0[..], &b1[..]], &[]);
+        assert_eq!(t.len(), 1);
+        assert_eq!(
+            t[0].rows,
+            vec![
+                vec!["Name".to_string(), "Size".into(), "SEQ".into()],
+                vec!["sWSS1734".into(), "72".into(), "39 40".into()],
+                vec!["sWSS494".into(), "112".into(), "41 42".into()],
+            ]
+        );
+        assert!(!holds(&t[0], &b0[0]) && holds(&t[0], &b1[0]));
+        // On the next page, under `(continued)`: a table, the line inside its box.
+        let b2 = [
+            line(&[("(continued)", 250.0)], 0.0),
+            line(&[("Name", 0.0), ("Size", 200.0)], 30.0),
+            line(&[("sWSS1174", 0.0), ("144", 200.0)], 60.0),
+        ];
+        let t = detect_unruled(&[&b2[..]], &[]);
+        assert_eq!(t.len(), 1);
+        assert!(holds(&t[0], &b2[0]));
+    }
+
+    #[test]
+    fn following_blocks_join_only_in_the_columns() {
+        // The header alone under the caption, an empty corner; the rows a block of their
+        // own, their names left of every header cell: they join.
+        let head = [
+            line(&[("Table", 200.0), ("2", 260.0)], 0.0),
+            line(&[("control", 200.0), ("GTG", 400.0)], 30.0),
+        ];
+        let rows = [
+            line(&[("<10g", 0.0), ("41", 200.0), ("4", 400.0)], 60.0),
+            line(&[(">20g", 0.0), ("0", 200.0), ("74", 400.0)], 90.0),
+        ];
+        let t = detect_unruled(&[&head[..], &rows[..]], &[]);
+        assert_eq!(t.len(), 1);
+        assert_eq!(t[0].rows.len(), 3);
+        // A paragraph after a table: split at its number, but running on past the table's
+        // right side. It stays text and the table keeps its columns.
+        let table = [
+            line(&[("Table", 0.0), ("IV", 60.0)], 0.0),
+            line(&[("1.", 0.0), ("TGTGATCTG", 200.0)], 30.0),
+            line(&[("2.", 0.0), ("GGCACAAAT", 200.0)], 60.0),
+        ];
+        let prose: Vec<(&str, f32)> = std::iter::once(("[0145]", 0.0))
+            .chain((0..8).map(|i| ("Brackets", 100.0 + 85.0 * i as f32)))
+            .collect();
+        let para = [line(&prose, 90.0)];
+        let t = detect_unruled(&[&table[..], &para[..]], &[]);
+        assert_eq!(t.len(), 1);
+        assert_eq!(t[0].rows.len(), 2);
+        assert!(!holds(&t[0], &para[0]));
     }
 }

@@ -123,6 +123,12 @@ pub struct Plan {
     /// Born-digital NPL pages with a figure caption also rendered and OCR'd to find charts
     /// drawn as images (ADR-0147); the caller sets it.
     pub npl_figure_charts: bool,
+    /// Struck and inserted text written as CriticMarkup (`{--…--}`, `{++…++}`), not `~~…~~`
+    /// and `<ins>…</ins>` (ADR-0139); the caller sets it.
+    pub critic_markup: bool,
+    /// A marked-up document (`kind::marked_up`): struck and underlined words are looked for
+    /// on its scanned pages (PLAN phase 16).
+    pub marked_up: bool,
 }
 
 /// A scan with a text overlay (ADR-0037, ADR-0040). Its own text is redrawn as images and
@@ -184,6 +190,7 @@ pub fn plan(
         None => None,
     };
     let (kind, kind_evidence) = kind::decide(filename, page1.as_deref());
+    let marked_up = kind::marked_up(filename, page1.as_deref());
     // US documents on US Letter, the others on A4 (ADR-0059).
     let us = lang::office_from_filename(filename) == Some("US")
         || page1.as_deref().and_then(lang::office_from_text) == Some("US");
@@ -201,6 +208,8 @@ pub fn plan(
         preset: Preset::Fast,
         reorder_pdf: false,
         npl_figure_charts: false,
+        critic_markup: false,
+        marked_up,
     })
 }
 
@@ -245,6 +254,7 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         return Ok(if glyphs.iter().any(|g| !g.c.is_whitespace()) {
             let text = digital::page_text_oriented(&glyphs, w, h);
             let mut layout = layout::analyze(&text);
+            layout::drawn_out_of_order(&mut layout.body, h as f32);
             layout.evidence.form = page_form(&text);
             if !plan.kind.patent() {
                 layout.drawing = None;
@@ -360,8 +370,10 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         .then(|| deskew::normalize(&image, plan.sheet))
         .flatten();
     let image = normalized.clone().unwrap_or(image);
-    // Dithered scans: close the pinholes in the strokes before OCR (ADR-0038).
-    let dithered = dither::is_dithered(&image);
+    // Dithered scans: close the pinholes in the strokes before OCR (ADR-0038). Not in a
+    // marked-up document: the Register's annotated copies are printed grey and pass the test,
+    // and thickening merged their letters (`according` → `awordmg`; ADR-0151).
+    let dithered = dither::is_dithered(&image) && !plan.marked_up;
     let image = if dithered {
         dither::thicken(&image)
     } else {
@@ -378,7 +390,16 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         lang::page_language(plan.language.lang, index + 1, osd.map(|o| (o.0, o.1)))
     };
     let mut image = image;
-    let mut text = engines.recognize(lang, &image, DPI)?;
+    // A marked-up document: its strike-throughs and underlines found, and erased in the copy
+    // OCR reads (PLAN phase 16); the PDF shows the scan as it is.
+    let marked = plan
+        .marked_up
+        .then(|| content::redline::rules(&image))
+        .filter(|r| !r.is_empty());
+    let mut text = match &marked {
+        Some(rules) => engines.recognize(lang, &content::redline::erased(&image, rules), DPI)?,
+        None => engines.recognize(lang, &image, DPI)?,
+    };
     // A Latin-script scan Tesseract read with low confidence (dust, noise, low resolution)
     // is read again by PaddleOCR in the accurate preset; the more plausible reading is kept
     // (`ocr::reread`). Its failure keeps Tesseract's reading.
@@ -406,7 +427,65 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         }
         reread = Some(keep);
     }
+    // Lines Tesseract read with low confidence on a page that otherwise reads well (a scratch
+    // or blotch over a few lines), in the accurate preset: each read again on its own by
+    // PaddleOCR's line recogniser, kept where clearly more plausible (`reread::better_line`).
+    // `OKRA_NO_LINE_REREAD`: off, for measuring it (scripts/degrade.sh, local damage).
+    if plan.preset == Preset::Accurate
+        && lang.is_latin()
+        && reread != Some(true)
+        && !form
+        && std::env::var_os("OKRA_NO_LINE_REREAD").is_none()
+    {
+        let weak = ocr::reread::weak_lines(&text);
+        if !weak.is_empty() {
+            let (w, h) = image.dimensions();
+            let crops: Vec<image::GrayImage> = weak
+                .iter()
+                .map(|&(pi, li)| {
+                    let l = &text.paragraphs[pi].lines[li];
+                    let x0 = l.words.iter().map(|w| w.x0).fold(f32::MAX, f32::min);
+                    let x1 = l.words.iter().map(|w| w.x1).fold(f32::MIN, f32::max);
+                    let y0 = l.words.iter().map(|w| w.y0).fold(f32::MAX, f32::min);
+                    let y1 = l.words.iter().map(|w| w.y1).fold(f32::MIN, f32::max);
+                    let m = 0.15 * (y1 - y0);
+                    let (cx0, cy0) = ((x0 - m).max(0.0) as u32, (y0 - m).max(0.0) as u32);
+                    let cx1 = ((x1 + m) as u32).min(w.saturating_sub(1)).max(cx0 + 1);
+                    let cy1 = ((y1 + m) as u32).min(h.saturating_sub(1)).max(cy0 + 1);
+                    image::imageops::crop_imm(&image, cx0, cy0, cx1 - cx0, cy1 - cy0).to_image()
+                })
+                .collect();
+            if let Ok(reads) = engines.read_lines(&crops, true) {
+                for (&(pi, li), read) in weak.iter().zip(&reads) {
+                    if let Some(better) =
+                        ocr::reread::better_line(&text.paragraphs[pi].lines[li], read)
+                    {
+                        text.paragraphs[pi].lines[li] = better;
+                    }
+                }
+            }
+        }
+    }
     fixups::ocr(&mut text);
+    // A marked-up document: each word struck through, underlined or plain (PLAN phase 16).
+    if let Some(rules) = &marked {
+        let words: Vec<&ocr::Word> = text
+            .paragraphs
+            .iter()
+            .flat_map(|p| &p.lines)
+            .flat_map(|l| &l.words)
+            .collect();
+        let marks = content::redline::marks(rules, &words);
+        for (w, m) in text
+            .paragraphs
+            .iter_mut()
+            .flat_map(|p| &mut p.lines)
+            .flat_map(|l| &mut l.words)
+            .zip(marks)
+        {
+            w.style.mark = m;
+        }
+    }
     // A landscape drawing sheet (ADR-0020): a page without body text whose script
     // detection finds sideways text, or can't tell (little text), is read turned 90° each
     // way; a turn that reads clearly more words wins, and the output page gets that
@@ -1806,6 +1885,7 @@ pub fn assemble(
     let opts = txt::Options {
         mermaid: plan.mermaid,
         kind: plan.kind,
+        critic_markup: plan.critic_markup,
     };
     let text = txt::render(&contents, &source, &opts);
     if let Some(path) = output_txt {
@@ -1943,7 +2023,10 @@ pub fn detect_language(
             Some(lang::Script::Latin) => plain(&engines.recognize(Lang::Eng, &image, DPI)?),
             // Traditional or simplified: the full Chinese model reads both.
             Some(lang::Script::Han) => plain(&engines.recognize(Lang::ChiTra, &image, DPI)?),
-            _ => String::new(),
+            Some(lang::Script::Hangul | lang::Script::Japanese) => String::new(),
+            // Unsure of the script (OSD's `Other`, or no answer): read as Latin, and the
+            // statistics decide or don't (CH 709 536 B1, French, had defaulted to English).
+            _ => plain(&engines.recognize(Lang::Eng, &image, DPI)?),
         };
     }
     inp.sample = Some(&sample);

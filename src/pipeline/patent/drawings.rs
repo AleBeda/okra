@@ -91,7 +91,41 @@ pub fn text_like(lines: &[Line]) -> bool {
     // Starts within two line heights of the median start.
     let column = xs.iter().filter(|&&x| (x - median).abs() <= 2.0).count();
     let list = listed >= 8 && 2 * listed >= texts.len() && 10 * column >= 7 * listed;
-    table || heading || list || line_numbered(lines)
+    table || heading || list || line_numbered(lines) || sequence_listing(lines)
+}
+
+/// A page of a sequence listing (ST.25/ST.26): amino acids in three-letter codes (`Ser Thr
+/// Lys Pro`, numbered every five), nucleotide runs (`acgtacgtac`) or the listing's tags
+/// (`<210>`, `<400>`). Its position numbers passed for reference numerals (EP 3 242 684 B1:
+/// 50 pages of antibody sequences read as drawing sheets).
+fn sequence_listing(lines: &[Line]) -> bool {
+    const AMINO: [&str; 20] = [
+        "ala", "arg", "asn", "asp", "cys", "gln", "glu", "gly", "his", "ile", "leu", "lys", "met",
+        "phe", "pro", "ser", "thr", "trp", "tyr", "val",
+    ];
+    let words: Vec<&str> = lines
+        .iter()
+        .flat_map(|l| l.words.iter().map(|w| w.text.as_str()))
+        .collect();
+    let amino = words
+        .iter()
+        .filter(|w| AMINO.contains(&w.to_lowercase().as_str()))
+        .count();
+    let bases = words
+        .iter()
+        .filter(|w| w.len() >= 10 && w.chars().all(|c| "acgtunACGTUN".contains(c)))
+        .count();
+    let tags = words
+        .iter()
+        .filter(|w| {
+            let t = w.trim_start_matches('\\');
+            t.len() == 5
+                && t.starts_with('<')
+                && t.ends_with('>')
+                && t[1..4].chars().all(|c| c.is_ascii_digit())
+        })
+        .count();
+    (amino >= 20 && 10 * amino >= 3 * words.len()) || bases >= 5 || tags >= 3
 }
 
 /// The line numbers of an EP description page in its margin (`5`, `10`, `15` … `55`, each
@@ -890,6 +924,21 @@ mod tests {
                 style: Default::default(),
             }],
         }
+    }
+
+    #[test]
+    fn sequence_listings_are_no_drawing_sheets() {
+        let codes = ["Ser", "Thr", "Lys", "Pro", "Gly"];
+        let page: Vec<Line> = (0..30)
+            .map(|k| {
+                lone(
+                    codes[k % 5],
+                    100.0 + 60.0 * (k % 6) as f32,
+                    100.0 * (k / 6) as f32,
+                )
+            })
+            .collect();
+        assert!(text_like(&page) && sheet(&page).is_none());
     }
 
     #[test]

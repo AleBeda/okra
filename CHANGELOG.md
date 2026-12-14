@@ -4,10 +4,23 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 ### Added
+- Marked-up documents (annotated amendments, `…-HWA-` documents of the EP Register): struck text is written as `~~deleted~~`, underlined text as `<ins>inserted</ins>`, on scanned pages; the lines are removed before OCR, so struck words are read too. `--critic-markup` (or `critic_markup` in the settings file) writes `{--…--}` and `{++…++}` instead.
+- With `--preset accurate`, lines read with low confidence on an otherwise good page (a scratch or blotch over a few lines) are read again on their own.
+- Sideways tables without rules, and tables continued under `(continued)`, are written as tables; words hyphenated at a line end inside a table cell are joined.
+- Austrian, Australian, Indian, Singaporean, Swiss and Canadian publications: their language from the office in the file name (Swiss and Canadian: from the text).
 - Tables without any rules, columns aligned by white space only, under a table caption (`Table III`): written as tables (PLAN 15 (b)).
 - `--npl-figure-charts` (and `npl_figure_charts` in the settings file): with Mermaid on, also read by OCR the figures that are pictures in born-digital papers, books and datasheets, to find charts there. Not in the settings screen; every settings-file entry is now listed in the manual's appendix.
 
 ### Fixed
+- Papers, books and manuals named without an XP number were often not recognised as literature (patent rules ran on them).
+- A scanned page whose script could not be told was read as English without looking at its text (Swiss publications in German or French).
+- Claims were missed when OCR damaged their numbers or heading (`CLAIMS,.`, a stray mark before `1.`, claim 1's number lost, old French `1°`, a Chinese number run into its text, a heading run into a single claim).
+- INID markers were missing where the code runs into Japanese, Chinese or Korean text (`(19)日本国特許庁`).
+- Pages of a sequence listing were taken for drawing sheets.
+- The EP Register's annotated copies (printed grey) were thickened before OCR as if dithered, which merged their letters; and a file named only `…annotated` (a reader's notes) was taken for a marked-up amendment.
+- A running head ending in its page number was kept in the text when the page before ended mid-sentence (`… like empathy and`).
+- A line could appear both in a table without rules and in the text after it; lines a table did not read no longer disappear into it.
+- On born-digital pages and scans with a text layer, a block the PDF draws late (the end of a table at the top of a page, a continued table's header, the office's name on an EP front page) was written after the text below it.
 - Boxed tables whose rows have no rules between them (a list of components beside their amounts) were read as one row: one row per line now.
 - A table continued over many pages was joined only every other page.
 - EP description pages whose table or sequence listing is an image were taken for drawing sheets (their margin line numbers counted as reference numerals); on such pages the margin numbers no longer stay in the text.

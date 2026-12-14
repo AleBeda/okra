@@ -81,6 +81,56 @@ pub fn claim_sets(texts: &[&str]) -> Vec<Vec<(usize, u32)>> {
             numbers[i] = Some(1);
         }
     }
+    // Old French claims numbered with the degree sign (`1° Sacoche …`, `2° Dispositif …`, FR
+    // 2 437 806 A2): only a run of them from 1 right after a claims heading (elsewhere `36°
+    // Y-cut` or `120°C` opens a paragraph of the description).
+    for h in 0..texts.len() {
+        if !is_heading(texts[h]) {
+            continue;
+        }
+        let mut k = 1u32;
+        for j in h + 1..texts.len() {
+            if numbers[j].is_some() || is_heading(texts[j]) {
+                break;
+            }
+            if texts[j].trim_start().starts_with(&format!("{k}° ")) {
+                numbers[j] = Some(k);
+                k += 1;
+            } else if k == 1 {
+                break;
+            }
+        }
+    }
+    // Claim 1 whose number OCR lost entirely (`4 rolling mill drive …` for `1. A rolling …`,
+    // GB 2 118 084 B; `人一种…`, CN 85201789 U): the first paragraph after a claims heading,
+    // unnumbered, of some length and referring to no claim, when the next numbered
+    // paragraph is claim 2.
+    for i in 1..texts.len() {
+        if numbers[i].is_none()
+            && is_heading(texts[i - 1])
+            && texts[i].chars().count() >= 40
+            && !refers_back(texts[i])
+            && numbers[i + 1..].iter().flatten().next() == Some(&2)
+        {
+            numbers[i] = Some(1);
+        }
+    }
+    // A claims heading run into a single claim without a number (`Patentanspriiche
+    // Elektromagnetischer Zwei-Achsen-Linearmotor, …`, CH 708 287 B1): claim 1, when the
+    // claim's text is long and no claim 1 follows.
+    for i in 0..texts.len() {
+        if numbers[i].is_none()
+            && starts_with_heading(texts[i])
+            && texts[i].split_whitespace().count() >= 20
+            && texts[i]
+                .split_whitespace()
+                .nth(1)
+                .is_some_and(|w| w.chars().next().is_some_and(char::is_uppercase))
+            && !numbers[i + 1..(i + 1 + HEADING_REACH).min(texts.len())].contains(&Some(1))
+        {
+            numbers[i] = Some(1);
+        }
+    }
     let mut sets = Vec::new();
     let mut i = 0;
     while i < texts.len() {
@@ -169,7 +219,8 @@ pub fn claim_sets(texts: &[&str]) -> Vec<Vec<(usize, u32)>> {
         }
         let headed = texts[i.saturating_sub(HEADING_REACH)..i]
             .iter()
-            .any(|t| is_heading(t));
+            .any(|t| is_heading(t))
+            || starts_with_heading(texts[i]);
         let refers = run.iter().any(|&(k, _)| {
             REFERENCES
                 .iter()
@@ -596,15 +647,38 @@ pub fn tree(deps: &[(u32, Vec<u32>)]) -> String {
 pub fn is_heading(text: &str) -> bool {
     let t = text
         .trim()
-        .trim_end_matches([':', '：', '.'])
+        .trim_end_matches([':', '：', '.', ','])
         .trim()
         .to_lowercase();
-    HEADINGS.contains(&t.as_str())
+    if HEADINGS.contains(&t.as_str()) {
+        return true;
+    }
+    // A one-word heading with OCR noise after it on its line (`Patentansprüche mE m wm 0 08 a`,
+    // DE 19 52 862 A1): a few tokens of three characters at most.
+    let mut words = t.split_whitespace();
+    let first = words
+        .next()
+        .unwrap_or("")
+        .trim_end_matches([':', '：', '.', ',']);
+    let rest: Vec<&str> = words.collect();
+    // Not `Claim 1` (a reply's heading for a claim it quotes).
+    HEADINGS.contains(&first)
+        && first != "claim"
+        && !rest.is_empty()
+        && rest.len() <= 8
+        && rest.iter().all(|w| w.chars().count() <= 3)
+        && rest.iter().any(|w| w.chars().any(char::is_alphabetic))
 }
 
 /// The claim number a paragraph starts with: `1.`, `1 .`, `1)`, `Claim 1`, `1.一种`,
 /// `【請求項１】`, `청구항 1`; full-width digits folded.
 pub fn leading_number(text: &str) -> Option<u32> {
+    // A stray mark OCR put before the number (`{ 1. Verfahren`, DE 19 52 862 A1).
+    let text = text.trim_start();
+    let text = match text.strip_prefix(['{', '|']) {
+        Some(r) if r.trim_start().starts_with(|c: char| c.is_ascii_digit()) => r,
+        _ => text,
+    };
     let t: String = text
         .trim_start()
         .chars()
@@ -680,6 +754,14 @@ pub fn leading_number(text: &str) -> Option<u32> {
         let next = after.trim_start().chars().next()?;
         return crate::pipeline::layout::digital::cjk(next).then_some(n);
     }
+    // `2按权利要求1`: a Chinese claim's number run into its text, the full stop lost (CN
+    // 85201789 U), when it refers back to a claim.
+    if let Some(next) = rest.chars().next()
+        && crate::pipeline::layout::digital::cjk(next)
+        && rest.contains("权利要求")
+    {
+        return Some(n);
+    }
     let rest = rest.strip_prefix(['.', ')'])?;
     // Something must follow: a word (`1. A method`) or CJK text (`1.一种`); a stray
     // underscore OCR put before it doesn't count (`21. _Herstellungsverfahren`).
@@ -709,6 +791,54 @@ fn comma_number(text: &str) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_and_damaged_claim_numbers() {
+        // GB 2 118 084 B: the heading with a comma, claim 1's number lost (`1. A` read `4`).
+        let gb = [
+            "CLAIMS,.",
+            "4 rolling mill drive system, suitable for use on a mill comprising at least one stand",
+            "2. A rolling mill drive system according to claim 1, in which …",
+        ];
+        assert_eq!(claim_starts(&gb), [None, Some(1), Some(2)]);
+        // FR 2 437 806 A2: claims numbered with the degree sign.
+        let fr = [
+            "REVENDICATIONS",
+            "1° Sacoche d'épaule, en particulier sacoche-photo",
+            "2° Dispositif suivant la revendication 1",
+        ];
+        assert_eq!(claim_starts(&fr), [None, Some(1), Some(2)]);
+        // DE 19 52 862 A1: noise after the heading, a stray brace before claim 1.
+        let de = [
+            "Patentansprüche mE m wm 0 08 a",
+            "{ 1. Verfahren zum Herstellen einer Preßverbindung",
+            "2. Verfahren nach Anspruch 1, dadurch gekennzeichnet",
+        ];
+        assert_eq!(claim_starts(&de), [None, Some(1), Some(2)]);
+        // CN 85201789 U: claim 1's number misread, claim 2's run into its text.
+        let cn = [
+            "权利要求书",
+            "人一种螺环行星式减速机构，其输入轴上有环回端杆，行星架以流动轴承支承于机体之上并带动输出轴",
+            "2按权利要求1所说的机构，其特征在于",
+        ];
+        assert_eq!(claim_starts(&cn), [None, Some(1), Some(2)]);
+        // CH 708 287 B1: the heading run into the single, unnumbered claim.
+        let ch = format!(
+            "Patentanspriiche Elektromagnetischer Zwei-Achsen-Linearmotor, {}",
+            "mit einer Magnetstrecke ".repeat(8)
+        );
+        assert_eq!(claim_starts(&[ch.as_str()]), [Some(1)]);
+        // A heading line followed by real words is no heading, nor `Claim 1`; degree signs
+        // outside a claims section are no claim numbers.
+        assert!(!is_heading("Claims of the earlier application were"));
+        assert!(!is_heading("Claim 1"));
+        let desc = [
+            "[0018] Avantageusement, le matériau",
+            "36° Y-cut LiTaO et 163° Y-cut",
+            "2. Dispositif selon la revendication 1",
+        ];
+        assert_eq!(claim_starts(&desc)[1], None);
+    }
 
     #[test]
     fn claim_one_misread_after_a_heading() {

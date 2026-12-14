@@ -15,8 +15,8 @@ refresh the figures with each minor release (`scripts/release_data.sh`).
   running text.
 - **Tables without any rule** (columns aligned by white space only, PLAN 15 (b)): only under
   a table caption (#26).
-- **Not covered yet:** uncaptioned tables without rules, cells spanning rows, sideways tables,
-  tables in drawings (PLAN 15 (c)).
+- **Not covered yet:** uncaptioned tables without rules, cells spanning rows, scanned sideways
+  tables, tables in drawings (PLAN 15 (c)).
 - **Measured with:**
   - `scripts/table_eval.py` (`scripts/table_eval_all.sh` for all; `-v`: a line per table): the
     EPO's XML of a B publication holds its tables as markup; for each XML table, the okra table
@@ -69,14 +69,26 @@ refresh the figures with each minor release (`scripts/release_data.sh`).
 | 32 | #31 laying the page out as a text page | Its line-number removal also took a scanned table's first columns of small numbers (EP 0 416 833 B1 p. 13, 85 → 75 %) | Dropped |
 | 33 | #30 dropping a header repeated on the continued page | No cell gained; between a datasheet's register tables joined as one (`Bit \| Description` each, nothing between) the repeated header is the only mark where the next begins | Dropped |
 | 34 | #26 on any captioned block | A datasheet's list of tables (`Table 34: COMPLETION_WAIT Fields . . . 117`) read as a table | Dropped |
+| 35 | **Sideways tables without rules**: a captioned block whose lines run down the page (a born-digital landscape table) turned into reading coordinates for its columns, the box kept in the page's | EP 0 777 732 B1 Table 3 a table (its primers, images, empty) | Kept |
+| 36 | **Rows in blocks of their own** join the captioned table above while their first line falls into its columns; wrapped lines of three words or fewer (`40` under `39`) no longer veto a table | EP 0 777 732 B1 Table 3: every row; the document 26 → 43 % | Kept |
+| 37 | **`(continued)` opens a table** like a caption (`Fortsetzung`, `suite`), and goes into the table's box, out of the text, so the table joins the one it continues | EP 0 777 732 B1 Table 3 over two pages one table: 43 → 51 % | Kept |
+| 38 | **Blocks the PDF draws late** (born-digital pages and scans with a text layer): a block wholly above everything drawn before it, overlapping it in x, goes before it; a line in the top band too, one at the foot never | EP 3 242 684 B1 p. 42: the gene table's end joins its beginning, 81 → 96 %; continued tables' headers drawn after their rows put back above them: EP 89908987 73 → 82 %, EP 0 804 331 B1 88 → 95 %, EP 0 880 564 B1 62 → 70 %; EP front pages: the opposition notice after the fields, not before them | Kept |
+| 39 | **Words hyphenated inside cells** joined by the document's own counts (`clas- sification`), not before a conjunction (`pre- and post-treatment`) | Observed in a paper's table; no cell of the XML set affected | Kept |
+| 40 | **Sequence listings are no drawing sheets**: pages of amino-acid codes, nucleotide runs or the listing's tags | EP 3 242 684 B1: 50 pages of sequences no longer `[[drawing sheet …]]`; their grid comes out scattered (open) | Kept |
+| 41 | #36 with any block whose first line splits in two | Once #38 put a paragraph after EP 2 202 308 B1's Table IV (`[0145]  Brackets …`, split at its number), the paragraph joined the table and its columns went: 47 → 35 %. Now the block's parts must lie each over one column, none past the table's right side: 50 % | Replaced |
+| 42 | #41 with the table's left side as a bound too | Row names under an empty corner (`< 10 g` under `control (n = 41)  GTG (n = 93)`, EP 0 777 732 B1 Table 2) no longer joined: 51 → 49 % | Dropped |
+| 43 | #38 without top-band lines | The EPO's names on a front page parted: `European Patent Office` before the notice, `Europäisches Patentamt` after it (the top line counts as a running line) | Dropped |
+| 44 | **A table without rules gives way to lines it did not read**: no line of another block inside its box (else the line would leave the text and go into no cell) | WO 96/05309: a scanned table set sideways no longer swallows `D7S2185` and its primers; EP 2 202 308 B1 two cells fewer | Kept |
+| 45 | **A quarter line of slack** at the top and bottom of a table's box without rules | US 4,041,467's TABLE 1: its last line (`CD/REQF = NARMF :`) was in the table and in the text (a skewed scan's first word below the line's middle) | Kept |
+| 46 | **No hyphen dropped inside an address** (`www.brenda- enzymes.org`) when joining words in cells (#39) | WO 2025/049645's enzyme table keeps `brenda-enzymes.org` | Kept |
 
 ## Where it stands
 
-- **EPO XML, eleven publications (cells exactly right, 2026-12-13):** 76.3 % of 7,873 (60.7 %
-  before #26–#31). EP 0 416 833 B1 100 %, EP 0 804 331 B1 88 %, EP 2 423 290 B1 87 %, EP 3 242
-  684 B1 81 %, EP 0 942 928 B2 80 %, EP 89908987 73 %, EP 0 609 533 B1 70 %, EP 0 880 564 B1
-  62 %, EP 0 893 409 B1 56 %, EP 2 202 308 B1 41 %, EP 0 777 732 B1 26 % (sideways tables, primers
-  as images).
+- **EPO XML, eleven publications (cells exactly right):** 2026-12-14 87.0 % of 7,873 after
+  #35–#46 (78.8 % after #35–#37); 2026-12-13 76.3 % (60.7 % before #26–#31). EP 0 416 833 B1
+  100 %, EP 3 242 684 B1 96 %, EP 0 804 331 B1 95 %, EP 2 423 290 B1 87 %, EP 89908987 82 %,
+  EP 0 942 928 B2 80 %, EP 0 609 533 B1 70 %, EP 0 880 564 B1 70 %, EP 0 893 409 B1 56 %,
+  EP 0 777 732 B1 51 % (primers as images), EP 2 202 308 B1 50 %.
 - **The first two (2026-12-13, before #26):** EP 90309597 85 %, EP 89908987 73 %. The
   second's misses were thought to be OCR slips in long compound names (PLAN 15 item 7); counted
   cell by cell, nearly all were names read right but put in the wrong row (several entries per
@@ -86,9 +98,9 @@ refresh the figures with each minor release (`scripts/release_data.sh`).
   776 tables in 32 files (grids without a caption added files; definition tables once cut into
   pieces are one table each).
 - **Open:** tables without any rule and without a caption (EP 2 202 308 B1's Table I continued
-  under its title alone); multi-line headers of tables without rules; sideways tables (EP 0 777
-  732 B1 Table 3, EP 3 242 684 B1 pp. 33–34 read transposed); cells spanning rows; words hyphenated at a line end inside a
-  cell are not joined (`clas- sification`); columns closer than about a line's height merge (an
+  under its title alone); multi-line headers of tables without rules (`Wild-Type Amino` /
+  `Acid`); scanned sideways tables (EP 3 242 684 B1 pp. 33–34 read transposed); cells spanning
+  rows; sequence listings as a grid (#40: no longer drawing sheets, their columns scattered); columns closer than about a line's height merge (an
   ACL paper; US 12 116 349's capsule table, columns 25 and 100); two drawings still pass #18 (a paper's block diagram, a Japanese
   front-page drawing: frames of long labels on a page with some prose); tables in drawings.
 

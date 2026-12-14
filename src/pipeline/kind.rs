@@ -76,6 +76,65 @@ fn xp_name(name: &str) -> bool {
         .is_some_and(|rest| rest.trim_start().starts_with(|c: char| c.is_ascii_digit()))
 }
 
+/// An ISBN as a file name, as publishers name a book's chapters (`978-3-662-01110-2_17`,
+/// canonical `978 3 662 01110 2 17`): 978 or 979, then digits making 13 in all.
+fn isbn_name(name: &str) -> bool {
+    let mut parts = name.split(' ');
+    if !matches!(parts.next(), Some("978" | "979")) {
+        return false;
+    }
+    let mut digits = 3;
+    for p in parts {
+        if !p.chars().all(|c| c.is_ascii_digit()) || digits >= 13 {
+            break;
+        }
+        digits += p.len();
+    }
+    digits == 13
+}
+
+/// Whether a document is a marked-up version of claims or a description, struck and
+/// underlined (PLAN phase 16, ADR-0139): its file name says so (the Register's `HWA` types,
+/// `…-CLMS-HWA-Amended claims with annotations`; `annotations`, `marked-up`, `redline`,
+/// `tracked changes`) or page 1 does (`Amended claims with annotations`, `CLAIMS (Marked-up
+/// Copy)`, their German and French forms). Elsewhere an underline is emphasis or a heading.
+pub fn marked_up(filename: &str, page1: Option<&str>) -> bool {
+    let name = canonical_name(filename);
+    let words: Vec<&str> = name.split(' ').collect();
+    // `annotated` or `annotations` alone is a reader's notes (`US_12441865_B2_scanned_annotated`:
+    // the lines of its drawings erased); with the amended text named, the Register's copy.
+    let amended = [
+        "amended",
+        "amendment",
+        "amendments",
+        "claims",
+        "description",
+    ]
+    .iter()
+    .any(|w| words.contains(w));
+    let named = words.contains(&"hwa")
+        || (amended && (words.contains(&"annotations") || words.contains(&"annotated")))
+        || words.contains(&"redline")
+        || words.contains(&"redlined")
+        || name.contains("marked up")
+        || name.contains("tracked changes");
+    let said = page1.is_some_and(|t| {
+        let t = t.to_lowercase();
+        [
+            "with annotations",
+            "marked-up copy",
+            "marked up copy",
+            "(marked-up",
+            "mit anmerkungen",
+            "avec annotations",
+            "with amendments marked",
+        ]
+        .iter()
+        .any(|m| t.contains(m))
+    });
+    named || said
+}
+
 /// File-wrapper document types (the EPO Register's codes, in the file name) that hold patent
 /// text; any other type is an office or party document. Prefixes: `CLMS` covers
 /// `CLMSTRAN`, `CLMSABEX`, `CLMS-HWA`; `DESC` covers `DESCABEX`.
@@ -126,6 +185,19 @@ const NPL_WORDS: &[&str] = &[
     "journal",
     "conference",
     "university",
+    "universität",
+    "université",
+    "laboratory",
+    "laboratories",
+    "department",
+    "institute",
+    "this paper",
+    "this article",
+    "der artikel",
+    "zusammenfassung",
+    "résumé",
+    "memorandum",
+    "tutorial",
 ];
 
 /// The document's kind and why: the file name decides when it is an XP number or names a
@@ -179,10 +251,17 @@ pub fn decide(filename: &str, page1: Option<&str>) -> (Kind, String) {
     if let Some(office) = lang::office_from_filename(filename) {
         return (Kind::Patent, format!("file name names office {office}"));
     }
+    if isbn_name(filename) {
+        return (Kind::Npl, "file name is an ISBN".into());
+    }
     let Some(text) = page1 else {
         return (Kind::Unknown, "no page-1 text".into());
     };
-    let inid = INID.iter().filter(|c| text.contains(*c)).count();
+    // `(21)`, or `[21]` as old US front pages print them.
+    let inid = INID
+        .iter()
+        .filter(|c| text.contains(*c) || text.contains(&c.replace('(', "[").replace(')', "]")))
+        .count();
     let lower = text.to_lowercase();
     let npl = NPL_WORDS.iter().filter(|w| lower.contains(*w)).count();
     // Decisive on their own: the EPO's stamp, a DOI, an ISSN or ISBN.
@@ -226,6 +305,30 @@ mod tests {
         assert_eq!(decide("XP-002464573.pdf", None).0, Kind::Npl);
         assert_eq!(decide("EP3614251A1.pdf", None).0, Kind::Patent);
         assert_eq!(decide("scan.pdf", None).0, Kind::Unknown);
+        assert!(marked_up(
+            "17830981-2019-01-18-CLMS-HWA-Amended claims with annotations.pdf",
+            None
+        ));
+        assert!(marked_up(
+            "claims.pdf",
+            Some("CLAIMS (Marked-up Copy)\n1. A method")
+        ));
+        assert!(!marked_up(
+            "17830981-2019-01-18-CLMS-Claims.pdf",
+            Some("1. A method")
+        ));
+        // A reader's notes, not an amendment.
+        assert!(!marked_up("US_12441865_B2_scanned_annotated.pdf", None));
+        assert!(marked_up("amended description annotated.pdf", None));
+        assert_eq!(decide("978-3-662-01110-2_17.pdf", None).0, Kind::Npl);
+        assert_eq!(decide("978-3-662.pdf", None).0, Kind::Unknown);
+        // Literature words on an old US front page with bracketed INID codes: a patent.
+        let us = "[19] United States Patent [11] 4,003,850 [21] Appl. No. [22] Filed [54] ABSTRACT \
+                  University laboratory department";
+        assert_ne!(decide("scan.pdf", Some(us)).0, Kind::Npl);
+        let memo = "A Tutorial Introduction to the UNIX Text Editor Bell Laboratories ABSTRACT \
+                    This memorandum is a tutorial guide";
+        assert_eq!(decide("edtut.pdf", Some(memo)).0, Kind::Npl);
         assert_eq!(
             decide("17830981-2019-01-18-CLMS-Claims.pdf", None).0,
             Kind::Patent

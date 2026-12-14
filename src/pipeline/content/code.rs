@@ -230,6 +230,7 @@ mod tests {
                     size: 10.0,
                     bold: false,
                     mono,
+                    ..Default::default()
                 },
             });
             x += w + 10.0;

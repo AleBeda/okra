@@ -77,6 +77,10 @@ struct Cli {
     /// by OCR to find charts drawn as images (slow: seconds per figure; few charts).
     #[arg(long, help_heading = "Terminal UI options")]
     npl_figure_charts: bool,
+    /// Struck and inserted text of marked-up documents as CriticMarkup ({--…--}, {++…++})
+    /// instead of ~~…~~ and <ins>…</ins>.
+    #[arg(long, help_heading = "Terminal UI options")]
+    critic_markup: bool,
     /// Directory for the OCR'd PDF [default: the input file's folder]; relative paths are
     /// relative to each input file's folder (as for the next three).
     #[arg(long, value_name = "DIR", help_heading = "Terminal UI options")]
@@ -172,6 +176,10 @@ enum Command {
         /// pages by OCR to find charts drawn as images (slow; few charts).
         #[arg(long)]
         npl_figure_charts: bool,
+        /// Struck and inserted text of marked-up documents as CriticMarkup ({--…--},
+        /// {++…++}) instead of ~~…~~ and <ins>…</ins>.
+        #[arg(long)]
+        critic_markup: bool,
         /// Directory for the OCR'd PDF [default: the input file's folder]; relative paths are
         /// relative to each input file's folder (as for the next three).
         #[arg(long, value_name = "DIR")]
@@ -251,6 +259,10 @@ enum Command {
         /// pages by OCR to find charts drawn as images (slow; few charts).
         #[arg(long)]
         npl_figure_charts: bool,
+        /// Struck and inserted text of marked-up documents as CriticMarkup ({--…--},
+        /// {++…++}) instead of ~~…~~ and <ins>…</ins>.
+        #[arg(long)]
+        critic_markup: bool,
         /// Directory for the OCR'd PDF [default: the input file's folder]; relative paths are
         /// relative to each input file's folder (as for the next three).
         #[arg(long, value_name = "DIR")]
@@ -468,6 +480,9 @@ fn main() -> Result<()> {
             if cli.npl_figure_charts {
                 session.npl_figure_charts = true;
             }
+            if cli.critic_markup {
+                session.critic_markup = true;
+            }
             if let Some(l) = cli.log {
                 session.log = l;
             }
@@ -511,6 +526,7 @@ fn main() -> Result<()> {
             preset,
             reorder_pdf,
             npl_figure_charts,
+            critic_markup,
             pdf_dir,
             originals_dir,
             txt_dir,
@@ -539,6 +555,7 @@ fn main() -> Result<()> {
             let preset = preset.or(cli.preset).unwrap_or_default();
             let reorder_pdf = reorder_pdf || cli.reorder_pdf;
             let npl_figure_charts = npl_figure_charts || cli.npl_figure_charts;
+            let critic_markup = critic_markup || cli.critic_markup;
             let render = Render::start()?;
             match output {
                 Some(output) => {
@@ -561,6 +578,7 @@ fn main() -> Result<()> {
                         preset,
                         reorder_pdf,
                         npl_figure_charts,
+                        critic_markup,
                         (log, &outputs),
                         !no_progress,
                     )?
@@ -576,6 +594,7 @@ fn main() -> Result<()> {
                         preset,
                         reorder_pdf,
                         npl_figure_charts,
+                        critic_markup,
                         log,
                         dirs: outputs,
                     };
@@ -753,6 +772,7 @@ fn main() -> Result<()> {
             preset,
             reorder_pdf,
             npl_figure_charts,
+            critic_markup,
             pdf_dir,
             originals_dir,
             txt_dir,
@@ -780,6 +800,7 @@ fn main() -> Result<()> {
             let preset = preset.or(cli.preset).unwrap_or_default();
             let reorder_pdf = reorder_pdf || cli.reorder_pdf;
             let npl_figure_charts = npl_figure_charts || cli.npl_figure_charts;
+            let critic_markup = critic_markup || cli.critic_markup;
             let opts = job::Options {
                 language: lang_of(lang)?,
                 txt,
@@ -790,6 +811,7 @@ fn main() -> Result<()> {
                 preset,
                 reorder_pdf,
                 npl_figure_charts,
+                critic_markup,
                 log,
                 dirs: outputs,
             };
@@ -1136,6 +1158,7 @@ fn process_to(
     preset: pipeline::Preset,
     reorder_pdf: bool,
     npl_figure_charts: bool,
+    critic_markup: bool,
     log: (job::LogLevel, &job::Dirs),
     show_progress: bool,
 ) -> Result<()> {
@@ -1151,6 +1174,7 @@ fn process_to(
     plan.preset = preset;
     plan.reorder_pdf = reorder_pdf;
     plan.npl_figure_charts = npl_figure_charts;
+    plan.critic_markup = critic_markup;
     let planned = start.elapsed();
     let total = plan.info.pages();
     // Time per page, summed over the workers: in the OCR engines, and in all.

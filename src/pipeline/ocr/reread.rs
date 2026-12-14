@@ -11,6 +11,7 @@
 //! series; a perfect choice: 0.907). Pure functions.
 
 use super::PageText;
+use crate::pipeline::ocr::{Line, Word};
 
 /// Below this mean word confidence (0–100) a page is read again.
 pub const CONFIDENCE: f32 = 88.0;
@@ -121,6 +122,93 @@ pub fn plausibility(text: &PageText) -> f32 {
     }
 }
 
+/// A line's mean word confidence below this (weighted by characters) is read again on its own
+/// (the line-level re-read, `accurate`): a scratch or a blotch over a few lines of a page
+/// that otherwise reads well.
+pub const WEAK_LINE: f32 = 60.0;
+
+/// The lines of a page to read again on their own: three words or more, Tesseract's
+/// confidence known and below `WEAK_LINE`. (paragraph, line) indices.
+pub fn weak_lines(text: &PageText) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    for (pi, p) in text.paragraphs.iter().enumerate() {
+        for (li, l) in p.lines.iter().enumerate() {
+            if l.words.len() < 3 {
+                continue;
+            }
+            let (mut sum, mut n) = (0.0f32, 0usize);
+            for w in &l.words {
+                let Some(c) = w.style.conf else { continue };
+                let k = w.text.chars().count();
+                sum += c * k as f32;
+                n += k;
+            }
+            if n > 0 && sum / (n as f32) < WEAK_LINE {
+                out.push((pi, li));
+            }
+        }
+    }
+    out
+}
+
+/// The share of a line's characters in plausible tokens (0–1).
+pub fn line_plausibility(tokens: &[&str]) -> f32 {
+    let all: usize = tokens.iter().map(|t| t.chars().count()).sum();
+    let good: usize = tokens
+        .iter()
+        .filter(|t| plausible(t))
+        .map(|t| t.chars().count())
+        .sum();
+    if all == 0 {
+        0.0
+    } else {
+        good as f32 / all as f32
+    }
+}
+
+/// A line read again (`read`, a line recogniser's text for the line's box) in place of
+/// Tesseract's, when it is clearly more plausible (a tenth of its characters more in
+/// plausible tokens) and about as long (a recogniser that lost half the line is no better):
+/// its words spread over the line's width by their characters, so the PDF's text layer still
+/// lies over the scan.
+pub fn better_line(old: &Line, read: &str) -> Option<Line> {
+    let tokens: Vec<&str> = read.split_whitespace().collect();
+    let old_tokens: Vec<&str> = old.words.iter().map(|w| w.text.as_str()).collect();
+    let chars = |ts: &[&str]| ts.iter().map(|t| t.chars().count()).sum::<usize>();
+    let (n_new, n_old) = (chars(&tokens), chars(&old_tokens));
+    if tokens.is_empty() || 2 * n_new < n_old || n_new > 2 * n_old {
+        return None;
+    }
+    if line_plausibility(&tokens) < line_plausibility(&old_tokens) + 0.1 {
+        return None;
+    }
+    let (first, last) = (old.words.first()?, old.words.last()?);
+    let (x0, x1) = (first.x0, last.x1);
+    let y0 = old.words.iter().map(|w| w.y0).fold(f32::MAX, f32::min);
+    let y1 = old.words.iter().map(|w| w.y1).fold(f32::MIN, f32::max);
+    // Each word's share of the width: its characters, and one for the space after it.
+    let units = (n_new + tokens.len() - 1) as f32;
+    let step = (x1 - x0) / units;
+    let mut x = x0;
+    let words = tokens
+        .iter()
+        .map(|t| {
+            let w = t.chars().count() as f32 * step;
+            let word = Word {
+                text: t.to_string(),
+                x0: x,
+                y0,
+                x1: x + w,
+                y1,
+                style: Default::default(),
+            };
+            x += w + step;
+            word
+        })
+        .collect();
+    Some(Line { words })
+}
+
 /// Whether the second reading is kept: it has text and is at least as plausible.
 pub fn prefer_second(first: &PageText, second: &PageText) -> bool {
     let words = |t: &PageText| {
@@ -137,6 +225,52 @@ pub fn prefer_second(first: &PageText, second: &PageText) -> bool {
 mod tests {
     use super::*;
     use crate::pipeline::ocr::{Line, Paragraph, Word};
+
+    #[test]
+    fn weak_lines_read_again() {
+        let word = |t: &str, x: f32, conf: f32| Word {
+            text: t.into(),
+            x0: x,
+            y0: 0.0,
+            x1: x + 10.0 * t.len() as f32,
+            y1: 20.0,
+            style: crate::pipeline::ocr::Style {
+                conf: Some(conf),
+                ..Default::default()
+            },
+        };
+        let weak = Line {
+            words: vec![
+                word("Tbe", 0.0, 30.0),
+                word("'.,:", 40.0, 20.0),
+                word("dcvice", 90.0, 40.0),
+            ],
+        };
+        let good = Line {
+            words: vec![
+                word("The", 0.0, 95.0),
+                word("new", 40.0, 96.0),
+                word("device", 90.0, 93.0),
+            ],
+        };
+        let page = PageText {
+            confidence: None,
+            width: 200,
+            height: 100,
+            paragraphs: vec![Paragraph {
+                lines: vec![good.clone(), weak.clone()],
+            }],
+        };
+        assert_eq!(weak_lines(&page), [(0, 1)]);
+        let better = better_line(&weak, "The new device").unwrap();
+        let texts: Vec<&str> = better.words.iter().map(|w| w.text.as_str()).collect();
+        assert_eq!(texts, ["The", "new", "device"]);
+        assert_eq!(better.words[0].x0, 0.0);
+        assert!((better.words[2].x1 - weak.words[2].x1).abs() < 0.01);
+        // Not when it lost half the line, nor when it is no more plausible.
+        assert!(better_line(&weak, "The").is_none());
+        assert!(better_line(&good, "The new device").is_none());
+    }
 
     fn conf(mean: f32) -> crate::pipeline::ocr::Confidence {
         crate::pipeline::ocr::Confidence { mean, low: mean }

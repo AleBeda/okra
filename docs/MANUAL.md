@@ -170,6 +170,8 @@ In the settings, `n` chooses the Markdown file's name: `X.md`, `X.md.txt` or `X_
 
 **One file for many** (`okra stitch`, command line only): several text or Markdown files in one collection file, for tools that accept few uploads; see [The command line](#the-command-line).
 
+**Marked-up documents.** Amended claims or descriptions with annotations (the EP Register's `…-HWA-` documents, or any file that says it is marked up) strike deleted text through and underline inserted text. okra finds these lines on scanned pages, reads the words under them, and writes deleted text as `~~deleted~~` and inserted text as `<ins>inserted</ins>`, which GitHub and most Markdown viewers show struck and underlined. `--critic-markup` (or `critic_markup` in the [settings file](#appendix-the-settings-file)) writes CriticMarkup instead: `{--deleted--}`, `{++inserted++}`. See [the marker reference](MARKERS.md).
+
 ## Mermaid charts and other options
 
 These are in the settings (`s`), each with its key.
@@ -228,6 +230,7 @@ The options match the UI's settings, for that run only (the settings file keeps 
 | `--preset fast\|accurate` | preset |
 | `--reorder-pdf` | reorder PDF on |
 | `--npl-figure-charts` | with `--mermaid`, charts also in literature figures that are pictures (not in the UI) |
+| `--critic-markup` | struck and inserted text as `{--…--}` and `{++…++}` (not in the UI) |
 | `--log summary\|detail` | per-file log |
 | `--pdf-dir`, `--originals-dir`, `--txt-dir`, `--md-dir`, `--log-dir DIR` | where the files go |
 | `--dir DIR` (UI only, repeatable) | watched folders for this session |
@@ -331,6 +334,7 @@ For advanced use. Most entries are also in the settings screen (`s`) and on the 
 | `preset` | `"fast"` | `fast`, `accurate` | `p`, `--preset` |
 | `reorder_pdf` | `false` | line numbers no longer text in the PDF | `r`, `--reorder-pdf` |
 | `npl_figure_charts` | `false` | with `mermaid`, figures that are pictures in born-digital literature read by OCR to find charts (slow) | `--npl-figure-charts`; *not in the UI* |
+| `critic_markup` | `false` | struck and inserted text of marked-up documents as CriticMarkup (`{--…--}`, `{++…++}`) instead of `~~…~~` and `<ins>…</ins>` | `--critic-markup`; *not in the UI* |
 | `log` | `"off"` | per-file log: `off`, `summary`, `detail` | `g`, `--log` |
 | `pdf_dir`, `orig_dir`, `txt_dir`, `md_dir`, `log_dir` | `""`, `"ORIGINALS"`, `""`, `""`, `"LOGS"` | where the files go; `""` = next to `X.pdf`, a relative folder is relative to it | `P` `O` `T` `M` `G`, `--pdf-dir` … |
 | `split`, `log_height` | `40`, `8` | the UI's pane sizes (percent; rows) | resize mode (`R`) |

@@ -286,6 +286,78 @@ fn sanitize(text: &str) -> String {
     out
 }
 
+/// Stand-ins for the marks of a marked-up document's words (PLAN phase 16, ADR-0139):
+/// deleted text opens and closes, inserted text opens and closes. Written as `~~…~~` and
+/// `<ins>…</ins>` by `finish_marks`, after Markdown's escaping.
+const DEL_OPEN: char = '\u{E001}';
+const DEL_CLOSE: char = '\u{E002}';
+const INS_OPEN: char = '\u{E003}';
+const INS_CLOSE: char = '\u{E004}';
+
+/// A paragraph's text as the rules read it: without marker stand-ins.
+fn visible_text(text: &str) -> String {
+    text.chars()
+        .filter(|&c| !matches!(c, MARK | DEL_OPEN | DEL_CLOSE | INS_OPEN | INS_CLOSE))
+        .collect()
+}
+
+/// A line's text, its runs of struck or underlined words between stand-ins
+/// (`content::redline`).
+fn marked_line(l: &crate::pipeline::ocr::Line) -> String {
+    use crate::pipeline::content::redline::Mark;
+    if l.words.iter().all(|w| w.style.mark == Mark::Plain) {
+        return sanitize(&l.text());
+    }
+    let close = |m: Mark| match m {
+        Mark::Struck => Some(DEL_CLOSE),
+        Mark::Underlined => Some(INS_CLOSE),
+        Mark::Plain => None,
+    };
+    let mut out = String::new();
+    let mut open = Mark::Plain;
+    for w in &l.words {
+        let m = w.style.mark;
+        if m != open {
+            out.extend(close(open));
+        }
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        if m != open {
+            out.extend(match m {
+                Mark::Struck => Some(DEL_OPEN),
+                Mark::Underlined => Some(INS_OPEN),
+                Mark::Plain => None,
+            });
+            open = m;
+        }
+        out += &sanitize(&w.text);
+    }
+    out.extend(close(open));
+    out
+}
+
+/// The output with the stand-ins of struck and inserted text written out, a run broken by a
+/// line or paragraph join joined again (`~~a~~ ~~b~~` → `~~a b~~`): `~~…~~` and
+/// `<ins>…</ins>`, or CriticMarkup's `{--…--}` and `{++…++}` (`critic`).
+pub(crate) fn finish_marks(text: String, critic: bool) -> String {
+    if !text.contains([DEL_OPEN, INS_OPEN]) {
+        return text;
+    }
+    let text = text
+        .replace(&format!("{DEL_CLOSE} {DEL_OPEN}"), " ")
+        .replace(&format!("{INS_CLOSE} {INS_OPEN}"), " ");
+    let [del_open, del_close, ins_open, ins_close] = if critic {
+        ["{--", "--}", "{++", "++}"]
+    } else {
+        ["~~", "~~", "<ins>", "</ins>"]
+    };
+    text.replace(DEL_OPEN, del_open)
+        .replace(DEL_CLOSE, del_close)
+        .replace(INS_OPEN, ins_open)
+        .replace(INS_CLOSE, ins_close)
+}
+
 /// `n` marks separated by spaces.
 fn marks(n: usize) -> String {
     vec![MARK.to_string(); n].join(" ")
@@ -301,6 +373,8 @@ fn marks(n: usize) -> String {
 pub struct Options {
     pub mermaid: bool,
     pub kind: Kind,
+    /// Struck and inserted text as CriticMarkup (`{--…--}`, `{++…++}`, ADR-0139).
+    pub critic_markup: bool,
 }
 
 impl Default for Options {
@@ -308,6 +382,7 @@ impl Default for Options {
         Options {
             mermaid: false,
             kind: Kind::Unknown,
+            critic_markup: false,
         }
     }
 }
@@ -590,7 +665,7 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                 let mut open_code: Option<(usize, usize)> = None;
                 // Tables (not those that are mostly syntax code: those stay code blocks),
                 // and which are written already.
-                let page_tables: Vec<&tables::Table> = layout
+                let page_tables: Vec<tables::Table> = layout
                     .tables
                     .iter()
                     .filter(|t| {
@@ -610,7 +685,9 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                             .count();
                         2 * code <= inside.len()
                     })
+                    .map(|t| unhyphen_cells(t, &counts, by_halves))
                     .collect();
+                let page_tables: Vec<&tables::Table> = page_tables.iter().collect();
                 let mut written = vec![false; page_tables.len()];
                 // The formula region last written, and its paragraph (index into `out`).
                 let mut open_formula: Option<(usize, usize)> = None;
@@ -704,10 +781,8 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                     for f in found.into_iter().map(Some).chain([None]) {
                         let end = f.as_ref().map_or(all.len(), |f| f.0);
                         if end > start {
-                            let mut lines: Vec<String> = all[start..end]
-                                .iter()
-                                .map(|l| sanitize(&l.text()))
-                                .collect();
+                            let mut lines: Vec<String> =
+                                all[start..end].iter().map(marked_line).collect();
                             let m = marks(pending.len());
                             if start == 0 && b.continues && !cur.is_empty() {
                                 if !pending.is_empty() {
@@ -725,10 +800,8 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                         if let Some((first, last, marker, region)) = f {
                             in_refs |= marker == Marker::References;
                             flush(&mut cur, &mut markers, &mut out);
-                            let text: Vec<String> = all[first..=last]
-                                .iter()
-                                .map(|l| sanitize(&l.text()))
-                                .collect();
+                            let text: Vec<String> =
+                                all[first..=last].iter().map(marked_line).collect();
                             if marker == Marker::Table {
                                 // Written once, where its first line is; its other lines go.
                                 let t = region.unwrap_or(0);
@@ -983,7 +1056,7 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
     let claims_heading = opts.kind == Kind::Office
         && out
             .iter()
-            .any(|p| !p.raw && claims::is_heading(&p.text.replace(MARK, "")));
+            .any(|p| !p.raw && claims::is_heading(&visible_text(&p.text)));
     if claims_heading {
         join_lone_labels(&mut out);
         split_run_together_claims(&mut out);
@@ -1046,7 +1119,7 @@ fn tag_embodiments(paragraphs: &mut [Paragraph]) {
             if p.raw {
                 String::new()
             } else {
-                p.text.replace(MARK, "").trim().to_string()
+                visible_text(&p.text).trim().to_string()
             }
         })
         .collect();
@@ -1108,9 +1181,7 @@ fn tag_embodiments(paragraphs: &mut [Paragraph]) {
         let p = &mut paragraphs[at];
         // A headline whose opening bracket went to the paragraph number (`[0097] 第2実施形態]`):
         // given back (`[0097] [第2実施形態]`).
-        if let Some(label) = p
-            .text
-            .replace(MARK, "")
+        if let Some(label) = visible_text(&p.text)
             .split_whitespace()
             .next()
             .map(str::to_string)
@@ -1149,8 +1220,7 @@ fn tag_embodiments(paragraphs: &mut [Paragraph]) {
 fn restore_label_brackets(paragraphs: &mut [Paragraph]) {
     use crate::pipeline::patent::numbering::{bare_label, label};
     let first = |p: &Paragraph| {
-        p.text
-            .replace(MARK, "")
+        visible_text(&p.text)
             .split_whitespace()
             .next()
             .unwrap_or_default()
@@ -1206,7 +1276,7 @@ fn restore_label_brackets(paragraphs: &mut [Paragraph]) {
 /// only.
 fn split_damaged_labels(paragraphs: &mut Vec<Paragraph>) {
     use crate::pipeline::patent::numbering::{damaged_label, label};
-    let visible = |p: &Paragraph| p.text.replace(MARK, "").trim().to_string();
+    let visible = |p: &Paragraph| visible_text(&p.text).trim().to_string();
     // The last numbered paragraph: (index, number, width, its label token).
     let mut last: Option<(usize, u32, usize, String)> = None;
     let mut i = 0;
@@ -1271,7 +1341,7 @@ fn split_paragraph(
         format!(" {rest}")
     };
     // Only markers before the label, or a mark of noise (`~ 11.`): the paragraph starts here.
-    let visible = before.replace(MARK, "");
+    let visible = visible_text(&before);
     if visible.trim().chars().count() <= 2 && !visible.chars().any(char::is_alphanumeric) {
         let before: String = before.chars().filter(|&c| c == MARK).collect();
         let gap = if before.is_empty() { "" } else { " " };
@@ -1306,7 +1376,7 @@ fn split_run_together_claims(paragraphs: &mut Vec<Paragraph>) {
                 if p.raw {
                     String::new()
                 } else {
-                    p.text.replace(MARK, "").trim_start().to_string()
+                    visible_text(&p.text).trim_start().to_string()
                 }
             })
             .collect();
@@ -1362,9 +1432,7 @@ fn claim_label_inside(text: &str, k: u32) -> Option<(usize, usize, String)> {
                 } else {
                     i
                 };
-            if start > 0
-                && not_digit_after(end)
-                && !text[..start].replace(MARK, "").trim().is_empty()
+            if start > 0 && not_digit_after(end) && !visible_text(&text[..start]).trim().is_empty()
             {
                 return Some((start, end, label));
             }
@@ -1471,7 +1539,7 @@ fn find_damaged(
 /// claims went unrecognised, owner's review; a stray `31.` among claims 17–18 of
 /// WO2005011681 stays as it is).
 fn join_lone_labels(paragraphs: &mut Vec<Paragraph>) {
-    let visible = |p: &Paragraph| p.text.replace(MARK, "").trim().to_string();
+    let visible = |p: &Paragraph| visible_text(&p.text).trim().to_string();
     // The number of a label (`12.`, `[0012]`) or of a paragraph starting with one.
     let number = |t: &str| -> Option<(u32, bool)> {
         let (digits, alone) = if let Some(r) = t.strip_prefix('[') {
@@ -1632,7 +1700,7 @@ fn tag_claims(paragraphs: &mut Vec<Paragraph>, mermaid: bool) {
             if p.raw {
                 String::new()
             } else {
-                p.text.replace(MARK, "").trim_start().to_string()
+                visible_text(&p.text).trim_start().to_string()
             }
         })
         .collect();
@@ -1853,6 +1921,53 @@ fn join_lines(lines: &[String], hangul: &std::collections::HashSet<String>) -> S
     out
 }
 
+/// A table's cells with the words hyphenated at a line end inside a cell joined (`clas-
+/// sification` → `classification`), as in running text (`fixups::keep_hyphen`: a hyphen the
+/// document writes inside lines stays, `time-varying`); not before a conjunction (`pre- and
+/// post-treatment`).
+fn unhyphen_cells(
+    t: &tables::Table,
+    counts: &std::collections::HashMap<String, usize>,
+    by_halves: bool,
+) -> tables::Table {
+    const CONJUNCTIONS: [&str; 8] = ["and", "or", "und", "oder", "bis", "et", "ou", "to"];
+    let fix = |cell: &String| -> String {
+        let words: Vec<&str> = cell.split(' ').collect();
+        let mut out = String::new();
+        let mut i = 0;
+        while i < words.len() {
+            let w = words[i];
+            let next = words.get(i + 1).copied().unwrap_or("");
+            let stem = w.strip_suffix('-').unwrap_or("");
+            let split = stem.chars().last().is_some_and(char::is_alphabetic)
+                && next.chars().next().is_some_and(char::is_lowercase)
+                && !CONJUNCTIONS.contains(&next);
+            if !out.is_empty() {
+                out.push(' ');
+            }
+            if split {
+                // In an address the hyphen is the address's own (`www.brenda- enzymes.org`).
+                let address = stem.contains(['.', '/', '@']) || next.contains(['/', '@']);
+                let keep = address || fixups::keep_hyphen(counts, stem, next, by_halves);
+                out.push_str(stem);
+                if keep {
+                    out.push('-');
+                }
+                out.push_str(next);
+                i += 2;
+            } else {
+                out.push_str(w);
+                i += 1;
+            }
+        }
+        out
+    };
+    tables::Table {
+        rows: t.rows.iter().map(|r| r.iter().map(fix).collect()).collect(),
+        ..t.clone()
+    }
+}
+
 /// Whether `text` is in a language that hyphenates compounds (English, French), not one
 /// that writes them joined (German): the condition for `fixups::keep_hyphen`'s halves rule.
 fn hyphenates_compounds(text: &str) -> bool {
@@ -1868,7 +1983,7 @@ pub fn render(pages: &[PageContent], source: &str, opts: &Options) -> String {
         out += &p.render(|t, _| t.to_string(), Marker::text);
         out += "\n\n";
     }
-    out
+    finish_marks(out, opts.critic_markup)
 }
 
 #[cfg(test)]
@@ -1965,6 +2080,69 @@ pub(crate) mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn struck_and_inserted_runs() {
+        use crate::pipeline::content::redline::Mark;
+        let w = |t: &str, mark: Mark| crate::pipeline::ocr::Word {
+            text: t.into(),
+            x0: 0.0,
+            y0: 0.0,
+            x1: 1.0,
+            y1: 1.0,
+            style: crate::pipeline::ocr::Style {
+                mark,
+                ..Default::default()
+            },
+        };
+        let line = crate::pipeline::ocr::Line {
+            words: vec![
+                w("view", Mark::Plain),
+                w("and", Mark::Struck),
+                w("vice", Mark::Struck),
+                w("or", Mark::Underlined),
+                w("the", Mark::Underlined),
+                w("display", Mark::Plain),
+            ],
+        };
+        let text = marked_line(&line);
+        assert_eq!(visible_text(&text), "view and vice or the display");
+        assert_eq!(
+            finish_marks(text.clone(), false),
+            "view ~~and vice~~ <ins>or the</ins> display"
+        );
+        assert_eq!(
+            finish_marks(text, true),
+            "view {--and vice--} {++or the++} display"
+        );
+    }
+
+    #[test]
+    fn words_hyphenated_inside_cells_join() {
+        let t = tables::Table {
+            bbox: [0.0; 4],
+            rows: vec![vec![
+                "clas- sification".to_string(),
+                "time- varying signal".into(),
+                "pre- and post-treatment".into(),
+                "www.brenda- enzymes.org".into(),
+            ]],
+            from_image: false,
+            spans: vec![vec![1, 1, 1, 1]],
+        };
+        let counts: std::collections::HashMap<String, usize> =
+            [("time-varying".to_string(), 3)].into_iter().collect();
+        let fixed = unhyphen_cells(&t, &counts, true);
+        assert_eq!(
+            fixed.rows[0],
+            [
+                "classification",
+                "time-varying signal",
+                "pre- and post-treatment",
+                "www.brenda-enzymes.org"
+            ]
+        );
+    }
 
     #[test]
     fn prior_art_goes_with_the_figure_tag() {

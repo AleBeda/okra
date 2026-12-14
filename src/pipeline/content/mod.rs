@@ -8,6 +8,7 @@ pub mod flowchart;
 pub mod footnotes;
 pub mod formulas;
 pub mod lines;
+pub mod redline;
 pub mod rules;
 pub mod sections;
 pub mod series;

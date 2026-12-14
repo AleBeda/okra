@@ -26,6 +26,11 @@ pub struct Style {
     pub bold: bool,
     /// Fixed pitch (`Courier`, `CMTT`, `Consolas` …).
     pub mono: bool,
+    /// Struck through or underlined in a marked-up document (PLAN phase 16).
+    pub mark: crate::pipeline::content::redline::Mark,
+    /// Tesseract's confidence in an OCR'd word (0–100); `None` for born-digital words and
+    /// other engines (the line-level re-read, `reread::weak_lines`).
+    pub conf: Option<f32>,
 }
 
 impl Style {
@@ -57,7 +62,12 @@ impl Style {
             .iter()
             .any(|k| n.contains(k))
             || n.starts_with("cmtt");
-        Style { size, bold, mono }
+        Style {
+            size,
+            bold,
+            mono,
+            ..Default::default()
+        }
     }
 }
 

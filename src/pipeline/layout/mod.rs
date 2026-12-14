@@ -821,6 +821,11 @@ fn continues_line(prev: &Line, line: &Line) -> bool {
         && (first.is_some_and(char::is_lowercase)
             || (RUNNING_ON_WORDS.contains(&last.as_str())
                 && first.is_some_and(char::is_uppercase)
+                // Not a running head ending in its page number (`Designed to Thrill: …
+                // Feedback 387` after `… like empathy and`).
+                && !line.words.last().is_some_and(|w| {
+                    w.text.len() <= 4 && w.text.chars().all(|c| c.is_ascii_digit())
+                })
                 && line
                     .words
                     .iter()
@@ -1223,6 +1228,56 @@ fn median(mut v: Vec<f32>) -> Option<f32> {
     v.get(v.len() / 2).copied()
 }
 
+/// Born-digital pages keep the PDF's drawing order, which is reading order but for a block
+/// the PDF draws late: a block lying wholly above everything drawn before it (running lines
+/// in the top and bottom bands aside) and under it in the same column goes before it (EP 3
+/// 242 684 B1 p. 42: the end of a table at the top drawn after `SEQUENCE LISTING` below it,
+/// so the table no longer joined its beginning on the page before).
+pub fn drawn_out_of_order(body: &mut Vec<Block>, height: f32) {
+    let band = 0.08 * height;
+    let span = |b: &Block| {
+        let ws = b.lines.iter().flat_map(|l| &l.words);
+        (
+            ws.clone().map(|w| w.x0).fold(f32::MAX, f32::min),
+            ws.clone().map(|w| w.x1).fold(f32::MIN, f32::max),
+            ws.clone().map(|w| w.y0).fold(f32::MAX, f32::min),
+            ws.map(|w| w.y1).fold(f32::MIN, f32::max),
+        )
+    };
+    let running = |b: &Block| {
+        let (_, _, y0, y1) = span(b);
+        b.lines.len() == 1 && (y1 < band || y0 > height - band)
+    };
+    let (mut ahead, mut rest): (Vec<Block>, Vec<Block>) = (Vec::new(), Vec::new());
+    for b in std::mem::take(body) {
+        let (x0, x1, _, y1) = span(&b);
+        let before: Vec<(f32, f32, f32, f32)> =
+            rest.iter().filter(|r| !running(r)).map(span).collect();
+        // A line in the top band goes too (`Europäisches Patentamt` over `European Patent
+        // Office`, both drawn after the front page's note at its foot); one at the foot never.
+        let (_, _, y0, _) = span(&b);
+        let above_all = !before.is_empty()
+            && (!running(&b) || y0 < band)
+            && before.iter().all(|r| y1 < r.2)
+            && before.iter().any(|r| x0 < r.1 && x1 > r.0);
+        if above_all {
+            ahead.push(b);
+        } else {
+            rest.push(b);
+        }
+    }
+    if ahead.is_empty() {
+        *body = rest;
+        return;
+    }
+    // Ahead of the first block that is not a running line.
+    let at = rest.iter().position(|r| !running(r)).unwrap_or(rest.len());
+    let tail = rest.split_off(at);
+    rest.extend(ahead);
+    rest.extend(tail);
+    *body = rest;
+}
+
 pub fn analyze(page: &PageText) -> PageLayout {
     let (w, h) = (page.width as f32, page.height as f32);
     let all_lines = || page.paragraphs.iter().flat_map(|p| &p.lines);
@@ -1487,6 +1542,53 @@ mod tests {
     use super::*;
     use crate::pipeline::ocr::{Style, Word};
 
+    #[test]
+    fn a_block_drawn_late_goes_up() {
+        let block = |y: f32, x: f32| Block {
+            lines: vec![Line {
+                words: vec![Word {
+                    text: "w".into(),
+                    x0: x,
+                    y0: y,
+                    x1: x + 400.0,
+                    y1: y + 40.0,
+                    style: Style::default(),
+                }],
+            }],
+            continues: false,
+            column_label: None,
+        };
+        // Running header, `SEQUENCE LISTING` below, then the table drawn last at the top.
+        let mut body = vec![
+            block(100.0, 300.0),
+            block(2700.0, 300.0),
+            block(2800.0, 300.0),
+            block(400.0, 300.0),
+        ];
+        drawn_out_of_order(&mut body, 3500.0);
+        let ys: Vec<f32> = body.iter().map(|b| b.lines[0].words[0].y0).collect();
+        assert_eq!(ys, [100.0, 400.0, 2700.0, 2800.0]);
+        // Two columns: the right column's top after the left column stays.
+        let mut cols = vec![
+            block(400.0, 100.0),
+            block(2000.0, 100.0),
+            block(400.0, 1300.0),
+        ];
+        drawn_out_of_order(&mut cols, 3500.0);
+        let xs: Vec<f32> = cols.iter().map(|b| b.lines[0].words[0].x0).collect();
+        assert_eq!(xs, [100.0, 100.0, 1300.0]);
+        // A front page: the notice at its foot drawn first, then the office's names at the
+        // top, the first in the top band: both go up, in their order.
+        let mut front = vec![
+            block(3000.0, 300.0),
+            block(100.0, 300.0),
+            block(300.0, 300.0),
+        ];
+        drawn_out_of_order(&mut front, 3500.0);
+        let ys: Vec<f32> = front.iter().map(|b| b.lines[0].words[0].y0).collect();
+        assert_eq!(ys, [100.0, 300.0, 3000.0]);
+    }
+
     fn line(text: &str) -> Line {
         Line {
             words: text
@@ -1539,6 +1641,9 @@ mod tests {
         ] {
             assert!(!continues_line(&ended_on_the, &line(header)), "{header}");
         }
+        let ended_on_and = line("Finally, by overcoming barriers like empathy and");
+        let header = line("Designed to Thrill: Exploring the Effects of Multimodal Feedback 387");
+        assert!(!continues_line(&ended_on_and, &header));
     }
 
     #[test]

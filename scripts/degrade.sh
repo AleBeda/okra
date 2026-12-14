@@ -45,7 +45,8 @@ SAMPLES=${SAMPLES:-$DEFAULT_SAMPLES}
 # variant's resolution (`noise150`, `noise120`: the same specks are larger next to the
 # characters).
 # Dirt (owner, 2026-12-01): dust and scratches (scripts/dirt.py), light, medium or heavy, the
-# same on paper at 300 and 150 dpi.
+# same on paper at 300 and 150 dpi. Local damage: a band of a few lines blotched and
+# scratched, the rest clean (the line-level re-read).
 VARIANTS="
 clean|0|300|
 skew|1|300|-background white -rotate 1 FIT
@@ -70,6 +71,7 @@ dirt|3|300|DIRT 3
 dirt150|1|150|DIRT 1
 dirt150|2|150|DIRT 2
 dirt150|3|150|DIRT 3
+local|1|300|DIRT 4
 distortion|1|300|-background white -wave 4x1400 -distort Barrel 0,0,0.015,1
 distortion|2|300|-background white -wave 9x1100 -distort Barrel 0,0,0.03,1
 fax|200|200|-threshold 60% -type bilevel

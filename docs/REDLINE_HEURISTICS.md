@@ -1,0 +1,85 @@
+# Amended text: what was tried for struck and underlined words
+
+A record of every heuristic tried for reading marked-up documents (an amended claim set or
+description with its deletions struck through and its insertions underlined), in the order
+tried, with its measured effect and whether it was kept (owner, 2026-12-14). Compiled from the
+decision records (ADR-0139, ADR-0151) and PROGRESS. Keep it up to date: add a row for every
+heuristic tried, kept or not, and refresh the figures with each minor release.
+
+## Scope and how effects were measured
+
+- **Marked-up documents on scanned pages:** the EPO Register's `HWA` documents (`… Amended
+  claims with annotations`, `… Amended description with annotations`) and the like. Deleted text
+  is written `~~…~~`, inserted text `<ins>…</ins>` (`--critic-markup`, `critic_markup` in the
+  settings file: `{--…--}`, `{++…++}`); the claim and numbering rules read the text without the
+  markers.
+- **Not covered yet:** born-digital marked-up PDFs (strikes and underlines as vector lines);
+  Word files with tracked changes (ADR-0139); text marked by colour alone.
+- **Measured with:**
+  - `scripts/redline_text_eval.py`: seven annotated sets in the corpus (EP 13817261 twice,
+    EP 17830981 three times, one of them a description, EP 24943010, EP 25914918), each
+    against the clean copy filed the same day. The clean copy is the amended text, or (in a
+    Euro-PCT case's claims) the text before amendment, so both readings are compared: struck
+    words removed (the new text) and inserted words removed (the old one), the better kept. The
+    count is the clean copy's words matched in order (difflib over word sequences, okra's
+    markers left out), and the stray words: those in okra's reading but not in the clean copy.
+  - The claim count of each set against the baseline (`[[claim N]]` markers).
+  - `examples/redline_probe.rs`: one page's words as OCR reads them, struck and underlined
+    shown, for looking at single lines.
+  - The corpus regression (`scripts/regress.sh`): no document that is not marked up may change.
+
+## The heuristics, in order
+
+| # | Heuristic | Effect (measured or observed) | Kept? |
+|---|---|---|---|
+| 1 | **Only marked-up documents analysed**: the file name (`HWA`, `annotations`, `annotated`, `redline`, `marked up`, `tracked changes`) or page 1 (`with annotations`, `marked-up copy`, `mit Anmerkungen`, `avec annotations` …) says so; elsewhere an underline is emphasis or a heading | No document outside the seven sets changes in the regression | Kept |
+| 2 | **Marks found under each OCR word**: a dark row across 85 % of the word's box or more, gaps between its letters included, at mid-height (struck) or at the baseline (underlined) | Few struck words found: a strike joins the letters and words it crosses, and OCR reads them as one damaged token (`compact optical` → `eempaet-optical`, `and vice versa — or` → `and-viee-versa—or`), whose box no longer matches the line; unmatched words 1,629 → 1,621 only. Serifs and letter tops along a row passed for underlines | Replaced by #4 |
+| 3 | #2 with 95 % of the box | Fewer serif underlines, the struck words still unread | Replaced by #4 |
+| 4 | **Lines found in the page image first**: runs of ink (grey below 170: annotations are often printed grey), a one-pixel gap bridged, rows one under the other merged, at most 5 rows thick, mostly white two rows above and below (not a stroke inside a letter, not a filled box) | Struck passages found whole, whatever OCR makes of them | Kept |
+| 5 | **The lines erased in a copy that OCR reads**, the PDF showing the scan unchanged; each word marked by a line under half its width or more: through its middle (struck), at its baseline down to a third of its height below (underlined) | Struck claims read at all: whole pages of EP 24943010 and EP 25914918 had been lost | Kept |
+| 6 | #4–#5 with lines from 36 pixels (at 300 dpi) and whole rows erased | Serifs and letter tops touching along a row inside a word (`see`, `nn`) make runs of 40–80 pixels; erasing them spoilt the OCR throughout (`see` → `scc`), and erasing whole rows cut struck letters in two | Dropped |
+| 7 | **Lines of 100 pixels or more** (about two short words: a strike or underline crosses the white between words) | The `scc` misreadings gone; a struck word narrower than that alone on its line is missed | Kept |
+| 8 | **Column-selective erasing**: in each column of a line its pixels go unless a letter's stroke runs on just above or below | Struck letters keep their stems; OCR of struck passages readable (`~~an~~ ~~eyepiece~~ ~~(310)~~ ~~configured~~ …`) | Kept |
+| 9 | **Runs written as one**: struck or inserted words next to each other, over line and paragraph joins, one `~~…~~` or `<ins>…</ins>`; the rules (claims, numbering) read the text without the markers | Claim counts unchanged or higher (EP 25914918 13 → 24 claims); no `[[claim N]]` lost to a marker before its number | Kept |
+| 10 | **Measuring against one direction only** (struck words removed, compared with the clean copy) | EP 24943010 and EP 25914918 seemed to lose hundreds of words: their clean copy is the text before amendment (a Euro-PCT case's `CLMS`); the evaluation now compares both readings | Replaced (evaluation) |
+| 11 | **No thickening of dithered pages in marked-up documents**: the grey print of the Register's annotated copies passes the dithered-scan test (ADR-0038), and closing its pinholes merged the letters (`A control apparatus` → `A eontrol apparatus`, `according` → `awordmg`) | Matched words 14,087 → 15,221, stray words 1,677 → 235; EP 17830981's annotated description 758 → 1,783 words matched | Kept |
+
+## Where it stands
+
+- **Seven annotated sets (2026-12-14, #1, #4, #5, #7–#9, #11):** words of the clean copies
+  matched, before the work on marked-up documents → now: 12,739 → 15,221 (+19 %); stray words
+  1,630 → 235. With #1–#9 alone (pages thickened): 14,087 and 1,677 (EP 24943010 and
+  EP 25914918: pages of struck claims read at all).
+- **Open:** born-digital marked-up PDFs (vector lines, not looked for yet); Word files with
+  tracked changes (ADR-0139); a struck word narrower than the shortest line (#7); grey struck
+  pages partly missed; a struck word and the inserted word after it still read as one token now
+  and then; whether the dithered-scan test takes other grey scans for dithered ones (#11).
+
+## Lessons
+
+- **Find the marks before reading the words.** A strike changes what OCR reads, so marks
+  looked for under OCR's words (#2–#3) came too late: the words were already merged and
+  misread. Taking the lines out of the image first made the struck text readable at all.
+- **An eraser is a filter on OCR's input: measure it on the OCR, not on the lines found.**
+  Shorter lines (#6) found more marks and spoilt the text around them; the threshold was set by
+  what the OCR read afterwards.
+- **An old remedy can be the next problem.** The thickening of dithered scans was right for the
+  scans it was made for; the annotated copies' grey print passed its test and lost more words to
+  it than to every strike and underline together (#11).
+- **Check which text the reference holds.** A clean copy filed the same day is not always the
+  amended text; measuring one direction only (#10) showed losses that were gains.
+
+## Appendix: where the kept heuristics are
+
+Each kept heuristic of the table above with where it is implemented (the commit is added when
+the work is committed).
+
+| # | Where |
+|---|---|
+| 1 | `src/pipeline/kind.rs` (`marked_up`), `src/pipeline/mod.rs` (`Plan::marked_up`) |
+| 4 | `src/pipeline/content/redline.rs:50` (`rules`) |
+| 5 | `src/pipeline/content/redline.rs:139` (`marks`), `src/pipeline/mod.rs` (OCR of the erased copy) |
+| 7 | `src/pipeline/content/redline.rs:39` (`MIN_RUN`) |
+| 8 | `src/pipeline/content/redline.rs:116` (`erased`) |
+| 9 | `src/pipeline/txt.rs` (`marked_line`, `finish_marks`, `visible_text`) |
+| 11 | `src/pipeline/mod.rs` (`dithered`, not for `plan.marked_up`) |

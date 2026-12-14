@@ -10,8 +10,8 @@
 //!   stage alone on all of them.
 //!
 //! OCR results are kept in a plain line format (no extra dependency): `W H`, then `P` for
-//! a paragraph, `L` for a line, and one word per line: `x0 y0 x1 y1 size bold mono` and
-//! the text after a tab.
+//! a paragraph, `L` for a line, and one word per line: `x0 y0 x1 y1 size bold mono [conf]`
+//! and the text after a tab.
 
 use crate::pipeline::lang::Lang;
 use crate::pipeline::ocr::{Line, PageText, Paragraph, Style, Word};
@@ -193,8 +193,9 @@ pub fn write_text(text: &PageText) -> String {
         for l in &p.lines {
             out += "L\n";
             for w in &l.words {
+                let conf = w.style.conf.map(|c| format!(" {c}")).unwrap_or_default();
                 out += &format!(
-                    "{} {} {} {} {} {} {}\t{}\n",
+                    "{} {} {} {} {} {} {}{conf}\t{}\n",
                     w.x0,
                     w.y0,
                     w.x1,
@@ -234,7 +235,8 @@ pub fn read_text(s: &str) -> Option<PageText> {
             _ => {
                 let (nums, word) = line.split_once('\t')?;
                 let f: Vec<&str> = nums.split(' ').collect();
-                if f.len() != 7 {
+                // An eighth field: the word's confidence (older caches have none).
+                if f.len() != 7 && f.len() != 8 {
                     return None;
                 }
                 let n = |i: usize| f[i].parse::<f32>().ok();
@@ -253,6 +255,8 @@ pub fn read_text(s: &str) -> Option<PageText> {
                             size: n(4)?,
                             bold: f[5] == "true",
                             mono: f[6] == "true",
+                            conf: f.get(7).and_then(|c| c.parse().ok()),
+                            ..Default::default()
                         },
                     });
             }
@@ -277,6 +281,7 @@ mod tests {
                 size: 9.5,
                 bold: true,
                 mono: false,
+                ..Default::default()
             },
         };
         let text = PageText {

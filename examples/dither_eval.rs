@@ -139,6 +139,7 @@ fn main() -> anyhow::Result<()> {
             &txt::Options {
                 mermaid: false,
                 kind: okra::pipeline::kind::Kind::Patent,
+                ..Default::default()
             },
         );
         let name = format!("{method:?}");

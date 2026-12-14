@@ -62,6 +62,7 @@ fn word_style(chars: &[Glyph]) -> Style {
         size: all.iter().map(|s| s.size).fold(0.0, f32::max),
         bold: most(|s| s.bold),
         mono: most(|s| s.mono),
+        ..Default::default()
     }
 }
 
