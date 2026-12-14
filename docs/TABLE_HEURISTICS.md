@@ -148,3 +148,12 @@ later changes move them).
 | 27 | 73bb787 | `src/pipeline/content/tables.rs:362`, `src/pipeline/content/tables.rs:200` |
 | 30 | 73bb787 | `src/pipeline/txt.rs:518` |
 | 31 | 73bb787 | `src/pipeline/patent/drawings.rs:109`, `src/pipeline/patent/drawings.rs:94`, `src/pipeline/layout/mod.rs:1295` |
+| 35 | 594fc9a | `src/pipeline/content/tables.rs:976` |
+| 36 | 594fc9a | `src/pipeline/content/tables.rs:1043` |
+| 37 | 594fc9a | `src/pipeline/content/tables.rs:967`, `src/pipeline/content/tables.rs:1155` |
+| 38 | 594fc9a | `src/pipeline/layout/mod.rs:1236` |
+| 39 | 594fc9a | `src/pipeline/txt.rs:1928` |
+| 40 | 594fc9a | `src/pipeline/patent/drawings.rs:101` |
+| 44 | 594fc9a | `src/pipeline/content/tables.rs:1188` |
+| 45 | 594fc9a | `src/pipeline/content/tables.rs:1167` |
+| 46 | 594fc9a | `src/pipeline/txt.rs:1950` |

@@ -71,15 +71,16 @@ heuristic tried, kept or not, and refresh the figures with each minor release.
 
 ## Appendix: where the kept heuristics are
 
-Each kept heuristic of the table above with where it is implemented (the commit is added when
-the work is committed).
+Each kept heuristic of the table above with the commit that introduced it (`git show HASH`) and
+where it is implemented now (line numbers as of the commit that last updated this appendix;
+later changes move them).
 
-| # | Where |
-|---|---|
-| 1 | `src/pipeline/kind.rs` (`marked_up`), `src/pipeline/mod.rs` (`Plan::marked_up`) |
-| 4 | `src/pipeline/content/redline.rs:50` (`rules`) |
-| 5 | `src/pipeline/content/redline.rs:139` (`marks`), `src/pipeline/mod.rs` (OCR of the erased copy) |
-| 7 | `src/pipeline/content/redline.rs:39` (`MIN_RUN`) |
-| 8 | `src/pipeline/content/redline.rs:116` (`erased`) |
-| 9 | `src/pipeline/txt.rs` (`marked_line`, `finish_marks`, `visible_text`) |
-| 11 | `src/pipeline/mod.rs` (`dithered`, not for `plan.marked_up`) |
+| # | Commit | Where |
+|---|---|---|
+| 1 | 594fc9a | `src/pipeline/kind.rs:101` (`marked_up`), `src/pipeline/mod.rs` (`Plan::marked_up`) |
+| 4 | 594fc9a | `src/pipeline/content/redline.rs:50` (`rules`) |
+| 5 | 594fc9a | `src/pipeline/content/redline.rs:139` (`marks`), `src/pipeline/mod.rs` (OCR of the erased copy) |
+| 7 | 594fc9a | `src/pipeline/content/redline.rs:39` (`MIN_RUN`) |
+| 8 | 594fc9a | `src/pipeline/content/redline.rs:116` (`erased`) |
+| 9 | 594fc9a | `src/pipeline/txt.rs:306` (`marked_line`), `src/pipeline/txt.rs:343` (`finish_marks`), `src/pipeline/txt.rs:298` (`visible_text`) |
+| 11 | 594fc9a | `src/pipeline/mod.rs:376` (`dithered`, not for `plan.marked_up`) |
