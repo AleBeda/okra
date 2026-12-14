@@ -48,7 +48,7 @@ for f in tests/corpus/us/US5913228.pdf tests/corpus/us/US8867847.pdf tests/corpu
 done
 # Old and damaged scans (SHOWCASE.md), in both presets; the EPO's XML gives EP 0 014 057 B1's
 # and EP 0 000 655 B1's agreement.
-for f in de/DE_1952862_A1.pdf espacenet/EP80300119NWB1/EP80300119NWB1.pdf espacenet/EP78300185NWB1/EP78300185NWB1.pdf extended/EP/EP_0112169_A2.pdf extended/EP/EP_0000017_A1.pdf extended/EP/EP_0197157_B1.pdf fr/FR_2418222_A2.pdf; do
+for f in de/DE_1952862_A1.pdf espacenet/EP80300119NWB1/EP80300119NWB1.pdf espacenet/EP78300185NWB1/EP78300185NWB1.pdf extended/EP/EP_0112169_A2.pdf extended/EP/EP_0000017_A1.pdf extended/EP/EP_0197157_B1.pdf fr/FR_2276260_A2.pdf fr/FR_2418222_A2.pdf; do
   [[ -f tests/corpus/$f ]] || { echo "showcase: $f missing"; continue; }
   n=$(basename "$f" .pdf)
   for p in fast accurate; do

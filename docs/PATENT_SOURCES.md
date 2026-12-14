@@ -53,7 +53,7 @@ document is reproduced unchanged and with its source, as that provision requires
 
 ## France: INPI
 
-Documents: FR 3 147 484 A1; FR 2 418 222 A2 (page excerpt).
+Documents: FR 3 147 484 A1; FR 2 276 260 A2 and FR 2 418 222 A2 (page excerpts).
 
 Source: Institut national de la propriété industrielle (INPI). The INPI makes French patent
 publications available for reuse under its reuse licence, with attribution of the source.

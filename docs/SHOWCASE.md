@@ -244,7 +244,7 @@ flowchart TD
 
 ## Old and damaged scans
 
-The pages above are clean. Much of the prior art is not: typewritten pages from the 1960s to the 1980s, copied and scanned more than once, faint, speckled and skewed. The six pages below show what to expect from okra on them, from pages read almost as well as clean ones to pages it cannot read. They are not a benchmark: measured figures for damaged scans are in [PERFORMANCE.md](PERFORMANCE.md#damaged-scans-with---preset-accurate). The text is okra's (0.14.0 with the fixes since, `okra --text md`), from the default preset, `fast`, unless noted.
+The pages above are clean. Much of the prior art is not: typewritten pages from the 1960s to the 1980s, copied and scanned more than once, faint, speckled and skewed. The seven pages below show what to expect from okra on them, from pages read almost as well as clean ones to pages it cannot read. They are not a benchmark: measured figures for damaged scans are in [PERFORMANCE.md](PERFORMANCE.md#damaged-scans-with---preset-accurate). The text is okra's (0.14.0 with the fixes since, `okra --text md`), from the default preset, `fast`, unless noted.
 
 ### Better than expected
 
@@ -263,6 +263,30 @@ The pages above are clean. Much of the prior art is not: typewritten pages from 
 ```
 
 *Every claim found and the claim tree complete; a few words misread (`geschenen`, `Kürper`) and the speckled shadow read as stray marks (`in“den:!Kanal‘`, `E 42.` for `2.`).*
+
+**A speckled copy, 1975.** Typewritten, copied until the paper's grain and dirt came through as grey speckle all over the page, with a smudged left margin and broken letters:
+
+![FR 2 276 260 A2, page 2: typewritten French text under grey speckle, a dirty left margin, broken letters](showcase/fr2276260-p2-speckled.png)
+
+*FR 2 276 260 A2 (1975), page 2 of the PDF.*
+
+With `--preset accurate`:
+
+```markdown
+`[[page 1]]` La présente invention a pour objet un procedé d'épuration des fumées et des gaz, et de production d'acide sulfurique à partir des composés sulfurés extraits desdites fumées et desdits gaz. On a décrit au brevet principal un procédé d'épuration des fumées et des gaz de combustion par élimination de l'anhydride sulfureux forme par oxydation des dérivés du soufre contenus dans un combustible et de production concomittante d'acide sulfurique à partir dudit anhydride sulfureux, procédé comprenant notamment un lavage desdites fumées et desdits gaz au moyen d'une solution aqueuse apte à oxyder ledit anhydride sulfureux et à former de l'acide sulfurique, ledit lavage étant effectué en présence d'oxygène, …
+```
+
+With `--preset fast`:
+
+```markdown
+`[[page 2]]` La préseñte invention a pour objet un procédé d'épuration des fumées et des gaz, eË de production d'acide sulfurique ä partir des. - composés sulfurés extraits desdites fumées et desdits gaz.
+
+On a déciit. au brevet principal - un procédé d' épuration des fumées ‘et - des.
+
+gaz de ‘combustion par élimination de L'antydride sulfureux formé par oxydation Cu des dérivés du soufre contenus dans un combustible et de production concomit-
+```
+
+*With `accurate`, about 15 slips in the page's 420 words, nearly all of them accents (`procedé`, `forme` for `formé`), and the printed page number right; the paragraphs run together. `fast` takes the speckle for punctuation and breaks the lines apart. The next page, more heavily speckled, comes out less clean in both.*
 
 **Small type, uneven ink, 1985.** A granted European patent with long chemical names, read against the EPO's own full text of it:
 
