@@ -133,6 +133,30 @@ pub fn erased(image: &GrayImage, rules: &[Rule]) -> GrayImage {
     out
 }
 
+/// A born-digital page's strikes and underlines: its thin horizontal vector paths (pixel
+/// boxes, `raster::rules`) as lines, exact where the scanned page's must be found in the
+/// image; none that meets a vertical one at an end (a table's grid).
+pub fn vector_rules(boxes: &[[f32; 4]]) -> Vec<Rule> {
+    let vertical = |b: &[f32; 4]| b[2] - b[0] <= 6.0 && b[3] - b[1] > b[2] - b[0];
+    let verticals: Vec<&[f32; 4]> = boxes.iter().filter(|b| vertical(b)).collect();
+    boxes
+        .iter()
+        .filter(|b| b[3] - b[1] <= 6.0 && b[2] - b[0] > 3.0 * (b[3] - b[1]).max(1.0))
+        .filter(|b| {
+            !verticals.iter().any(|v| {
+                let ends = (v[0] - b[0]).abs() <= 8.0 || (v[2] - b[2]).abs() <= 8.0;
+                ends && v[1] <= b[3] + 8.0 && v[3] >= b[1] - 8.0
+            })
+        })
+        .map(|b| Rule {
+            x0: b[0].max(0.0) as u32,
+            x1: b[2].max(0.0) as u32,
+            y: ((b[1] + b[3]) / 2.0).max(0.0) as u32,
+            thick: (b[3] - b[1]).max(1.0) as u32,
+        })
+        .collect()
+}
+
 /// Each word's mark: a line under at least half its width, from a little above the box's
 /// bottom (the baseline; a descender's box reaches lower) to a third of its height below,
 /// underlines it; one through its middle strikes it through.
@@ -170,6 +194,27 @@ pub fn marks(rules: &[Rule], words: &[&Word]) -> Vec<Mark> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vector_lines_mark_born_digital_words() {
+        // A strike through `old`, an underline under `new`, a table's rule meeting a
+        // vertical one: not a mark.
+        let boxes = [
+            [100.0, 128.0, 160.0, 130.0],
+            [200.0, 141.0, 260.0, 143.0],
+            [400.0, 140.0, 600.0, 142.0],
+            [400.0, 100.0, 402.0, 142.0],
+        ];
+        let rules = vector_rules(&boxes);
+        assert_eq!(rules.len(), 2);
+        let old = word(100.0, 115.0, 160.0, 140.0);
+        let new = word(200.0, 115.0, 260.0, 140.0);
+        let cell = word(420.0, 115.0, 480.0, 140.0);
+        assert_eq!(
+            marks(&rules, &[&old, &new, &cell]),
+            [Mark::Struck, Mark::Underlined, Mark::Plain]
+        );
+    }
 
     fn word(x0: f32, y0: f32, x1: f32, y1: f32) -> Word {
         Word {

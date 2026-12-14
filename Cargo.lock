@@ -2925,6 +2925,7 @@ dependencies = [
  "toml",
  "unicode-normalization",
  "whatlang",
+ "zip 9.8.2",
 ]
 
 [[package]]

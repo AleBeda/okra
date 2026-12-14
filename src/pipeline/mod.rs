@@ -2,6 +2,7 @@
 
 pub mod chartcache;
 pub mod content;
+pub mod docx;
 pub mod engines;
 pub mod imaging;
 pub mod kind;
@@ -262,8 +263,31 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
             // A born-digital page is rendered only for a possible flowchart in NPL, and read
             // by OCR: a figure is often an embedded image whose labels are not in the PDF's
             // text, and a vector figure's labels come out of the render as well.
-            let lines: Vec<&ocr::Line> = layout.body.iter().flat_map(|b| &b.lines).collect();
             let mut rules = render.rules(path, index)?;
+            // A marked-up document: its struck and underlined words, from the vector lines
+            // (the scanned pages' are found in the image, `page_ocr`).
+            if plan.marked_up {
+                let marked = content::redline::vector_rules(&rules);
+                let marks = {
+                    let words: Vec<&ocr::Word> = layout
+                        .body
+                        .iter()
+                        .flat_map(|b| &b.lines)
+                        .flat_map(|l| &l.words)
+                        .collect();
+                    content::redline::marks(&marked, &words)
+                };
+                for (w, m) in layout
+                    .body
+                    .iter_mut()
+                    .flat_map(|b| &mut b.lines)
+                    .flat_map(|l| &mut l.words)
+                    .zip(marks)
+                {
+                    w.style.mark = m;
+                }
+            }
+            let lines: Vec<&ocr::Line> = layout.body.iter().flat_map(|b| &b.lines).collect();
             // No vector rules, but a table caption: a scan with a text layer (Espacenet's
             // B1), its ruling lines in the image (PLAN 15).
             let from_image = rules.is_empty() && tables::captioned(&lines);
@@ -396,9 +420,25 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         .marked_up
         .then(|| content::redline::rules(&image))
         .filter(|r| !r.is_empty());
-    let mut text = match &marked {
-        Some(rules) => engines.recognize(lang, &content::redline::erased(&image, rules), DPI)?,
-        None => engines.recognize(lang, &image, DPI)?,
+    let erased = marked
+        .as_ref()
+        .map(|rules| content::redline::erased(&image, rules));
+    let read_image = erased.as_ref().unwrap_or(&image);
+    let doc_lang = plan.language.lang;
+    // A CJK document's page OSD moved to another language is read in the document's first,
+    // and keeps it unless that reading is in the other script (`lang::page_switch_confirmed`).
+    let mut text = None;
+    let mut lang = lang;
+    if lang != doc_lang && !doc_lang.is_latin() {
+        let own = engines.recognize(doc_lang, read_image, DPI)?;
+        if !lang::page_switch_confirmed(doc_lang, lang, &plain(&own)) {
+            lang = doc_lang;
+            text = Some(own);
+        }
+    }
+    let mut text = match text {
+        Some(t) => t,
+        None => engines.recognize(lang, read_image, DPI)?,
     };
     // A Latin-script scan Tesseract read with low confidence (dust, noise, low resolution)
     // is read again by PaddleOCR in the accurate preset; the more plausible reading is kept
@@ -1639,6 +1679,88 @@ fn digital_numbers(plan: &Plan, pages: &[Page]) -> Result<Vec<(usize, Vec<raster
 /// The per-file log's detail lines (owner): each page's kind, a language other than the
 /// document's, and what okra found on it: a drawing sheet's figures and reference signs,
 /// each chart with its boxes and arrows as okra judged them, tables.
+/// A Word file (`docx`, ADR-0153): its text files, no PDF (nothing to OCR). The paragraphs
+/// with Word's tracked changes go through the text writers as one page without page markers;
+/// the kind and language are decided from the file name and the new text as for a PDF's
+/// page 1.
+pub fn docx_text(
+    path: &Path,
+    output_txt: Option<&Path>,
+    output_md: Option<&Path>,
+    critic_markup: bool,
+) -> Result<Summary> {
+    use anyhow::Context;
+    let paras = docx::read(path)?;
+    let plain = docx::plain(&paras);
+    let filename = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    let head: String = plain.chars().take(4000).collect();
+    let (kind, kind_evidence) = kind::decide(filename, Some(&head));
+    let script = {
+        let count = |f: fn(char) -> bool| plain.chars().filter(|&c| f(c)).count();
+        let hangul = count(|c| ('\u{AC00}'..='\u{D7A3}').contains(&c));
+        let kana = count(|c| ('\u{3040}'..='\u{30FF}').contains(&c));
+        let han = count(|c| ('\u{4E00}'..='\u{9FFF}').contains(&c));
+        let latin = count(|c| c.is_ascii_alphabetic());
+        if hangul > latin.max(han) {
+            lang::Script::Hangul
+        } else if kana > 0 && kana + han > latin {
+            lang::Script::Japanese
+        } else if han > latin {
+            lang::Script::Han
+        } else {
+            lang::Script::Latin
+        }
+    };
+    let language = lang::decide(&lang::Input {
+        filename,
+        page1: Some(&head),
+        body_script: Some(script),
+        sample: Some(&plain),
+    });
+    let page = docx::page(&paras);
+    let contents = [PageContent::Layout(&page)];
+    let source = path.file_name().unwrap_or_default().to_string_lossy();
+    let opts = txt::Options {
+        mermaid: false,
+        kind,
+        critic_markup,
+        paged: false,
+    };
+    let text = txt::render(&contents, &source, &opts);
+    if let Some(p) = output_txt {
+        std::fs::write(p, &text).with_context(|| format!("cannot write {}", p.display()))?;
+    }
+    if let Some(p) = output_md {
+        std::fs::write(p, md::render(&contents, &source, &opts))
+            .with_context(|| format!("cannot write {}", p.display()))?;
+    }
+    let numbering = if kind.patent() {
+        patent::numbering::check(&text)
+    } else {
+        Vec::new()
+    };
+    Ok(Summary {
+        pages: 0,
+        ocr_pages: 0,
+        born_digital_pages: 0,
+        overlay_pages: 0,
+        language,
+        other_languages: Vec::new(),
+        dithered_pages: 0,
+        low_confidence_pages: 0,
+        reread_pages: 0,
+        reread_kept: 0,
+        drawing_sheets: 0,
+        flowcharts: 0,
+        reordered_pages: 0,
+        numbering,
+        figures: report::figures(&text),
+        details: vec![format!("Word file: {} paragraphs", paras.len())],
+        kind,
+        kind_evidence,
+    })
+}
+
 fn page_details(pages: &[Page], lang: Lang) -> Vec<String> {
     // Per page: its line (`page 3 (printed 2): scan`) and what okra found on it.
     let mut entries: Vec<(usize, String, String, Vec<String>)> = Vec::new();
@@ -1886,6 +2008,7 @@ pub fn assemble(
         mermaid: plan.mermaid,
         kind: plan.kind,
         critic_markup: plan.critic_markup,
+        paged: true,
     };
     let text = txt::render(&contents, &source, &opts);
     if let Some(path) = output_txt {

@@ -13,8 +13,8 @@ heuristic tried, kept or not, and refresh the figures with each minor release.
   is written `~~…~~`, inserted text `<ins>…</ins>` (`--critic-markup`, `critic_markup` in the
   settings file: `{--…--}`, `{++…++}`); the claim and numbering rules read the text without the
   markers.
-- **Not covered yet:** born-digital marked-up PDFs (strikes and underlines as vector lines);
-  Word files with tracked changes (ADR-0139); text marked by colour alone.
+- **Not covered yet:** text marked by colour alone; real born-digital marked-up PDFs and Word
+  files to measure #12–#13 on (only test files made for them so far).
 - **Measured with:**
   - `scripts/redline_text_eval.py`: seven annotated sets in the corpus (EP 13817261 twice,
     EP 17830981 three times, one of them a description, EP 24943010, EP 25914918), each
@@ -43,6 +43,8 @@ heuristic tried, kept or not, and refresh the figures with each minor release.
 | 9 | **Runs written as one**: struck or inserted words next to each other, over line and paragraph joins, one `~~…~~` or `<ins>…</ins>`; the rules (claims, numbering) read the text without the markers | Claim counts unchanged or higher (EP 25914918 13 → 24 claims); no `[[claim N]]` lost to a marker before its number | Kept |
 | 10 | **Measuring against one direction only** (struck words removed, compared with the clean copy) | EP 24943010 and EP 25914918 seemed to lose hundreds of words: their clean copy is the text before amendment (a Euro-PCT case's `CLMS`); the evaluation now compares both readings | Replaced (evaluation) |
 | 11 | **No thickening of dithered pages in marked-up documents**: the grey print of the Register's annotated copies passes the dithered-scan test (ADR-0038), and closing its pinholes merged the letters (`A control apparatus` → `A eontrol apparatus`, `according` → `awordmg`) | Matched words 14,087 → 15,221, stray words 1,677 → 235; EP 17830981's annotated description 758 → 1,783 words matched | Kept |
+| 12 | **Born-digital pages: the PDF's own lines**: in a marked-up document, the page's thin horizontal vector paths are its strikes and underlines (none meeting a vertical rule at an end: a table's grid); words marked as on scans | Test file (drawn strikes and underlines in Courier claims): every mark right, CriticMarkup too, nothing marked under another name; no real file yet | Kept |
+| 13 | **Word files read directly**: `w:del` / `w:ins` (and moves) exact, Word's list numbers rebuilt from `numbering.xml`, a wholly deleted or inserted paragraph's number marked with it; a word changed in part written as the old word struck and the new one inserted | Test file (claims in a Word list, a word replaced, a claim deleted, one inserted): numbers, marks, claims and claim tree right; no real file yet | Kept |
 
 ## Where it stands
 
@@ -50,10 +52,12 @@ heuristic tried, kept or not, and refresh the figures with each minor release.
   matched, before the work on marked-up documents → now: 12,739 → 15,221 (+19 %); stray words
   1,630 → 235. With #1–#9 alone (pages thickened): 14,087 and 1,677 (EP 24943010 and
   EP 25914918: pages of struck claims read at all).
-- **Open:** born-digital marked-up PDFs (vector lines, not looked for yet); Word files with
-  tracked changes (ADR-0139); a struck word narrower than the shortest line (#7); grey struck
-  pages partly missed; a struck word and the inserted word after it still read as one token now
-  and then; whether the dithered-scan test takes other grey scans for dithered ones (#11).
+- **Open:** real born-digital marked-up PDFs and Word files to measure #12–#13 (a PDF drawing
+  many lines as one path is not read by #12; Word's tables, footnotes and style-based numbering
+  not by #13); a struck word narrower than the shortest line (#7); grey struck pages partly
+  missed; a struck word and the inserted word after it still read as one token now and then.
+  The dithered-scan test does take other grey scans for dithered ones, harmlessly
+  (`docs/DITHERING.md`, 2026-12-14).
 
 ## Lessons
 

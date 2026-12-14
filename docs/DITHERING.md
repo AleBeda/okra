@@ -32,3 +32,25 @@ Question (ADR-0038 open item): should clean, thin type be thickened too? `dither
 | DE_202013012697_U1 scan (pp. 2–37, eng model) | 0.8977 | 0.8955 (−0.0022) | |
 
 The gain is on the EP "image copies" — okra's own anti-aliased greyscale renders of the born-digital documents (`tests/derived/*.image.pdf`), not real EPO raster files — and every real scan loses a little. No page feature separates the two groups: stroke width (median horizontal ink run 3 px everywhere, DE 4), pinholes per ink pixel (0.0041–0.0054), grey share at stroke edges (EP 0.28, US 0.66–0.77, DE 0). Kept as is: thickening only on dithered pages. Reopen if real EPO raster copies with thin type turn up.
+
+## Grey scans taken for dithered ones (follow-up, 2026-12-14): closed, no change
+Question (REDLINE_HEURISTICS #11): does the test take other grey scans for dithered ones, as it
+took the Register's annotated copies? Yes, often, but harmlessly:
+
+- In the extended corpus, 226 documents have pages counted as dithered. Most are right: dithered
+  drawing sheets (EP 3 827 300 B1: its text pages measure 3 pinholes per thousand ink pixels,
+  its 43 drawing sheets 55–107) and letters scanned dithered throughout (a reply of 2025 and a
+  signed authorisation of 2015: 90–335 per thousand inside the letters).
+- Others are pages of clean text with a small dithered graphic: a letterhead's logo, the EPO's
+  logo on a receipt, a form's grey shading. Measured tile by tile (1 cm squares, the median over
+  the squares with ink), 136 pages of the 138 short documents drop below the threshold (EP
+  14716780's amendments: 38 and 104 per thousand over the page, 4 and 5 by tiles), while truly
+  dithered pages measure the same both ways (EP 24727998's pamphlet 23–35, WO 2024/238178 41–44).
+- Taking those pages out of the thickening changes their text little and not for the better:
+  on ten English documents the share of dictionary words stayed the same or fell by 0.01–0.02
+  (a receipt's words improved, `recelpt` → `receipt`, but its fields came apart; a German
+  letter gained `an` for `at` and lost `flüssige` to `Füssige`). On these 1-bit scans the
+  thickening does clean text no measurable harm.
+
+Kept as is: the page-wide test. The annotated copies remain the exception (their grey print was
+merged by the thickening, REDLINE_HEURISTICS #11), handled by not thickening marked-up documents.

@@ -18,6 +18,8 @@ For each X.pdf:
   X.md        the same as Markdown: headings, tables and code formatted, the
               [[markers]] in backticks; easier to read and to give to an LLM
               (X.txt and X.md are settings: either, both or none)
+A Word file X.docx (amended claims with tracked changes, say) gets X.txt and
+X.md only, read directly: no OCR, the file stays as it is.
 
 Languages: English, German, French (Tesseract); Chinese, Japanese, Korean
 (PaddleOCR). The language is detected per document from the file name, the

@@ -431,23 +431,28 @@ pub fn report(
         _ => return out,
     };
     let s = summary;
-    line(
-        "pages",
-        format!(
-            "{} ({} OCR'd, {} born-digital{}{})",
-            s.pages,
-            s.ocr_pages,
-            s.born_digital_pages,
-            match s.overlay_pages {
-                0 => String::new(),
-                n => format!(", {n} with text drawn over an image"),
-            },
-            match s.drawing_sheets {
-                0 => String::new(),
-                n => format!(", {n} drawing sheets"),
-            },
-        ),
-    );
+    // A Word file has no pages (ADR-0153).
+    if s.pages == 0 {
+        line("pages", "none: a Word file, read directly".to_string());
+    } else {
+        line(
+            "pages",
+            format!(
+                "{} ({} OCR'd, {} born-digital{}{})",
+                s.pages,
+                s.ocr_pages,
+                s.born_digital_pages,
+                match s.overlay_pages {
+                    0 => String::new(),
+                    n => format!(", {n} with text drawn over an image"),
+                },
+                match s.drawing_sheets {
+                    0 => String::new(),
+                    n => format!(", {n} drawing sheets"),
+                },
+            ),
+        );
+    }
     line("kind", format!("{} ({})", s.kind, s.kind_evidence));
     line(
         "OCR",
@@ -836,6 +841,9 @@ pub fn record(
                     edrex(summary),
                     backup.display()
                 ),
+                Outcome::TextOnly { summary, .. } if summary.pages == 0 => {
+                    "Word file: text files only".to_string()
+                }
                 Outcome::TextOnly { summary, .. } => {
                     format!(
                         "{} pages, born-digital: text files only{}",
@@ -908,6 +916,17 @@ pub fn run(
         }
         Check::Go(hash) => hash,
     };
+    // A Word file: its text files, read directly (ADR-0153).
+    if pipeline::docx::is_docx(path) {
+        return record(
+            path,
+            &hash,
+            docx(path, opts),
+            state,
+            None,
+            (opts.log, &opts.dirs),
+        );
+    }
     loop {
         let result = (|| {
             let mut plan = pipeline::plan(render, path, engines, opts.language)?;
@@ -941,6 +960,20 @@ fn text_paths(path: &Path, opts: &Options) -> (Option<PathBuf>, Option<PathBuf>)
         opts.txt.then(|| txt.with_extension("txt")),
         opts.md.map(|m| m.path(&md)),
     )
+}
+
+/// A Word file (ADR-0153): its text files where a PDF's go; the file itself stays as it is.
+pub fn docx(path: &Path, opts: &Options) -> Result<Outcome> {
+    let (txt, md) = text_paths(path, opts);
+    for p in [&txt, &md].into_iter().flatten() {
+        if let Some(dir) = p.parent() {
+            std::fs::create_dir_all(dir)
+                .with_context(|| format!("cannot create {}", dir.display()))?;
+        }
+    }
+    let summary = pipeline::docx_text(path, txt.as_deref(), md.as_deref(), opts.critic_markup)?;
+    let texts = [txt, md].into_iter().flatten().collect();
+    Ok(Outcome::TextOnly { summary, texts })
 }
 
 /// Temporary files of one attempt, removed when dropped unless persisted.

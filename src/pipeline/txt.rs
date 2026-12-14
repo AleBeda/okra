@@ -59,7 +59,9 @@ pub fn declaration(source: &str, paragraphs: &[Paragraph], markdown: bool) -> St
         out.push(' ');
         out.push_str(s);
     };
-    say("[[page N]] marks where printed page N begins");
+    if used(|m| matches!(m, Marker::Page(_))) {
+        say("[[page N]] marks where printed page N begins");
+    }
     if used(|m| matches!(m, Marker::Page(p) if p.starts_with("cover"))) {
         say(
             "([[cover page N]]: unnumbered front pages; the PDF page number where none is printed)",
@@ -68,7 +70,9 @@ pub fn declaration(source: &str, paragraphs: &[Paragraph], markdown: bool) -> St
     if used(|m| matches!(m, Marker::Column(_))) {
         say("and [[col. N]] where printed column N begins");
     }
-    say("; paragraphs and hyphenated words run on across them.");
+    if used(|m| matches!(m, Marker::Page(_))) {
+        say("; paragraphs and hyphenated words run on across them.");
+    }
     if used(|m| matches!(m, Marker::Page(p) if p.starts_with("drawing"))) {
         say(
             "[[drawing sheet N/M]] is a drawing sheet: its figures ([[FIG. N]]), its reference \
@@ -375,6 +379,8 @@ pub struct Options {
     pub kind: Kind,
     /// Struck and inserted text as CriticMarkup (`{--…--}`, `{++…++}`, ADR-0139).
     pub critic_markup: bool,
+    /// Page markers (`[[page N]]`); a Word file has no pages (`docx`, ADR-0153).
+    pub paged: bool,
 }
 
 impl Default for Options {
@@ -383,6 +389,7 @@ impl Default for Options {
             mermaid: false,
             kind: Kind::Unknown,
             critic_markup: false,
+            paged: true,
         }
     }
 }
@@ -597,7 +604,9 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
             flush(&mut cur, &mut markers, &mut out);
             alone(&mut pending, &mut out);
         }
-        pending.push(Marker::Page(page.marker(i + 1)));
+        if opts.paged {
+            pending.push(Marker::Page(page.marker(i + 1)));
+        }
         match page {
             PageContent::Layout(layout) if layout.drawing.is_some() => {
                 flush(&mut cur, &mut markers, &mut out);

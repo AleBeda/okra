@@ -10,6 +10,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - Austrian, Australian, Indian, Singaporean, Swiss and Canadian publications: their language from the office in the file name (Swiss and Canadian: from the text).
 - Tables without any rules, columns aligned by white space only, under a table caption (`Table III`): written as tables (PLAN 15 (b)).
 - `--npl-figure-charts` (and `npl_figure_charts` in the settings file): with Mermaid on, also read by OCR the figures that are pictures in born-digital papers, books and datasheets, to find charts there. Not in the settings screen; every settings-file entry is now listed in the manual's appendix.
+- Word files (`.docx`), such as amended claims filed with tracked changes: their text is read directly (no OCR), deletions written as `~~…~~` and insertions as `<ins>…</ins>`, Word's own claim numbers restored; okra writes `X.txt` and `X.md` and leaves the file as it is. The watched folders and `okra process` take them beside PDFs.
+- Marked-up documents that are born-digital PDFs: their strikes and underlines are read from the PDF's drawn lines.
+- Tables with neither rules nor a caption (a short grid of columns, such as a list of primers or a culture medium) are written as tables; lists with bullets, front-page classifications and citations, terms with their definitions, tables of contents, program listings with line numbers and reference lists are not.
 
 ### Fixed
 - Papers, books and manuals named without an XP number were often not recognised as literature (patent rules ran on them).
@@ -25,6 +28,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - A table continued over many pages was joined only every other page.
 - EP description pages whose table or sequence listing is an image were taken for drawing sheets (their margin line numbers counted as reference numerals); on such pages the margin numbers no longer stay in the text.
 - The numbering check no longer counts the bracketed field codes of old US front pages (`[21] Appl. No.`) as paragraph numbers, which reported dozens of numbers missing.
+- A publication number in a file name now gives the document's language wherever it stands in the name, not only at its start: documents cited in an EPO procedure (`D-PCT_KR20201234567A_EP12345678.pdf`) or named `Cited KR 10-2020-1234567.pdf` are read as Korean. Before, such Korean scans could be read as English, giving garbled text.
+- Drawing sheets of Korean, Japanese and Chinese documents whose labels sit beside Latin step numbers were often read in English (or another Asian language), losing their words; such a page now changes language only when reading it in the document's language shows the other script.
+- Drawing sheets of Japanese and Chinese publications could list reference signs with the wrong terms, taken from a list of reference signs set numeral first (`16a` given the term of `16`); such lists no longer give terms.
+- Boxed tables with lines only between their columns (a list of properties beside their ranges), and boxed rows listing several names beside their suppliers, were read as one row; amounts with units (`10 parts by weight`) beside names are now split into rows too.
+- A small table the PDF draws after the paragraphs below it was written after them.
+- Two pages could get the same page marker on a faint scan when okra read only one or two printed page numbers (`[[page 12]]` twice); two numbers that agree now give the page numbering.
 
 ### Changed
 - With Mermaid on, figures that are pictures in born-digital literature are no longer read by OCR unless asked for (above): it took several seconds per figure and found few charts. Such documents are now about 15 times faster with Mermaid on.

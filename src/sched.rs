@@ -556,6 +556,29 @@ fn prepare(shared: &Shared, item: Item, engines: &mut Engines) {
         }
     };
     let started = Instant::now();
+    // A Word file: no pages to queue, its text files now (ADR-0153).
+    if pipeline::docx::is_docx(&path) {
+        let opts = shared.opts();
+        let recorded = job::record(
+            &path,
+            &hash,
+            job::docx(&path, &opts),
+            &shared.state(),
+            times(shared, item.file),
+            (opts.log, &opts.dirs),
+        );
+        let outcome = match recorded {
+            Ok(Outcome::Failed { attempts, error }) if attempts < MAX_ATTEMPTS => {
+                return retry(shared, item.file, error);
+            }
+            Ok(outcome) => outcome,
+            Err(e) => Outcome::Failed {
+                error: format!("state database: {e:#}"),
+                attempts: MAX_ATTEMPTS,
+            },
+        };
+        return finished(shared, item.file, &path, outcome);
+    }
     let plan = pipeline::plan(&shared.render, &path, engines, shared.opts().language);
     let plan = match plan {
         Ok(mut p) => {

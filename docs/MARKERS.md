@@ -44,7 +44,7 @@ The first line of every text file repeats, briefly, the meaning of the markers i
 | `[[drawing sheet N/M]]` | Sheet N of M; then its figures, its reference signs with their terms (`Reference signs: 130 code data; …`), other numerals and words | Pages read as drawing sheets ⁸ | Terms from the description ⁹ | `<figure>` |
 | `[[FIG. N]]` | Figure N on that sheet | Figure labels on a sheet | As read (OCR) | `<figure num>`, `<figref>` |
 | **▸ MARKED-UP DOCUMENTS** | | | | |
-| `~~text~~` | Struck through: deleted by the amendment | Marked-up claims and descriptions ¹¹ | As seen in the scan (lines) | — |
+| `~~text~~` | Struck through: deleted by the amendment | Marked-up claims and descriptions ¹¹ | As seen in the scan (lines), the PDF's drawn lines, or Word's tracked changes | — |
 | `<ins>text</ins>` | Underlined: inserted by the amendment | As above ¹¹ | As above | — |
 | **▸ ARTICLES, BOOKS, STANDARDS** | | | | |
 | `[[section N]]` | The heading of section N, as numbered (`[[section]]` if unnumbered) | Numbered or styled headings | As printed | — |
@@ -88,10 +88,12 @@ The first line of every text file repeats, briefly, the meaning of the markers i
     from the label. A code that is unreadable and has no label after it is not marked.
 11. Only in documents that say they are marked up: the file name (the Register's annotated
     amendments, `…-CLMS-HWA-Amended claims with annotations`; `annotations`, `redline`,
-    `marked up`, `tracked changes`) or page 1 (`with annotations`, `marked-up copy` …), and only
-    on scanned pages for now. The lines are found in the image and removed before OCR, so struck
-    words are read too. A struck or underlined word narrower than about two short words may be
-    missed. `--critic-markup` (or `critic_markup` in the settings file) writes CriticMarkup
+    `marked up`, `tracked changes`) or page 1 (`with annotations`, `marked-up copy` …). On scanned
+    pages the lines are found in the image and removed before OCR, so struck words are read too;
+    a struck or underlined word narrower than about two short words may be missed. On born-digital
+    pages they are the PDF's own drawn lines. A Word file (`.docx`) gives its tracked changes
+    exactly, in any document; a word changed in part is written as the old word struck and the
+    new one inserted (`~~red~~ <ins>reed</ins>`). `--critic-markup` (or `critic_markup` in the settings file) writes CriticMarkup
     instead: `{--deleted--}`, `{++inserted++}`.
 
 ## Documents without the patent markers

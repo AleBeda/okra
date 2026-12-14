@@ -248,7 +248,7 @@ pub fn decide(filename: &str, page1: Option<&str>) -> (Kind, String) {
     {
         return (Kind::Office, format!("file name says `{w}`"));
     }
-    if let Some(office) = lang::office_from_filename(filename) {
+    if let Some(office) = lang::patent_office_from_filename(filename) {
         return (Kind::Patent, format!("file name names office {office}"));
     }
     if isbn_name(filename) {

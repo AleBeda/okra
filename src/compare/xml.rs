@@ -207,7 +207,7 @@ fn attr(e: &BytesStart, name: &str) -> Option<String> {
 }
 
 /// A character or entity reference: `#x2014`, `#8212`, `amp`, `lt` …
-fn entity(r: &str) -> String {
+pub(crate) fn entity(r: &str) -> String {
     if let Some(hex) = r.strip_prefix("#x").or_else(|| r.strip_prefix("#X")) {
         return u32::from_str_radix(hex, 16)
             .ok()

@@ -1008,7 +1008,11 @@ fn print_event(
                 Outcome::TextOnly { summary, .. } => {
                     bars.println(&format!("done     {}{took}", path.display()));
                     report(summary, None, bars);
-                    bars.println("  born-digital: PDF unchanged, text files written");
+                    bars.println(if summary.pages == 0 {
+                        "  Word file unchanged, text files written"
+                    } else {
+                        "  born-digital: PDF unchanged, text files written"
+                    });
                 }
                 Outcome::SavedAside { summary, aside, .. } => {
                     bars.println(&format!("done     {}{took}", path.display()));
@@ -1104,11 +1108,17 @@ fn state_path(arg: Option<PathBuf>) -> Result<PathBuf> {
 
 fn report(summary: &Summary, seconds: Option<f32>, bars: &Bars) {
     let time = seconds.map(|s| format!(" in {s:.1} s")).unwrap_or_default();
+    // A Word file has no pages (ADR-0153).
+    let pages = if summary.pages == 0 {
+        "a Word file, read directly".to_string()
+    } else {
+        format!(
+            "{} pages ({} OCR'd, {} born-digital)",
+            summary.pages, summary.ocr_pages, summary.born_digital_pages
+        )
+    };
     bars.println(&format!(
-        "  {} pages ({} OCR'd, {} born-digital){time}; language {} ({})",
-        summary.pages,
-        summary.ocr_pages,
-        summary.born_digital_pages,
+        "  {pages}{time}; language {} ({})",
         summary.language.lang,
         summary.language.evidence.join("; ")
     ));
@@ -1168,6 +1178,16 @@ fn process_to(
     let txt = txt.then(|| output.with_extension("txt"));
     let md = md.map(|m| m.path(output));
     let start = Instant::now();
+    // A Word file: its text files only, read directly (ADR-0153).
+    if pipeline::docx::is_docx(input) {
+        let summary = pipeline::docx_text(input, txt.as_deref(), md.as_deref(), critic_markup)?;
+        report(&summary, Some(start.elapsed().as_secs_f32()), &bars);
+        let texts: Vec<PathBuf> = [txt, md].into_iter().flatten().collect();
+        let written: Vec<String> = texts.iter().map(|p| p.display().to_string()).collect();
+        bars.println(&format!("  → {}", written.join(", ")));
+        let outcome = job::Outcome::TextOnly { summary, texts };
+        return write_file_log(input, output, &outcome, start, started_at, log, &bars);
+    }
     let mut plan = pipeline::plan(render, input, engines, language)?;
     plan.mermaid = mermaid;
     plan.deskew = deskew;
@@ -1247,36 +1267,50 @@ fn process_to(
         .collect();
     bars.println(&format!("  → {}", written.join(", ")));
     // The per-file log, next to the output (its log folder), as for a file done in place.
-    if log.0 != job::LogLevel::Off {
-        let texts: Vec<PathBuf> = [txt, md].into_iter().flatten().collect();
-        let outcome = if summary.ocr_pages == 0 && summary.reordered_pages == 0 {
-            job::Outcome::TextOnly { summary, texts }
-        } else {
-            job::Outcome::Replaced {
-                summary,
-                backup: input.to_path_buf(),
-                texts,
-                output: output.to_path_buf(),
-            }
-        };
-        let times = job::Times {
-            work: start.elapsed(),
-            total: start.elapsed(),
-            detected: started_at,
-            started: started_at,
-        };
-        let text = job::file_log(input, Some(&outcome), None, Some(times), log.0);
-        let json = job::file_json(input, Some(&outcome), None, Some(times), log.0);
-        let target = job::log_path(output, log.1);
-        for (target, body) in [(job::json_path(&target), json), (target.clone(), text)] {
-            job::write_log_at(&target, &body)
-                .with_context(|| format!("cannot write {}", target.display()))?;
+    let texts: Vec<PathBuf> = [txt, md].into_iter().flatten().collect();
+    let outcome = if summary.ocr_pages == 0 && summary.reordered_pages == 0 {
+        job::Outcome::TextOnly { summary, texts }
+    } else {
+        job::Outcome::Replaced {
+            summary,
+            backup: input.to_path_buf(),
+            texts,
+            output: output.to_path_buf(),
         }
-        bars.println(&format!(
-            "  log → {} (and {})",
-            target.display(),
-            job::json_path(&target).display()
-        ));
+    };
+    write_file_log(input, output, &outcome, start, started_at, log, bars)
+}
+
+/// The per-file log of a file done with `--output`, in the output's log folder.
+fn write_file_log(
+    input: &Path,
+    output: &Path,
+    outcome: &job::Outcome,
+    start: Instant,
+    started_at: chrono::DateTime<chrono::Local>,
+    log: (job::LogLevel, &job::Dirs),
+    bars: &Bars,
+) -> Result<()> {
+    if log.0 == job::LogLevel::Off {
+        return Ok(());
     }
+    let times = job::Times {
+        work: start.elapsed(),
+        total: start.elapsed(),
+        detected: started_at,
+        started: started_at,
+    };
+    let text = job::file_log(input, Some(outcome), None, Some(times), log.0);
+    let json = job::file_json(input, Some(outcome), None, Some(times), log.0);
+    let target = job::log_path(output, log.1);
+    for (target, body) in [(job::json_path(&target), json), (target.clone(), text)] {
+        job::write_log_at(&target, &body)
+            .with_context(|| format!("cannot write {}", target.display()))?;
+    }
+    bars.println(&format!(
+        "  log → {} (and {})",
+        target.display(),
+        job::json_path(&target).display()
+    ));
     Ok(())
 }

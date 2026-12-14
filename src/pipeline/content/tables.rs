@@ -84,8 +84,10 @@ fn interval(edges: &[f32], x: f32) -> Option<usize> {
 
 /// The ruled tables among a page's `rules` (thin path boxes, pixels) filled with the words
 /// of `lines`: a group of touching rules with at least three column edges and three row
-/// edges (two columns, two rows; a frame around text is not a table). Rows and columns with
-/// no text are dropped.
+/// edges (two columns, two rows; a frame around text is not a table). A frame with column
+/// rules but none between its rows is a table when its cells give values beside names line
+/// by line (`aligned`; EP 0 609 533 B1: `Eisenoxid-Gehalt (Gew.-%)` … beside `0,5 - 50` …),
+/// three rows or more. Rows and columns with no text are dropped.
 pub fn detect(rules: &[[f32; 4]], lines: &[&Line]) -> Vec<Table> {
     let rules: Vec<[f32; 4]> = rules
         .iter()
@@ -108,7 +110,9 @@ pub fn detect(rules: &[[f32; 4]], lines: &[&Line]) -> Vec<Table> {
                 .map(|r| (r[1] + r[3]) / 2.0)
                 .collect(),
         );
-        if xs.len() < 3 || ys.len() < 3 {
+        // A frame with column rules and no rule between its rows.
+        let unruled_rows = xs.len() >= 3 && ys.len() == 2;
+        if xs.len() < 3 || (ys.len() < 3 && !unruled_rows) {
             continue;
         }
         let bbox = [xs[0], ys[0], xs[xs.len() - 1], ys[ys.len() - 1]];
@@ -197,7 +201,23 @@ pub fn detect(rules: &[[f32; 4]], lines: &[&Line]) -> Vec<Table> {
                 && lines[1..].iter().any(|c| c.len() >= lines[0].len());
             // Values beside names, line by line (`aligned`), unless the first column numbers
             // the entries.
-            let stacked = stacked || (r > 0 && !keyed && aligned(&lines));
+            // Cells that hold the same lines at the same heights are rows too, however long
+            // the lines: in a frame with no rules between its rows, three cells of two lines or
+            // more (EP 0 893 409 B1: `Wavelength:` / `Transmission (%):` beside `350 nm` / `86`
+            // …); in any ruled row, two cells of four lines or more (EP 0 880 564 B1: thirteen
+            // filters, `Benzophénone-3` … beside `UVINUL M-40` … and `BASF` …), more than
+            // cells of wrapped text are likely to share.
+            let filled: Vec<&Vec<(f32, String)>> = lines.iter().filter(|c| !c.is_empty()).collect();
+            let n = filled.first().map_or(0, |c| c.len());
+            let same = filled.iter().all(|c| {
+                c.len() == n
+                    && c.iter()
+                        .zip(filled[0].iter())
+                        .all(|(a, b)| (a.0 - b.0).abs() < 15.0)
+            });
+            let even = same
+                && ((unruled_rows && filled.len() >= 3 && n >= 2) || (filled.len() >= 2 && n >= 4));
+            let stacked = stacked || even || ((r > 0 || unruled_rows) && !keyed && aligned(&lines));
             if !stacked && keyed {
                 let tops: Vec<f32> = lines[0].iter().map(|l| l.0).collect();
                 for (k, &top) in tops.iter().enumerate() {
@@ -301,7 +321,11 @@ pub fn detect(rules: &[[f32; 4]], lines: &[&Line]) -> Vec<Table> {
             .zip(row_spans)
             .filter(|(row, _)| row.iter().any(|c| !c.is_empty()))
             .unzip();
-        if rows.len() < 2 {
+        // A frame's rows read from its lines: three, or two across three columns or more.
+        let columns = rows
+            .first()
+            .map_or(0, |r| r.iter().filter(|c| !c.is_empty()).count());
+        if rows.len() < 2 || (unruled_rows && rows.len() < 3 && columns < 3) {
             continue;
         }
         let cols = rows[0].len();
@@ -364,14 +388,18 @@ fn aligned(cells: &[Vec<(f32, String)>]) -> bool {
     // or a sign; not a word of a wrapped phrase (a paper's `Intel` / `RealSense` / `depth` /
     // `camera`, one word a line), a name with digits (a datasheet's `GPIO[17]#`, `G1/S4`), nor
     // an item of a bulleted list (`• G3`).
+    // A quantity with its unit counts too (EP 0 893 409 B1's formulations: `10 parts by
+    // weight` beside `Powder`), up to twice as long.
+    let quantity = |t: &str| t.starts_with(|c: char| c.is_ascii_digit()) && t.chars().count() <= 24;
     let value = |t: &str| {
         let bullet = t.starts_with(['•', '·', '*']) && t.chars().count() > 2;
         let letters = t.chars().filter(|c| c.is_alphabetic()).count();
-        !bullet && (letters <= 1 || t.chars().count() <= 2)
+        !bullet && (letters <= 1 || t.chars().count() <= 2 || quantity(t))
     };
     cells.iter().enumerate().any(|(i, c)| {
         c.len() >= 3
-            && c.iter().all(|l| l.1.chars().count() <= 12)
+            && c.iter()
+                .all(|l| l.1.chars().count() <= 12 || quantity(&l.1))
             && 3 * c.iter().filter(|l| value(&l.1)).count() >= 2 * c.len()
             && cells.iter().enumerate().any(|(j, o)| {
                 j != i
@@ -1006,6 +1034,160 @@ fn turn_line(l: &Line) -> Line {
     Line { words }
 }
 
+/// A block that is a table with neither rules nor caption (EP 2 202 308 B1: `Chain  CDR
+/// Mutated residues` over `V-L  1  30, 31, 34` …; EP 0 777 732 B1: `Batch:  10 g/L  Yeast
+/// extract` under `Media Composition:`): at most two title lines, then three lines or more,
+/// four in five of them in two columns or more, the columns through all of them; short cells
+/// (five words at most, the median: not two columns of prose the layout did not part), and
+/// no front page's codes (`(21)`) in the first column.
+fn grid(block: &[Line]) -> bool {
+    let all: Vec<&Word> = block.iter().flat_map(|l| &l.words).collect();
+    let gap = gap_of(&all);
+    let groups = |l: &Line| x_groups(&l.words.iter().collect::<Vec<_>>(), gap);
+    let lead = block.iter().take_while(|l| groups(l).len() < 2).count();
+    let body = &block[lead.min(block.len())..];
+    if lead > 2 || body.len() < 3 {
+        return false;
+    }
+    let multi: Vec<&Line> = body.iter().filter(|l| groups(l).len() >= 2).collect();
+    if 5 * multi.len() < 4 * body.len() {
+        return false;
+    }
+    let words: Vec<&Word> = body.iter().flat_map(|l| &l.words).collect();
+    let cols = x_groups(&words, gap);
+    if cols.len() < 2 {
+        return false;
+    }
+    let mut cell_words: Vec<usize> = Vec::new();
+    for l in &multi {
+        for g in groups(l) {
+            cell_words.push(
+                l.words
+                    .iter()
+                    .filter(|w| w.x0 >= g.0 - 0.5 && w.x1 <= g.1 + 0.5)
+                    .count(),
+            );
+        }
+    }
+    cell_words.sort_unstable();
+    // `(21)`, or run into its field's name (`(21)出願番号`, a JP front page).
+    let inid = |l: &Line| {
+        l.words.first().is_some_and(|w| {
+            let b = w.text.as_bytes();
+            b.len() >= 4
+                && b[0] == b'('
+                && b[1].is_ascii_digit()
+                && b[2].is_ascii_digit()
+                && b[3] == b')'
+        })
+    };
+    if cell_words[cell_words.len() / 2] > 5
+        || 2 * multi.iter().filter(|l| inid(l)).count() >= multi.len()
+    {
+        return false;
+    }
+    // Each line's cells as text.
+    let cells: Vec<Vec<String>> = multi
+        .iter()
+        .map(|l| {
+            groups(l)
+                .iter()
+                .map(|g| {
+                    l.words
+                        .iter()
+                        .filter(|w| w.x0 >= g.0 - 0.5 && w.x1 <= g.1 + 0.5)
+                        .map(|w| w.text.as_str())
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                })
+                .collect()
+        })
+        .collect();
+    let most =
+        |f: &dyn Fn(&Vec<String>) -> bool| 2 * cells.iter().filter(|c| f(c)).count() > cells.len();
+    // Not a list: bullets or dashes before the items (`•  WO 9522625 A [0009]`, `-  121 g …`).
+    let bullet = |c: &Vec<String>| matches!(c[0].as_str(), "•" | "·" | "-" | "–" | "—" | "*" | "o");
+    // Nor a front page's classes or citations flowed in two columns (`A23L 27/20 (2016.01)`,
+    // `EP-A1- 1 176 135`), nor text with paragraph numbers.
+    // Full-width letters and digits as ASCII (`Ａ６３Ｆ 13/80`, a JP front page).
+    let ascii = |t: &str| -> String {
+        t.chars()
+            .map(|c| match c {
+                '\u{FF01}'..='\u{FF5E}' => char::from_u32(c as u32 - 0xFEE0).unwrap_or(c),
+                _ => c,
+            })
+            .collect()
+    };
+    let class = |t: &str| {
+        let t = &ascii(t);
+        let b = t.as_bytes();
+        b.len() >= 4
+            && b[0].is_ascii_uppercase()
+            && b[1].is_ascii_digit()
+            && b[2].is_ascii_digit()
+            && b[3].is_ascii_uppercase()
+            && t.contains('/')
+    };
+    let cited = |t: &str| {
+        let b = t.as_bytes();
+        let office = b.len() > 3
+            && b[0].is_ascii_uppercase()
+            && b[1].is_ascii_uppercase()
+            && (b[2] == b'-' || b[2] == b' ')
+            && t.chars().any(|c| c.is_ascii_digit());
+        office || class(t)
+    };
+    // A class's parts may lie in cells of their own (`Ａ６３Ｆ  13/80  (2014.01)`).
+    let citations = |c: &Vec<String>| {
+        2 * c.iter().filter(|t| cited(t)).count() >= c.len() || class(&c.join(" "))
+    };
+    let numbered = |c: &Vec<String>| {
+        c.iter().any(|t| {
+            let b = t.as_bytes();
+            b.len() >= 6 && b[0] == b'[' && b[1..5].iter().all(|c| c.is_ascii_digit())
+        })
+    };
+    // Nor terms with their definitions (`d:  number average particle size`, `A:  Primary
+    // particles are dispersed.`): two columns, the first's cells ending in a colon.
+    let defined = |c: &Vec<String>| c.len() == 2 && c[0].ends_with(':');
+    // Nor a table of contents (`1.4  Ethics . . . . . . . .  14`): dot leaders.
+    let leaders = |c: &Vec<String>| {
+        c.iter()
+            .any(|t| t.contains(". . .") || t.contains("....") || t.contains('…'))
+    };
+    // Nor a listing with line numbers (`88  for sleeptime in sleeptimes:`): the first column
+    // numbering the lines, rising by one (more where an empty line has no cell), the rest
+    // mostly with code punctuation.
+    let numbers: Vec<Option<u32>> = cells.iter().map(|c| c[0].parse().ok()).collect();
+    let consecutive = numbers.len() >= 3
+        && numbers
+            .windows(2)
+            .all(|p| matches!(p, [Some(a), Some(b)] if *b > *a && *b - *a <= 3));
+    // Code: a call written without a space (`os.waitpid(pid, 0)`; not `Silica sol (OSCAL`),
+    // an assignment (`¼` is OCR's `=`), a comment, quotes, a colon or brackets.
+    let punctuated = |c: &Vec<String>| {
+        let t = c[1..].join(" ");
+        let call = t
+            .as_bytes()
+            .windows(2)
+            .any(|w| (w[0].is_ascii_alphanumeric() || w[0] == b'_') && w[1] == b'(');
+        call || t.contains(['=', ':', '"', ';', '{', '}', '[', ']', '#', '¼'])
+    };
+    // Nor a reference list in two columns under its heading (`REFERENCES`, a scanned paper).
+    let references = cells.iter().flatten().any(|t| {
+        ["references", "bibliography", "literatur", "références"]
+            .contains(&t.trim_end_matches(':').to_lowercase().as_str())
+    });
+    let listing = consecutive && most(&punctuated);
+    !most(&bullet)
+        && !most(&citations)
+        && !cells.iter().any(numbered)
+        && !most(&defined)
+        && !most(&leaders)
+        && !listing
+        && !references
+}
+
 /// Tables without any rules (PLAN 15 (b)), columns aligned by white space only: a layout
 /// block that starts with a table caption (`Table III`), then title lines in one piece
 /// (`Segmentation Scheme for Alpha Interferon`, kept as text), then rows whose words fall
@@ -1022,7 +1204,8 @@ pub fn detect_unruled(blocks: &[&[Line]], taken: &[Table]) -> Vec<Table> {
         let Some(first) = block.first() else {
             continue;
         };
-        if !caption(first) && !continued(first) {
+        let captioned = caption(first) || continued(first);
+        if !captioned && !grid(block) {
             continue;
         }
         // A sideways table (a born-digital page set in landscape, EP 0 777 732 B1 Table 3):
@@ -1070,8 +1253,13 @@ pub fn detect_unruled(blocks: &[&[Line]], taken: &[Table]) -> Vec<Table> {
             joined += 1;
         }
         let lines = &lines[..];
-        // The caption, and the title lines under it in one piece.
-        let lead = 1 + lines[1..].iter().take_while(|l| !split(l)).count();
+        // The caption, and the title lines under it in one piece; without a caption, the
+        // title lines over the grid (`Media Composition:`), if any.
+        let lead = if captioned {
+            1 + lines[1..].iter().take_while(|l| !split(l)).count()
+        } else {
+            lines.iter().take_while(|l| !split(l)).count()
+        };
         let body = &lines[lead..];
         // A list of tables (`Table 34: COMPLETION_WAIT Fields . . . 117`, a caption a line):
         // no table.
@@ -1085,6 +1273,9 @@ pub fn detect_unruled(blocks: &[&[Line]], taken: &[Table]) -> Vec<Table> {
             .filter(|l| !split(l))
             .all(|l| l.words.len() <= 3);
         if body.len() < 2 || multi < 2 || (5 * multi < 3 * body.len() && !short) {
+            continue;
+        }
+        if !captioned && (body.len() < 3 || 5 * multi < 4 * body.len()) {
             continue;
         }
         let words: Vec<&Word> = body.iter().flat_map(|l| &l.words).collect();
@@ -1696,5 +1887,308 @@ mod tests {
         assert_eq!(t.len(), 1);
         assert_eq!(t[0].rows.len(), 2);
         assert!(!holds(&t[0], &para[0]));
+    }
+
+    #[test]
+    fn a_grid_without_caption_is_a_table_but_not_a_list() {
+        // EP 2 202 308 B1: `Chain  CDR  Mutated residues` over its rows, no caption.
+        let grid = [
+            line(
+                &[
+                    ("Chain", 0.0),
+                    ("CDR", 200.0),
+                    ("Mutated", 400.0),
+                    ("residues", 480.0),
+                ],
+                0.0,
+            ),
+            line(
+                &[("V-L", 0.0), ("1", 200.0), ("30,", 400.0), ("31", 440.0)],
+                30.0,
+            ),
+            line(
+                &[("V-L", 0.0), ("2", 200.0), ("52,", 400.0), ("53", 440.0)],
+                60.0,
+            ),
+            line(
+                &[("V-H", 0.0), ("2", 200.0), ("55,", 400.0), ("56", 440.0)],
+                90.0,
+            ),
+        ];
+        let t = detect_unruled(&[&grid[..]], &[]);
+        assert_eq!(t.len(), 1);
+        assert_eq!(t[0].rows.len(), 4);
+        // A title line over it stays out of the table (`Media Composition:`).
+        let titled = [
+            line(&[("Media", 150.0), ("Composition:", 210.0)], 0.0),
+            line(
+                &[
+                    ("Batch:", 0.0),
+                    ("10", 200.0),
+                    ("g/L", 230.0),
+                    ("Yeast", 400.0),
+                ],
+                30.0,
+            ),
+            line(&[("5.25", 200.0), ("g/L", 250.0), ("Glucose", 400.0)], 60.0),
+            line(
+                &[
+                    ("Feed", 0.0),
+                    ("I:", 50.0),
+                    ("50", 200.0),
+                    ("g/L", 230.0),
+                    ("Glucose", 400.0),
+                ],
+                90.0,
+            ),
+        ];
+        let t = detect_unruled(&[&titled[..]], &[]);
+        assert_eq!(t.len(), 1);
+        assert_eq!(t[0].rows[0][0], "Batch:");
+        // Not a list with bullets, a front page's classes, nor terms with definitions.
+        let bullets = [
+            line(
+                &[("•", 0.0), ("WO", 100.0), ("9522625", 130.0), ("A", 210.0)],
+                0.0,
+            ),
+            line(
+                &[("•", 0.0), ("US", 100.0), ("5605793", 130.0), ("A", 210.0)],
+                30.0,
+            ),
+            line(
+                &[("•", 0.0), ("EP", 100.0), ("0316018", 130.0), ("A", 210.0)],
+                60.0,
+            ),
+        ];
+        let classes = [
+            line(
+                &[
+                    ("A23L", 0.0),
+                    ("27/20", 50.0),
+                    ("A23L", 400.0),
+                    ("27/00", 450.0),
+                ],
+                0.0,
+            ),
+            line(
+                &[
+                    ("A61K", 0.0),
+                    ("8/37", 50.0),
+                    ("A61Q", 400.0),
+                    ("5/02", 450.0),
+                ],
+                30.0,
+            ),
+            line(
+                &[
+                    ("C07C", 0.0),
+                    ("67/31", 50.0),
+                    ("C11B", 400.0),
+                    ("9/00", 450.0),
+                ],
+                60.0,
+            ),
+        ];
+        let terms = [
+            line(
+                &[
+                    ("d:", 0.0),
+                    ("number", 100.0),
+                    ("average", 170.0),
+                    ("size", 250.0),
+                ],
+                0.0,
+            ),
+            line(
+                &[
+                    ("Di:", 0.0),
+                    ("size", 100.0),
+                    ("of", 150.0),
+                    ("particles", 180.0),
+                ],
+                30.0,
+            ),
+            line(
+                &[
+                    ("n:", 0.0),
+                    ("number", 100.0),
+                    ("of", 170.0),
+                    ("particles", 200.0),
+                ],
+                60.0,
+            ),
+        ];
+        // Nor a table of contents (a thesis's: `1.4  Ethics . . .  14`) …
+        let contents: Vec<Line> = [("1.3", "Challenges", "10"), ("1.4", "Ethics", "14")]
+            .iter()
+            .chain(&[("1.5", "Context", "15")])
+            .enumerate()
+            .map(|(i, &(n, t, p))| {
+                line(
+                    &[
+                        (n, 0.0),
+                        (t, 100.0),
+                        (".", 210.0),
+                        (".", 225.0),
+                        (".", 240.0),
+                        (p, 400.0),
+                    ],
+                    30.0 * i as f32,
+                )
+            })
+            .collect();
+        // … nor a listing with line numbers (a book's Python: `88  for sleeptime in …`).
+        let listing = [
+            line(
+                &[
+                    ("88", 0.0),
+                    ("for", 100.0),
+                    ("sleeptime", 140.0),
+                    ("in", 240.0),
+                    ("sleeptimes:", 270.0),
+                ],
+                0.0,
+            ),
+            line(
+                &[
+                    ("89", 0.0),
+                    ("for", 100.0),
+                    ("pctsleep", 140.0),
+                    ("in", 230.0),
+                    ("sleeppcts:", 260.0),
+                ],
+                30.0,
+            ),
+            line(&[("90", 0.0), ("print", 100.0)], 60.0),
+            line(&[("91", 0.0), ("print", 100.0), ("x(1)", 160.0)], 90.0),
+        ];
+        // … nor a JP front page's full-width classes in cells of their own, or its fields
+        // with the INID code run into their names.
+        let wide: Vec<Line> = ["13/80", "13/2145", "13/70"]
+            .iter()
+            .enumerate()
+            .map(|(i, n)| {
+                line(
+                    &[("Ａ６３Ｆ", 0.0), (n, 100.0), ("(2014.01)", 250.0)],
+                    30.0 * i as f32,
+                )
+            })
+            .collect();
+        let fields: Vec<Line> = [
+            ("(21)出願番号", "特願2025-203292"),
+            ("(22)出願日", "令和7年"),
+            ("(43)公開日", "令和8年"),
+        ]
+        .iter()
+        .enumerate()
+        .map(|(i, &(a, b))| line(&[(a, 0.0), (b, 200.0)], 30.0 * i as f32))
+        .collect();
+        let refs = [
+            line(
+                &[("REFERENCES", 0.0), ("[4]", 300.0), ("Weiser", 340.0)],
+                0.0,
+            ),
+            line(
+                &[
+                    ("[1]", 0.0),
+                    ("Abowd", 40.0),
+                    ("[5]", 300.0),
+                    ("Want", 340.0),
+                ],
+                30.0,
+            ),
+            line(
+                &[
+                    ("[2]", 0.0),
+                    ("Dey", 40.0),
+                    ("[6]", 300.0),
+                    ("Schilit", 340.0),
+                ],
+                60.0,
+            ),
+            line(
+                &[
+                    ("[3]", 0.0),
+                    ("Satya", 40.0),
+                    ("[7]", 300.0),
+                    ("Davies", 340.0),
+                ],
+                90.0,
+            ),
+        ];
+        for block in [
+            &bullets[..],
+            &classes[..],
+            &terms[..],
+            &contents[..],
+            &listing[..],
+            &wide[..],
+            &fields[..],
+            &refs[..],
+        ] {
+            assert!(detect_unruled(&[block], &[]).is_empty());
+        }
+        // Numbered rows without code punctuation stay a table (`2  Silica sol (OSCAL 1432)`).
+        let numbered: Vec<Line> = ["Glucose (anhydrous)", "Silica (OSCAL)", "Water"]
+            .iter()
+            .enumerate()
+            .map(|(i, t)| line(&[(&*(i + 1).to_string(), 0.0), (t, 100.0)], 30.0 * i as f32))
+            .collect();
+        assert_eq!(detect_unruled(&[&numbered[..]], &[]).len(), 1);
+    }
+
+    #[test]
+    fn a_frame_with_column_rules_only_is_a_table() {
+        // EP 0 609 533 B1: a frame, one rule between the columns, none between the rows;
+        // names beside values line by line.
+        let mut rules = Vec::new();
+        for x in [0.0, 400.0, 600.0] {
+            rules.push([x, 0.0, x + 2.0, 200.0]);
+        }
+        for y in [0.0, 200.0] {
+            rules.push([0.0, y, 600.0, y + 2.0]);
+        }
+        let lines = [
+            line(
+                &[
+                    ("Eisenoxid-Gehalt", 10.0),
+                    ("0,5", 410.0),
+                    ("-", 450.0),
+                    ("50", 470.0),
+                ],
+                20.0,
+            ),
+            line(
+                &[
+                    ("Oberfläche", 10.0),
+                    ("10", 410.0),
+                    ("-", 440.0),
+                    ("150", 460.0),
+                ],
+                60.0,
+            ),
+            line(
+                &[
+                    ("Stampfdichte", 10.0),
+                    ("100", 410.0),
+                    ("-", 450.0),
+                    ("300", 470.0),
+                ],
+                100.0,
+            ),
+            line(
+                &[("Chloridgehalt", 10.0), ("<", 410.0), ("1", 430.0)],
+                140.0,
+            ),
+        ];
+        let refs: Vec<&Line> = lines.iter().collect();
+        let t = detect(&rules, &refs);
+        assert_eq!(t.len(), 1);
+        assert_eq!(t[0].rows.len(), 4);
+        assert_eq!(t[0].rows[3], ["Chloridgehalt", "< 1"]);
+        // A frame around two lines of text is no table.
+        let text = [line(&[("Some", 10.0), ("words", 410.0)], 20.0)];
+        let refs: Vec<&Line> = text.iter().collect();
+        assert!(detect(&rules, &refs).is_empty());
     }
 }

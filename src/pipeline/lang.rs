@@ -136,23 +136,84 @@ pub fn office_language(office: &str) -> Option<Lang> {
     office_lang(office).flatten()
 }
 
-/// Office from the file name: the leading letters of `US_9977536_B2.pdf`,
-/// `EP3614251A1.pdf`, `WO2015020283A1.pdf`. EPO file-wrapper names (`17830981-…`) have none.
+/// Office from the file name: a known office's code before a publication number, anywhere in
+/// the name (owner, 2026-12-14: names vary): `US_9977536_B2.pdf`, `EP3614251A1.pdf`, an EPO
+/// citation `D-PCT_KR20201234567A_EP12345678.pdf`, `Cited KR 10-2020-1234567.pdf`. Of
+/// several, the first whose office publishes in one language (the citing case `EP…` is
+/// none), else the first. EPO file-wrapper names (`17830981-…`) have none.
 pub fn office_from_filename(name: &str) -> Option<&'static str> {
-    // In the canonical form all name rules read (`US-9977536-B2.PDF` as `us 9977536 b2`).
-    let name = &crate::pipeline::kind::canonical_name(name);
-    let letters: String = name.chars().take_while(char::is_ascii_alphabetic).collect();
-    let rest = &name[letters.len()..];
-    let next_ok =
-        rest.starts_with(|c: char| c.is_ascii_digit() || c == '_' || c == '-' || c == ' ');
-    (next_ok)
-        .then(|| {
-            OFFICES
-                .iter()
-                .find(|(o, _)| o.eq_ignore_ascii_case(&letters))
-        })
-        .flatten()
+    let found = offices_in_name(name);
+    found
+        .iter()
+        .find(|(o, _)| office_language(o).is_some())
+        .or(found.first())
         .map(|(o, _)| *o)
+}
+
+/// The office that makes a file a patent publication by its name: one publishing in a single
+/// language anywhere in it, or any at its start. Not `EP…`/`WO…` further in: an EP application
+/// number names a file wrapper's documents of every kind (`2026-08-26_CLMSABEX_EP25914918_5`,
+/// a communication alike).
+pub fn patent_office_from_filename(name: &str) -> Option<&'static str> {
+    let found = offices_in_name(name);
+    found
+        .iter()
+        .find(|(o, start)| *start || office_language(o).is_some())
+        .map(|(o, _)| *o)
+}
+
+/// Every office code in a file name that stands before a publication number, in order, and
+/// whether it starts the name. At
+/// the start of the name: the code in either case, then a digit or a separator (`kr_101444091_b1`,
+/// `JP_S6295029_A`). Elsewhere, after a separator: a number of five digits or more, which may
+/// hold separators (`KR 10-2006-0039825`, `US 5,913,228`, `WO 2015/020283`); with a separator
+/// between code and number, the code in capitals (not `in 12345678`, `at 25 °C`).
+fn offices_in_name(name: &str) -> Vec<(&'static str, bool)> {
+    let stem = match name.rfind('.') {
+        Some(i)
+            if name[i + 1..].len() <= 4
+                && name[i + 1..].chars().all(|c| c.is_ascii_alphanumeric()) =>
+        {
+            &name[..i]
+        }
+        _ => name,
+    };
+    let b = stem.as_bytes();
+    let sep = |c: u8| matches!(c, b' ' | b'_' | b'-');
+    let mut found = Vec::new();
+    for i in 0..b.len() {
+        if i > 0 && b[i - 1].is_ascii_alphanumeric() {
+            continue;
+        }
+        for (office, _) in OFFICES.iter() {
+            let j = i + office.len();
+            if j > b.len() || !b[i..j].eq_ignore_ascii_case(office.as_bytes()) {
+                continue;
+            }
+            let Some(&next) = b.get(j) else { continue };
+            let ok = if i == 0 {
+                next.is_ascii_digit() || sep(next)
+            } else {
+                let mut k = j;
+                while k < b.len() && sep(b[k]) {
+                    k += 1;
+                }
+                let spaced = k > j;
+                let digits = b[k..]
+                    .iter()
+                    .take_while(|c| c.is_ascii_digit() || sep(**c) || b".,/".contains(c))
+                    .filter(|c| c.is_ascii_digit())
+                    .count();
+                b.get(k).is_some_and(u8::is_ascii_digit)
+                    && digits >= 5
+                    && (!spaced || b[i..j] == *office.as_bytes())
+            };
+            if ok {
+                found.push((*office, i == 0));
+            }
+        }
+    }
+    found
 }
 
 /// Office from page-1 text: the first publication number (`KR1020100052378`,
@@ -397,6 +458,30 @@ pub fn decide(input: &Input) -> Decision {
     Decision { lang, evidence: ev }
 }
 
+/// Whether a CJK document's page that OSD moved to another language (`page_language`)
+/// takes it, judged by the page read in the document's language: yes when that reading is
+/// in the other script, no when it is in the document's own. Drawing sheets with Korean
+/// labels beside Latin step numbers read `Latin` or `Han` to OSD (KR 10-2006-0039825,
+/// owner 2026-12-14); a search report in English reads Latin with any model. A reading too
+/// short to tell, or a script the document's model can't write (kana and Hangul are each
+/// only in their own model), leaves OSD's answer standing — unless the model could have
+/// written it.
+pub fn page_switch_confirmed(doc: Lang, page: Lang, doc_reading: &str) -> bool {
+    if doc.is_latin() || page == doc {
+        return true;
+    }
+    let target = page.script();
+    let writes = match target {
+        Script::Latin | Script::Han | Script::Other => true,
+        Script::Hangul | Script::Japanese => doc.script() == target,
+    };
+    match script_of_text(doc_reading) {
+        Some(s) if s == target => true,
+        Some(s) if s == doc.script() => false,
+        _ => !writes,
+    }
+}
+
 /// A page's language: the document's, unless the page's own script (OSD, confident) is a
 /// different one; then that script's language (Latin pages: English, e.g. a search report).
 /// Page 1 always takes the document's language: front pages are bilingual (English
@@ -461,6 +546,93 @@ mod tests {
             None
         );
         assert_eq!(office_from_filename("DESCRIPTION.pdf"), None);
+    }
+
+    #[test]
+    fn page_switches_checked_by_the_documents_reading() {
+        let hangul = "사용자 단말 제어부 호 연결 착신 인증정보 입력요청 현재 상태 조회 요청 음성으로 안내 S41 S42 case1";
+        let english = "INTERNATIONAL SEARCH REPORT International application No. PCT/KR2014/007321 \
+             A. CLASSIFICATION OF SUBJECT MATTER Documentation searched other than minimum";
+        // A Korean drawing sheet OSD called Latin or Han stays Korean.
+        assert!(!page_switch_confirmed(Lang::Kor, Lang::Eng, hangul));
+        assert!(!page_switch_confirmed(Lang::Kor, Lang::ChiSim, hangul));
+        // An English search report switches.
+        assert!(page_switch_confirmed(Lang::Kor, Lang::Eng, english));
+        assert!(page_switch_confirmed(Lang::Jpn, Lang::Eng, english));
+        // Too little text: Korean can write Latin and Han, so it keeps the page …
+        assert!(!page_switch_confirmed(Lang::Kor, Lang::Eng, "S41"));
+        assert!(!page_switch_confirmed(Lang::Kor, Lang::ChiSim, ""));
+        // … but can't write kana, so OSD's Japanese stands.
+        assert!(page_switch_confirmed(Lang::Kor, Lang::Jpn, ""));
+        // Latin documents are not checked.
+        assert!(page_switch_confirmed(Lang::Eng, Lang::Jpn, ""));
+    }
+
+    #[test]
+    fn cited_documents_take_their_own_office() {
+        // Named after the citation and the citing EP case (EPO naming, owner 2026-12-14).
+        assert_eq!(
+            office_from_filename("D-PCT_KR20201234567A_EP12345678.pdf"),
+            Some("KR")
+        );
+        assert_eq!(
+            office_from_filename("D-PCT_KR950012345A_EP12345678.pdf"),
+            Some("KR")
+        );
+        assert_eq!(
+            office_from_filename("D1_JP2010123456A_EP12345678.pdf"),
+            Some("JP")
+        );
+        assert_eq!(office_from_filename("D2-US_5913228_A.pdf"), Some("US"));
+        // Any naming: the code before a number, the first national office first.
+        assert_eq!(
+            office_from_filename("Cited KR 10-2020-1234567.pdf"),
+            Some("KR")
+        );
+        assert_eq!(
+            office_from_filename("EP12345678_kr20201234567a.pdf"),
+            Some("KR")
+        );
+        assert_eq!(
+            office_from_filename("prior art US 5,913,228.pdf"),
+            Some("US")
+        );
+        assert_eq!(
+            office_from_filename("D-PCT_WO2015020283A1_EP1.pdf"),
+            Some("WO")
+        );
+        // Words that are office codes, before short or spaced numbers in small letters: none.
+        assert_eq!(
+            office_from_filename("Report filed in 2019 at 25 C.pdf"),
+            None
+        );
+        assert_eq!(office_from_filename("notes in 12345678.pdf"), None);
+        assert_eq!(office_from_filename("Brevet de 1975.pdf"), None);
+        // An EP number further in names no patent: any document of the wrapper.
+        assert_eq!(
+            office_from_filename("2026-08-26_CLMSABEX_EP25914918_5.pdf"),
+            Some("EP")
+        );
+        assert_eq!(
+            patent_office_from_filename("2026-08-26_CLMSABEX_EP25914918_5.pdf"),
+            None
+        );
+        assert_eq!(
+            patent_office_from_filename("D-PCT_KR950010581A_EP1.pdf"),
+            Some("KR")
+        );
+        assert_eq!(patent_office_from_filename("EP3614251A1.pdf"), Some("EP"));
+        // A Korean citation is read as Korean whatever its body pages' OSD says.
+        let d = decide(&Input {
+            filename: "D-PCT_KR950012345A_EP12345678.pdf",
+            body_script: Some(Script::Latin),
+            ..Default::default()
+        });
+        assert_eq!(d.lang, Lang::Kor);
+        // Office-like letters without a publication number: none.
+        assert_eq!(office_from_filename("DE_102019009242_B3.pdf"), Some("DE"));
+        assert_eq!(office_from_filename("Drawings-EP1.pdf"), None);
+        assert_eq!(office_from_filename("D-Description.pdf"), None);
     }
 
     #[test]

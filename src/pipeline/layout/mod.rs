@@ -143,7 +143,11 @@ pub fn reconcile(pages: &mut [Option<&mut PageLayout>]) -> Reconciled {
             pages::PageNumber::Cover(_) | pages::PageNumber::Drawing(_) => None,
         })
         .collect();
-    let (labels, numbering) = pages::fill(&found);
+    let sheet: Vec<bool> = pages
+        .iter()
+        .map(|p| p.as_ref().is_some_and(|l| l.drawing.is_some()))
+        .collect();
+    let (labels, numbering) = pages::fill(&found, &sheet);
     for (page, label) in pages.iter_mut().zip(labels) {
         if let Some(l) = page {
             l.page_label = label;
@@ -1229,10 +1233,13 @@ fn median(mut v: Vec<f32>) -> Option<f32> {
 }
 
 /// Born-digital pages keep the PDF's drawing order, which is reading order but for a block
-/// the PDF draws late: a block lying wholly above everything drawn before it (running lines
-/// in the top and bottom bands aside) and under it in the same column goes before it (EP 3
-/// 242 684 B1 p. 42: the end of a table at the top drawn after `SEQUENCE LISTING` below it,
-/// so the table no longer joined its beginning on the page before).
+/// the PDF draws late: when the blocks drawn before it (running lines in the top and bottom
+/// bands aside) are, in their order, first all wholly above it and then all wholly below it,
+/// one of them at least, and one of those in the same column, it goes between them (EP 3 242
+/// 684 B1 p. 42: the end of a table at the top drawn after `SEQUENCE LISTING` below it, so the
+/// table no longer joined its beginning on the page before; EP 0 893 409 B1 p. 34: a small
+/// table under [0274] drawn after [0278]). On a page of two columns the blocks before never
+/// part so, the left column's lower blocks coming before the right column's upper ones.
 pub fn drawn_out_of_order(body: &mut Vec<Block>, height: f32) {
     let band = 0.08 * height;
     let span = |b: &Block| {
@@ -1248,34 +1255,39 @@ pub fn drawn_out_of_order(body: &mut Vec<Block>, height: f32) {
         let (_, _, y0, y1) = span(b);
         b.lines.len() == 1 && (y1 < band || y0 > height - band)
     };
-    let (mut ahead, mut rest): (Vec<Block>, Vec<Block>) = (Vec::new(), Vec::new());
+    // Blocks in their new order, each with whether it was moved: a moved block does not part
+    // the blocks before a later one (a front page whose note at the foot is drawn first, then
+    // the office's names and every field above it: all go ahead of the note, in their order).
+    let mut out: Vec<(Block, bool)> = Vec::new();
     for b in std::mem::take(body) {
-        let (x0, x1, _, y1) = span(&b);
-        let before: Vec<(f32, f32, f32, f32)> =
-            rest.iter().filter(|r| !running(r)).map(span).collect();
+        let (x0, x1, y0, y1) = span(&b);
         // A line in the top band goes too (`Europäisches Patentamt` over `European Patent
         // Office`, both drawn after the front page's note at its foot); one at the foot never.
-        let (_, _, y0, _) = span(&b);
-        let above_all = !before.is_empty()
-            && (!running(&b) || y0 < band)
-            && before.iter().all(|r| y1 < r.2)
-            && before.iter().any(|r| x0 < r.1 && x1 > r.0);
-        if above_all {
-            ahead.push(b);
+        if running(&b) && y0 >= band {
+            out.push((b, false));
+            continue;
+        }
+        let before: Vec<(usize, (f32, f32, f32, f32))> = out
+            .iter()
+            .enumerate()
+            .filter(|(_, (r, moved))| !moved && !running(r))
+            .map(|(i, (r, _))| (i, span(r)))
+            .collect();
+        let above = before.iter().take_while(|(_, r)| r.3 < y0).count();
+        let below = &before[above..];
+        let moves = !below.is_empty()
+            && below.iter().all(|(_, r)| r.2 > y1)
+            && before.iter().any(|(_, r)| x0 < r.1 && x1 > r.0);
+        if moves {
+            // After the last block above, or ahead of the first block that is not a running
+            // line when none is above.
+            let at = below[0].0;
+            out.insert(at, (b, true));
         } else {
-            rest.push(b);
+            out.push((b, false));
         }
     }
-    if ahead.is_empty() {
-        *body = rest;
-        return;
-    }
-    // Ahead of the first block that is not a running line.
-    let at = rest.iter().position(|r| !running(r)).unwrap_or(rest.len());
-    let tail = rest.split_off(at);
-    rest.extend(ahead);
-    rest.extend(tail);
-    *body = rest;
+    *body = out.into_iter().map(|(b, _)| b).collect();
 }
 
 pub fn analyze(page: &PageText) -> PageLayout {
@@ -1583,10 +1595,23 @@ mod tests {
             block(3000.0, 300.0),
             block(100.0, 300.0),
             block(300.0, 300.0),
+            block(250.0, 500.0),
+            block(600.0, 300.0),
         ];
         drawn_out_of_order(&mut front, 3500.0);
         let ys: Vec<f32> = front.iter().map(|b| b.lines[0].words[0].y0).collect();
-        assert_eq!(ys, [100.0, 300.0, 3000.0]);
+        assert_eq!(ys, [100.0, 300.0, 250.0, 600.0, 3000.0]);
+        // EP 0 893 409 B1 p. 34: a small table under [0274] drawn after [0278] goes between.
+        let mut page = vec![
+            block(300.0, 300.0),
+            block(1260.0, 300.0),
+            block(1530.0, 300.0),
+            block(2460.0, 300.0),
+            block(1370.0, 500.0),
+        ];
+        drawn_out_of_order(&mut page, 3500.0);
+        let ys: Vec<f32> = page.iter().map(|b| b.lines[0].words[0].y0).collect();
+        assert_eq!(ys, [300.0, 1260.0, 1370.0, 1530.0, 2460.0]);
     }
 
     fn line(text: &str) -> Line {

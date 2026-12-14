@@ -56,7 +56,7 @@ Press `a` to add a folder: type its path (`~` is your home folder, `Tab` complet
 
 Or press `Ctrl+O` to pick folders in the system's folder browser: one, or several at once (`Cmd`-click or `Ctrl`-click, `Shift`-click); you can still open a folder by double-clicking before choosing. The browser opens in the folder holding the directory you added last, where monitored directories often sit side by side; okra remembers that folder in its settings, also after you remove the directory again. The folders chosen are added right away and okra returns to its normal mode (`Esc` in the browser means "no folder after all"). The field you type in is highlighted like the status bar.
 
-okra then watches the folder: every PDF already in it that okra hasn't processed is queued, and new ones are queued as they arrive, once they stop changing (a file still being copied or downloaded is left until it is complete). Only the folder itself is watched, not its subfolders; for those, see [Folder patterns](#folder-patterns).
+okra then watches the folder: every PDF (and Word file, see below) already in it that okra hasn't processed is queued, and new ones are queued as they arrive, once they stop changing (a file still being copied or downloaded is left until it is complete). Only the folder itself is watched, not its subfolders; for those, see [Folder patterns](#folder-patterns).
 
 In the Directories pane, `e` edits the selected entry, `x` removes it (its queued files leave the queue), `K` and `J` move it up and down, and `D` removes them all. The order is the priority: see the next sections.
 
@@ -76,7 +76,7 @@ In the queue, each file shows its pages done out of its pages (`57/81`) with a b
 
 ![Paused: the header says paused](manual/paused.svg)
 
-Born-digital PDFs (with real text) are not modified; only their text files are written. A born-digital file you annotate and save again (comments in Acrobat, say) is recognised as the same document and not processed again; if you change its text, it is. A PDF that is open in another program when okra wants to replace it is retried for a while; if it stays open (Windows), the result is saved as `X.OKRA.pdf` and put in place once the file is closed.
+Born-digital PDFs (with real text) are not modified; only their text files are written. So are Word files (`X.docx`, such as amended claims filed with tracked changes): okra reads their text directly, with Word's own list numbers, and leaves the file as it is (Word's lock files, `~$X.docx`, are ignored). A born-digital file you annotate and save again (comments in Acrobat, say) is recognised as the same document and not processed again; if you change its text, it is. A PDF that is open in another program when okra wants to replace it is retried for a while; if it stays open (Windows), the result is saved as `X.OKRA.pdf` and put in place once the file is closed.
 
 ## What runs in parallel and what in turn
 
@@ -170,7 +170,7 @@ In the settings, `n` chooses the Markdown file's name: `X.md`, `X.md.txt` or `X_
 
 **One file for many** (`okra stitch`, command line only): several text or Markdown files in one collection file, for tools that accept few uploads; see [The command line](#the-command-line).
 
-**Marked-up documents.** Amended claims or descriptions with annotations (the EP Register's `…-HWA-` documents, or any file that says it is marked up) strike deleted text through and underline inserted text. okra finds these lines on scanned pages, reads the words under them, and writes deleted text as `~~deleted~~` and inserted text as `<ins>inserted</ins>`, which GitHub and most Markdown viewers show struck and underlined. `--critic-markup` (or `critic_markup` in the [settings file](#appendix-the-settings-file)) writes CriticMarkup instead: `{--deleted--}`, `{++inserted++}`. See [the marker reference](MARKERS.md).
+**Marked-up documents.** Amended claims or descriptions with annotations (the EP Register's `…-HWA-` documents, or any file that says it is marked up) strike deleted text through and underline inserted text. okra finds these lines on scanned pages (and as drawn lines on born-digital pages), reads the words under them, and takes Word's tracked changes from a Word file as they are; it writes deleted text as `~~deleted~~` and inserted text as `<ins>inserted</ins>`, which GitHub and most Markdown viewers show struck and underlined. `--critic-markup` (or `critic_markup` in the [settings file](#appendix-the-settings-file)) writes CriticMarkup instead: `{--deleted--}`, `{++inserted++}`. See [the marker reference](MARKERS.md).
 
 ## Mermaid charts and other options
 

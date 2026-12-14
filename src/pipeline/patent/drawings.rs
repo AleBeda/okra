@@ -33,18 +33,41 @@ pub struct Part {
     pub words: Vec<String>,
 }
 
+/// Headings naming the figure chosen for the abstract: TW `【指定代表圖】`, JP `【選択図】`,
+/// KR `대표도`, and English.
+const REPRESENTATIVE: [&str; 6] = [
+    "代表圖",
+    "代表图",
+    "代表図",
+    "選択図",
+    "대표도",
+    "representative drawing",
+];
+
 /// Most words a reference-sign term may have (`first detection unit`).
 const TERM_WORDS: usize = 4;
 
 /// A page with little running text that is still no drawing sheet (layout-model trial,
 /// ADR-0128): a table under its heading (`Tabelle 3` over a table of chemical structures,
 /// EP 0 000 017 A1) or a list of reference signs (`10 Vorrichtung`, `12 housing`; or its
-/// heading), when no figure label is on it.
+/// heading), when no figure label is on it. A label under a heading naming the figure chosen
+/// for the abstract (`【指定代表圖】` over `圖2`: TW I611548 B's abstract page, read in Chinese,
+/// had become a drawing sheet) is not the page's own.
 pub fn text_like(lines: &[Line]) -> bool {
-    if has_figure_line(lines) {
+    let texts: Vec<String> = lines.iter().map(Line::text).collect();
+    let representative = |i: usize| {
+        texts[i.saturating_sub(2)..=i].iter().any(|t| {
+            let t = t.to_lowercase();
+            REPRESENTATIVE.iter().any(|h| t.contains(h))
+        })
+    };
+    if lines
+        .iter()
+        .enumerate()
+        .any(|(i, l)| figure_line(l) && !representative(i))
+    {
         return false;
     }
-    let texts: Vec<String> = lines.iter().map(Line::text).collect();
     let table = texts.iter().any(|t| {
         let mut w = t.split_whitespace();
         let (first, second) = (w.next().unwrap_or(""), w.next().unwrap_or(""));
@@ -723,6 +746,13 @@ const UNITS: &[&str] = &[
     "dpi", "rpm", "°c", "k", "years",
 ];
 
+/// Chinese and Japanese characters: their text has no spaces, so a word of them next to a
+/// numeral comes from a list set numeral first (`127 保護層` over `129 介電層`: `保護層 129`),
+/// not from a term (TW I611548 B, JP 2010-192104 A: `16 対物レンズ 16a フランジ部`).
+fn han_or_kana(c: char) -> bool {
+    matches!(c as u32, 0x3040..=0x30FF | 0x3400..=0x4DBF | 0x4E00..=0x9FFF)
+}
+
 /// The term the description gives each reference numeral: for every numeral, the words
 /// right before it (up to `TERM_WORDS`, back to a stop word or punctuation), and of those
 /// the most frequent (`processor 140`, `a body (10)`, `the first detection unit 12`).
@@ -749,6 +779,17 @@ pub fn reference_signs(texts: &[String]) -> HashMap<String, String> {
             if next.as_deref().is_some_and(|n| UNITS.contains(&n)) {
                 continue;
             }
+            // A Chinese or Japanese word right after it: an entry of a list set numeral first
+            // (`135 MTJ 137 底部電極`), whose word before belongs to the entry before; or a
+            // bilingual front page's code (`ELECTRONIC DEVICE (54) 发明名称`). Not a word that
+            // only holds such characters later (`information (63). (57)要約`).
+            if tokens
+                .get(i + 1)
+                .and_then(|n| n.chars().next())
+                .is_some_and(han_or_kana)
+            {
+                continue;
+            }
             let mut words = Vec::new();
             let bracketed = raw.starts_with('(');
             for w in tokens[..i].iter().rev() {
@@ -759,6 +800,7 @@ pub fn reference_signs(texts: &[String]) -> HashMap<String, String> {
                     || STOP.contains(&lower.as_str())
                     || UNITS.contains(&lower.as_str())
                     || !clean.chars().all(|c| c.is_alphabetic() || c == '-')
+                    || clean.chars().any(han_or_kana)
                     || (w.ends_with([',', ';', ':', '.']) && !words.is_empty())
                 {
                     break;
@@ -768,7 +810,8 @@ pub fn reference_signs(texts: &[String]) -> HashMap<String, String> {
                     break;
                 }
             }
-            if words.is_empty() {
+            // Not single letters (`f 1`, `f b 2`: a formula's).
+            if words.iter().all(|w| w.chars().count() == 1) {
                 continue;
             }
             words.reverse();
@@ -879,10 +922,13 @@ pub fn has_caption(lines: &[Line]) -> bool {
 
 /// Whether a line holds nothing but a figure label (`FIG. 1`).
 pub fn has_figure_line(lines: &[Line]) -> bool {
-    lines.iter().any(|l| {
-        let tokens: Vec<&str> = l.words.iter().map(|w| w.text.as_str()).collect();
-        figure(&tokens).is_some_and(|(_, len)| len == tokens.len())
-    })
+    lines.iter().any(figure_line)
+}
+
+/// Whether a line is a figure label and nothing else (`FIG. 3`, `圖2`).
+fn figure_line(l: &Line) -> bool {
+    let tokens: Vec<&str> = l.words.iter().map(|w| w.text.as_str()).collect();
+    figure(&tokens).is_some_and(|(_, len)| len == tokens.len())
 }
 
 /// Fills sheet labels missing from a run of drawing sheets (`None` entries between or next
@@ -939,6 +985,38 @@ mod tests {
             })
             .collect();
         assert!(text_like(&page) && sheet(&page).is_none());
+    }
+
+    #[test]
+    fn the_abstracts_figure_makes_no_drawing_sheet() {
+        // TW I611548 B: `【指定代表圖】` over `圖2`, then the list of its reference signs.
+        let pair = |n: &str, t: &str, y: f32| Line {
+            words: [(n, 100.0), (t, 300.0)]
+                .iter()
+                .map(|&(s, x)| Word {
+                    text: s.into(),
+                    x0: x,
+                    y0: y,
+                    x1: x + 30.0 * s.chars().count() as f32,
+                    y1: y + 30.0,
+                    style: Default::default(),
+                })
+                .collect(),
+        };
+        let list = [
+            "121'", "123'", "125", "127", "129", "131", "132", "133", "135",
+        ]
+        .iter()
+        .enumerate()
+        .map(|(k, n)| pair(n, "金屬層介電層", 200.0 + 50.0 * k as f32));
+        let page: Vec<Line> = [lone("【指定代表圖】", 100.0, 0.0), lone("圖2", 150.0, 50.0)]
+            .into_iter()
+            .chain(list.clone())
+            .collect();
+        assert!(text_like(&page));
+        // The same label without that heading is the page's own: a sheet may hold such a list.
+        let own: Vec<Line> = [lone("圖2", 150.0, 50.0)].into_iter().chain(list).collect();
+        assert!(!text_like(&own));
     }
 
     #[test]
@@ -1123,6 +1201,23 @@ mod tests {
         for n in ["5", "20", "3", "256"] {
             assert!(!r.contains_key(n), "{n}");
         }
+        // A Chinese list of reference signs, numeral first, twice: no terms from it.
+        let list = "127 保護層 129 介電層 131 底部部分 135 MTJ 137 底部電極".to_string();
+        assert!(reference_signs(&[list.clone(), list]).is_empty());
+        // A bilingual front page: the English term before a code run into Japanese counts.
+        let front = "as image interest degree information (63). (57)要約".to_string();
+        assert_eq!(
+            reference_signs(&[front]).get("63").map(String::as_str),
+            Some("image interest degree information")
+        );
+        // Korean terms before their numerals still count.
+        let ko = "도즈 모드 2020".to_string();
+        assert_eq!(
+            reference_signs(&[ko.clone(), ko])
+                .get("2020")
+                .map(String::as_str),
+            Some("도즈 모드")
+        );
     }
 
     #[test]

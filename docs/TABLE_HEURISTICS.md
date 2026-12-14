@@ -15,8 +15,8 @@ refresh the figures with each minor release (`scripts/release_data.sh`).
   running text.
 - **Tables without any rule** (columns aligned by white space only, PLAN 15 (b)): only under
   a table caption (#26).
-- **Not covered yet:** uncaptioned tables without rules, cells spanning rows, scanned sideways
-  tables, tables in drawings (PLAN 15 (c)).
+- **Not covered yet:** uncaptioned tables without rules beyond short grids (#50–#51), cells
+  spanning rows, scanned sideways tables, tables in drawings (PLAN 15 (c)).
 - **Measured with:**
   - `scripts/table_eval.py` (`scripts/table_eval_all.sh` for all; `-v`: a line per table): the
     EPO's XML of a B publication holds its tables as markup; for each XML table, the okra table
@@ -81,14 +81,25 @@ refresh the figures with each minor release (`scripts/release_data.sh`).
 | 44 | **A table without rules gives way to lines it did not read**: no line of another block inside its box (else the line would leave the text and go into no cell) | WO 96/05309: a scanned table set sideways no longer swallows `D7S2185` and its primers; EP 2 202 308 B1 two cells fewer | Kept |
 | 45 | **A quarter line of slack** at the top and bottom of a table's box without rules | US 4,041,467's TABLE 1: its last line (`CD/REQF = NARMF :`) was in the table and in the text (a skewed scan's first word below the line's middle) | Kept |
 | 46 | **No hyphen dropped inside an address** (`www.brenda- enzymes.org`) when joining words in cells (#39) | WO 2025/049645's enzyme table keeps `brenda-enzymes.org` | Kept |
+| 47 | **A frame with column rules and none between its rows** a table when its cells give values beside names line by line, three rows or more (EP 0 609 533 B1: `Eisenoxid-Gehalt (Gew.-%)` … beside `0,5 - 50` …) | EP 0 609 533 B1 70 → 79 %, EP 0 804 331 B1 95 → 97 %, EP 0 942 928 B2 80 → 82 %; 87.0 → 88.0 % in all | Kept |
+| 48 | **Values with units** beside names (`10 parts by weight`: a digit first, at most 24 characters) | EP 0 893 409 B1's formulations: 56 → 72 %; 88.3 % | Kept |
+| 49 | **Even lines in a frame**: three cells or more holding the same lines at the same heights are rows, two rows enough (`Wavelength:` / `Transmission (%):` beside `350 nm` / `86` …) | EP 0 893 409 B1 72 → 78 % (its words had been put after [0278], see #53) | Kept |
+| 50 | **A grid without a caption** opens a table without rules like a caption: at most two title lines, then three lines or more, four in five in two columns or more, short cells (median five words or fewer) | `Chain  CDR  Mutated residues`, EP 0 777 732 B1's primers and `Batch:` medium found; 32 more tables than before in the eleven, nearly all wrong (below) | Replaced by #51 |
+| 51 | #50 but not a bulleted list (`•  WO 9522625 A [0009]`, `-  121 g …`), a front page's classes or citations flowed in columns (`A23L 27/20 (2016.01)`, `EP-A1- 1 176 135`), terms with their definitions (`d:  number average particle size`), nor text with paragraph numbers | The wrong tables gone, the three right ones kept: 88.6 % | Kept |
+| 52 | **Even lines in any ruled row**: two cells of four lines or more at the same heights are rows (wrapped text rarely shares so many) | EP 0 880 564 B1's thirteen filters (`Benzophénone-3` … beside `UVINUL M-40` … and `BASF` …): 70 → 86 %; EP 2 423 290 B1 87 → 98 %; 89.3 % | Kept |
+| 53 | **A late-drawn block between others**: #38 generalised: when the blocks drawn before it are, in order, all wholly above it and then all wholly below it (one at least), one in its column, it goes between them | EP 0 893 409 B1 p. 34's small table back under [0274]; EP 89908987's `(continued)` tables placed where printed | Kept |
+| 54 | #53 **not counting the blocks it already moved**, as #38 did | Counting them, EP 89908987's front-page note at the foot (drawn first) came right after the office's names, before every field: once the names were moved above it, no later field had only the note below it. Not counting them, the note is last again | Kept |
+| 55 | #51 also **not a table of contents** (dot leaders: `1.4  Ethics . . .  14`), **a listing with line numbers** (the first column rising by one, more where an empty line has no cell; most lines with code: a call written without a space, `=`, `:`, quotes, `#`, brackets), **nor a reference list** under its heading (`REFERENCES`) | Found reviewing the corpus regression of #47–#54: a thesis's contents had become 15 tables, a datasheet's 7, a standard's 1, a book's Python listings and a scanned paper's two-column references 1 each; all text again (30 tables in 8 documents). The thesis's 3 real new tables (acronyms, research questions, participants) stay. A first version wanted exactly two cells and numbers rising by one: the book's longer listing (an empty line `102`, a line in three cells) stayed a table | Kept |
+| 56 | #51's classes also **in full-width characters and in cells of their own** (`Ａ６３Ｆ  13/80  (2014.01)`), and **INID codes run into their field's name** (`(21)出願番号  特願2025-…`) | Three JP front pages: their classes and fields had become 5 tables; text again | Kept |
 
 ## Where it stands
 
-- **EPO XML, eleven publications (cells exactly right):** 2026-12-14 87.0 % of 7,873 after
-  #35–#46 (78.8 % after #35–#37); 2026-12-13 76.3 % (60.7 % before #26–#31). EP 0 416 833 B1
-  100 %, EP 3 242 684 B1 96 %, EP 0 804 331 B1 95 %, EP 2 423 290 B1 87 %, EP 89908987 82 %,
-  EP 0 942 928 B2 80 %, EP 0 609 533 B1 70 %, EP 0 880 564 B1 70 %, EP 0 893 409 B1 56 %,
-  EP 0 777 732 B1 51 % (primers as images), EP 2 202 308 B1 50 %.
+- **EPO XML, eleven publications (cells exactly right):** 2026-12-14 89.3 % of 7,873 after
+  #47–#56 (87.0 % after #35–#46, 78.8 % after #35–#37); 2026-12-13 76.3 % (60.7 % before
+  #26–#31). EP 0 416 833 B1 100 %, EP 2 423 290 B1 98 %, EP 0 804 331 B1 97 %, EP 3 242 684 B1
+  96 %, EP 0 880 564 B1 86 %, EP 0 942 928 B2 82 %, EP 89908987 82 %, EP 0 609 533 B1 79 %,
+  EP 0 893 409 B1 78 %, EP 2 202 308 B1 54 %, EP 0 777 732 B1 52 % (its big ruled tables lose
+  column rules: `WEIGHT CHANGE Days n Mean Std. Error p` one cell).
 - **The first two (2026-12-13, before #26):** EP 90309597 85 %, EP 89908987 73 %. The
   second's misses were thought to be OCR slips in long compound names (PLAN 15 item 7); counted
   cell by cell, nearly all were names read right but put in the wrong row (several entries per
@@ -97,8 +108,9 @@ refresh the figures with each minor release (`scripts/release_data.sh`).
   tables; most in standards and datasheets (born-digital), then US and EP patents. Before #18–#23:
   776 tables in 32 files (grids without a caption added files; definition tables once cut into
   pieces are one table each).
-- **Open:** tables without any rule and without a caption (EP 2 202 308 B1's Table I continued
-  under its title alone); multi-line headers of tables without rules (`Wild-Type Amino` /
+- **Open:** tables without any rule and without a caption that #51 misses (EP 2 202 308 B1's
+  Table I continued under its title alone; its list of polypeptide names in two columns);
+  ruled tables whose inner column rules are missing (EP 0 777 732 B1); multi-line headers of tables without rules (`Wild-Type Amino` /
   `Acid`); scanned sideways tables (EP 3 242 684 B1 pp. 33–34 read transposed); cells spanning
   rows; sequence listings as a grid (#40: no longer drawing sheets, their columns scattered); columns closer than about a line's height merge (an
   ACL paper; US 12 116 349's capsule table, columns 25 and 100); two drawings still pass #18 (a paper's block diagram, a Japanese

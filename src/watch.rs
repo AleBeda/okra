@@ -18,18 +18,20 @@ pub const SETTLE: Duration = Duration::from_secs(3);
 /// Full rescan interval, besides change notifications.
 pub const RESCAN: Duration = Duration::from_secs(30);
 
-/// True for files to process: `*.pdf` (extension case-insensitive), not hidden, not a backup,
-/// not a temporary file.
+/// True for files to process: `*.pdf` and Word's `*.docx` (ADR-0153; extension
+/// case-insensitive), not hidden, not a backup, not a temporary file (nor Word's lock file
+/// `~$name.docx`, there while the document is open).
 pub fn is_candidate(path: &Path) -> bool {
     let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
         return false;
     };
-    let is_pdf = path
+    let is_input = path
         .extension()
         .and_then(|e| e.to_str())
-        .is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
-    is_pdf
+        .is_some_and(|e| e.eq_ignore_ascii_case("pdf") || e.eq_ignore_ascii_case("docx"));
+    is_input
         && !name.starts_with('.')
+        && !name.starts_with("~$")
         && !name.ends_with(fsops::TEMP_SUFFIX)
         && !fsops::is_backup(path)
         && !fsops::is_aside(path)
@@ -372,9 +374,12 @@ mod tests {
             "X.ORIG.2.pdf",
             "X.OKRA.pdf",
             "x.pdf.okra-tmp",
+            "~$amended claims.docx",
+            "a.doc",
         ] {
             assert!(!is_candidate(Path::new(n)), "{n}");
         }
+        assert!(is_candidate(Path::new("amended claims.DOCX")));
         let tmp = TempDir::new();
         for n in [
             "a.txt",
