@@ -169,3 +169,12 @@ later changes move them).
 | 44 | 594fc9a | `src/pipeline/content/tables.rs:1188` |
 | 45 | 594fc9a | `src/pipeline/content/tables.rs:1167` |
 | 46 | 594fc9a | `src/pipeline/txt.rs:1950` |
+| 47 | 55c69ed | `src/pipeline/content/tables.rs:220` |
+| 48 | 55c69ed | `src/pipeline/content/tables.rs:386` |
+| 49 | 55c69ed | `src/pipeline/content/tables.rs:218` |
+| 51 | 55c69ed | `src/pipeline/content/tables.rs:1043`, `src/pipeline/content/tables.rs:1201` |
+| 52 | 55c69ed | `src/pipeline/content/tables.rs:218` |
+| 53 | 55c69ed | `src/pipeline/layout/mod.rs:1243` |
+| 54 | 55c69ed | `src/pipeline/layout/mod.rs:1243` |
+| 55 | 55c69ed | `src/pipeline/content/tables.rs:1154`, `src/pipeline/content/tables.rs:1177`, `src/pipeline/content/tables.rs:1181` |
+| 56 | 55c69ed | `src/pipeline/content/tables.rs:1074`, `src/pipeline/content/tables.rs:1113` |

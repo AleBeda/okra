@@ -71,3 +71,5 @@ changes move them).
 | 14 | 11ba8b6 | `src/pipeline/txt.rs:562` |
 | 15 | 32f4ef3 | `src/pipeline/kind.rs:66`, `src/pipeline/mod.rs:574` |
 | 16 | 32f4ef3 | `src/pipeline/patent/drawings.rs:158` |
+| 18 | 55c69ed | `src/pipeline/lang.rs:157`, `src/pipeline/lang.rs:171`, `src/pipeline/kind.rs:251` |
+| 19 | 55c69ed | `src/pipeline/patent/drawings.rs:38`, `src/pipeline/patent/drawings.rs:56` |

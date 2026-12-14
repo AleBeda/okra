@@ -104,5 +104,5 @@ changes move them).
 | 13 | 100fca9 | `src/pipeline/lang.rs:303`, `src/pipeline/mod.rs:614` |
 | 14 | 594fc9a | `src/pipeline/lang.rs:109` |
 | 15 | 594fc9a | `src/pipeline/mod.rs:2150` |
-| 16 | (next commit) | `src/pipeline/lang.rs:144`, `src/pipeline/lang.rs:171`, `src/pipeline/kind.rs:251` |
-| 18 | (next commit) | `src/pipeline/lang.rs:469`, `src/pipeline/mod.rs:434` |
+| 16 | 55c69ed | `src/pipeline/lang.rs:144`, `src/pipeline/lang.rs:171`, `src/pipeline/kind.rs:251` |
+| 18 | 55c69ed | `src/pipeline/lang.rs:469`, `src/pipeline/mod.rs:434` |
