@@ -38,6 +38,8 @@ if [[ ! -d $models ]]; then
 fi
 for d in target/debug target/release; do
   mkdir -p "$d"; cp "$cache/$(basename $lib)" "$d/"; rm -rf "$d/tessdata"; cp -R "$cache/tessdata" "$d/"
-  ln -sfn "$PWD/$models" "$d/models"
+  # Windows' Git Bash copies instead of linking; a copy brought back by CI's cache is a real
+  # folder, which ln cannot replace: refresh it instead.
+  if [[ -d $d/models && ! -L $d/models ]]; then cp -R "$models/." "$d/models/"; else ln -sfn "$PWD/$models" "$d/models"; fi
 done
 echo "runtime files installed in target/debug and target/release"
