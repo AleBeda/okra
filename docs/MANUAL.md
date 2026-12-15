@@ -116,13 +116,13 @@ Each line is one event, with the file and the details:
 
 | Event | Meaning |
 |---|---|
-| `done` | the file was processed: pages, how many were OCR'd, the language, where the original went, the processing time and the time since it was queued; born-digital files: "text files only"; numbering problems found by the [numbering check](#text-outputs-txt-and-md) ("check the text: …") |
-| `failed` | an attempt failed, with the reason; a file is tried twice, then left alone until it changes (or until you forget it) |
-| `skip` | the file is okra's own output (it carries okra's marker) |
+| `done` | the file was processed: pages, how many were OCR'd, the language, where the original went, the processing time and the time since it was queued; born-digital files: "text files only"; numbering problems found by the [numbering check](#text-outputs-txt-and-md) ("check the text: …", in red) |
+| `failed` | (in red) an attempt failed, with the reason; a file is tried twice, then left alone until it changes (or until you forget it) |
+| `skip` | the file is okra's own output (it carries okra's marker), or a born-digital document you annotated and saved again (okra recognises it as the same document). A file skipped again keeps a single line, moved to the top with how often and when last: `(×4, last 15 Dec 10:42)` |
 | `dismissed` | the file left the queue unprocessed (queue cleared, folder removed) |
 | `forget` | files were forgotten, so they will be processed again when seen |
 
-The pane holds the newest 200 entries; scroll it with the focus on it (`Tab`). A fuller log, `okra.log`, is written as a plain-text file: see [Settings, state and log files](#settings-state-and-log-files).
+The pane holds the newest 200 entries; scroll it with the focus on it (`Tab`). Warnings (failures, numbering problems) are shown in red. A fuller log, `okra.log`, which keeps every skip, is written as a plain-text file: see [Settings, state and log files](#settings-state-and-log-files).
 
 ## Folder patterns
 

@@ -3,6 +3,9 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Changed
+- The log pane shows warnings in red: failures, and the numbering check's "check the text: …".
+- A file skipped again and again (a document you annotate and save repeatedly) keeps one line in the log pane, moved to the top with how often and when last (`(×4, last 15 Dec 10:42)`); `okra.log` still lists every skip.
 
 ## [0.15.0] — 2026-12-15
 ### Added

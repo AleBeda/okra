@@ -116,6 +116,8 @@ pub struct LogEntry {
     pub path: Option<String>,
     pub event: String,
     pub detail: String,
+    /// How many times this file was skipped, this entry standing for them all (`log`).
+    pub repeats: i64,
 }
 
 /// The state database, and the plain-text log file next to it (`okra.log`).
@@ -182,6 +184,18 @@ impl State {
         // Born-digital files' identity (`identity`): added later, so created in older
         // databases too.
         conn.execute_batch(IDENTITY_SCHEMA)?;
+        // A skip's repeat count (`log`): added later, so added to older databases too.
+        let repeats: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM pragma_table_info('log') WHERE name = 'repeats'",
+            [],
+            |r| r.get(0),
+        )?;
+        if repeats == 0 {
+            conn.execute(
+                "ALTER TABLE log ADD COLUMN repeats INTEGER NOT NULL DEFAULT 1",
+                [],
+            )?;
+        }
         Ok(State {
             conn,
             log_file: None,
@@ -290,10 +304,31 @@ impl State {
     }
 
     /// Appends an event to the log (shown in the terminal UI) and a line to the log file.
+    ///
+    /// A file skipped again (an annotated document saved again and again) keeps one `skip`
+    /// entry, the newest, counting the earlier ones (owner, PLAN 22: the log shows one line
+    /// per file, brought to the top when repeated); the log file keeps every one.
     pub fn log(&self, path: Option<&str>, event: &str, detail: &str) -> rusqlite::Result<()> {
+        let mut repeats = 1i64;
+        if event == "skip"
+            && let Some(p) = path
+        {
+            let before: i64 = self.conn.query_row(
+                "SELECT COALESCE(SUM(repeats), 0) FROM log WHERE event = 'skip' AND path = ?1",
+                params![p],
+                |r| r.get(0),
+            )?;
+            if before > 0 {
+                self.conn.execute(
+                    "DELETE FROM log WHERE event = 'skip' AND path = ?1",
+                    params![p],
+                )?;
+                repeats += before;
+            }
+        }
         self.conn.execute(
-            "INSERT INTO log (at, path, event, detail) VALUES (?1, ?2, ?3, ?4)",
-            params![now(), path, event, detail],
+            "INSERT INTO log (at, path, event, detail, repeats) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![now(), path, event, detail, repeats],
         )?;
         // Finished and failed files get a block of their own (`note`).
         if !matches!(event, "done" | "failed") {
@@ -363,15 +398,16 @@ impl State {
 
     /// The newest `limit` log entries, newest first.
     pub fn recent_log(&self, limit: usize) -> rusqlite::Result<Vec<LogEntry>> {
-        let mut stmt = self
-            .conn
-            .prepare("SELECT at, path, event, detail FROM log ORDER BY id DESC LIMIT ?1")?;
+        let mut stmt = self.conn.prepare(
+            "SELECT at, path, event, detail, repeats FROM log ORDER BY id DESC LIMIT ?1",
+        )?;
         let rows = stmt.query_map(params![limit as i64], |r| {
             Ok(LogEntry {
                 at: r.get(0)?,
                 path: r.get(1)?,
                 event: r.get::<_, Option<String>>(2)?.unwrap_or_default(),
                 detail: r.get::<_, Option<String>>(3)?.unwrap_or_default(),
+                repeats: r.get(4)?,
             })
         })?;
         rows.collect()
@@ -495,6 +531,48 @@ mod tests {
         assert_eq!(entries[0].path, None);
         assert_eq!(entries[1].detail, "d4");
         assert_eq!(entries[2].detail, "d3");
+    }
+
+    #[test]
+    fn a_file_skipped_again_keeps_one_entry_brought_to_the_top() {
+        let s = State::open_in_memory().unwrap();
+        s.log(Some("/a/x.pdf"), "skip", "saved again").unwrap();
+        s.log(Some("/a/y.pdf"), "done", "ok").unwrap();
+        s.log(Some("/a/x.pdf"), "skip", "saved again").unwrap();
+        s.log(Some("/a/z.pdf"), "skip", "okra output (marker)")
+            .unwrap();
+        s.log(Some("/a/x.pdf"), "skip", "saved again").unwrap();
+        let e = s.recent_log(10).unwrap();
+        let shown: Vec<_> = e
+            .iter()
+            .map(|e| (e.path.as_deref().unwrap(), e.event.as_str(), e.repeats))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ("/a/x.pdf", "skip", 3),
+                ("/a/z.pdf", "skip", 1),
+                ("/a/y.pdf", "done", 1)
+            ]
+        );
+    }
+
+    #[test]
+    fn an_older_log_table_gets_the_repeat_count() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(SCHEMA).unwrap();
+        conn.pragma_update(None, "user_version", SCHEMA_VERSION)
+            .unwrap();
+        conn.execute(
+            "INSERT INTO log (at, path, event, detail) VALUES (1, '/a/x.pdf', 'skip', 'old')",
+            [],
+        )
+        .unwrap();
+        let s = State::init(conn).unwrap();
+        s.log(Some("/a/x.pdf"), "skip", "new").unwrap();
+        let e = s.recent_log(10).unwrap();
+        assert_eq!(e.len(), 1);
+        assert_eq!((e[0].detail.as_str(), e[0].repeats), ("new", 2));
     }
 
     #[test]

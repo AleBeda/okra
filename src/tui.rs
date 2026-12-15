@@ -1161,12 +1161,28 @@ pub fn draw(f: &mut Frame, v: &View) {
         .take(shown)
         .map(|e| {
             let (event, rest) = log_text(e);
-            let by = pan_of(Focus::Log);
-            let skip = by.min(event.chars().count());
-            Line::from(vec![
-                Span::styled(panned(&event, skip), Style::new().fg(Color::Yellow)),
-                Span::raw(panned(&rest, by - skip)),
-            ])
+            let (plain, warning) = rest.split_at(warning_at(e, &rest));
+            let warn = Style::new().fg(Color::Red).add_modifier(Modifier::BOLD);
+            let event_style = if e.event == "failed" {
+                warn
+            } else {
+                Style::new().fg(Color::Yellow)
+            };
+            // Panned sideways across the three parts, as one line.
+            let mut by = pan_of(Focus::Log);
+            let parts: Vec<Span> = [
+                (event.as_str(), event_style),
+                (plain, Style::new()),
+                (warning, warn),
+            ]
+            .into_iter()
+            .map(|(text, style)| {
+                let skip = by.min(text.chars().count());
+                by -= skip;
+                Span::styled(panned(text, skip), style)
+            })
+            .collect();
+            Line::from(parts)
         })
         .collect();
     f.render_widget(
@@ -1821,7 +1837,34 @@ fn log_text(e: &LogEntry) -> (String, String) {
         .as_deref()
         .map(|p| name(Path::new(p)))
         .unwrap_or_default();
-    (format!("{:<9}", e.event), format!("{file}  {}", e.detail))
+    // A file skipped again keeps one entry (PLAN 22): how often, and when last.
+    let repeats = if e.repeats > 1 {
+        let last = chrono::DateTime::from_timestamp(e.at, 0)
+            .map(|t| {
+                t.with_timezone(&chrono::Local)
+                    .format("%d %b %H:%M")
+                    .to_string()
+            })
+            .unwrap_or_default();
+        format!("  (×{}, last {last})", e.repeats)
+    } else {
+        String::new()
+    };
+    (
+        format!("{:<9}", e.event),
+        format!("{file}  {}{repeats}", e.detail),
+    )
+}
+
+/// Where a log line's warning begins in its text after the event (PLAN 21), shown in a
+/// colour that stands out against the yellow events: a failure's whole text, or a finished
+/// file's `check the text: …` (numbers missing, twice or out of order); the text's end if
+/// there is none.
+fn warning_at(e: &LogEntry, rest: &str) -> usize {
+    if e.event == "failed" {
+        return 0;
+    }
+    rest.find("check the text:").unwrap_or(rest.len())
 }
 
 fn draw_queue(f: &mut Frame, v: &View, area: Rect, border: Style) {
@@ -1928,6 +1971,7 @@ mod tests {
                 path: Some("/data/inbox/EP1.pdf".into()),
                 event: "done".into(),
                 detail: "21 pages".into(),
+                repeats: 1,
             }],
             paused: false,
             focus: Focus::Dirs,
@@ -2229,12 +2273,67 @@ mod tests {
         }
     }
 
+    #[test]
+    fn log_warnings_stand_out_and_repeated_skips_show_their_count() {
+        let mut v = view();
+        v.log = vec![
+            LogEntry {
+                at: 1_700_000_000,
+                path: Some("/data/inbox/EP2.pdf".into()),
+                event: "skip".into(),
+                detail: "same document saved again".into(),
+                repeats: 3,
+            },
+            LogEntry {
+                at: 0,
+                path: Some("/data/inbox/EP1.pdf".into()),
+                event: "done".into(),
+                detail: "21 pages; check the text: claims: 2–3 missing".into(),
+                repeats: 1,
+            },
+            LogEntry {
+                at: 0,
+                path: Some("/data/inbox/EP3.pdf".into()),
+                event: "failed".into(),
+                detail: "attempt 1: no pages".into(),
+                repeats: 1,
+            },
+        ];
+        let mut t = Terminal::new(TestBackend::new(120, 30)).unwrap();
+        t.draw(|f| draw(f, &v)).unwrap();
+        let buf = t.backend().buffer().clone();
+        let row = |text: &str| {
+            (0..30)
+                .find(|&y| {
+                    let line: String = (0..120).map(|x| buf[(x, y)].symbol()).collect();
+                    line.contains(text)
+                })
+                .unwrap()
+        };
+        let col = |y: u16, text: &str| {
+            let line: Vec<&str> = (0..120).map(|x| buf[(x, y)].symbol()).collect();
+            let line = line.concat();
+            line[..line.find(text).unwrap()].chars().count() as u16
+        };
+        let skip = row("EP2.pdf");
+        let line: String = (0..120).map(|x| buf[(x, skip)].symbol()).collect();
+        assert!(line.contains("(×3, last "), "{line}");
+        let done = row("EP1.pdf");
+        assert_eq!(buf[(col(done, "check the text"), done)].fg, Color::Red);
+        assert_eq!(buf[(col(done, "21 pages"), done)].fg, Color::Reset);
+        assert_eq!(buf[(col(done, "done"), done)].fg, Color::Yellow);
+        let failed = row("EP3.pdf");
+        assert_eq!(buf[(col(failed, "failed"), failed)].fg, Color::Red);
+        assert_eq!(buf[(col(failed, "attempt"), failed)].fg, Color::Red);
+    }
+
     fn entry(i: usize) -> LogEntry {
         LogEntry {
             at: i as i64,
             path: None,
             event: "done".into(),
             detail: format!("entry {i}"),
+            repeats: 1,
         }
     }
 

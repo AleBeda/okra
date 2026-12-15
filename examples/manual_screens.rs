@@ -127,6 +127,7 @@ fn log(at: i64, path: &str, event: &str, detail: &str) -> LogEntry {
         path: (!path.is_empty()).then(|| path.into()),
         event: event.into(),
         detail: detail.into(),
+        repeats: 1,
     }
 }
 
