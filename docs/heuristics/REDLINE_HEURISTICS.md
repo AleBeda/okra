@@ -58,11 +58,15 @@ heuristic tried, kept or not, and refresh the figures with each minor release.
   missed; a struck word and the inserted word after it still read as one token now and then.
   The dithered-scan test does take other grey scans for dithered ones, harmlessly
   (`docs/DITHERING.md`, 2026-12-14).
-- **Next measure (2026-12-14):** the EP Register publishes applicants' Word files: in one
-  file wrapper, the amended description as filed in Word, clean, beside its marked-up copy
-  (`DESC-HWA`, scanned). Read with the deleted text dropped and the inserted text kept, the
-  marked-up copy should give the Word file's text: the first measure of #1–#11 against an exact
-  reference.
+- **A Word file as reference (2026-12-16):** the EP Register publishes applicants' Word files.
+  In one file wrapper, the amended description in Word (clean) against okra's text of its
+  scanned clean copy (`DESCABEX`) and of its marked-up copy (`DESC-HWA`): 99.3 % of the words
+  agree in both (the rest mostly display equations, objects in Word, and OCR slips such as
+  `Al` for `AI`). It measures no mark: the description's one amendment, an inserted sentence,
+  is a blank on the Register's black-and-white image of the marked-up copy, beside a change
+  bar in the margin (coloured insertions lost in its conversion, it seems), and nothing is
+  struck. okra marks nothing there, rightly. Open: whether other marked-up copies lose their
+  insertions so; a blank beside a change bar could be marked as text the image does not show.
 
 ## Lessons
 
