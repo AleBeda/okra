@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Figures for the docs that report results (docs/PERFORMANCE.md, docs/*_HEURISTICS.md,
+"""Figures for the docs that report results (docs/PERFORMANCE.md, docs/heuristics/*_HEURISTICS.md,
 docs/SHOWCASE.md), from one run of scripts/regress.sh: the corpus, speed by page type, claims
 found against the owner's counts, okra's numbering check, how often each marker is written, the
 tables against the EPO's XML (scripts/table_eval.py) and the flowcharts against their references

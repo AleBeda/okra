@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The data for the docs that report results, gathered at each minor release (owner,
-# 2026-12-13: docs/PERFORMANCE.md, docs/SHOWCASE.md and every docs/*_HEURISTICS.md are updated
+# 2026-12-13: docs/PERFORMANCE.md, docs/SHOWCASE.md and every docs/heuristics/*_HEURISTICS.md are updated
 # then; see CLAUDE.md, "Minor release"). Run on an idle machine (speed is measured). Writes
 # tests/derived/release/<version>-<date>/ (gitignored: the corpus may be confidential):
 #   regress.log, stats.md   the regression and scripts/release_stats.py's figures (corpus,

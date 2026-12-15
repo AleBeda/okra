@@ -16,7 +16,7 @@ Batch OCR of patent-publication PDFs appearing in monitored directories. Rust; T
 ## Minor release (x.Y.0, not patch releases)
 The pages that report results go stale between releases (owner, 2026-12-13). With each minor release:
 - Run `scripts/release_data.sh` on an idle machine (hours; `QUICK=1`: regression, figures and showcase only). It writes `tests/derived/release/<version>-<date>/`.
-- From its data, update `docs/PERFORMANCE.md`, `docs/SHOWCASE.md`, `docs/TESTING.md` and every `docs/*_HEURISTICS.md`: figures, "where it stands" sections, rows for heuristics tried since the last update, and the appendix of commits and code locations.
+- From its data, update `docs/PERFORMANCE.md`, `docs/SHOWCASE.md`, `docs/TESTING.md` and every `docs/heuristics/*_HEURISTICS.md` (and the table of `docs/heuristics/README.md`, the intro, whose figures name the release): figures, "where it stands" sections, rows for heuristics tried since the last update, and the appendix of commits and code locations.
 - PERFORMANCE, SHOWCASE and TESTING are public pages: the owner reviews them locally before they are pushed.
 - The user's manual (owner, 2026-12-13): if the UI changed since the last release (keys, screens, settings, help), `docs/MANUAL.md`, its screenshots (`cargo run --example manual_screens -- docs/manual`), the help text (`src/help.rs`) and `packaging/README.txt` match it, and every settings-file entry is in the manual's appendix. Rarely needed options have a settings-file entry and a command-line flag but no place in the UI (owner, 2026-12-13: no settings-file-only options, so scripts can set every option without a settings file). Better still, update them in the commit that changes the UI or adds a setting.
 

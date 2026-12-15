@@ -4,6 +4,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 ### Changed
+- The pages recording how okra's heuristics were tried and measured (tables, numbering, languages, scans, document kinds, chemistry, flowcharts, struck text) moved to `docs/heuristics/`, with an intro page, [`docs/heuristics/README.md`](docs/heuristics/README.md), listing them with what each covers and where it stands.
 - The log pane shows warnings in red: failures, and the numbering check's "check the text: …".
 - A file skipped again and again (a document you annotate and save repeatedly) keeps one line in the log pane, moved to the top with how often and when last (`(×4, last 15 Dec 10:42)`); `okra.log` still lists every skip.
 

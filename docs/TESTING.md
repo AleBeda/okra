@@ -30,11 +30,11 @@ each minor release.
 - **Unit and integration tests** (`cargo test`), run by CI on macOS and Windows for every push:
   each heuristic with the cases that shaped it, mostly taken from the corpus.
 
-What each heuristic changed on these suites is recorded in the heuristics pages:
-[scans](SCAN_HEURISTICS.md), [document kinds](KIND_HEURISTICS.md),
-[paragraph and claim numbers](NUMBERING_HEURISTICS.md), [tables](TABLE_HEURISTICS.md),
-[chemistry](CHEMISTRY_HEURISTICS.md), [flowcharts](FLOWCHART_HEURISTICS.md),
-[struck and underlined text](REDLINE_HEURISTICS.md), [languages](LANGUAGE_HEURISTICS.md).
+What each heuristic changed on these suites is recorded in the [heuristics pages](heuristics/README.md):
+[scans](heuristics/SCAN_HEURISTICS.md), [document kinds](heuristics/KIND_HEURISTICS.md),
+[paragraph and claim numbers](heuristics/NUMBERING_HEURISTICS.md), [tables](heuristics/TABLE_HEURISTICS.md),
+[chemistry](heuristics/CHEMISTRY_HEURISTICS.md), [flowcharts](heuristics/FLOWCHART_HEURISTICS.md),
+[struck and underlined text](heuristics/REDLINE_HEURISTICS.md), [languages](heuristics/LANGUAGE_HEURISTICS.md).
 
 ## The corpus in figures
 
