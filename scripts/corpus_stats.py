@@ -16,6 +16,7 @@ SUITES = [  # name, corpus files, outputs, how a corpus path names its output
     ("Extended regression (`scripts/regress_ext.sh`, for key decisions)", "extended", Path("tests/derived/regress-ext/baseline")),
 ]
 OFFICES = ["EP", "WO", "US", "CN", "JP", "KR", "DE", "FR", "GB", "TW", "HK"]
+OTHER = set()  # the codes of the offices counted as "other"
 CJK = {"chi_sim": "Chinese", "chi_tra": "Chinese", "jpn": "Japanese", "kor": "Korean"}
 LANG = {"eng": "English", "deu": "German", "fra": "French", **CJK}
 
@@ -52,6 +53,10 @@ def office(rel):
     # texts and pamphlets of EP applications.
     if any(re.fullmatch(r"(EP)?\d{8}", p) for p in parts) or parts[0] in ("edrex", "dither", "ep", "espacenet"):
         return "EP"
+    # Offices with a few documents each, in folders named by their code (at/, au/ …): one row,
+    # naming them.
+    if len(parts) > 1 and re.fullmatch(r"[a-z]{2}", parts[-2]):
+        OTHER.add(parts[-2].upper())
     return "other"
 
 
@@ -96,7 +101,8 @@ def table(title, counter, docs_pages, order=None):
     out = [f"| {title} | Documents | Pages |", "|---|---|---|"]
     for k in keys:
         if counter[k]:
-            out.append(f"| {k} | {counter[k]} | {docs_pages[k]:,} |")
+            label = f"other ({', '.join(sorted(OTHER))})" if k == "other" and OTHER else k
+            out.append(f"| {label} | {counter[k]} | {docs_pages[k]:,} |")
     total_docs = sum(counter[k] for k in keys)
     total_pages = sum(docs_pages[k] for k in keys)
     out.append(f"| **Total** | **{total_docs}** | **{total_pages:,}** |")

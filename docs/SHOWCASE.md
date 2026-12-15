@@ -2,7 +2,7 @@
 
 okra turns patent PDFs — scanned or born-digital — into searchable PDFs and clean text. The Markdown version keeps what matters for reading and citing a patent: where pages and columns begin, the claims and how they depend on each other, what is on each drawing sheet, and even flowcharts, redrawn as Mermaid charts.
 
-Here is what that looks like on real documents: each example shows a piece of the original page, then the Markdown okra wrote for it (okra 0.14.0, `okra --text md --mermaid`).
+Here is what that looks like on real documents: each example shows a piece of the original page, then the Markdown okra wrote for it (okra 0.15.0, `okra --text md --mermaid`).
 
 ## Pages and columns
 
@@ -244,7 +244,7 @@ flowchart TD
 
 ## Old and damaged scans
 
-The pages above are clean. Much of the prior art is not: typewritten pages from the 1960s to the 1980s, copied and scanned more than once, faint, speckled and skewed. The seven pages below show what to expect from okra on them, from pages read almost as well as clean ones to pages it cannot read. They are not a benchmark: measured figures for damaged scans are in [PERFORMANCE.md](PERFORMANCE.md#damaged-scans-with---preset-accurate). The text is okra's (0.14.0 with the fixes since, `okra --text md`), from the default preset, `fast`, unless noted.
+The pages above are clean. Much of the prior art is not: typewritten pages from the 1960s to the 1980s, copied and scanned more than once, faint, speckled and skewed. The seven pages below show what to expect from okra on them, from pages read almost as well as clean ones to pages it cannot read. They are not a benchmark: measured figures for damaged scans are in [PERFORMANCE.md](PERFORMANCE.md#damaged-scans-with---preset-accurate). The text is okra's (0.15.0, `okra --text md`), from the default preset, `fast`, unless noted.
 
 ### Better than expected
 
@@ -279,14 +279,14 @@ With `--preset accurate`:
 With `--preset fast`:
 
 ```markdown
-`[[page 2]]` La préseñte invention a pour objet un procédé d'épuration des fumées et des gaz, eË de production d'acide sulfurique ä partir des. - composés sulfurés extraits desdites fumées et desdits gaz.
+`[[page 1]]` La préseñte invention a pour objet un procédé d'épuration des fumées et des gaz, eË de production d'acide sulfurique ä partir des. - composés sulfurés extraits desdites fumées et desdits gaz.
 
 On a déciit. au brevet principal - un procédé d' épuration des fumées ‘et - des.
 
 gaz de ‘combustion par élimination de L'antydride sulfureux formé par oxydation Cu des dérivés du soufre contenus dans un combustible et de production concomit-
 ```
 
-*With `accurate`, about 15 slips in the page's 420 words, nearly all of them accents (`procedé`, `forme` for `formé`), and the printed page number right; the paragraphs run together. `fast` takes the speckle for punctuation and breaks the lines apart. The next page, more heavily speckled, comes out less clean in both.*
+*With `accurate`, about 15 slips in the page's 420 words, nearly all of them accents (`procedé`, `forme` for `formé`); the paragraphs run together. Both presets give the printed page number right. `fast` takes the speckle for punctuation and breaks the lines apart. The next page, more heavily speckled, comes out less clean in both.*
 
 **Small type, uneven ink, 1985.** A granted European patent with long chemical names, read against the EPO's own full text of it:
 

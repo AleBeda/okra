@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.15.0] — 2026-12-15
 ### Added
 - Marked-up documents (annotated amendments, `…-HWA-` documents of the EP Register): struck text is written as `~~deleted~~`, underlined text as `<ins>inserted</ins>`, on scanned pages; the lines are removed before OCR, so struck words are read too. `--critic-markup` (or `critic_markup` in the settings file) writes `{--…--}` and `{++…++}` instead.
 - With `--preset accurate`, lines read with low confidence on an otherwise good page (a scratch or blotch over a few lines) are read again on their own.

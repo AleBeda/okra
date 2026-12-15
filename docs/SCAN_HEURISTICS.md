@@ -59,12 +59,12 @@ changes move them).
 | # | Commit | Where |
 |---|---|---|
 | 1 | b0ff8e7 | `scripts/dirt.py` |
-| 3 | e3f067c | `src/pipeline/ocr/reread.rs:16`, `src/pipeline/ocr/tesseract.rs:182` |
-| 4 | e3f067c | `src/pipeline/ocr/reread.rs:103`, `src/pipeline/ocr/reread.rs:125` |
-| 6 | e3f067c | `src/pipeline/ocr/reread.rs:36` |
-| 8 | e3f067c | `src/pipeline/ocr/reread.rs:21` |
+| 3 | e3f067c | `src/pipeline/ocr/reread.rs:17`, `src/pipeline/ocr/tesseract.rs:185` |
+| 4 | e3f067c | `src/pipeline/ocr/reread.rs:104`, `src/pipeline/ocr/reread.rs:213` |
+| 6 | e3f067c | `src/pipeline/ocr/reread.rs:37` |
+| 8 | e3f067c | `src/pipeline/ocr/reread.rs:22` |
 | 10 | c1d3500 | `src/pipeline/layout/order.rs:49` |
-| 11 | e3f067c | `src/pipeline/mod.rs:390` |
-| 14 | 77c7f5f | `src/pipeline/mod.rs:424` |
+| 11 | e3f067c | `src/pipeline/mod.rs:458` |
+| 14 | 77c7f5f | `src/pipeline/mod.rs:550` |
 | 15 | f7f7f5e | `src/pipeline/repair/fixups.rs:13` |
-| 16 | f7f7f5e | `src/pipeline/mod.rs:382` |
+| 16 | f7f7f5e | `src/pipeline/mod.rs:450` |

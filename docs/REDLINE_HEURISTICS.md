@@ -58,6 +58,11 @@ heuristic tried, kept or not, and refresh the figures with each minor release.
   missed; a struck word and the inserted word after it still read as one token now and then.
   The dithered-scan test does take other grey scans for dithered ones, harmlessly
   (`docs/DITHERING.md`, 2026-12-14).
+- **Next measure (2026-12-14):** the EP Register publishes applicants' Word files: in one
+  file wrapper, the amended description as filed in Word, clean, beside its marked-up copy
+  (`DESC-HWA`, scanned). Read with the deleted text dropped and the inserted text kept, the
+  marked-up copy should give the Word file's text: the first measure of #1–#11 against an exact
+  reference.
 
 ## Lessons
 
@@ -83,8 +88,10 @@ later changes move them).
 |---|---|---|
 | 1 | 594fc9a | `src/pipeline/kind.rs:101` (`marked_up`), `src/pipeline/mod.rs` (`Plan::marked_up`) |
 | 4 | 594fc9a | `src/pipeline/content/redline.rs:50` (`rules`) |
-| 5 | 594fc9a | `src/pipeline/content/redline.rs:139` (`marks`), `src/pipeline/mod.rs` (OCR of the erased copy) |
+| 5 | 594fc9a | `src/pipeline/content/redline.rs:163` (`marks`), `src/pipeline/mod.rs` (OCR of the erased copy) |
 | 7 | 594fc9a | `src/pipeline/content/redline.rs:39` (`MIN_RUN`) |
 | 8 | 594fc9a | `src/pipeline/content/redline.rs:116` (`erased`) |
-| 9 | 594fc9a | `src/pipeline/txt.rs:306` (`marked_line`), `src/pipeline/txt.rs:343` (`finish_marks`), `src/pipeline/txt.rs:298` (`visible_text`) |
-| 11 | 594fc9a | `src/pipeline/mod.rs:376` (`dithered`, not for `plan.marked_up`) |
+| 9 | 594fc9a | `src/pipeline/txt.rs:310` (`marked_line`), `src/pipeline/txt.rs:347` (`finish_marks`), `src/pipeline/txt.rs:302` (`visible_text`) |
+| 11 | 594fc9a | `src/pipeline/mod.rs:400` (`dithered`, not for `plan.marked_up`) |
+| 12 | 55c69ed | `src/pipeline/content/redline.rs:139` (`vector_rules`), `src/pipeline/mod.rs:267` |
+| 13 | 55c69ed | `src/pipeline/docx.rs:185` (`parse`), `src/pipeline/docx.rs:61` (`lists`), `src/pipeline/docx.rs:315` (`words`), `src/pipeline/mod.rs:1686` (`docx_text`) |

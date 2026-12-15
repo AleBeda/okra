@@ -53,7 +53,9 @@ while IFS= read -r f; do
   claims=""
   want=$( [[ -f $CLAIMS ]] && awk -F'\t' -v k="$rel" '$1==k {print $2}' "$CLAIMS" || true)
   if [[ -n $want ]]; then
-    found=$( (grep -o '\[\[claim [0-9]*\]\]' "$CUR/$stem.txt" || true) | tr -dc '0-9\n')
+    # A claim struck through from its number on (~~38. …~~) is deleted by the amendment of a
+    # marked-up document: not counted.
+    found=$( (grep -oE '\[\[claim [0-9]+\]\]( ~~[0-9]+\.)?' "$CUR/$stem.txt" || true) | { grep -v '~~' || true; } | tr -dc '0-9\n')
     got=$(printf '%s' "$found" | grep -c . || true)
     # Missing: 1..want not found; extra: found above want, or found twice.
     gaps=$(printf '%s\n' "$found" | awk -v w="$want" 'NF { c[$1]++ }

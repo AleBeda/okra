@@ -58,18 +58,18 @@ changes move them).
 | # | Commit | Where |
 |---|---|---|
 | 2 | c1d3500 | `src/pipeline/kind.rs:55`, `src/pipeline/kind.rs:16` |
-| 3 | c1d3500 | `src/pipeline/txt.rs:943` |
-| 4 | 888adca | `src/pipeline/patent/forms.rs:14`, `src/pipeline/txt.rs:955` |
-| 5 | 888adca | `src/pipeline/mod.rs:216` |
-| 7 | 77c7f5f | `src/pipeline/patent/drawings.rs:43` |
-| 8 | 77c7f5f | `src/pipeline/mod.rs:424` |
+| 3 | c1d3500 | `src/pipeline/txt.rs:1031` |
+| 4 | 888adca | `src/pipeline/patent/forms.rs:14`, `src/pipeline/txt.rs:1043` |
+| 5 | 888adca | `src/pipeline/mod.rs:230` |
+| 7 | 77c7f5f | `src/pipeline/patent/drawings.rs:56` |
+| 8 | 77c7f5f | `src/pipeline/mod.rs:550` |
 | 9 | d9bea2f | `src/pipeline/patent/forms.rs:98` |
-| 10 | d9bea2f | `src/pipeline/kind.rs:84` |
-| 11 | d9bea2f | `src/pipeline/kind.rs:127` (the wrapper type decides before #10) |
+| 10 | d9bea2f | `src/pipeline/kind.rs:143` |
+| 11 | d9bea2f | `src/pipeline/kind.rs:186` (the wrapper type decides before #10) |
 | 12 | 496bb71 | `src/pipeline/kind.rs:47` |
-| 13 | 496bb71 | `src/pipeline/kind.rs:195` |
-| 14 | 11ba8b6 | `src/pipeline/txt.rs:562` |
-| 15 | 32f4ef3 | `src/pipeline/kind.rs:66`, `src/pipeline/mod.rs:574` |
-| 16 | 32f4ef3 | `src/pipeline/patent/drawings.rs:158` |
+| 13 | 496bb71 | `src/pipeline/kind.rs:274` |
+| 14 | 11ba8b6 | `src/pipeline/txt.rs:652` |
+| 15 | 32f4ef3 | `src/pipeline/kind.rs:66`, `src/pipeline/mod.rs:700` |
+| 16 | 32f4ef3 | `src/pipeline/patent/drawings.rs:261` |
 | 18 | 55c69ed | `src/pipeline/lang.rs:157`, `src/pipeline/lang.rs:171`, `src/pipeline/kind.rs:251` |
 | 19 | 55c69ed | `src/pipeline/patent/drawings.rs:38`, `src/pipeline/patent/drawings.rs:56` |

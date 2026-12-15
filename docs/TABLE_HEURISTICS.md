@@ -104,8 +104,8 @@ refresh the figures with each minor release (`scripts/release_data.sh`).
   second's misses were thought to be OCR slips in long compound names (PLAN 15 item 7); counted
   cell by cell, nearly all were names read right but put in the wrong row (several entries per
   ruled row, #23). What is left is mostly rows and headers, not characters.
-- **Corpus (2026-12-13, release 0.14.0, 195 files):** 772 tables in 38 files, 108 of them HTML
-  tables; most in standards and datasheets (born-digital), then US and EP patents. Before #18–#23:
+- **Corpus (2026-12-14, release 0.15.0, 260 files):** 1,090 tables in 67 files, 173 of them
+  HTML tables (at 0.14.0, 195 files: 772 in 38, 108 HTML); most in standards and datasheets (born-digital), then EP and US patents. Before #18–#23:
   776 tables in 32 files (grids without a caption added files; definition tables once cut into
   pieces are one table each).
 - **Open:** tables without any rule and without a caption that #51 misses (EP 2 202 308 B1's
@@ -140,35 +140,35 @@ later changes move them).
 
 | # | Commit | Where |
 |---|---|---|
-| 1 | cd8cc32 | `src/pipeline/content/tables.rs:89` |
-| 2 | cd8cc32 | `src/pipeline/txt.rs:733` |
-| 3 | cd8cc32 | `src/pipeline/txt.rs:585` |
-| 4 | feba283 | `src/pipeline/content/tables.rs:405` |
-| 5 | 2a5df07 | `src/pipeline/content/rules.rs:19`, `src/pipeline/content/tables.rs:911` |
-| 6 | 2a5df07 | `src/pipeline/content/tables.rs:177` |
-| 8 | 2a5df07 | `src/pipeline/content/tables.rs:887` |
-| 10 | 84607b4 | `src/pipeline/content/tables.rs:236`, `src/pipeline/content/tables.rs:281` |
-| 11 | 84607b4 | `src/pipeline/content/tables.rs:124` |
-| 12 | 84607b4 | `src/pipeline/content/tables.rs:780`, `src/pipeline/txt.rs:740` |
-| 14 | 159b60e | `src/pipeline/content/tables.rs:458`, `src/pipeline/content/tables.rs:742` |
-| 15 | 159b60e | `src/pipeline/content/tables.rs:493` |
-| 18 | 159b60e | `src/pipeline/content/tables.rs:824`, `src/pipeline/mod.rs:599` |
-| 20 | 159b60e | `src/pipeline/content/tables.rs:858`, `src/pipeline/txt.rs:767` |
-| 22 | b4e870e | `src/pipeline/content/tables.rs:610` |
-| 23 | b4e870e | `src/pipeline/content/tables.rs:194` |
-| 26 | 73bb787 | `src/pipeline/content/tables.rs:975`, `src/pipeline/mod.rs:267`, `src/pipeline/mod.rs:606` |
-| 27 | 73bb787 | `src/pipeline/content/tables.rs:362`, `src/pipeline/content/tables.rs:200` |
-| 30 | 73bb787 | `src/pipeline/txt.rs:518` |
-| 31 | 73bb787 | `src/pipeline/patent/drawings.rs:109`, `src/pipeline/patent/drawings.rs:94`, `src/pipeline/layout/mod.rs:1295` |
-| 35 | 594fc9a | `src/pipeline/content/tables.rs:976` |
-| 36 | 594fc9a | `src/pipeline/content/tables.rs:1043` |
-| 37 | 594fc9a | `src/pipeline/content/tables.rs:967`, `src/pipeline/content/tables.rs:1155` |
-| 38 | 594fc9a | `src/pipeline/layout/mod.rs:1236` |
-| 39 | 594fc9a | `src/pipeline/txt.rs:1928` |
-| 40 | 594fc9a | `src/pipeline/patent/drawings.rs:101` |
-| 44 | 594fc9a | `src/pipeline/content/tables.rs:1188` |
-| 45 | 594fc9a | `src/pipeline/content/tables.rs:1167` |
-| 46 | 594fc9a | `src/pipeline/txt.rs:1950` |
+| 1 | cd8cc32 | `src/pipeline/content/tables.rs:91` |
+| 2 | cd8cc32 | `src/pipeline/txt.rs:742` |
+| 3 | cd8cc32 | `src/pipeline/txt.rs:592` |
+| 4 | feba283 | `src/pipeline/content/tables.rs:433` |
+| 5 | 2a5df07 | `src/pipeline/content/rules.rs:19`, `src/pipeline/content/tables.rs:939` |
+| 6 | 2a5df07 | `src/pipeline/content/tables.rs:181` |
+| 8 | 2a5df07 | `src/pipeline/content/tables.rs:915` |
+| 10 | 84607b4 | `src/pipeline/content/tables.rs:256`, `src/pipeline/content/tables.rs:301` |
+| 11 | 84607b4 | `src/pipeline/content/tables.rs:128` |
+| 12 | 84607b4 | `src/pipeline/content/tables.rs:808`, `src/pipeline/txt.rs:749` |
+| 14 | 159b60e | `src/pipeline/content/tables.rs:486`, `src/pipeline/content/tables.rs:770` |
+| 15 | 159b60e | `src/pipeline/content/tables.rs:521` |
+| 18 | 159b60e | `src/pipeline/content/tables.rs:852`, `src/pipeline/mod.rs:639` |
+| 20 | 159b60e | `src/pipeline/content/tables.rs:886`, `src/pipeline/txt.rs:776` |
+| 22 | b4e870e | `src/pipeline/content/tables.rs:638` |
+| 23 | b4e870e | `src/pipeline/content/tables.rs:198` |
+| 26 | 73bb787 | `src/pipeline/content/tables.rs:1003`, `src/pipeline/mod.rs:291`, `src/pipeline/mod.rs:646` |
+| 27 | 73bb787 | `src/pipeline/content/tables.rs:386`, `src/pipeline/content/tables.rs:220` |
+| 30 | 73bb787 | `src/pipeline/txt.rs:525` |
+| 31 | 73bb787 | `src/pipeline/patent/drawings.rs:132`, `src/pipeline/patent/drawings.rs:117`, `src/pipeline/layout/mod.rs:1307` |
+| 35 | 594fc9a | `src/pipeline/content/tables.rs:1004` |
+| 36 | 594fc9a | `src/pipeline/content/tables.rs:1226` |
+| 37 | 594fc9a | `src/pipeline/content/tables.rs:995`, `src/pipeline/content/tables.rs:1346` |
+| 38 | 594fc9a | `src/pipeline/layout/mod.rs:1243` |
+| 39 | 594fc9a | `src/pipeline/txt.rs:1937` |
+| 40 | 594fc9a | `src/pipeline/patent/drawings.rs:124` |
+| 44 | 594fc9a | `src/pipeline/content/tables.rs:1379` |
+| 45 | 594fc9a | `src/pipeline/content/tables.rs:1358` |
+| 46 | 594fc9a | `src/pipeline/txt.rs:1959` |
 | 47 | 55c69ed | `src/pipeline/content/tables.rs:220` |
 | 48 | 55c69ed | `src/pipeline/content/tables.rs:386` |
 | 49 | 55c69ed | `src/pipeline/content/tables.rs:218` |
