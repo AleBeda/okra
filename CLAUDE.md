@@ -9,6 +9,7 @@ Batch OCR of patent-publication PDFs appearing in monitored directories. Rust; T
 
 ## End of every session (mandatory)
 - Append a dated entry to `docs/PROGRESS.md` (what was done, what's verified, what's open) and update **Next step**.
+- When a PLAN item changes status, update its row in the status table at the top of PLAN's Phases and the status word after its title.
 - Record new design decisions as an ADR in `docs/DECISIONS.md`. Never silently reverse an existing ADR; supersede it.
 - Update `CHANGELOG.md` for user-visible changes. Bump semver in `Cargo.toml` when releasing.
 - Commit and push to `origin main` (https://github.com/AleBeda/okra, public since 2026-11-29; the old private repo is `okra-archive`).
