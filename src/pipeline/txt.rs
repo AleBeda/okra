@@ -96,7 +96,8 @@ pub fn declaration(source: &str, paragraphs: &[Paragraph], markdown: bool) -> St
         say(
             "[[claim tree]] before a claim set gives its dependencies (`1 ← 2, 3` means \
              claims 2 and 3 refer back to claim 1; a claim never right of an arrow is \
-             independent).",
+             independent; `1 ⇠ 8`: claim 8, an independent claim of another category, is \
+             defined by reference to claim 1).",
         );
     }
     if used(|m| matches!(m, Marker::Section(_))) {
@@ -1728,7 +1729,25 @@ fn tag_claims(paragraphs: &mut Vec<Paragraph>, mermaid: bool) {
                 (n, claims::references(&text, n))
             })
             .collect();
-        trees.push((set[0].0, claims::tree(&deps), claims::tree_mermaid(&deps)));
+        // Independent claims of another category defined by reference (PLAN 17), with the
+        // first paragraph of each claim they refer to.
+        let first: std::collections::HashMap<u32, &str> =
+            set.iter().map(|&(at, n)| (n, texts[at])).collect();
+        let by_reference: Vec<u32> = set
+            .iter()
+            .zip(&deps)
+            .filter(|((at, _), (_, refs))| {
+                let referenced: Vec<&str> =
+                    refs.iter().filter_map(|r| first.get(r).copied()).collect();
+                !refs.is_empty() && claims::other_category(texts[*at], &referenced)
+            })
+            .map(|(_, (n, _))| *n)
+            .collect();
+        trees.push((
+            set[0].0,
+            claims::tree(&deps, &by_reference),
+            claims::tree_mermaid(&deps, &by_reference),
+        ));
     }
     for set in &sets {
         for &(at, n) in set {

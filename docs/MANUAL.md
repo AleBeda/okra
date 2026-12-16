@@ -177,7 +177,7 @@ In the settings, `n` chooses the Markdown file's name: `X.md`, `X.md.txt` or `X_
 These are in the settings (`s`), each with its key.
 
 - **`c` — Mermaid charts.** With this on, the text files get charts written in [Mermaid](https://mermaid.js.org/), which GitHub, many editors and AI tools draw as diagrams:
-  - the **claim tree**: which claim depends on which, drawn from the claim texts;
+  - the **claim tree**: which claim depends on which, drawn from the claim texts; an independent claim of another category that refers to an earlier claim (an apparatus to carry out the method of claim 1, a use of the product of claim 7) has the rounded box of an independent claim and a dotted arrow;
   - **flowcharts and block diagrams** on drawing sheets, redrawn as charts: boxes with their numbers and texts, arrows, Yes/No labels. This is a machine reading of a drawing: simple charts on clean scans usually come out right, complex ones may be partial. Each chart starts with a comment saying so; check important charts against the drawing.
 
   In papers, books, datasheets and other literature, charts are found in the figures where the PDF draws them as lines and text. Figures that are pictures in a born-digital PDF are read by OCR only if you ask for it (`--npl-figure-charts`, or `npl_figure_charts` in the [settings file](#appendix-the-settings-file)): it takes several seconds per figure and finds few charts, so it is off by default and not in the settings screen.

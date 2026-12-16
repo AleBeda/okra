@@ -20,6 +20,11 @@
 #        REUSE=1 ...                      take the last regression run (tests/derived/regress/
 #                                          current and the log given in REGRESS_LOG) instead
 set -euo pipefail
+# Keep a Mac awake while this runs: it takes up to hours, and an idle sleep stalls it
+# (2026-12-16: a regression run left on overnight did 50 minutes' work in six hours).
+if [[ -z ${OKRA_AWAKE:-} ]] && command -v caffeinate >/dev/null; then
+  OKRA_AWAKE=1 exec caffeinate -i "$0" "$@"
+fi
 cd "$(dirname "$0")/.."
 version=$(awk -F'"' '/^version/ {print $2; exit}' Cargo.toml)
 OUT=tests/derived/release/$version-$(date +%Y%m%d)

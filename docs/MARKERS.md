@@ -33,7 +33,7 @@ The first line of every text file repeats, briefly, the meaning of the markers i
 | `[[INID NN]]` | A bibliographic field of the front page, by its INID code (21 application number, 22 filing date, 72 inventor …) | Front pages (cover pages and page 1) of patent text | Code as printed, or restored from the field's label ¹⁰ | EP bibliographic XML: `<B210>`, `<B220>`, `<B721>` … |
 | **▸ CLAIMS** | | | | |
 | `[[claim N]]` | Claim N begins here | Claim sets in patent text ¹ | Numbering checked ² | `<claim num>` |
-| `[[claim tree]]` | The claim set's dependencies follow: `1 ← 2, 3` means claims 2 and 3 refer back to claim 1 | Claim sets with dependencies | Read from the claim texts ³ | `<claim-ref>` |
+| `[[claim tree]]` | The claim set's dependencies follow: `1 ← 2, 3` means claims 2 and 3 refer back to claim 1; `1 ⇠ 8` means claim 8 is an independent claim of another category defined by reference to claim 1 (`Use of the transducer according to claim 1`, `An apparatus configured to carry out the method of claim 1`) | Claim sets with dependencies | Read from the claim texts ³ | `<claim-ref>` |
 | **▸ DESCRIPTION** | | | | |
 | `[[embodiment N]]` | Embodiment N is explained in detail here (its headline, or its first mention after the list of drawings) | Explicitly numbered embodiments | Only that place, not mentions | — |
 | `[[formula (N)]]` | A display formula, numbered N if printed (`[[formula]]` if not) | Formulas set apart | As read ⁴ | `<maths>` |

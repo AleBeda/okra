@@ -16,6 +16,11 @@
 # a replaced baseline ($D/baseline-<date-time>.TO_BE_DELETED) and each run's output PDFs
 # ($D/pdfs-<date-time>.TO_BE_DELETED/).
 set -euo pipefail
+# Keep a Mac awake while this runs: it takes up to hours, and an idle sleep stalls it
+# (2026-12-16: a regression run left on overnight did 50 minutes' work in six hours).
+if [[ -z ${OKRA_AWAKE:-} ]] && command -v caffeinate >/dev/null; then
+  OKRA_AWAKE=1 exec caffeinate -i "$0" "$@"
+fi
 cd "$(dirname "$0")/.."
 cargo build -q --release
 OKRA=target/release/okra
@@ -53,9 +58,9 @@ while IFS= read -r f; do
   claims=""
   want=$( [[ -f $CLAIMS ]] && awk -F'\t' -v k="$rel" '$1==k {print $2}' "$CLAIMS" || true)
   if [[ -n $want ]]; then
-    # A claim struck through from its number on (~~38. …~~) is deleted by the amendment of a
-    # marked-up document: not counted.
-    found=$( (grep -oE '\[\[claim [0-9]+\]\]( ~~[0-9]+\.)?' "$CUR/$stem.txt" || true) | { grep -v '~~' || true; } | tr -dc '0-9\n')
+    # A claim whose text starts struck through (~~38. …~~, or its number lost: ~~A compact …)
+    # is deleted by the amendment of a marked-up document: not counted.
+    found=$( (grep -oE '\[\[claim [0-9]+\]\]( ~~)?' "$CUR/$stem.txt" || true) | { grep -v '~~' || true; } | tr -dc '0-9\n')
     got=$(printf '%s' "$found" | grep -c . || true)
     # Missing: 1..want not found; extra: found above want, or found twice.
     gaps=$(printf '%s\n' "$found" | awk -v w="$want" 'NF { c[$1]++ }

@@ -168,18 +168,35 @@ pub fn claim_sets(texts: &[&str]) -> Vec<Vec<(usize, u32)>> {
                     // capital after a finished claim and refer back (owner) fill it, if there
                     // are exactly as many as missing numbers (`There system of claim 27`).
                     let from = run.last().unwrap().0 + 1;
+                    // In a gap of one, also an independent claim that opens like the claim
+                    // after the gap (`A compact optical …` before `39. A compact optical …`:
+                    // EP 13817261's deleted claim 38, its number lost under the strike).
                     let fill: Vec<usize> = (from..j)
                         .filter(|&k| {
                             numbers[k].is_none()
                                 && texts[k - 1].trim_end().ends_with(['.', '。'])
                                 && texts[k].chars().next().is_some_and(char::is_uppercase)
-                                && refers_back(texts[k])
+                                && (refers_back(texts[k])
+                                    || (n == expected + 1
+                                        && opener(texts[k]).is_some()
+                                        && opener(texts[k]) == opener(texts[j])))
                         })
                         .collect();
                     if n > expected && fill.len() == (n - expected) as usize {
                         run.extend(fill.into_iter().zip(expected..));
                     }
                     run.push((j, n))
+                }
+                // OCR misread one digit (`11.` for 41, `13.` for 43: numbers struck through in
+                // EP 13817261's marked-up claims), when the next claim number found carries on
+                // from the expected one.
+                Some(n)
+                    if one_digit_off(expected, n)
+                        && numbers[j + 1..].iter().flatten().next().is_some_and(|&m| {
+                            (expected + 1..=expected + 1 + MISSING).contains(&m)
+                        }) =>
+                {
+                    run.push((j, expected))
                 }
                 None if comma_number(texts[j]) == Some(expected) => run.push((j, expected)),
                 // The number lost entirely (owner): after a finished claim, a paragraph that
@@ -453,6 +470,12 @@ fn starts_with_heading(text: &str) -> bool {
     HEADINGS.contains(&first.as_str())
 }
 
+/// Whether `read` has as many digits as `expected` and differs in exactly one (`11` for 41).
+fn one_digit_off(expected: u32, read: u32) -> bool {
+    let (e, r) = (expected.to_string(), read.to_string());
+    e.len() == r.len() && e.chars().zip(r.chars()).filter(|(a, b)| a != b).count() == 1
+}
+
 /// Whether `read` is `expected` with one digit left out (`1` for 11, `3` for 35).
 fn dropped_digit(expected: u32, read: u32) -> bool {
     let e = expected.to_string();
@@ -606,38 +629,316 @@ fn strip_word<'a>(s: &'a str, word: &str) -> Option<&'a str> {
 
 /// The claim tree as a mermaid chart (ADR-0043): each dependent claim points to the claims it
 /// refers back to, so independent claims (rounded) end up on top.
-pub fn tree_mermaid(deps: &[(u32, Vec<u32>)]) -> String {
+pub fn tree_mermaid(deps: &[(u32, Vec<u32>)], by_reference: &[u32]) -> String {
     let mut out = String::from("flowchart BT\n");
     out += "    %% okra: claim dependencies read from the claim texts (\"according to claim N\" and the like); check the claims\n";
+    if !by_reference.is_empty() {
+        out += "    %% okra: a dotted arrow: an independent claim of another category defined by reference to that claim\n";
+    }
     for (n, refs) in deps {
-        if refs.is_empty() {
+        if refs.is_empty() || by_reference.contains(n) {
             out += &format!("    c{n}([\"claim {n}\"])\n");
         } else {
             out += &format!("    c{n}[\"claim {n}\"]\n");
         }
     }
     for (n, refs) in deps {
+        let arrow = if by_reference.contains(n) {
+            "-.->"
+        } else {
+            "-->"
+        };
         for r in refs {
-            out += &format!("    c{n} --> c{r}\n");
+            out += &format!("    c{n} {arrow} c{r}\n");
         }
     }
     out
 }
 
+/// The category of a claim (PLAN 17), from the first category noun of its opening words:
+/// what a claim to another category defined by reference to earlier claims differs in.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Category {
+    Method,
+    Use,
+    Program,
+    Medium,
+    /// A user interface (owner: a category of its own).
+    UserInterface,
+    /// A signal (`a data carrier signal carrying the program of claim 9`; owner).
+    Signal,
+    /// An apparatus, device, system, composition, or any thing not named above.
+    Product,
+}
+
+/// The category nouns, by language, in the order a preamble is searched.
+const CATEGORIES: &[(&str, Category)] = &[
+    ("method", Category::Method),
+    ("process", Category::Method),
+    ("verfahren", Category::Method),
+    ("procédé", Category::Method),
+    ("verfahrens", Category::Method),
+    ("méthode", Category::Method),
+    ("use", Category::Use),
+    ("verwendung", Category::Use),
+    ("utilisation", Category::Use),
+    ("program", Category::Program),
+    ("programme", Category::Program),
+    ("computerprogramm", Category::Program),
+    ("programm", Category::Program),
+    ("programms", Category::Program),
+    ("computerprogrammprodukt", Category::Program),
+    ("software", Category::Program),
+    ("medium", Category::Medium),
+    ("media", Category::Medium),
+    ("speichermedium", Category::Medium),
+    ("datenträger", Category::Medium),
+    ("support", Category::Medium),
+    // A user interface (owner); its two-word names are joined first (`category`).
+    ("user interface", Category::UserInterface),
+    ("interface utilisateur", Category::UserInterface),
+    ("benutzeroberfläche", Category::UserInterface),
+    ("benutzerschnittstelle", Category::UserInterface),
+    ("bedienoberfläche", Category::UserInterface),
+    // Devices and apparatus (owner): products, named so that a category noun later in the
+    // preamble is not taken for theirs.
+    ("device", Category::Product),
+    ("apparatus", Category::Product),
+    ("system", Category::Product),
+    ("vorrichtung", Category::Product),
+    ("gerät", Category::Product),
+    ("einrichtung", Category::Product),
+    ("dispositif", Category::Product),
+    ("appareil", Category::Product),
+    ("système", Category::Product),
+    // Compositions (owner): products.
+    ("composition", Category::Product),
+    ("zusammensetzung", Category::Product),
+    // Signals (owner): a category of their own.
+    ("signal", Category::Signal),
+    ("datenträgersignal", Category::Signal),
+    ("trägersignal", Category::Signal),
+    ("datensignal", Category::Signal),
+];
+
+/// How many words after the number a claim's category noun is looked for in.
+const PREAMBLE_WORDS: usize = 8;
+
+/// Words that end a claim's naming of itself: what follows is its purpose, its parts or its
+/// reference (`An apparatus configured to carry out the method …`: `method` is not its
+/// category).
+const PREAMBLE_ENDS: &[&str] = &[
+    "comportant",
+    "d",
+    "carrying",
+    "containing",
+    "par",
+    "for",
+    "configured",
+    "adapted",
+    "arranged",
+    "to",
+    "of",
+    "according",
+    "comprising",
+    "comprises",
+    "storing",
+    "having",
+    "which",
+    "that",
+    "wherein",
+    "in",
+    "by",
+    "with",
+    "as",
+    "nach",
+    "zur",
+    "zum",
+    "für",
+    "gemäß",
+    "mit",
+    "pour",
+    "selon",
+    "de",
+    "du",
+    "des",
+    "comprenant",
+    "dans",
+];
+
+/// A claim's text after its number or its label (`12. `, `[Revendication 8] `,
+/// `【請求項3】`): where its own words start.
+fn claim_body(text: &str) -> &str {
+    let t = text.trim_start();
+    let t = match t.strip_prefix(['[', '【']) {
+        Some(r) => r.find([']', '】']).filter(|&i| i <= 40).map_or(t, |i| {
+            &r[i + r[i..].chars().next().map_or(0, char::len_utf8)..]
+        }),
+        None => t,
+    };
+    t.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.' || c == ',' || c == ' ')
+}
+
+/// The category of a claim: the last category noun among its opening words before a word
+/// that ends its naming of itself (English names the thing last: `a signal processing
+/// device`, `a computer program product`; French and German end their naming earlier, at
+/// `de`, `zur`); a thing (`Product`) if none.
+pub fn category(text: &str) -> Category {
+    let t = claim_body(text);
+    let words: Vec<String> = t
+        .split_whitespace()
+        .take(PREAMBLE_WORDS)
+        .map(|w| {
+            w.trim_matches(|c: char| !c.is_alphanumeric())
+                .to_lowercase()
+        })
+        .collect();
+    let named: Vec<String> = words
+        .iter()
+        .enumerate()
+        .take_while(|&(i, w)| i == 0 || !PREAMBLE_ENDS.contains(&w.as_str()))
+        .flat_map(|(_, w)| w.split(['-', '/']).map(str::to_string).collect::<Vec<_>>())
+        .collect();
+    let noun = |w: &str| CATEGORIES.iter().find(|(k, _)| *k == w).map(|&(_, c)| c);
+    // A two-word name first (`user interface`, `interface utilisateur`), then the word.
+    (0..named.len())
+        .rev()
+        .find_map(|i| {
+            named
+                .get(i + 1)
+                .and_then(|next| noun(&format!("{} {next}", named[i])))
+                .or_else(|| noun(&named[i]))
+        })
+        .unwrap_or(Category::Product)
+}
+
+/// Words between a claim's name and its reference that name nothing (`as described in`,
+/// `according to any one of the preceding`, `selon l'une quelconque des`): a claim whose
+/// reference follows its name with only these refers to that claim directly, as a dependent
+/// claim does.
+const LINKING: &[&str] = &[
+    "according",
+    "described",
+    "claimed",
+    "defined",
+    "recited",
+    "forth",
+    "preceding",
+    "selon",
+    "quelconque",
+    "précédentes",
+    "gemäß",
+    "einem",
+    "eines",
+    "vorhergehenden",
+    "vorstehenden",
+    "nach",
+    "dans",
+    "comme",
+    "défini",
+    "définie",
+    "revendiqué",
+    "revendiquée",
+    "telle",
+];
+
+/// Whether a claim that refers to earlier claims is an independent claim of another
+/// category defined by reference to them (PLAN 17: `An apparatus configured to carry out
+/// the method of claim 1`, `A computer-readable medium storing instructions which … perform
+/// the method of any of claims 1 to 5`, `Use of the robot according to claim 8`), not a
+/// dependent claim. It opens without the definite article (`The method according to
+/// claim 1`; German claims have none: the words decide), and between its name and its
+/// first reference it names something else: a category noun not its own (a use there is a
+/// purpose: `antibody for use according to claim 1`, `zur Verwendung nach Anspruch 1`).
+/// Naming no category but more than linking words (`A process for producing zinc oxide
+/// particles according to claim 1`), its category is compared with those of the claims it
+/// refers to (`referenced`: their texts). With only linking words (`A method as described
+/// in claim 16`) it refers to that claim directly: dependent, whatever that claim seems to
+/// be (`In a computer system …, a method …` would pass for a system).
+pub fn other_category(text: &str, referenced: &[&str]) -> bool {
+    let t = claim_body(text);
+    let words: Vec<String> = t
+        .split(|c: char| c.is_whitespace() || c == '\'' || c == '’')
+        .filter(|w| !w.is_empty())
+        .map(|w| {
+            w.trim_matches(|c: char| !c.is_alphanumeric())
+                .to_lowercase()
+        })
+        .collect();
+    // A variant of the claim referred to (`Variante du procédé selon la revendication 1`,
+    // FR 2 418 222 A2) is of its category too.
+    let dependent_openers = [
+        "the", "le", "la", "les", "l", "der", "die", "das", "variante", "variant",
+    ];
+    if words
+        .first()
+        .is_some_and(|w| dependent_openers.contains(&w.as_str()))
+    {
+        return false;
+    }
+    let Some(reference) = words.iter().position(|w| CLAIM_WORDS.contains(&w.as_str())) else {
+        return false;
+    };
+    // The claim's name ends at its first linking word (`An apparatus | configured to …`).
+    let name_end = words
+        .iter()
+        .enumerate()
+        .skip(1)
+        .take(PREAMBLE_WORDS)
+        .find(|(_, w)| PREAMBLE_ENDS.contains(&w.as_str()))
+        .map_or(reference, |(i, _)| i)
+        .min(reference);
+    let own = category(text);
+    let between: Vec<String> = words[name_end..reference]
+        .iter()
+        .flat_map(|w| w.split(['-', '/']).map(str::to_string).collect::<Vec<_>>())
+        .collect();
+    let noun = |w: &str| {
+        CATEGORIES
+            .iter()
+            .find(|(k, _)| *k == w)
+            .map(|&(_, c)| c)
+            .filter(|&c| c != Category::Use)
+    };
+    let named = (0..between.len()).rev().find_map(|i| {
+        between
+            .get(i + 1)
+            .and_then(|next| noun(&format!("{} {next}", between[i])))
+            .or_else(|| noun(&between[i]))
+    });
+    match named {
+        Some(c) => c != own,
+        None => {
+            between
+                .iter()
+                .any(|w| w.chars().count() >= 4 && !LINKING.contains(&w.as_str()))
+                && !referenced.is_empty()
+                && referenced.iter().all(|r| category(r) != own)
+        }
+    }
+}
+
 /// The claim tree of a set: each claim with the claims that refer back to it, then the
 /// independent claims nobody refers to: `1 ← 2, 3, 4; 4 ← 5; 11 ← 12; 14`.
-pub fn tree(deps: &[(u32, Vec<u32>)]) -> String {
+pub fn tree(deps: &[(u32, Vec<u32>)], by_reference: &[u32]) -> String {
     let mut parts = Vec::new();
     for (n, refs) in deps {
-        let children: Vec<String> = deps
-            .iter()
-            .filter(|(_, r)| r.contains(n))
-            .map(|(c, _)| c.to_string())
-            .collect();
+        let referring = |by: bool| -> Vec<String> {
+            deps.iter()
+                .filter(|(c, r)| r.contains(n) && by_reference.contains(c) == by)
+                .map(|(c, _)| c.to_string())
+                .collect()
+        };
+        let (children, others) = (referring(false), referring(true));
+        // An independent claim of another category, defined by reference (`1 ⇠ 15`), stands
+        // on its own too when it has no dependents (listed with the claim it refers to).
         if !children.is_empty() {
             parts.push(format!("{n} ← {}", children.join(", ")));
-        } else if refs.is_empty() {
+        } else if refs.is_empty() && others.is_empty() {
             parts.push(n.to_string());
+        }
+        if !others.is_empty() {
+            parts.push(format!("{n} ⇠ {}", others.join(", ")));
         }
     }
     parts.join("; ")
@@ -954,6 +1255,63 @@ mod tests {
     }
 
     #[test]
+    fn deleted_claims_whose_struck_numbers_ocr_misread() {
+        // EP 13817261, amended claims with annotations (2020): claims 38–46 struck through,
+        // 38's number lost, 41 and 43 read with a 1 for the 4, 44 with an A.
+        let mut texts: Vec<String> = vec![
+            "Claims".into(),
+            "1. A display comprising a microdisplay.".into(),
+        ];
+        texts.extend(
+            (2..=37).map(|n| format!("{n}. The display of claim 1, where the prism is freeform.")),
+        );
+        let tail = [
+            "A compact optical see through head mounted display (300), capable of combining a see through path.",
+            "b. a reflection type spatial light modulator (310) for modifying the light",
+            "39. A compact optical see through head mounted display (100), capable of combining paths.",
+            "40. The system of claim 39, where the refractive surface S4 is the same surface.",
+            "11. A compact optical see through head mounted display (500), capable of combining paths.",
+            "42. The system of claim 41, where the refractive surface S1 is the same surface.",
+            "13. A compact optical see through head mounted display (600), capable of combining paths.",
+            "A4, There system of claim 43, where the refractive surface S1 is the same surface.",
+            "45. There system of claim 43, where the refractive surface S4 is the same surface.",
+        ];
+        texts.extend(tail.iter().map(|t| t.to_string()));
+        let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
+        let starts = claim_starts(&refs);
+        assert_eq!(
+            starts[38..],
+            [
+                Some(38),
+                None,
+                Some(39),
+                Some(40),
+                Some(41),
+                Some(42),
+                Some(43),
+                Some(44),
+                Some(45)
+            ]
+        );
+        assert!(one_digit_off(41, 11));
+        assert!(!one_digit_off(41, 14));
+        assert!(!one_digit_off(41, 141));
+        assert!(!one_digit_off(41, 41));
+        // A number one digit off that the next claim does not confirm stays what it says.
+        let unconfirmed = [
+            "Claims",
+            "1. A display.",
+            "2. The display of claim 1.",
+            "8. The display of claim 1.",
+            "9. The display of claim 1.",
+        ];
+        assert_eq!(
+            claim_starts(&unconfirmed),
+            [None, Some(1), Some(2), None, None]
+        );
+    }
+
+    #[test]
     fn a_claim_number_with_a_comma_continues_a_run_only() {
         assert_eq!(comma_number("4, The image display system"), Some(4));
         assert_eq!(comma_number("4, 5 and 6 are"), None);
@@ -1143,7 +1501,7 @@ mod tests {
 
     #[test]
     fn tree_as_mermaid() {
-        let m = tree_mermaid(&[(1, vec![]), (2, vec![1]), (3, vec![1, 2])]);
+        let m = tree_mermaid(&[(1, vec![]), (2, vec![1]), (3, vec![1, 2])], &[]);
         assert!(
             m.starts_with("flowchart BT\n    %% okra: claim dependencies"),
             "{m}"
@@ -1171,7 +1529,197 @@ mod tests {
             (7, vec![]),
             (8, vec![7]),
         ];
-        assert_eq!(tree(&deps), "1 ← 2, 3, 4; 2 ← 4; 4 ← 5; 6; 7 ← 8");
+        assert_eq!(tree(&deps, &[]), "1 ← 2, 3, 4; 2 ← 4; 4 ← 5; 6; 7 ← 8");
+    }
+
+    #[test]
+    fn claims_of_another_category_defined_by_reference() {
+        // The claims referred to, by number.
+        let earlier = [
+            "1. A method for controlling a mobile robot, comprising identifying a posture.",
+            "7. Transducteur magnétoélectrique comprenant le matériau composite.",
+            "8. A mobile robot comprising a display and a sensor.",
+            "16. In a computer system having a first processor, a method of sharing memory.",
+            "17. A computer program product comprising instructions.",
+            "22. A graphical user interface displaying a result.",
+            "40. A composition comprising a polymer.",
+            "50. A process for producing zinc oxide fine particles, comprising mixing.",
+            "60. A guanidine derivative of formula I.",
+            "61. MAdCAM-Antagonist-Antikörper zur Verwendung bei einem Verfahren zur Behandlung von Colitis ulcerosa bei einem Patienten, wobei der MAdCAM-Antagonist-Antikörper dem Patienten in einer Dosis verabreicht wird.",
+        ];
+        for (text, expected) in [
+            (
+                "51. A process for producing zinc oxide fine particles according to claim 50, wherein.",
+                false,
+            ),
+            (
+                "[Revendication 8] Utilisation d’un transducteur magnétoélectrique selon la revendication 7, pour obtenir une différence.",
+                true,
+            ),
+            ("52. Variante du procédé selon la revendication 50.", false),
+            (
+                "53. A non-transitory computer-readable medium comprising program code instructions which, when executed by a processor, cause the processor to carry out the method according to any one of claims 1 to 5.",
+                true,
+            ),
+            (
+                "62. MAdCAM-Antagonist-Antikörper zur Verwendung nach Anspruch 61, wobei.",
+                false,
+            ),
+            (
+                "63. A process for the manufacture of a guanidine derivative as claimed in claim 60.",
+                true,
+            ),
+            (
+                "17. A method as described in claim 16 wherein said first processor is of an x86 architecture.",
+                false,
+            ),
+            (
+                "8. Utilisation d’un transducteur magnétoélectrique selon la revendication 7, pour obtenir une différence.",
+                true,
+            ),
+            (
+                "9. Dispositif magnétoélectrique comportant un transducteur magnétoélectrique selon la revendication 7.",
+                false,
+            ),
+            (
+                "11. Verfahren nach einem der vorhergehenden Ansprüche, wobei.",
+                false,
+            ),
+            (
+                "15. An apparatus configured to carry out the method of claim 1.",
+                true,
+            ),
+            (
+                "16. A non-transitory computer-readable recording medium storing instructions which, when executed, perform the method of any of claims 1 to 5.",
+                true,
+            ),
+            (
+                "17. A computer program product comprising instructions to carry out the method of claim 1.",
+                true,
+            ),
+            (
+                "18. Use of the robot according to claim 8 for cleaning.",
+                true,
+            ),
+            (
+                "19. A method of operating the mobile robot of claim 8.",
+                true,
+            ),
+            (
+                "20. Vorrichtung zur Durchführung des Verfahrens nach Anspruch 1.",
+                true,
+            ),
+            (
+                "21. A device storing a program for performing the method of claim 1.",
+                true,
+            ),
+            (
+                "22. A graphical user interface displaying the result of the method of claim 1.",
+                true,
+            ),
+            ("23. A user interface of the mobile robot of claim 8.", true),
+            (
+                "24. Interface utilisateur du dispositif selon la revendication 8.",
+                true,
+            ),
+            (
+                "25. Benutzeroberfläche für das Gerät nach Anspruch 8.",
+                true,
+            ),
+            (
+                "26. Dispositif pour la mise en œuvre du procédé selon la revendication 1.",
+                true,
+            ),
+            (
+                "28. A data carrier signal carrying the program of claim 17.",
+                true,
+            ),
+            (
+                "29. A signal processing device for performing the method of claim 1.",
+                true,
+            ),
+            (
+                "30. A computer-readable medium storing the program of claim 17.",
+                true,
+            ),
+            (
+                "31. Computerlesbares Speichermedium mit dem Programm nach Anspruch 17.",
+                true,
+            ),
+            (
+                "32. Support lisible par ordinateur comprenant le programme selon la revendication 17.",
+                true,
+            ),
+            (
+                "33. A device comprising the composition of claim 40.",
+                false,
+            ),
+            (
+                "34. Zusammensetzung nach Anspruch 40, wobei das Polymer vernetzt ist.",
+                false,
+            ),
+            (
+                "27. The user interface of claim 22, wherein the result is a chart.",
+                false,
+            ),
+            // Dependent claims: the same category, or the definite article.
+            (
+                "2. The method of claim 1, wherein the posture is a head angle.",
+                false,
+            ),
+            (
+                "9. A mobile robot according to claim 8, wherein the display tilts.",
+                false,
+            ),
+            (
+                "10. The apparatus configured to carry out the method of claim 1.",
+                false,
+            ),
+            (
+                "3. Verfahren nach Anspruch 1, wobei der Sensor eine Kamera ist.",
+                false,
+            ),
+            ("4. Le procédé selon la revendication 1.", false),
+            // Referring to claims of two categories, one of them its own: dependent.
+            (
+                "5. The method of claim 1, using the robot of claim 8.",
+                false,
+            ),
+            (
+                "6. A method according to claim 1 and the robot of claim 8.",
+                false,
+            ),
+        ] {
+            let own = leading_number(text).unwrap();
+            let referenced: Vec<&str> = references(text, own)
+                .iter()
+                .filter_map(|&r| {
+                    earlier
+                        .iter()
+                        .find(|e| leading_number(e) == Some(r))
+                        .copied()
+                })
+                .collect();
+            assert_eq!(other_category(text, &referenced), expected, "{text}");
+        }
+        let deps = vec![
+            (1, vec![]),
+            (2, vec![1]),
+            (3, vec![1]),
+            (4, vec![3]),
+            (5, vec![]),
+        ];
+        assert_eq!(tree(&deps, &[3]), "1 ← 2; 1 ⇠ 3; 3 ← 4; 5");
+        let m = tree_mermaid(&deps, &[3]);
+        for l in [
+            "c3([\"claim 3\"])",
+            "c3 -.-> c1",
+            "c4 --> c3",
+            "c2 --> c1",
+            "%% okra: a dotted arrow",
+        ] {
+            assert!(m.contains(l), "{l} in {m}");
+        }
     }
 
     #[test]
