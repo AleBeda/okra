@@ -53,6 +53,11 @@ pub struct Summary {
     pub flowcharts: usize,
     /// Born-digital pages whose printed line numbers were made stencils (ADR-0107).
     pub reordered_pages: usize,
+    /// Drawing sheets turned upright under `turn_sheets` (born-digital and text-over-scan
+    /// pages; PLAN 20); 0 for a digitally signed PDF, which is never rewritten.
+    pub turned_pages: usize,
+    /// Sheets left as they were because the PDF is digitally signed (PLAN 20).
+    pub signed_not_turned: usize,
     /// What is wrong with the paragraph and claim numbering (`patent::numbering::check`).
     pub numbering: Vec<String>,
     /// Counts in the finished text (`report::figures`).
@@ -121,6 +126,9 @@ pub struct Plan {
     /// Line numbers no longer text in the PDF (ADR-0107): left out of the OCR text layer, and
     /// on born-digital pages redrawn as stencils.
     pub reorder_pdf: bool,
+    /// Landscape drawing sheets of born-digital pages and of pages with their own text over a
+    /// scan turned upright with `/Rotate` (PLAN 20, ADR-0160); the caller sets it.
+    pub turn_sheets: bool,
     /// Born-digital NPL pages with a figure caption also rendered and OCR'd to find charts
     /// drawn as images (ADR-0147); the caller sets it.
     pub npl_figure_charts: bool,
@@ -208,6 +216,7 @@ pub fn plan(
         sheet,
         preset: Preset::Fast,
         reorder_pdf: false,
+        turn_sheets: false,
         npl_figure_charts: false,
         critic_markup: false,
         marked_up,
@@ -259,6 +268,23 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
             layout.evidence.form = page_form(&text);
             if !plan.kind.patent() {
                 layout.drawing = None;
+            }
+            // A landscape drawing sheet, with `turn_sheets` (PLAN 20): its sideways text
+            // clearly outweighs its upright text (a header band stays upright): the page gets
+            // the `/Rotate` that reads it upright.
+            if plan.turn_sheets && layout.drawing.is_some() {
+                layout.evidence.rotated = digital::sideways_turn(&glyphs);
+            }
+            if std::env::var_os("OKRA_DEBUG_TURN").is_some() {
+                let mut q = [0usize; 4];
+                for g in glyphs.iter().filter(|g| !g.c.is_whitespace()) {
+                    q[((-g.angle / 90.0).round() as i32).rem_euclid(4) as usize] += 1;
+                }
+                eprintln!(
+                    "turn p{} digital: drawing {} quarters {q:?}",
+                    index + 1,
+                    layout.drawing.is_some()
+                );
             }
             // A born-digital page is rendered only for a possible flowchart in NPL, and read
             // by OCR: a figure is often an embedded image whose labels are not in the PDF's
@@ -540,6 +566,8 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
     // way; a turn that reads clearly more words wins, and the output page gets that
     // `/Rotate`. Overlay pages keep their orientation (their own text sits on them).
     let mut rotated = 0u32;
+    // The sheet label as read upright (`3/8` in the header), for a sheet then turned.
+    let mut upright_label: Option<(u32, u32)> = None;
     if std::env::var_os("OKRA_DEBUG_TURN").is_some() {
         eprintln!(
             "turn p{}: osd {:?} text_page {} words {}",
@@ -560,7 +588,9 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         upright.evidence.text_page && ocr::reread::plausibility(&text) < ocr::reread::GARBAGE;
     let sure_sideways = osd.is_some_and(|o| (o.2 == 90 || o.2 == 270) && o.3 >= OSD_SURE)
         && (upright.drawing.is_some() || garbage);
-    if kind == PageKind::Scan
+    // With `turn_sheets` (PLAN 20) also a page with its own text over a scan: the turn
+    // changes only how it is shown, its text and the layer stay in place.
+    if (kind == PageKind::Scan || (plan.turn_sheets && kind == PageKind::Overlay))
         && plan.kind.patent()
         && ((osd.is_none_or(|o| o.2 == 90 || o.2 == 270 || o.3 < OSD_SURE)
             && (!upright.evidence.text_page || garbage))
@@ -568,7 +598,15 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
     {
         let base = real_words(&text);
         let mut best: Option<(u32, image::GrayImage, PageText, usize)> = None;
-        for turn in [90u32, 270] {
+        // OSD sure of the direction: only its turn (Tesseract's 270 is read upright turned 90°
+        // clockwise). Text read upside down passes for words (`AHOW3W 3JNvHA`, FRAME
+        // MEMORY), so the wrong turn can read as many as the right one (EP 1 725 046 B1
+        // sheets 2 and 47: OSD 270 at 5.0 and 9.3, the 270° turn chosen; PLAN 20).
+        let turns: &[u32] = match osd {
+            Some(o) if sure_sideways => &[(360 - o.2 as u32) % 360],
+            _ => &[90, 270],
+        };
+        for &turn in turns {
             let img = if turn == 90 {
                 image::imageops::rotate90(&image)
             } else {
@@ -577,6 +615,19 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
             let mut t = engines.recognize(lang, &img, DPI)?;
             fixups::ocr(&mut t);
             let n = real_words(&t);
+            if std::env::var_os("OKRA_DEBUG_TURN").is_some() {
+                eprintln!(
+                    "turn p{}: try {turn} words {n} labels {} text {:.120}",
+                    index + 1,
+                    layout::analyze(&t).drawing.map_or(0, |d| d.figures.len()),
+                    t.paragraphs
+                        .iter()
+                        .flat_map(|p| &p.lines)
+                        .map(|l| l.text())
+                        .collect::<Vec<_>>()
+                        .join(" | ")
+                );
+            }
             if best.as_ref().is_none_or(|b| n > b.3) {
                 best = Some((turn, img, t, n));
             }
@@ -586,7 +637,9 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         // US6049854 sheet 8; and noise can pass for a sheet label `138/151`: KR B1).
         let labels = |t: &PageText| layout::analyze(t).drawing.map_or(0, |d| d.figures.len());
         // When OSD is sure, a turn that reads more words with a figure label line (`FIG.
-        // 24` over a sideways screenshot, which reads as a text page: no sheet, no labels).
+        // 24` over a sideways screenshot, which reads as a text page: no sheet, no labels),
+        // or with a figure label the upright reading lacks (EP 1 058 924 B1 sheet 49: 20
+        // words against 15, `FIG. 6` beside the drawing; PLAN 20).
         // A page read as garbage upright: a turn that reads plainly more plausible text (a
         // sideways circuit diagram, its label `FIG. 1` read `FIG. |.`: WO 79/00318).
         let clearer = |t: &PageText| {
@@ -596,12 +649,30 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
             );
             garbage && after >= 0.6 && after >= before + 0.15
         };
+        if std::env::var_os("OKRA_DEBUG_TURN").is_some()
+            && let Some((turn, _, t, n)) = &best
+        {
+            eprintln!(
+                "turn p{}: best {turn} words {n} base {base} labels {} vs {} kind {kind:?} lang {:?} sure {sure_sideways} drawing {} figline {}",
+                index + 1,
+                labels(t),
+                labels(&text),
+                lang,
+                upright.drawing.is_some(),
+                layout::analyze(t).evidence.figure_line
+            );
+        }
         if let Some((turn, img, t, n)) = best
             && n >= 3
             && ((2 * n >= 3 * base.max(1) && labels(&t) > labels(&text))
-                || (sure_sideways && n > base && layout::analyze(&t).evidence.figure_line)
+                || (sure_sideways
+                    && (n > base
+                        || ocr::reread::plausibility(&t) > ocr::reread::plausibility(&text))
+                    && (layout::analyze(&t).evidence.figure_line || labels(&t) > labels(&text)))
+                || (sure_sideways && n >= base && labels(&t) > labels(&text))
                 || (n > base && clearer(&t)))
         {
+            upright_label = upright.drawing.as_ref().and_then(|d| d.label);
             (image, text, rotated) = (img, t, turn);
         }
     }
@@ -638,7 +709,8 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
     let (mut layout, overlay) = if kind == PageKind::Overlay {
         // The scan's OCR and the PDF's own text (header, edits), merged line by line.
         let (glyphs, w, h) = render.glyphs(path, index)?;
-        let own = digital::page_text(&glyphs, w, h);
+        // A sheet turned (`turn_sheets`, PLAN 20): the PDF's own text into the turned frame.
+        let own = turned(digital::page_text(&glyphs, w, h), rotated);
         // The PDF's own figure labels, for the chart stage (the scan it reads was rendered
         // without the PDF's text): they mark where each figure is.
         own_labels = own
@@ -702,6 +774,11 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
             None => (layout, None),
         }
     };
+    // A turned sheet keeps the label read upright: printed upright in the header, it is read
+    // sideways in the turned image (`3/8` read `2/308`: EP 24727998's clean copy, sheet 3).
+    if let (Some(label), Some(d)) = (upright_label, layout.drawing.as_mut()) {
+        d.label = Some(label);
+    }
     // A file wrapper's drawings document: every page is a drawing sheet, however much text
     // its diagrams carry (owner, EP 25927573: a landscape block diagram, two flowcharts of
     // full sentences).
@@ -1295,6 +1372,30 @@ const OSD_SURE: f32 = 2.0;
 
 /// Words a reader can use (at least three letters or digits, one a letter): what a page
 /// read the right way up has more of than one read sideways.
+/// `text` in the frame of its page turned clockwise by `turn` (0, 90 or 270; the image turned
+/// by `rotate90` or `rotate270`): each word's box moved, the reading order kept.
+fn turned(mut text: PageText, turn: u32) -> PageText {
+    let (w, h) = (text.width as f32, text.height as f32);
+    if turn != 90 && turn != 270 {
+        return text;
+    }
+    for word in text
+        .paragraphs
+        .iter_mut()
+        .flat_map(|p| &mut p.lines)
+        .flat_map(|l| &mut l.words)
+    {
+        let (x0, y0, x1, y1) = (word.x0, word.y0, word.x1, word.y1);
+        (word.x0, word.y0, word.x1, word.y1) = if turn == 90 {
+            (h - y1, x0, h - y0, x1)
+        } else {
+            (y0, w - x1, y1, w - x0)
+        };
+    }
+    (text.width, text.height) = (text.height, text.width);
+    text
+}
+
 fn real_words(t: &PageText) -> usize {
     t.paragraphs
         .iter()
@@ -1762,6 +1863,8 @@ pub fn docx_text(
         drawing_sheets: 0,
         flowcharts: 0,
         reordered_pages: 0,
+        turned_pages: 0,
+        signed_not_turned: 0,
         numbering,
         figures: report::figures(&text),
         details: vec![format!("Word file: {} paragraphs", paras.len())],
@@ -1967,8 +2070,30 @@ pub fn assemble(
     } else {
         Vec::new()
     };
+    // `turn_sheets` (PLAN 20): born-digital drawing sheets turned upright, their content
+    // untouched (only `/Rotate`). Never a digitally signed PDF: rewriting it would break the
+    // signature; the sheets are counted and the file log says so.
+    let mut digital_turns: Vec<(usize, u32)> = pages
+        .iter()
+        .enumerate()
+        .filter_map(|(i, p)| match p {
+            Page::Digital(l) if l.evidence.rotated != 0 => Some((i, l.evidence.rotated)),
+            _ => None,
+        })
+        .collect();
+    // A PDF with OCR'd pages is rewritten for their text layer anyway; a born-digital turn
+    // alone would rewrite a signed one, so there it is left out.
+    let signed_not_turned = if !digital_turns.is_empty() && pdfwrite::is_signed(&plan.path) {
+        std::mem::take(&mut digital_turns).len()
+    } else {
+        0
+    };
     let empty = PageText::default();
     for (index, masks) in &numbered {
+        let rotate = digital_turns
+            .iter()
+            .find(|(i, _)| i == index)
+            .map_or(0, |t| t.1);
         layers.push(pdfwrite::Layer {
             page: *index as u32 + 1,
             text: &empty,
@@ -1976,9 +2101,24 @@ pub fn assemble(
             masks: &[],
             numbers: masks,
             page_image: None,
-            rotate: 0,
+            rotate,
         });
     }
+    for &(index, rotate) in &digital_turns {
+        if numbered.iter().any(|(i, _)| *i == index) {
+            continue;
+        }
+        layers.push(pdfwrite::Layer {
+            page: index as u32 + 1,
+            text: &empty,
+            marks: &[],
+            masks: &[],
+            numbers: &[],
+            page_image: None,
+            rotate,
+        });
+    }
+    let turned_pages = digital_turns.len();
     let reordered_pages = pdfwrite::write(&plan.path, &layers, output_pdf)?;
 
     let contents: Vec<PageContent> = pages
@@ -2054,6 +2194,8 @@ pub fn assemble(
         ocr_pages,
         born_digital_pages: pages.len() - ocr_pages,
         reordered_pages,
+        turned_pages,
+        signed_not_turned,
         numbering,
         figures: report::figures(&text),
         details: page_details(&pages, plan.language.lang),
@@ -2172,4 +2314,46 @@ fn plain(text: &PageText) -> String {
         .map(|l| l.text())
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_turned_sheets_own_text_follows_the_image() {
+        let word = |x0, y0, x1, y1| ocr::Word {
+            text: "EP".into(),
+            x0,
+            y0,
+            x1,
+            y1,
+            style: Default::default(),
+        };
+        let text = PageText {
+            width: 100,
+            height: 200,
+            paragraphs: vec![ocr::Paragraph {
+                lines: vec![ocr::Line {
+                    words: vec![word(10.0, 5.0, 30.0, 15.0)],
+                }],
+            }],
+            confidence: None,
+        };
+        let w = |t: &PageText| {
+            let w = &t.paragraphs[0].lines[0].words[0];
+            (t.width, t.height, [w.x0, w.y0, w.x1, w.y1])
+        };
+        // Turned clockwise (`rotate90`): the top edge becomes the right edge.
+        assert_eq!(
+            w(&turned(text.clone(), 90)),
+            (200, 100, [185.0, 10.0, 195.0, 30.0])
+        );
+        // Counter-clockwise (`rotate270`): the top edge becomes the left edge.
+        assert_eq!(
+            w(&turned(text.clone(), 270)),
+            (200, 100, [5.0, 70.0, 15.0, 90.0])
+        );
+        assert_eq!(turned(text.clone(), 0), text);
+    }
 }

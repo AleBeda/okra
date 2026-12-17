@@ -173,7 +173,10 @@ macro_rules! help_notes {
             "- Scanned pages are straightened, their dark borders cropped, and laid out on US
   Letter (US documents) or A4 (deskew: s then d, --no-deskew); OCR uses that page.
 - PDFs that already have visible text (born-digital) are not modified; only
-  their text files are written.
+  their text files are written. With turn sheets (s then u, --turn-sheets),
+  their landscape drawing sheets are turned upright (the original kept).
+- After three minutes with nothing to do okra is in standby (header): it
+  looks at the folders less often; a key, the window or a new file wakes it.
 - An old invisible OCR layer is replaced by okra's.
 ",
             $crate::help_os_window!(),
@@ -278,6 +281,10 @@ pub const KEYS: &[(Option<&str>, &str)] = &[
     (
         Some("r"),
         "reorder PDF on / off: line numbers no longer text in the PDF, so passages copy without them (born-digital PDFs rewritten too)",
+    ),
+    (
+        Some("u"),
+        "turn sheets on / off: landscape drawing sheets of born-digital PDFs turned upright too (scans always are)",
     ),
     (Some("l"), "language: auto, or one for all files"),
     (Some("t"), "write X.txt on / off"),

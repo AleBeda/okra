@@ -33,6 +33,10 @@ pub struct Settings {
     /// Line numbers (margin, gutter) no longer text in the PDF, so a passage is selected and
     /// copied without them; born-digital PDFs are rewritten too (ADR-0107).
     pub reorder_pdf: bool,
+    /// Landscape drawing sheets of born-digital PDFs and of pages with their own text over a
+    /// scan turned upright with `/Rotate` (PLAN 20, ADR-0160); off by default: the PDF is
+    /// rewritten (original kept). Scans turn their sheets whatever this says (ADR-0020).
+    pub turn_sheets: bool,
     /// In non-patent literature, born-digital pages with a figure caption also rendered and
     /// read by OCR to find charts drawn as images (ADR-0147): slow, few charts, off by default.
     /// Settings file and command line only, not in the UI.
@@ -75,6 +79,7 @@ impl Default for Settings {
             deskew: true,
             preset: crate::pipeline::Preset::Fast,
             reorder_pdf: false,
+            turn_sheets: false,
             npl_figure_charts: false,
             critic_markup: false,
             log: crate::job::LogLevel::Off,
@@ -173,6 +178,7 @@ mod tests {
             deskew: true,
             preset: crate::pipeline::Preset::Accurate,
             reorder_pdf: true,
+            turn_sheets: true,
             npl_figure_charts: true,
             critic_markup: true,
             log: crate::job::LogLevel::Detail,

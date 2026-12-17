@@ -43,6 +43,8 @@ pub struct Options {
     pub log: LogLevel,
     /// Line numbers no longer text in the PDF; born-digital PDFs rewritten (ADR-0107).
     pub reorder_pdf: bool,
+    /// Landscape drawing sheets of born-digital and text-over-scan pages turned (PLAN 20).
+    pub turn_sheets: bool,
     /// Born-digital NPL figures read by OCR to find charts (ADR-0147).
     pub npl_figure_charts: bool,
     /// Struck and inserted text as CriticMarkup (ADR-0139).
@@ -787,6 +789,11 @@ fn edrex(summary: &crate::pipeline::Summary) -> String {
         0 => overlay,
         n => format!("{overlay}; line numbers no longer text on {n} born-digital pages"),
     };
+    let reordered = match (summary.turned_pages, summary.signed_not_turned) {
+        (0, 0) => reordered,
+        (0, n) => format!("{reordered}; {n} drawing sheets not turned: signed PDF"),
+        (n, _) => format!("{reordered}; {n} born-digital drawing sheets turned upright"),
+    };
     match summary.numbering.is_empty() {
         true => reordered,
         false => format!(
@@ -933,6 +940,7 @@ pub fn run(
             plan.deskew = opts.deskew;
             plan.preset = opts.preset;
             plan.reorder_pdf = opts.reorder_pdf;
+            plan.turn_sheets = opts.turn_sheets;
             plan.npl_figure_charts = opts.npl_figure_charts;
             plan.critic_markup = opts.critic_markup;
             let total = plan.info.pages();
@@ -1023,7 +1031,7 @@ pub fn finish(plan: &Plan, pages: Vec<Page>, hash: &str, opts: &Options) -> Resu
         }
     }
     // Born-digital and nothing changed in the PDF (`--reorder-pdf` changes line numbers).
-    if summary.ocr_pages == 0 && summary.reordered_pages == 0 {
+    if summary.ocr_pages == 0 && summary.reordered_pages == 0 && summary.turned_pages == 0 {
         return Ok(Outcome::TextOnly { summary, texts });
     }
 

@@ -46,6 +46,9 @@ pub enum Focus {
 
 /// What the screen shows; separate from the terminal so drawing can be tested.
 pub struct View {
+    /// Idle for `DOZE`: folders polled and rescanned less often, `standby` in the header
+    /// (PLAN 23).
+    pub dozing: bool,
     pub settings: Settings,
     /// The setting just changed (its key in the settings rows) and when: its value flashes
     /// twice, as feedback for settings with no other visible effect.
@@ -170,6 +173,7 @@ pub fn run(
     let dir_counts = counts(&resolved, session.dirs.len());
     let log = sched.log(LOG_ENTRIES);
     let mut view = View {
+        dozing: false,
         flash: None,
         settings: session,
         status: sched.status(),
@@ -199,7 +203,8 @@ pub fn run(
     let _ = crossterm::execute!(
         std::io::stdout(),
         event::EnableBracketedPaste,
-        event::EnableMouseCapture
+        event::EnableMouseCapture,
+        event::EnableFocusChange
     );
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
@@ -208,41 +213,86 @@ pub fn run(
     }));
     let mut last_resolve = Instant::now();
     let mut last_poll = Instant::now() - Duration::from_secs(1);
+    // Doze (PLAN 23): after `DOZE` with no file to process, no file found, no key and no
+    // focus, folders are polled and rescanned less often; a frame is drawn only when the
+    // view changed (any terminal event, the status, the log, a flashing value).
+    let mut last_activity = Instant::now();
+    let mut redraw = true;
     let result = (|| -> Result<()> {
         loop {
+            let dozing = last_activity.elapsed() >= DOZE;
+            if dozing != view.dozing {
+                view.dozing = dozing;
+                watcher.set_rescan(if dozing { DOZE_RESCAN } else { watch::RESCAN });
+                redraw = true;
+            }
+            let (poll_every, resolve_every) = if dozing {
+                (DOZE_POLL, DOZE_RESCAN)
+            } else {
+                (Duration::from_millis(500), watch::RESCAN)
+            };
             // Patterns pick up directories created since (ADR-0039).
-            if last_resolve.elapsed() >= watch::RESCAN {
+            if last_resolve.elapsed() >= resolve_every {
                 last_resolve = Instant::now();
                 let now = dirspec::resolve_all(&view.settings.dirs);
                 if now != resolved {
                     view.dir_counts = counts(&now, view.settings.dirs.len());
                     watcher.set_dirs(now.clone());
                     resolved = now;
+                    redraw = true;
                 }
             }
-            if last_poll.elapsed() >= Duration::from_millis(500) {
+            if last_poll.elapsed() >= poll_every {
                 for (rank, path) in watcher.poll(Instant::now()) {
                     sched.enqueue(rank, &path);
+                    last_activity = Instant::now();
                 }
                 last_poll = Instant::now();
                 let log = sched.log(LOG_ENTRIES);
-                view.log_top = anchor(&view.log, &log, view.log_top);
-                view.log = log;
+                if log != view.log {
+                    view.log_top = anchor(&view.log, &log, view.log_top);
+                    view.log = log;
+                    redraw = true;
+                }
             }
             while let Ok(e) = events.try_recv() {
                 if let Event::PageDone { .. } = e {
                     view.pages_done += 1;
+                    redraw = true;
                 }
             }
-            view.status = sched.status();
+            let status = sched.status();
+            if !status.files.is_empty() {
+                last_activity = Instant::now();
+            }
+            if status != view.status {
+                view.status = status;
+                redraw = true;
+            }
             let size = terminal.size()?;
-            (view.rows, view.cols) = (size.height, size.width);
-            terminal.draw(|f| draw(f, &view))?;
-            // Redrawn often while a setting's value flashes, without waiting on keys longer.
-            let wait = if flashing(&view) { 50 } else { 200 };
+            if (size.height, size.width) != (view.rows, view.cols) {
+                (view.rows, view.cols) = (size.height, size.width);
+                redraw = true;
+            }
+            // While a value flashes, a frame every 50 ms, and one more once it has stopped.
+            let flash = flashing(&view);
+            if redraw || flash {
+                terminal.draw(|f| draw(f, &view))?;
+            }
+            redraw = flash;
+            let wait = if flash {
+                50
+            } else if dozing {
+                1000
+            } else {
+                200
+            };
             if !event::poll(Duration::from_millis(wait))? {
                 continue;
             }
+            // Any terminal event (a key, the mouse, focus, a resize) wakes okra and redraws.
+            last_activity = Instant::now();
+            redraw = true;
             let key = match event::read()? {
                 Term::Key(key) if key.kind == KeyEventKind::Press => key,
                 // Bracketed paste (⌘V, right-click, a folder dropped on the window).
@@ -300,7 +350,8 @@ pub fn run(
     let _ = crossterm::execute!(
         std::io::stdout(),
         event::DisableBracketedPaste,
-        event::DisableMouseCapture
+        event::DisableMouseCapture,
+        event::DisableFocusChange
     );
     ratatui::restore();
     if let (Some(size), Some(p)) = (size, settings_path)
@@ -313,6 +364,12 @@ pub fn run(
     }
     result
 }
+
+/// Idle this long, okra dozes (PLAN 23): the folders polled every `DOZE_POLL` instead of
+/// twice a second, rescanned and their patterns resolved every `DOZE_RESCAN`.
+const DOZE: Duration = Duration::from_secs(180);
+const DOZE_POLL: Duration = Duration::from_secs(5);
+const DOZE_RESCAN: Duration = Duration::from_secs(300);
 
 /// The smallest window in which the panes, the settings and the two help lines read well.
 const MIN_WINDOW: (u16, u16) = (110, 34);
@@ -397,6 +454,9 @@ fn carry(before: &Settings, after: &Settings, mut saved: Settings) -> Settings {
     if before.reorder_pdf != after.reorder_pdf {
         saved.reorder_pdf = after.reorder_pdf;
     }
+    if before.turn_sheets != after.turn_sheets {
+        saved.turn_sheets = after.turn_sheets;
+    }
     if before.log != after.log {
         saved.log = after.log;
     }
@@ -417,6 +477,7 @@ pub fn options(s: &Settings) -> job::Options {
         deskew: s.deskew,
         preset: s.preset,
         reorder_pdf: s.reorder_pdf,
+        turn_sheets: s.turn_sheets,
         npl_figure_charts: s.npl_figure_charts,
         critic_markup: s.critic_markup,
         log: s.log,
@@ -1089,7 +1150,13 @@ pub fn draw(f: &mut Frame, v: &View) {
             style
         }
     };
-    let state = if v.paused { "paused" } else { "running" };
+    let state = if v.paused {
+        "paused"
+    } else if v.dozing {
+        "standby"
+    } else {
+        "running"
+    };
     f.render_widget(
         Paragraph::new(format!(
             " okra {LONG_VERSION} · {state} · cores {} · ETA {}",
@@ -1327,6 +1394,7 @@ enum Row {
     Preset,
     Deskew,
     Reorder,
+    Turn,
     Language,
     Txt,
     Md,
@@ -1336,11 +1404,12 @@ enum Row {
     Dest(Dest),
 }
 
-const ROWS: [Row; 15] = [
+const ROWS: [Row; 16] = [
     Row::Cores,
     Row::Preset,
     Row::Deskew,
     Row::Reorder,
+    Row::Turn,
     Row::Language,
     Row::Txt,
     Row::Md,
@@ -1372,6 +1441,7 @@ impl Row {
             Row::Preset => "p",
             Row::Deskew => "d",
             Row::Reorder => "r",
+            Row::Turn => "u",
             Row::Language => "l",
             Row::Txt => "t",
             Row::Md => "m",
@@ -1392,6 +1462,7 @@ impl Row {
             Row::Preset => "preset",
             Row::Deskew => "deskew",
             Row::Reorder => "reorder PDF",
+            Row::Turn => "turn sheets",
             Row::Language => "language",
             Row::Txt => "txt",
             Row::Md => "md",
@@ -1420,6 +1491,7 @@ impl Row {
             Row::Preset => s.preset.name().to_string(),
             Row::Deskew => on(s.deskew),
             Row::Reorder => on(s.reorder_pdf),
+            Row::Turn => on(s.turn_sheets),
             Row::Language => s.language.clone(),
             Row::Txt => on(s.txt),
             Row::Md => on(s.md),
@@ -1451,6 +1523,7 @@ impl Row {
             }
             Row::Deskew => s.deskew = !s.deskew,
             Row::Reorder => s.reorder_pdf = !s.reorder_pdf,
+            Row::Turn => s.turn_sheets = !s.turn_sheets,
             Row::Language => {
                 let i = LANGUAGES.iter().position(|l| *l == s.language).unwrap_or(0);
                 let n = LANGUAGES.len();
@@ -1603,6 +1676,9 @@ fn status_line(v: &View) -> Line<'static> {
     if s.reorder_pdf {
         items.push("reorder PDF".into());
     }
+    if s.turn_sheets {
+        items.push("turn sheets".into());
+    }
     if s.log != crate::job::LogLevel::Off {
         items.push(format!("log {}", s.log.name()));
     }
@@ -1652,6 +1728,7 @@ fn changed_setting(before: &Settings, after: &Settings) -> Option<&'static str> 
         (before.deskew != after.deskew, "d"),
         (before.preset != after.preset, "p"),
         (before.reorder_pdf != after.reorder_pdf, "r"),
+        (before.turn_sheets != after.turn_sheets, "u"),
         (before.cores != after.cores, "+/-"),
         (before.log != after.log, "g"),
         (before.pdf_dir != after.pdf_dir, "P"),
@@ -1950,6 +2027,7 @@ mod tests {
 
     fn view() -> View {
         View {
+            dozing: false,
             flash: None,
             settings: Settings {
                 dirs: vec!["/data/inbox".into(), "/data/later".into()],
@@ -2221,15 +2299,20 @@ mod tests {
         );
         assert!(v.settings.reorder_pdf);
         assert_eq!(
+            settings_key(key(KeyCode::Char('u')), 0, &mut v),
+            Some(Prompt::Settings(4))
+        );
+        assert!(v.settings.turn_sheets);
+        assert_eq!(
             settings_key(key(KeyCode::Char('g')), 0, &mut v),
-            Some(Prompt::Settings(9))
+            Some(Prompt::Settings(10))
         );
         assert_eq!(v.settings.log, crate::job::LogLevel::Summary);
         assert!(matches!(
             settings_key(key(KeyCode::Char('G')), 0, &mut v),
             Some(Prompt::Dest {
                 which: Dest::Log,
-                back: Some(14),
+                back: Some(15),
                 ..
             })
         ));

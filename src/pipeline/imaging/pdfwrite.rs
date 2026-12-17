@@ -97,6 +97,12 @@ pub fn write(input: &Path, layers: &[Layer], output: &Path) -> Result<usize> {
     Ok(numbered)
 }
 
+/// Whether a PDF is digitally signed (a signature dictionary's `/ByteRange`): rewriting it
+/// would break the signature, so `turn_sheets` leaves its born-digital sheets (PLAN 20).
+pub fn is_signed(path: &Path) -> bool {
+    std::fs::read(path).is_ok_and(|b| b.windows(10).any(|w| w == b"/ByteRange"))
+}
+
 /// Replaces a page's content with `img` filling a page of `size` points (ADR-0059): a new
 /// media box, no crop box or rotation, the image as a 1-bit (ink below mid-grey) Flate
 /// image — scans are bilevel anyway — and nothing else; the text layer comes after.

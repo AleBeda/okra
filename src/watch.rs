@@ -63,6 +63,8 @@ pub struct Watcher {
     dirty: HashSet<PathBuf>,
     last_full: Option<Instant>,
     tracks: HashMap<PathBuf, Track>,
+    /// Full rescan interval: `RESCAN`, longer while the TUI dozes (PLAN 23).
+    rescan: Duration,
 }
 
 impl Watcher {
@@ -83,6 +85,7 @@ impl Watcher {
             dirty: HashSet::new(),
             last_full: None,
             tracks: HashMap::new(),
+            rescan: RESCAN,
         };
         w.watch_missing();
         w
@@ -121,13 +124,18 @@ impl Watcher {
         &self.dirs
     }
 
+    /// Sets the full rescan interval (`RESCAN` awake, longer dozing: PLAN 23).
+    pub fn set_rescan(&mut self, every: Duration) {
+        self.rescan = every;
+    }
+
     /// Candidates that became stable since the last call, as (rank, path), sorted by rank then
     /// path. Never blocks.
     pub fn poll(&mut self, now: Instant) -> Vec<(usize, PathBuf)> {
         self.drain_events();
         let full = self
             .last_full
-            .is_none_or(|t| now.saturating_duration_since(t) >= RESCAN);
+            .is_none_or(|t| now.saturating_duration_since(t) >= self.rescan);
         if full {
             self.last_full = Some(now);
             self.watch_missing();

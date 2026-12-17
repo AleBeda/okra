@@ -34,7 +34,7 @@ Started without a command, okra opens its terminal UI:
 
 From top to bottom:
 
-- **The header**: okra's version and build time, whether it is running or paused, the number of cores it may use and the estimated time for all known work (ETA).
+- **The header**: okra's version and build time, whether it is running, paused or in standby, the number of cores it may use and the estimated time for all known work (ETA). After three minutes with nothing to do, okra goes into standby: it looks at the folders every few seconds instead of twice a second, which spares the computer. A key, a click, the window brought to the front or a new file wakes it at once (a new file within a few seconds).
 - **Directories (priority)**: the folders okra watches, highest priority first.
 - **Queue**: the files waiting or being processed, each with its progress.
 - **All work**: one progress bar for everything known: pages done this session against those still to do.
@@ -97,7 +97,7 @@ Moving a folder up or down (`K`, `J`) re-ranks its queued files at once.
 
 | Group | Settings (key) |
 |---|---|
-| Processing | cores (`+` `-`), preset (`p`), deskew (`d`), reorder PDF (`r`), language (`l`) |
+| Processing | cores (`+` `-`), preset (`p`), deskew (`d`), reorder PDF (`r`), turn sheets (`u`), language (`l`) |
 | Text outputs | txt (`t`), md (`m`), md name (`n`), charts (`c`) |
 | Per-file log | log (`g`): off, summary, detail |
 | Where the files go | PDF (`P`), originals (`O`), txt (`T`), md (`M`), logs (`G`) |
@@ -184,6 +184,7 @@ These are in the settings (`s`), each with its key.
 - **`d` — deskew.** On by default: scanned pages are straightened, their dark borders cropped, and laid out on US Letter (US documents) or A4, turned to landscape for a landscape page. A page carrying annotations (highlights, stamps, comments) is left as it is, so they stay where they were put. Off: pages stay as scanned (OCR still runs).
 - **`p` — preset.** `fast` (the default) for everyday transcription, for instance to give the text to a language model; `accurate` for archiving, where accuracy matters more than time: it adds passes that cost more. Scanned English, German and French pages that OCR read with low confidence (dust and scratches, heavy noise, a low resolution) are read a second time with another recogniser (PaddleOCR), and the reading that looks more like text is kept; on badly damaged scans this recovers much of the text (see [Performance](PERFORMANCE.md)), clean pages are read once as before. Formulas, Greek letters and symbol names are read again with a larger recognition model. Every improvement that costs about 1 % of time or less runs in both. With the per-file log on, the log says which pages were read again; with `fast`, it says when pages were read with low confidence.
 - **`r` — reorder PDF.** Off by default. On: the line numbers okra finds in the margin or between the columns are no longer text in the PDF, so you can highlight or copy a passage without them, in any viewer (macOS Preview included). The page still shows the same digits; paragraph and claim numbers stay with their text. This applies to born-digital PDFs too, which okra otherwise leaves untouched: with this on, a born-digital PDF with line numbers is rewritten, and its original kept in `ORIGINALS` as for scans.
+- **`u` — turn sheets.** Off by default. Scanned drawing sheets in landscape are always turned upright in the output PDF. With this on, so are those of born-digital PDFs, including drawings under a header printed by the patent office: the page is turned with its `/Rotate` (nothing else changes), the PDF is rewritten and its original kept in `ORIGINALS` as for scans. A digitally signed PDF is never rewritten for this: rewriting it would break the signature; the log says so.
 - **`l` — language.** `auto` (detected per document, checked per page), or one language for every file: when you know all files are, say, German, this saves a little time and avoids rare mistakes on mixed documents.
 
 ## Clearing the queue and the log, forgetting files
@@ -229,6 +230,7 @@ The options match the UI's settings, for that run only (the settings file keeps 
 | `--no-deskew` | deskew off |
 | `--preset fast\|accurate` | preset |
 | `--reorder-pdf` | reorder PDF on |
+| `--turn-sheets` | turn sheets on |
 | `--npl-figure-charts` | with `--mermaid`, charts also in literature figures that are pictures (not in the UI) |
 | `--critic-markup` | struck and inserted text as `{--…--}` and `{++…++}` (not in the UI) |
 | `--log summary\|detail` | per-file log |
@@ -333,6 +335,7 @@ For advanced use. Most entries are also in the settings screen (`s`) and on the 
 | `deskew` | `true` | straighten and clean scanned pages | `d`, `--no-deskew` |
 | `preset` | `"fast"` | `fast`, `accurate` | `p`, `--preset` |
 | `reorder_pdf` | `false` | line numbers no longer text in the PDF | `r`, `--reorder-pdf` |
+| `turn_sheets` | `false` | landscape drawing sheets of born-digital PDFs turned upright | `u`, `--turn-sheets` |
 | `npl_figure_charts` | `false` | with `mermaid`, figures that are pictures in born-digital literature read by OCR to find charts (slow) | `--npl-figure-charts`; *not in the UI* |
 | `critic_markup` | `false` | struck and inserted text of marked-up documents as CriticMarkup (`{--…--}`, `{++…++}`) instead of `~~…~~` and `<ins>…</ins>` | `--critic-markup`; *not in the UI* |
 | `log` | `"off"` | per-file log: `off`, `summary`, `detail` | `g`, `--log` |

@@ -290,6 +290,29 @@ fn attach_accents(glyphs: &[Glyph]) -> Vec<Glyph> {
         .collect()
 }
 
+/// The clockwise turn (90 or 270) that shows a page's sideways text upright, if it clearly
+/// outweighs the upright text (PLAN 20: a landscape drawing sheet of a born-digital PDF, its
+/// labels and figure numbers sideways, a header band upright): at least 10 sideways
+/// characters, twice the upright ones; else 0.
+pub fn sideways_turn(glyphs: &[Glyph]) -> u32 {
+    let mut count = [0usize; 4];
+    for g in glyphs.iter().filter(|g| !g.c.is_whitespace()) {
+        count[((-g.angle / 90.0).round() as i32).rem_euclid(4) as usize] += 1;
+    }
+    // pdfium's angle 90 (text running top to bottom, quarter 3) reads upright after a quarter
+    // turn counter-clockwise: `/Rotate 270`; quarter 1, `/Rotate 90`.
+    let (q, n) = if count[1] >= count[3] {
+        (1, count[1])
+    } else {
+        (3, count[3])
+    };
+    if n >= 10 && n >= 2 * count[0] {
+        q * 90
+    } else {
+        0
+    }
+}
+
 /// The page's text as `PageText` (width and height of the rendered image).
 /// `page_text` for a page with text in several directions (a landscape figure on an
 /// upright sheet, ADR-0020): each group of turned characters (90°, 180°, 270°) is read in
@@ -396,6 +419,27 @@ mod tests {
             style: Default::default(),
             angle: 0.0,
         }
+    }
+
+    #[test]
+    fn a_sheet_turns_only_when_sideways_text_clearly_dominates() {
+        let with = |c: char, angle: f32| Glyph {
+            angle,
+            ..g(c, 0.0, 1.0)
+        };
+        let page = |upright: usize, sideways: usize, angle: f32| {
+            let mut gs: Vec<Glyph> = (0..upright).map(|_| with('E', 0.0)).collect();
+            gs.extend((0..sideways).map(|_| with('a', angle)));
+            gs.push(with(' ', angle));
+            gs
+        };
+        // A header band upright (13 characters), the labels running top to bottom: 270.
+        assert_eq!(sideways_turn(&page(13, 40, 90.0)), 270);
+        assert_eq!(sideways_turn(&page(13, 40, -90.0)), 90);
+        // Upright labels, or too few sideways ones against the header: left alone.
+        assert_eq!(sideways_turn(&page(13, 20, 90.0)), 0);
+        assert_eq!(sideways_turn(&page(0, 9, 90.0)), 0);
+        assert_eq!(sideways_turn(&page(200, 0, 0.0)), 0);
     }
 
     #[test]

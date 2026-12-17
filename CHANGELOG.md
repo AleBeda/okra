@@ -5,10 +5,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 ## [Unreleased]
 ### Added
 - The claim tree marks independent claims of another category that refer to an earlier claim (an apparatus or module to carry out the method of claim 1, a medium storing the program of claim 9, the use of the product of claim 7): `1 ⇠ 8` in the `[[claim tree]]` line, the rounded box of an independent claim and a dotted arrow in the Mermaid chart, instead of a dependency.
+- Turn sheets (settings key `u`, `--turn-sheets`, `turn_sheets` in the settings file; off by default): landscape drawing sheets of born-digital PDFs are turned upright too, as scanned ones always are. Only the page's rotation changes; the original is kept as for scans. Digitally signed PDFs are left alone, and the log says so.
+- Standby: after three minutes with nothing to do, okra looks at its folders less often and the header says `standby`; a key, a click, the window brought to the front or a new file wakes it.
 
 ### Changed
 - The pages recording how okra's heuristics were tried and measured (tables, numbering, languages, scans, document kinds, chemistry, flowcharts, struck text) moved to `docs/heuristics/`, with an intro page, [`docs/heuristics/README.md`](docs/heuristics/README.md), listing them with what each covers and where it stands.
 - The log pane shows warnings in red: failures, and the numbering check's "check the text: …".
+- The terminal UI redraws only when something changed, no longer five times a second.
+- A scanned drawing sheet that Tesseract's orientation detection is sure is sideways is turned when the turned reading finds a figure label the upright reading lacks, even with only a few more words.
 - A file skipped again and again (a document you annotate and save repeatedly) keeps one line in the log pane, moved to the top with how often and when last (`(×4, last 15 Dec 10:42)`); `okra.log` still lists every skip.
 
 ### Fixed

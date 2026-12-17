@@ -73,6 +73,10 @@ struct Cli {
     /// selected and copied without them; born-digital PDFs are rewritten too (original kept).
     #[arg(long, help_heading = "Terminal UI options")]
     reorder_pdf: bool,
+    /// Turn landscape drawing sheets upright in born-digital PDFs and pages with text over a
+    /// scan (`/Rotate`; the PDF is rewritten, original kept). Scans are turned anyway.
+    #[arg(long, help_heading = "Terminal UI options")]
+    turn_sheets: bool,
     /// With --mermaid, in non-patent literature also read the figures of born-digital pages
     /// by OCR to find charts drawn as images (slow: seconds per figure; few charts).
     #[arg(long, help_heading = "Terminal UI options")]
@@ -172,6 +176,10 @@ enum Command {
         /// selected and copied without them; born-digital PDFs are rewritten too.
         #[arg(long)]
         reorder_pdf: bool,
+        /// Turn landscape drawing sheets upright in born-digital PDFs and pages with text over
+        /// a scan (`/Rotate`; the PDF is rewritten, original kept). Scans are turned anyway.
+        #[arg(long)]
+        turn_sheets: bool,
         /// With --mermaid, in non-patent literature also read the figures of born-digital
         /// pages by OCR to find charts drawn as images (slow; few charts).
         #[arg(long)]
@@ -255,6 +263,10 @@ enum Command {
         /// selected and copied without them; born-digital PDFs are rewritten too.
         #[arg(long)]
         reorder_pdf: bool,
+        /// Turn landscape drawing sheets upright in born-digital PDFs and pages with text over
+        /// a scan (`/Rotate`; the PDF is rewritten, original kept). Scans are turned anyway.
+        #[arg(long)]
+        turn_sheets: bool,
         /// With --mermaid, in non-patent literature also read the figures of born-digital
         /// pages by OCR to find charts drawn as images (slow; few charts).
         #[arg(long)]
@@ -477,6 +489,9 @@ fn main() -> Result<()> {
             if cli.reorder_pdf {
                 session.reorder_pdf = true;
             }
+            if cli.turn_sheets {
+                session.turn_sheets = true;
+            }
             if cli.npl_figure_charts {
                 session.npl_figure_charts = true;
             }
@@ -525,6 +540,7 @@ fn main() -> Result<()> {
             no_deskew,
             preset,
             reorder_pdf,
+            turn_sheets,
             npl_figure_charts,
             critic_markup,
             pdf_dir,
@@ -554,6 +570,7 @@ fn main() -> Result<()> {
             let (mermaid, no_deskew) = (mermaid || cli.mermaid, no_deskew || cli.no_deskew);
             let preset = preset.or(cli.preset).unwrap_or_default();
             let reorder_pdf = reorder_pdf || cli.reorder_pdf;
+            let turn_sheets = turn_sheets || cli.turn_sheets;
             let npl_figure_charts = npl_figure_charts || cli.npl_figure_charts;
             let critic_markup = critic_markup || cli.critic_markup;
             let render = Render::start()?;
@@ -577,6 +594,7 @@ fn main() -> Result<()> {
                         !no_deskew,
                         preset,
                         reorder_pdf,
+                        turn_sheets,
                         npl_figure_charts,
                         critic_markup,
                         (log, &outputs),
@@ -593,6 +611,7 @@ fn main() -> Result<()> {
                         deskew: !no_deskew,
                         preset,
                         reorder_pdf,
+                        turn_sheets,
                         npl_figure_charts,
                         critic_markup,
                         log,
@@ -782,6 +801,7 @@ fn main() -> Result<()> {
             no_deskew,
             preset,
             reorder_pdf,
+            turn_sheets,
             npl_figure_charts,
             critic_markup,
             pdf_dir,
@@ -810,6 +830,7 @@ fn main() -> Result<()> {
             let (mermaid, no_deskew) = (mermaid || cli.mermaid, no_deskew || cli.no_deskew);
             let preset = preset.or(cli.preset).unwrap_or_default();
             let reorder_pdf = reorder_pdf || cli.reorder_pdf;
+            let turn_sheets = turn_sheets || cli.turn_sheets;
             let npl_figure_charts = npl_figure_charts || cli.npl_figure_charts;
             let critic_markup = critic_markup || cli.critic_markup;
             let opts = job::Options {
@@ -821,6 +842,7 @@ fn main() -> Result<()> {
                 deskew: !no_deskew,
                 preset,
                 reorder_pdf,
+                turn_sheets,
                 npl_figure_charts,
                 critic_markup,
                 log,
@@ -1142,6 +1164,18 @@ fn report(summary: &Summary, seconds: Option<f32>, bars: &Bars) {
             summary.reordered_pages
         ));
     }
+    if summary.turned_pages > 0 {
+        bars.println(&format!(
+            "  {} born-digital drawing sheets turned upright (--turn-sheets)",
+            summary.turned_pages
+        ));
+    }
+    if summary.signed_not_turned > 0 {
+        bars.println(&format!(
+            "  {} drawing sheets not turned: the PDF is digitally signed",
+            summary.signed_not_turned
+        ));
+    }
     if summary.overlay_pages > 0 {
         bars.println(&format!(
             "  {} pages with text drawn over an image (an edrex file's edits, a drawing's labels): merged with the OCR",
@@ -1178,6 +1212,7 @@ fn process_to(
     deskew: bool,
     preset: pipeline::Preset,
     reorder_pdf: bool,
+    turn_sheets: bool,
     npl_figure_charts: bool,
     critic_markup: bool,
     log: (job::LogLevel, &job::Dirs),
@@ -1204,6 +1239,7 @@ fn process_to(
     plan.deskew = deskew;
     plan.preset = preset;
     plan.reorder_pdf = reorder_pdf;
+    plan.turn_sheets = turn_sheets;
     plan.npl_figure_charts = npl_figure_charts;
     plan.critic_markup = critic_markup;
     let planned = start.elapsed();
@@ -1279,16 +1315,17 @@ fn process_to(
     bars.println(&format!("  → {}", written.join(", ")));
     // The per-file log, next to the output (its log folder), as for a file done in place.
     let texts: Vec<PathBuf> = [txt, md].into_iter().flatten().collect();
-    let outcome = if summary.ocr_pages == 0 && summary.reordered_pages == 0 {
-        job::Outcome::TextOnly { summary, texts }
-    } else {
-        job::Outcome::Replaced {
-            summary,
-            backup: input.to_path_buf(),
-            texts,
-            output: output.to_path_buf(),
-        }
-    };
+    let outcome =
+        if summary.ocr_pages == 0 && summary.reordered_pages == 0 && summary.turned_pages == 0 {
+            job::Outcome::TextOnly { summary, texts }
+        } else {
+            job::Outcome::Replaced {
+                summary,
+                backup: input.to_path_buf(),
+                texts,
+                output: output.to_path_buf(),
+            }
+        };
     write_file_log(input, output, &outcome, start, started_at, log, bars)
 }
 

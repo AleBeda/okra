@@ -40,7 +40,9 @@ Linux (experimental; x86-64, glibc 2.39 or newer, e.g. Ubuntu 24.04): unpack wit
 
 Scanned pages are straightened, dark borders cropped, and laid out on US Letter
 (US documents) or A4 in the output PDF (setting "deskew", on by default; key d
-in the UI's settings, s; --no-deskew on the command line). The original is
+in the UI's settings, s; --no-deskew on the command line). Landscape drawing
+sheets are turned upright; those of born-digital PDFs only with "turn sheets"
+(key u; --turn-sheets), off by default. The original is
 always kept, as ORIGINALS/X.ORIG.pdf next to the file unless set otherwise: the
 OCR'd PDF, the originals, X.txt, the Markdown file and the per-file logs (LOGS)
 can each go to a directory of their own (keys P, O, T, M, G in the UI's

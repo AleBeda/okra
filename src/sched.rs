@@ -586,6 +586,7 @@ fn prepare(shared: &Shared, item: Item, engines: &mut Engines) {
             p.deskew = shared.opts().deskew;
             p.preset = shared.opts().preset;
             p.reorder_pdf = shared.opts().reorder_pdf;
+            p.turn_sheets = shared.opts().turn_sheets;
             p.npl_figure_charts = shared.opts().npl_figure_charts;
             p.critic_markup = shared.opts().critic_markup;
             Arc::new(p)
