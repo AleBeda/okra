@@ -391,6 +391,29 @@ impl State {
         )
     }
 
+    /// Forgets the identities recorded at any of `paths` or with document ID `doc_id` (PLAN
+    /// 31): a file annotated after okra processed it, forgotten before okra saw the annotated
+    /// version, has no record under its new hash, but `job::resaved` would still know it by
+    /// its path or ID and skip it. The number of identities forgotten.
+    pub fn forget_identities(
+        &self,
+        paths: &[String],
+        doc_id: Option<&str>,
+    ) -> rusqlite::Result<usize> {
+        let mut n = 0;
+        for path in paths {
+            n += self
+                .conn
+                .execute("DELETE FROM identity WHERE path = ?1", params![path])?;
+        }
+        if let Some(id) = doc_id {
+            n += self
+                .conn
+                .execute("DELETE FROM identity WHERE doc_id = ?1", params![id])?;
+        }
+        Ok(n)
+    }
+
     /// Deletes all log entries.
     pub fn clear_log(&self) -> rusqlite::Result<()> {
         self.conn.execute("DELETE FROM log", []).map(|_| ())
@@ -448,6 +471,30 @@ mod tests {
         assert!(s.identities("/a/X.pdf", Some("uuid:1")).unwrap().is_empty());
         assert_eq!(s.identities("/b/Y.pdf", None).unwrap().len(), 1);
         s.forget_all().unwrap();
+        assert!(s.identities("/b/Y.pdf", None).unwrap().is_empty());
+    }
+
+    #[test]
+    fn an_annotated_version_okra_never_saw_is_forgotten_by_path_or_document_id() {
+        // PLAN 31: processed as h1; annotated since (a new hash okra has no record of).
+        let s = State::open_in_memory().unwrap();
+        s.record_identity("/a/X.pdf", "h1", 100, Some("uuid:1"), Some("f1"))
+            .unwrap();
+        s.record_identity("/b/Y.pdf", "h2", 50, Some("uuid:2"), None)
+            .unwrap();
+        assert_eq!(s.forget("h9").unwrap(), 0);
+        assert_eq!(
+            s.forget_identities(&["X.pdf".into(), "/a/X.pdf".into()], None)
+                .unwrap(),
+            1
+        );
+        assert!(s.identities("/a/X.pdf", Some("uuid:1")).unwrap().is_empty());
+        // Moved since: found by its document ID.
+        assert_eq!(
+            s.forget_identities(&["/c/Y.pdf".into()], Some("uuid:2"))
+                .unwrap(),
+            1
+        );
         assert!(s.identities("/b/Y.pdf", None).unwrap().is_empty());
     }
 

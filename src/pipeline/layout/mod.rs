@@ -871,6 +871,20 @@ fn furniture_like(line: &Line) -> bool {
 /// True if line `i` of a block belongs to a numbered paragraph: the block starts with a
 /// paragraph number and line `i` is its first line, or every line up to `i` runs on
 /// mid-sentence from the one before.
+/// Whether a line starts with a claim label (`[Claim 4]`, `[Revendication 3]`, `Claim 9`,
+/// `Anspruch 2`): a claim's start, never a running header or footer (PLAN 27).
+fn opens_claim(line: &Line) -> bool {
+    let w: Vec<&str> = line.words.iter().take(2).map(|w| w.text.as_str()).collect();
+    let [a, b] = w[..] else {
+        return false;
+    };
+    let b_digits = b.trim_end_matches([']', ')', '.', ':']);
+    paranum::is_claim_label(&format!("{a} {b}"))
+        || (["claim", "revendication", "anspruch"].contains(&a.to_lowercase().as_str())
+            && (1..=3).contains(&b_digits.len())
+            && b_digits.chars().all(|c| c.is_ascii_digit()))
+}
+
 fn numbered_line(lines: &[Line], i: usize) -> bool {
     let numbered = lines
         .first()
@@ -1017,7 +1031,10 @@ fn running_lines(pages: &mut [Option<&mut PageLayout>]) {
                     // patent number every page's header repeats) is protected too (owner's
                     // INID check).
                     let field = page == 0 && opens_field(&l.body[b].lines[i]);
+                    // A claim's label (`[Claim 4]` the last line of a page, `[Claim 9]` the
+                    // first: owner's Windows run lost both claims, PLAN 27) is no running line.
                     let protected = numbered_line(&l.body[b].lines, i)
+                        || opens_claim(&l.body[b].lines[i])
                         || field
                         || prev.is_some_and(|p| continues_line(p, &l.body[b].lines[i]));
                     (b, i, t, protected)
@@ -1612,6 +1629,22 @@ mod tests {
         drawn_out_of_order(&mut page, 3500.0);
         let ys: Vec<f32> = page.iter().map(|b| b.lines[0].words[0].y0).collect();
         assert_eq!(ys, [300.0, 1260.0, 1370.0, 1530.0, 2460.0]);
+    }
+
+    #[test]
+    fn claim_labels_open_claims_and_are_no_running_lines() {
+        for t in [
+            "[Claim 4]",
+            "[Claim 11) The apparatus",
+            "Claim 9. The apparatus",
+            "[Revendication 3] Procédé",
+            "Anspruch 2",
+        ] {
+            assert!(opens_claim(&line(t)), "{t}");
+        }
+        for t in ["Claims", "The claim 4 of", "[0004] The", "Claim"] {
+            assert!(!opens_claim(&line(t)), "{t}");
+        }
     }
 
     fn line(text: &str) -> Line {

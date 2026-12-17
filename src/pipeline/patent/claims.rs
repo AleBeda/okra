@@ -711,6 +711,9 @@ const CATEGORIES: &[(&str, Category)] = &[
     ("dispositif", Category::Product),
     ("appareil", Category::Product),
     ("système", Category::Product),
+    // Modules (owner): products, like devices (French spells it the same).
+    ("module", Category::Product),
+    ("modul", Category::Product),
     // Compositions (owner): products.
     ("composition", Category::Product),
     ("zusammensetzung", Category::Product),
@@ -997,7 +1000,7 @@ pub fn leading_number(text: &str) -> Option<u32> {
         Some((s[..n].parse().ok()?, n))
     };
     // A hanging label moved to the front (`[Revendication 3] Matériau …`, FR A1).
-    if let Some(i) = t.find(']')
+    if let Some(i) = t.find([']', ')'])
         && crate::pipeline::patent::paranum::is_claim_label(&t[..=i])
     {
         return digits(t[1..i].rsplit(' ').next()?).map(|(n, _)| n);
@@ -1238,6 +1241,11 @@ mod tests {
         assert_eq!(
             leading_number("21. _Herstellungsverfahren nach Anspruch 19"),
             Some(21)
+        );
+        // A closing bracket read as a parenthesis (EP 24823691, PLAN 27).
+        assert_eq!(
+            leading_number("[Claim 11) The audio haptic output apparatus (11) of claim 10"),
+            Some(11)
         );
         assert_eq!(
             struck_label("{Revendieation4{[Revendication 18] Procédé"),
@@ -1557,6 +1565,14 @@ mod tests {
                 true,
             ),
             ("52. Variante du procédé selon la revendication 50.", false),
+            (
+                "54. A processing module configured to perform the method of claim 1.",
+                true,
+            ),
+            (
+                "55. Steuermodul zur Durchführung des Verfahrens nach Anspruch 1.",
+                true,
+            ),
             (
                 "53. A non-transitory computer-readable medium comprising program code instructions which, when executed by a processor, cause the processor to carry out the method according to any one of claims 1 to 5.",
                 true,

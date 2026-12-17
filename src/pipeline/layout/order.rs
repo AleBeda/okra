@@ -31,6 +31,129 @@ fn side(l: &Line, width: f32) -> Side {
     }
 }
 
+/// Splits OCR lines read across a front page's column gutter (PLAN 29: a US publication's
+/// `(21) Appl. No.: 14/582,404 if audio is to be played …`, the field on the left and the
+/// abstract on the right made one line by Tesseract, in the text files and the PDF's text
+/// layer, where a highlight of two abstract lines took the field words between them). The
+/// gutter: a position near the middle of the page (40–60 % of its width) inside a wide gap
+/// (three line heights, and 3 % of the width) of at least two lines whose words right of
+/// the gap are prose (an abstract: four words or more, most of them starting lowercase; not a
+/// grant's references cited in two columns, nor a figure's labels, US 5 913 228). Each
+/// paragraph with such a line becomes two, its words left of the gutter, then those right.
+pub fn split_gutter(text: &mut PageText) {
+    let width = text.width as f32;
+    let gaps: Vec<(f32, f32)> = text
+        .paragraphs
+        .iter()
+        .flat_map(|p| &p.lines)
+        .flat_map(|l| {
+            let mut h: Vec<f32> = l.words.iter().map(|w| w.y1 - w.y0).collect();
+            h.sort_by(f32::total_cmp);
+            let h = h.get(h.len() / 2).copied().unwrap_or(0.0);
+            l.words
+                .windows(2)
+                .enumerate()
+                .filter(|&(k, p)| {
+                    let (a, b) = (p[0].x1, p[1].x0);
+                    b - a >= (3.0 * h).max(0.03 * width)
+                        && a < 0.6 * width
+                        && b > 0.4 * width
+                        && prose(&l.words[k + 1..])
+                })
+                .map(|(_, p)| (p[0].x1, p[1].x0))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    // The position inside the most gaps, among the middles of their parts in the band.
+    let Some((x, n)) = gaps
+        .iter()
+        .map(|&(a, b)| {
+            let x = (a.max(0.4 * width) + b.min(0.6 * width)) / 2.0;
+            (x, gaps.iter().filter(|&&(a, b)| a <= x && x <= b).count())
+        })
+        .filter(|&(x, _)| (0.4 * width..=0.6 * width).contains(&x))
+        .max_by_key(|&(_, n)| n)
+    else {
+        return;
+    };
+    if n < 2 {
+        return;
+    }
+    let across = |l: &Line| {
+        l.words
+            .windows(2)
+            .any(|p| p[0].x1 < x && p[1].x0 > x && gaps.contains(&(p[0].x1, p[1].x0)))
+    };
+    let mut out = Vec::new();
+    for p in std::mem::take(&mut text.paragraphs) {
+        if !p.lines.iter().any(across) {
+            out.push(p);
+            continue;
+        }
+        let (mut left, mut right) = (
+            Paragraph { lines: Vec::new() },
+            Paragraph { lines: Vec::new() },
+        );
+        for l in p.lines {
+            let (a, b): (Vec<_>, Vec<_>) =
+                l.words.into_iter().partition(|w| (w.x0 + w.x1) / 2.0 < x);
+            if !a.is_empty() {
+                left.lines.push(Line { words: a });
+            }
+            if !b.is_empty() {
+                right.lines.push(Line { words: b });
+            }
+        }
+        out.extend([left, right].into_iter().filter(|p| !p.lines.is_empty()));
+    }
+    // The left column's paragraphs before the right one's (they came in turns, one pair
+    // per paragraph split).
+    text.paragraphs = order_columns(out, x);
+}
+
+/// Whether words read as prose: four or more, most of them starting with a lowercase
+/// letter (a figure's labels are capitalised, references cited are numbers and names).
+fn prose(words: &[crate::pipeline::ocr::Word]) -> bool {
+    let wordy = words
+        .iter()
+        .filter(|w| w.text.chars().next().is_some_and(char::is_lowercase))
+        .count();
+    words.len() >= 4 && 2 * wordy > words.len()
+}
+
+/// Paragraphs in reading order around a gutter at `x`: where a run of consecutive
+/// paragraphs each lies on one side of it, the left ones first, then the right ones.
+fn order_columns(paras: Vec<Paragraph>, x: f32) -> Vec<Paragraph> {
+    let side = |p: &Paragraph| {
+        let mut ws = p.lines.iter().flat_map(|l| &l.words).peekable();
+        ws.peek()?;
+        let ws: Vec<_> = ws.collect();
+        if ws.iter().all(|w| (w.x0 + w.x1) / 2.0 < x) {
+            Some(false)
+        } else if ws.iter().all(|w| (w.x0 + w.x1) / 2.0 >= x) {
+            Some(true)
+        } else {
+            None
+        }
+    };
+    let mut out = Vec::new();
+    let (mut left, mut right) = (Vec::new(), Vec::new());
+    for p in paras {
+        match side(&p) {
+            Some(false) => left.push(p),
+            Some(true) => right.push(p),
+            None => {
+                out.append(&mut left);
+                out.append(&mut right);
+                out.push(p);
+            }
+        }
+    }
+    out.append(&mut left);
+    out.append(&mut right);
+    out
+}
+
 /// Merges lines whose vertical extents overlap by at least half the smaller height, if
 /// they're on the same side (`same_side`), into one line ordered by x.
 fn merge_baselines(mut lines: Vec<Line>, same_side: impl Fn(&Line, &Line) -> bool) -> Vec<Line> {
@@ -239,6 +362,71 @@ mod tests {
             flat,
             ["or an alkyl, alkenyl, alkynyl,", "radical or a radical of"]
         );
+    }
+
+    #[test]
+    fn a_front_page_line_read_across_the_gutter_is_split() {
+        let w = |t: &str, x0: f32, y0: f32| crate::pipeline::ocr::Word {
+            text: t.into(),
+            x0,
+            y0,
+            x1: x0 + 60.0,
+            y1: y0 + 30.0,
+            style: Default::default(),
+        };
+        let line = |ws: Vec<crate::pipeline::ocr::Word>| Line { words: ws };
+        let mut text = PageText {
+            width: 2480,
+            height: 3508,
+            paragraphs: vec![Paragraph {
+                lines: vec![
+                    line(vec![
+                        w("(21)", 100.0, 1000.0),
+                        w("Appl.", 170.0, 1000.0),
+                        w("if", 1300.0, 1000.0),
+                        w("audio", 1370.0, 1000.0),
+                        w("is", 1440.0, 1000.0),
+                        w("played", 1510.0, 1000.0),
+                    ]),
+                    line(vec![
+                        w("(22)", 100.0, 1040.0),
+                        w("Filed:", 170.0, 1040.0),
+                        w("haptic", 1300.0, 1040.0),
+                        w("effect", 1370.0, 1040.0),
+                        w("signal", 1440.0, 1040.0),
+                        w("based", 1510.0, 1040.0),
+                    ]),
+                ],
+            }],
+            confidence: None,
+        };
+        split_gutter(&mut text);
+        let paras: Vec<Vec<String>> = text
+            .paragraphs
+            .iter()
+            .map(|p| p.lines.iter().map(Line::text).collect())
+            .collect();
+        assert_eq!(
+            paras,
+            [
+                vec!["(21) Appl.", "(22) Filed:"],
+                vec!["if audio is played", "haptic effect signal based"]
+            ]
+        );
+        // One wide gap alone is no gutter.
+        let mut one = PageText {
+            width: 2480,
+            height: 3508,
+            paragraphs: vec![Paragraph {
+                lines: vec![line(vec![
+                    w("Total", 100.0, 1000.0),
+                    w("12", 1300.0, 1000.0),
+                ])],
+            }],
+            confidence: None,
+        };
+        split_gutter(&mut one);
+        assert_eq!(one.paragraphs.len(), 1);
     }
 
     #[test]

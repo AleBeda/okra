@@ -743,7 +743,18 @@ fn main() -> Result<()> {
             for f in &files {
                 let hash = okra::state::hash_file(f)
                     .with_context(|| format!("cannot read {}", f.display()))?;
-                let n = state.forget(&hash)?;
+                let mut n = state.forget(&hash)?;
+                // The file may have been annotated since okra processed it, a version okra
+                // never saw (PLAN 31): its identity, by path as the watcher records it
+                // (absolute) and by document ID, goes too, or the annotated-document skip
+                // would still apply.
+                let mut paths = vec![f.display().to_string()];
+                paths.extend(std::path::absolute(f).ok().map(|p| p.display().to_string()));
+                paths.extend(f.canonicalize().ok().map(|p| p.display().to_string()));
+                let doc_id = std::fs::read(f)
+                    .ok()
+                    .and_then(|b| okra::identity::document_id(&b));
+                n += state.forget_identities(&paths, doc_id.as_deref())?;
                 let shown = f.display().to_string();
                 if n > 0 {
                     state.log(Some(&shown), "forget", "record forgotten")?;

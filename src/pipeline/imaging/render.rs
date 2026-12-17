@@ -19,6 +19,9 @@ const OPEN_DOCUMENTS: usize = 16;
 pub struct Info {
     /// Per page: born-digital, scan, or scan with a text overlay (ADR-0015, ADR-0037).
     pub kinds: Vec<PageKind>,
+    /// Per page: it carries annotations (highlights, stamps, comments). Such a page keeps
+    /// its box and orientation: the annotations were placed on it as it is (PLAN 30).
+    pub annotated: Vec<bool>,
 }
 
 impl Info {
@@ -173,13 +176,12 @@ fn serve(rx: Receiver<Request>, ready: Sender<Result<(), String>>) {
     while let Ok(req) = rx.recv() {
         match req {
             Request::Info(path, reply) => {
-                let r = cached(&pdfium, &path, &mut open).map(|i| Info {
-                    kinds: open[i]
-                        .1
-                        .pages()
-                        .iter()
-                        .map(|p| raster::page_kind(&p))
-                        .collect(),
+                let r = cached(&pdfium, &path, &mut open).map(|i| {
+                    let pages = open[i].1.pages();
+                    Info {
+                        kinds: pages.iter().map(|p| raster::page_kind(&p)).collect(),
+                        annotated: pages.iter().map(|p| !p.annotations().is_empty()).collect(),
+                    }
                 });
                 let _ = reply.send(r.map_err(err));
             }

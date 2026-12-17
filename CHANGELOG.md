@@ -4,7 +4,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 ### Added
-- The claim tree marks independent claims of another category that refer to an earlier claim (an apparatus to carry out the method of claim 1, a medium storing the program of claim 9, the use of the product of claim 7): `1 ⇠ 8` in the `[[claim tree]]` line, the rounded box of an independent claim and a dotted arrow in the Mermaid chart, instead of a dependency.
+- The claim tree marks independent claims of another category that refer to an earlier claim (an apparatus or module to carry out the method of claim 1, a medium storing the program of claim 9, the use of the product of claim 7): `1 ⇠ 8` in the `[[claim tree]]` line, the rounded box of an independent claim and a dotted arrow in the Mermaid chart, instead of a dependency.
 
 ### Changed
 - The pages recording how okra's heuristics were tried and measured (tables, numbering, languages, scans, document kinds, chemistry, flowcharts, struck text) moved to `docs/heuristics/`, with an intro page, [`docs/heuristics/README.md`](docs/heuristics/README.md), listing them with what each covers and where it stands.
@@ -14,6 +14,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 ### Fixed
 - Marked-up amended claims: claims an amendment deletes are found even when OCR misread their struck number by one digit (`11.` for 41) or lost it.
 - `scripts/regress.sh` and `scripts/release_data.sh` keep a Mac awake while they run (an idle sleep stalled an overnight run).
+- Highlights, stamps and other annotations no longer move when okra reads an annotated scanned PDF again: a page carrying annotations keeps its page size and is not deskewed.
+- Landscape scanned pages (drawing sheets) are laid out on a landscape sheet at full size, no longer shrunk onto a portrait one.
+- A patent front page's two columns (bibliographic fields beside the abstract) are no longer run together in the text files and in the PDF's text layer, where highlighting abstract lines also caught the field beside them.
+- Claim labels at the foot or the top of a page (`[Claim 4]`) are no longer dropped as running footers or headers, and a label whose closing bracket was read as a parenthesis (`[Claim 11)`) is recognised.
+- `okra forget` on a file annotated since okra processed it now lets okra process it again (the annotated-document skip no longer wins).
 
 ## [0.15.0] — 2026-12-15
 ### Added

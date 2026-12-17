@@ -10,7 +10,11 @@ const MAX_EDITS: usize = 2;
 /// A bracketed claim label in a hanging margin column, as FR A1 publications print them:
 /// `[Revendication 3]` (also `[Claim 3]`, `[Anspruch 3]`), as one token.
 pub fn is_claim_label(token: &str) -> bool {
-    let Some(inner) = token.strip_prefix('[').and_then(|t| t.strip_suffix(']')) else {
+    // Its closing bracket may be misread as a parenthesis (`[Claim 11)`, PLAN 27).
+    let Some(inner) = token
+        .strip_prefix('[')
+        .and_then(|t| t.strip_suffix(']').or_else(|| t.strip_suffix(')')))
+    else {
         return false;
     };
     match inner.split_whitespace().collect::<Vec<_>>()[..] {

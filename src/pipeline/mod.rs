@@ -389,9 +389,14 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         render.image(path, index)?
     };
     // A scan straightened and laid out on a sheet; OCR reads that, and the PDF shows it.
-    // Not overlay pages: their own text sits at fixed places over the scan.
-    let normalized = (plan.deskew && kind == PageKind::Scan)
-        .then(|| deskew::normalize(&image, plan.sheet))
+    // Not overlay pages: their own text sits at fixed places over the scan. Not a page with
+    // annotations: they were placed on the page as it is, and a new sheet would move them
+    // (PLAN 30: highlights 0.6 inch higher on an A4 page laid out on Letter). A landscape
+    // page gets the sheet turned (PLAN 28), not a portrait sheet it is shrunk into.
+    let sheet = plan.sheet.oriented(image.width(), image.height());
+    let annotated = plan.info.annotated.get(index).copied().unwrap_or(false);
+    let normalized = (plan.deskew && kind == PageKind::Scan && !annotated)
+        .then(|| deskew::normalize(&image, sheet))
         .flatten();
     let image = normalized.clone().unwrap_or(image);
     // Dithered scans: close the pinholes in the strokes before OCR (ADR-0038). Not in a
@@ -507,6 +512,10 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         }
     }
     fixups::ocr(&mut text);
+    // A patent's front page: lines read across its column gutter split (PLAN 29).
+    if index == 0 && plan.kind.patent() {
+        layout::order::split_gutter(&mut text);
+    }
     // A marked-up document: each word struck through, underlined or plain (PLAN phase 16).
     if let Some(rules) = &marked {
         let words: Vec<&ocr::Word> = text
@@ -791,7 +800,7 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
     let normalized = normalized.map(|image| {
         Box::new(Normalized {
             image,
-            size: plan.sheet.pt,
+            size: sheet.pt,
         })
     });
     Ok(Page::Ocr(layout, lang, overlay, normalized))

@@ -14,6 +14,22 @@ pub struct Sheet {
     pub pt: (f32, f32),
 }
 
+impl Sheet {
+    /// The sheet turned to the page's orientation: landscape for a page (`w` × `h`) wider
+    /// than tall (PLAN 28: a landscape drawing sheet laid out on a portrait sheet was shrunk
+    /// to its short side).
+    pub fn oriented(self, w: u32, h: u32) -> Sheet {
+        if w > h {
+            Sheet {
+                px: (self.px.1, self.px.0),
+                pt: (self.pt.1, self.pt.0),
+            }
+        } else {
+            self
+        }
+    }
+}
+
 pub const LETTER: Sheet = Sheet {
     px: (2550, 3300),
     pt: (612.0, 792.0),
