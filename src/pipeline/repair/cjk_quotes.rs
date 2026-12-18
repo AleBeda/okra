@@ -15,6 +15,28 @@ const UNSURE: f32 = 70.0;
 const LOST: f32 = 30.0;
 /// Fewest garbage words in a run.
 const MIN_WORDS: usize = 3;
+/// Least share of letters and digits in a run's characters, separators aside (`,.;:`, quotes,
+/// brackets). CJK read as Latin is mostly letters and digits (`#8#, JEFE3, Zi&es,`; a search
+/// report's keyword list, `3@ %0, £ EE, ¥ {F, A1,`, is 0.58); a figure's or table's rules and
+/// leaders read as marks (`= - - = - -`, `A - - - -«`) are not, and reading them again is wasted
+/// (owner, 2026-12-18: no option, filter them).
+const MIN_WORDY: f32 = 0.5;
+/// Marks that separate words, not made of CJK characters.
+const SEPARATORS: &str = "“”\"'()[],.;:，";
+
+/// The share of letters and digits in the words' characters (spaces and separators aside).
+fn wordy(words: &[(&str, Option<f32>)]) -> f32 {
+    let (mut all, mut alnum) = (0, 0);
+    for c in words
+        .iter()
+        .flat_map(|w| w.0.chars())
+        .filter(|c| !c.is_whitespace() && !SEPARATORS.contains(*c))
+    {
+        all += 1;
+        alnum += usize::from(c.is_alphanumeric());
+    }
+    alnum as f32 / all.max(1) as f32
+}
 
 /// A word Tesseract may have made of CJK characters: all but certain to be wrong, or unsure
 /// and not an English word or a number.
@@ -30,7 +52,7 @@ pub fn garbage(text: &str, conf: Option<f32>) -> bool {
         // Marks alone (`#`, `&`, `—`) inside a run count with it, not on their own.
         return text
             .chars()
-            .any(|c| !c.is_alphanumeric() && !"“”\"'()[],.;:".contains(c));
+            .any(|c| !c.is_alphanumeric() && !SEPARATORS.contains(c));
     }
     if conf < LOST {
         return true;
@@ -43,7 +65,7 @@ pub fn garbage(text: &str, conf: Option<f32>) -> bool {
 
 /// Runs of garbage words in a line, as word index ranges: at least `MIN_WORDS` of them, or
 /// any at the line's start when the line before ended in a run (`continued`: a quote running
-/// on, `1E/e48203`). Up to two words may bridge two garbage words if short or unsure
+/// on, `1E/e48203`), mostly letters and digits (`MIN_WORDY`). Up to two words may bridge two garbage words if short or unsure
 /// (garbage read as letters Tesseract half trusts: `R`/63, `A`/50).
 pub fn runs(words: &[(&str, Option<f32>)], continued: bool) -> Vec<(usize, usize)> {
     let g = |k: usize| garbage(words[k].0, words[k].1);
@@ -75,7 +97,8 @@ pub fn runs(words: &[(&str, Option<f32>)], continued: bool) -> Vec<(usize, usize
                 None => break,
             }
         }
-        if count >= MIN_WORDS || (continued && start == 0) {
+        let long = count >= MIN_WORDS || (continued && start == 0);
+        if long && wordy(&words[start..end]) >= MIN_WORDY {
             out.push((start, end));
         }
         i = end.max(i + 1);
@@ -106,6 +129,28 @@ pub fn accept(reading: &str, score: f32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn runs_of_marks_are_not_read_again() {
+        let w = |t: &'static str| (t, Some(20.0));
+        // A figure's leaders read as marks: no run.
+        let marks = [w("="), w("-"), w("-"), w("=G"), w("-"), w("===")];
+        assert!(runs(&marks, false).is_empty());
+        // CJK read as Latin: letters and digits with a few marks.
+        let garbled = [w("#8#,"), w("JEFE3,"), w("Zi&es,")];
+        assert_eq!(runs(&garbled, false), [(0, 3)]);
+        // A search report's keyword list: commas do not count.
+        let keywords = [
+            w("3@"),
+            w("%0,"),
+            w("£"),
+            w("EE,"),
+            w("¥"),
+            w("{F,"),
+            w("A1,"),
+        ];
+        assert_eq!(runs(&keywords, false), [(0, 7)]);
+    }
 
     #[test]
     fn garbage_runs_in_a_quoting_line() {
