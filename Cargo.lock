@@ -2913,6 +2913,7 @@ dependencies = [
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
+ "ort",
  "pdfium-render",
  "quick-xml",
  "ratatui",

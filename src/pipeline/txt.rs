@@ -18,6 +18,7 @@ use crate::pipeline::kind::Kind;
 use crate::pipeline::layout::{PageLayout, digital::cjk, pages::PageNumber};
 use crate::pipeline::repair::fixups;
 use crate::pipeline::{
+    content::chem,
     content::code,
     content::footnotes,
     content::formulas,
@@ -148,6 +149,13 @@ pub fn declaration(source: &str, paragraphs: &[Paragraph], markdown: bool) -> St
              wrong; check the PDF.",
         );
     }
+    if used(|m| matches!(m, Marker::Structure(_))) {
+        say(
+            "[[chemical structure (I)]] marks a chemical structure drawn on the page, with its \
+             label if printed beside it or named by the sentence before it, in place of the \
+             letters OCR makes of its atoms and bonds; see the PDF.",
+        );
+    }
     if markdown {
         say("The markers are in backticks.");
     }
@@ -175,6 +183,8 @@ pub enum Marker {
     /// Program code, verbatim, between these two (`pipeline::code`).
     Code,
     EndCode,
+    /// A chemical structure drawn on the page, with its printed label (`content::chem`).
+    Structure(Option<String>),
     /// A ruled table as a pipe table, between these two (`pipeline::tables`).
     Table,
     EndTable,
@@ -212,6 +222,8 @@ impl Marker {
             Marker::Inid(n) => format!("[[INID {n:02}]]"),
             Marker::Formula(Some(n)) => format!("[[formula ({n})]]"),
             Marker::Formula(None) => "[[formula]]".into(),
+            Marker::Structure(Some(l)) => format!("[[chemical structure ({l})]]"),
+            Marker::Structure(None) => "[[chemical structure]]".into(),
             Marker::Section(Some(n)) => format!("[[section {n}]]"),
             Marker::Section(None) => "[[section]]".into(),
             Marker::Abstract => "[[abstract]]".into(),
@@ -651,7 +663,8 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                 // in Courier, which is no program code (owner), and an OCR'd letterhead's
                 // `Paten,%{` no syntax.
                 let office = opts.kind == Kind::Office;
-                let code_region = code::regions(&blocks, npl && !office, mono_code && !office);
+                let code_region =
+                    code::regions(&blocks, npl && !office, mono_code && !office, !office);
                 let mut code_lines: std::collections::HashMap<(usize, usize), String> =
                     Default::default();
                 {
@@ -701,6 +714,31 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                 let mut written = vec![false; page_tables.len()];
                 // The formula region last written, and its paragraph (index into `out`).
                 let mut open_formula: Option<(usize, usize)> = None;
+                // Lines of the page's chemical structures (atom labels, bonds read as
+                // letters) and their labels: each structure written once, as a marker.
+                let mut held: std::collections::HashMap<(usize, usize), usize> = Default::default();
+                let mut labels: Vec<Option<String>> = vec![None; layout.structures.len()];
+                for (bi, b) in layout.body.iter().enumerate() {
+                    for (li, l) in b.lines.iter().enumerate() {
+                        let s = &layout.structures;
+                        if let Some(k) = s.iter().position(|s| chem::holds(s, l)) {
+                            held.insert((bi, li), k);
+                            if labels[k].is_none() {
+                                labels[k] = l.words.last().and_then(|w| chem::label(&w.text));
+                            }
+                        } else if let Some((k, label)) = s
+                            .iter()
+                            .enumerate()
+                            .find_map(|(k, s)| chem::beside(s, l).map(|t| (k, t)))
+                        {
+                            held.insert((bi, li), k);
+                            if let Some(label) = label {
+                                labels[k].get_or_insert(label);
+                            }
+                        }
+                    }
+                }
+                let mut drawn = vec![false; layout.structures.len()];
                 for (bi, b) in layout.body.iter().enumerate() {
                     if b.lines.is_empty() {
                         continue;
@@ -745,6 +783,25 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                     let in_table = |a: usize, z: usize| {
                         (a..=z).any(|i| page_tables.iter().any(|t| tables::holds(t, &all[i])))
                     };
+                    // Structures next: their lines are no code, formula or heading.
+                    let mut l = 0;
+                    while l < all.len() {
+                        let Some(&k) = held.get(&(bi, l)) else {
+                            l += 1;
+                            continue;
+                        };
+                        let first = l;
+                        while l + 1 < all.len() && held.get(&(bi, l + 1)) == Some(&k) {
+                            l += 1;
+                        }
+                        if !in_table(first, l) {
+                            found.retain(|(a, z, ..)| *z < first || *a > l);
+                            found.push((first, l, Marker::Structure(labels[k].clone()), Some(k)));
+                        }
+                        l += 1;
+                    }
+                    let in_structure =
+                        |a: usize, z: usize| (a..=z).any(|i| held.contains_key(&(bi, i)));
                     let mut l = 0;
                     while l < all.len() {
                         let Some(r) = code_region[bi][l] else {
@@ -755,7 +812,7 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                         while l + 1 < all.len() && code_region[bi][l + 1] == Some(r) {
                             l += 1;
                         }
-                        if !in_table(first, l) {
+                        if !in_table(first, l) && !in_structure(first, l) {
                             found.retain(|(a, z, ..)| *z < first || *a > l);
                             found.push((first, l, Marker::Code, Some(r)));
                         }
@@ -779,6 +836,7 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                         if !heads.iter().any(|(a, z, _)| first <= *z && *a <= l)
                             && !in_code(first, l)
                             && !in_table(first, l)
+                            && !in_structure(first, l)
                             && opts.kind != Kind::Office
                         {
                             let number = regions.numbers[r].clone();
@@ -895,6 +953,30 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                                             marks(markers.len() - 1),
                                         ),
                                         markers,
+                                        raw: false,
+                                        office: false,
+                                    });
+                                }
+                                start = last + 1;
+                                continue;
+                            }
+                            if let Marker::Structure(_) = marker {
+                                // Written once, where its first line is; its other lines go.
+                                let k = region.unwrap_or(0);
+                                if !drawn[k] {
+                                    drawn[k] = true;
+                                    // No label beside it: the one the sentence before it
+                                    // names (`… compound of formula (Ia).`).
+                                    let marker = match marker {
+                                        Marker::Structure(None) => Marker::Structure(
+                                            out.last().and_then(|p| chem::named(&p.text)),
+                                        ),
+                                        m => m,
+                                    };
+                                    pending.push(marker);
+                                    out.push(Paragraph {
+                                        text: marks(pending.len()),
+                                        markers: std::mem::take(&mut pending),
                                         raw: false,
                                         office: false,
                                     });
@@ -2223,6 +2305,7 @@ pub(crate) mod tests {
             drawing: None,
             flowcharts: Vec::new(),
             tables: Vec::new(),
+            structures: Vec::new(),
         }
     }
 

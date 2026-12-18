@@ -1188,6 +1188,94 @@ fn grid(block: &[Line]) -> bool {
         && !references
 }
 
+/// Whether a grid found on a scanned page without rules or caption (PLAN 25 a) reads as a
+/// table: four rows or more (not a few lines of a running list); short cells (six words at
+/// most: a typewritten page's justified line splits at its wide spaces); most cells holding
+/// three letters or digits (not the atom labels of a chemical structure, `N | F. | \`); no
+/// INID code (a front page's fields, `(22) Date of Filing:`); not two columns one of which
+/// holds only marks of three characters or fewer (a bulleted list, `¢ | Notes module 153;`;
+/// a column of a US front page's citations, `2004/0068469 | Al`); not mostly capitals (a
+/// flowchart's boxes, `GET CURRENT AND PREVIOUS`; a citation's title); not an EPO form's
+/// header (`Datum | Blatt`, `Box No. I`); at least half its rows with two cells filled or
+/// more (not a sequence listing's entry, `(A) LENGTH: 18 base pairs` alone on its row); not
+/// mostly codons, amino acids and numbers (a sequence listing's lines, `AGC TGC | CAC`,
+/// `Ser Cys | His`).
+pub fn plausible_scanned_grid(t: &Table) -> bool {
+    let cells: Vec<&str> = t.rows.iter().flatten().map(|c| c.trim()).collect();
+    let filled: Vec<&str> = cells.iter().copied().filter(|c| !c.is_empty()).collect();
+    if t.rows.len() < 4 || filled.is_empty() {
+        return false;
+    }
+    let wide = t
+        .rows
+        .iter()
+        .filter(|r| r.iter().filter(|c| !c.trim().is_empty()).count() >= 2)
+        .count();
+    if 2 * wide < t.rows.len() {
+        return false;
+    }
+    let residue = |w: &str| {
+        (w.len() == 3 && w.chars().all(|c| "ACGTU".contains(c)))
+            || [
+                "Ala", "Arg", "Asn", "Asp", "Cys", "Gln", "Glu", "Gly", "His", "Ile", "Leu", "Lys",
+                "Met", "Phe", "Pro", "Ser", "Thr", "Trp", "Tyr", "Val", "Xaa",
+            ]
+            .contains(&w)
+    };
+    // Residues, their positions beside them (`Leu 135`).
+    let sequence = |c: &str| {
+        c.split_whitespace().any(residue)
+            && c.split_whitespace()
+                .all(|w| residue(w) || w.chars().all(|c| c.is_ascii_digit()))
+    };
+    if 2 * filled.iter().filter(|c| sequence(c)).count() >= filled.len() {
+        return false;
+    }
+    let inid = |w: &str| {
+        w.len() == 4
+            && w.starts_with('(')
+            && w.ends_with(')')
+            && w[1..3].chars().all(|c| c.is_ascii_digit())
+    };
+    if filled
+        .iter()
+        .any(|c| c.split_whitespace().count() > 6 || c.split_whitespace().any(inid))
+    {
+        return false;
+    }
+    let alnum = |c: &str| c.chars().filter(|c| c.is_alphanumeric()).count();
+    if 2 * filled.iter().filter(|c| alnum(c) >= 3).count() < filled.len() {
+        return false;
+    }
+    let width = t.rows.iter().map(Vec::len).max().unwrap_or(0);
+    let marks = |col: usize| {
+        t.rows
+            .iter()
+            .all(|r| r.get(col).is_none_or(|c| c.trim().chars().count() <= 3))
+    };
+    if width == 2 && (marks(0) || marks(1)) {
+        return false;
+    }
+    let lettered: Vec<&str> = filled
+        .iter()
+        .copied()
+        .filter(|c| c.chars().filter(|c| c.is_alphabetic()).count() >= 3)
+        .collect();
+    let capitals = lettered
+        .iter()
+        .filter(|c| !c.chars().any(char::is_lowercase))
+        .count();
+    if !lettered.is_empty() && 3 * capitals >= 2 * lettered.len() {
+        return false;
+    }
+    let form = |c: &str| {
+        c.split_whitespace()
+            .any(|w| matches!(w, "Datum" | "Blatt" | "Feuille"))
+            || c.starts_with("Box No.")
+    };
+    !filled.iter().any(|c| form(c))
+}
+
 /// Tables without any rules (PLAN 15 (b)), columns aligned by white space only: a layout
 /// block that starts with a table caption (`Table III`), then title lines in one piece
 /// (`Segmentation Scheme for Alpha Interferon`, kept as text), then rows whose words fall
@@ -1890,6 +1978,72 @@ mod tests {
     }
 
     #[test]
+    fn an_epo_summary_of_requirements_is_a_table() {
+        // EP 26206547's search opinion, page 1 (PLAN 25 a): no rules (a grey header band),
+        // no caption.
+        let row = |a: &[(&str, f32)], b: &str, c: &str, y: f32| {
+            let mut ws = a.to_vec();
+            ws.extend([(b, 940.0), (c, 1190.0)]);
+            line(&ws, y)
+        };
+        let block = [
+            line(
+                &[
+                    ("Requirements", 0.0),
+                    ("Legal", 400.0),
+                    ("basis", 460.0),
+                    ("(EPC)", 520.0),
+                    ("Satisfied", 900.0),
+                    ("Suggestions", 1150.0),
+                ],
+                0.0,
+            ),
+            row(
+                &[("Amendments", 0.0), ("Article", 400.0), ("76(1)", 480.0)],
+                "no",
+                "yes",
+                40.0,
+            ),
+            row(
+                &[("Clarity", 0.0), ("Article", 400.0), ("84", 480.0)],
+                "no",
+                "implicit",
+                80.0,
+            ),
+            row(
+                &[
+                    ("Novelty", 0.0),
+                    ("Article", 400.0),
+                    ("54(1)", 480.0),
+                    ("and", 540.0),
+                    ("(2)", 580.0),
+                ],
+                "no",
+                "no",
+                120.0,
+            ),
+            row(
+                &[
+                    ("Inventive", 0.0),
+                    ("step", 100.0),
+                    ("Article", 400.0),
+                    ("56", 480.0),
+                ],
+                "no",
+                "no",
+                160.0,
+            ),
+        ];
+        let t = detect_unruled(&[&block[..]], &[]);
+        assert_eq!(t.len(), 1);
+        assert_eq!(t[0].rows.len(), 5);
+        assert_eq!(
+            t[0].rows[3],
+            ["Novelty", "Article 54(1) and (2)", "no", "no"]
+        );
+    }
+
+    #[test]
     fn a_grid_without_caption_is_a_table_but_not_a_list() {
         // EP 2 202 308 B1: `Chain  CDR  Mutated residues` over its rows, no caption.
         let grid = [
@@ -2190,5 +2344,87 @@ mod tests {
         let text = [line(&[("Some", 10.0), ("words", 410.0)], 20.0)];
         let refs: Vec<&Line> = text.iter().collect();
         assert!(detect(&rules, &refs).is_empty());
+    }
+
+    #[test]
+    fn scanned_grids_that_are_no_tables() {
+        let t = |rows: &[&[&str]]| Table {
+            bbox: [0.0; 4],
+            rows: rows
+                .iter()
+                .map(|r| r.iter().map(|c| c.to_string()).collect())
+                .collect(),
+            from_image: true,
+            spans: Vec::new(),
+        };
+        // AU 1996/55572 B2: a table of amino acids.
+        assert!(plausible_scanned_grid(&t(&[
+            &["SYMBOL", "", "", "AMINO ACID"],
+            &["1-Letter", "", "3-Letter", ""],
+            &["Y", "Tyr", "", "tyrosine"],
+            &["G", "Gly", "", "glycine"],
+            &["F", "Phe", "", "phenylalanine"],
+        ])));
+        // WO 96/05309 A2: a sequence listing, codons over amino acids.
+        assert!(!plausible_scanned_grid(&t(&[
+            &["100", "", "105", "", "110"],
+            &["AGC TGC", "CAC", "TTG", "CCC TGG", "438"],
+            &["Ser Cys", "His", "Leu", "Pro Trp 120", ""],
+            &["GGG GGT", "GTC", "CTG", "GAA GCT", "486"],
+            &["Gly Gly", "Val", "Leu 135", "Glu Ala", ""],
+        ])));
+        // WO 96/05309 A2: a sequence listing's entry, one field to a row.
+        assert!(!plausible_scanned_grid(&t(&[
+            &["(2) INFORMATION FOR SEQ ID NO:47:", "", ""],
+            &["(i) SEQUENCE CHARACTERISTICS:", "", ""],
+            &["(A) LENGTH: 18 base pairs", "", ""],
+            &["(B) TYPE: nucleic acid", "", ""],
+            &["(C) STRANDEDNESS: single", "", "18"],
+        ])));
+        // A bulleted list.
+        assert!(!plausible_scanned_grid(&t(&[
+            &["¢", "Video module 152;"],
+            &["¢", "Notes module 153;"],
+            &["e", "Map module 154; and/or"],
+            &["e", "Online video module 155."],
+        ])));
+        // A column of a US front page's citations.
+        assert!(!plausible_scanned_grid(&t(&[
+            &["2004/0068469", "Al"],
+            &["2004/0117302", "Al*"],
+            &["2004/0128243", "Al"],
+            &["2005/0027617", "Al"],
+        ])));
+        // A flowchart's boxes.
+        assert!(!plausible_scanned_grid(&t(&[
+            &["2 FINGERS", "ANGULAR VELOCITY"],
+            &["DOWN 2", "TO ZERO"],
+            &["GET CURRENT AND PREVIOUS", "@'@"],
+            &["POSITIONS OF INNERMOST AND N", ""],
+        ])));
+        // A structure's atom labels.
+        assert!(!plausible_scanned_grid(&t(&[
+            &["N", "F.", "\\"],
+            &["g", "", "A Q | P"],
+            &["AN", "0", "N/S\\ H O"],
+            &["H", "", "O"],
+        ])));
+        // A front page's fields; an EPO form's header.
+        assert!(!plausible_scanned_grid(&t(&[
+            &[
+                "Application No: 2014203034 (22)",
+                "Date of Filing:",
+                "2014.06.04"
+            ],
+            &["Publication Date: 2014.07.03", "", ""],
+            &["Publication Journal Date: 2014.07.03", "", ""],
+            &["Accepted Journal Date: 2016.07.03", "", ""],
+        ])));
+        assert!(!plausible_scanned_grid(&t(&[
+            &["Datum", "Blatt", "Anmelde-Nr:"],
+            &["Date", "Sheet 2", "Application No:"],
+            &["Date", "Feuille", "Demande n°:"],
+            &["1", "Clarity and Conciseness.", ""],
+        ])));
     }
 }

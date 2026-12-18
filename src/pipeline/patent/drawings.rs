@@ -233,16 +233,34 @@ fn sheet_of(lines: &[Line]) -> Sheet {
     // Token positions used by the label and the figure labels.
     let mut used = vec![false; tokens.len()];
     // The line holding the sheet label is the sheet's header (`U.S. Patent Jun. 15, 1999
-    // Sheet 2 of 9`): no reference numerals from it.
-    let mut header = 0..0;
+    // Sheet 2 of 9`), and so are lines level with it (the header read in pieces: `U.S.
+    // Patent Apr. 11, 2000`, `Sheet 1 of 11`, `6,049,854`): no reference numerals from them.
+    let mut header = vec![false; tokens.len()];
     if let Some((_, _, at)) = label {
+        let span = |l: &Line| {
+            let y0 = l.words.iter().map(|w| w.y0).fold(f32::MAX, f32::min);
+            let y1 = l.words.iter().map(|w| w.y1).fold(f32::MIN, f32::max);
+            (y0, y1)
+        };
         let mut start = 0;
+        let mut band = None;
         for l in lines {
             let end = start + l.words.len();
             if (start..end).contains(&at.start) {
-                header = start..end;
+                band = Some(span(l));
             }
             start = end;
+        }
+        if let Some((y0, y1)) = band {
+            let mut start = 0;
+            for l in lines {
+                let end = start + l.words.len();
+                let (a, b) = span(l);
+                if (a + b) / 2.0 >= y0 && (a + b) / 2.0 <= y1 {
+                    header[start..end].fill(true);
+                }
+                start = end;
+            }
         }
         for u in &mut used[at] {
             *u = true;
@@ -343,7 +361,7 @@ fn sheet_of(lines: &[Line]) -> Sheet {
         } else {
             None
         };
-        if is_numeral(t) && !header.contains(&k) {
+        if is_numeral(t) && !header[k] {
             if !s.numerals.iter().any(|n| n == t) {
                 s.numerals.push(t.to_string());
             }
@@ -709,6 +727,8 @@ const NOT_BEFORE: &[&str] = &[
     "formula",
     "example",
     "embodiment",
+    // A front page's office code (`United States Patent [19]`, read `(9`).
+    "patent",
     "about",
     "approximately",
     "least",
@@ -1122,17 +1142,19 @@ mod tests {
     }
     use crate::pipeline::ocr::Word;
 
+    /// Lines one under another (the header band is the sheet label's line).
     fn lines(text: &[&str]) -> Vec<Line> {
         text.iter()
-            .map(|l| Line {
+            .enumerate()
+            .map(|(i, l)| Line {
                 words: l
                     .split_whitespace()
                     .map(|t| Word {
                         text: t.into(),
                         x0: 0.0,
-                        y0: 0.0,
+                        y0: 2.0 * i as f32,
                         x1: 1.0,
-                        y1: 1.0,
+                        y1: 2.0 * i as f32 + 1.0,
                         style: Default::default(),
                     })
                     .collect(),
@@ -1201,6 +1223,8 @@ mod tests {
         for n in ["5", "20", "3", "256"] {
             assert!(!r.contains_key(n), "{n}");
         }
+        // A US front page's office code (US 4 041 467: `[19]` read `(9`).
+        assert!(reference_signs(&["United States Patent (9".to_string()]).is_empty());
         // A Chinese list of reference signs, numeral first, twice: no terms from it.
         let list = "127 保護層 129 介電層 131 底部部分 135 MTJ 137 底部電極".to_string();
         assert!(reference_signs(&[list.clone(), list]).is_empty());

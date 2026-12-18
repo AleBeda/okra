@@ -34,6 +34,10 @@ quick-xml = "0.42.0"
 # Word files (`.docx`, ADR-0153): the features PaddleOCR (oar-ocr) builds zip with already.
 zip = { version = "9.8", default-features = false, features = ["deflate-flate2"] }
 
+[dev-dependencies]
+# examples/molscribe_probe.rs (PLAN 12): the onnxruntime binding PaddleOCR (oar-ocr) uses.
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std"] }
+
 [build-dependencies]
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 

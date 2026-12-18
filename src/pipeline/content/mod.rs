@@ -2,6 +2,7 @@
 //! vector), footnotes, code blocks, NPL section headings, symbol series.
 
 pub mod arrowheads;
+pub mod chem;
 pub mod code;
 pub mod diamonds;
 pub mod flowchart;

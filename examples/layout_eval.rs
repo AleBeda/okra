@@ -51,6 +51,7 @@ fn load(path: &Path) -> PageLayout {
             drawing: None,
             flowcharts: Vec::new(),
             tables: Vec::new(),
+            structures: Vec::new(),
         }
     } else {
         layout::analyze(&page)

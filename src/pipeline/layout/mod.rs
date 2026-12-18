@@ -93,6 +93,9 @@ pub struct PageLayout {
     pub flowcharts: Vec<String>,
     /// Ruled tables of a born-digital page (`pipeline::tables`).
     pub tables: Vec<crate::pipeline::content::tables::Table>,
+    /// Chemical structures drawn on a scanned page (`content::chem`, PLAN 12): written as a
+    /// `[[chemical structure]]` marker in place of their OCR'd words.
+    pub structures: Vec<crate::pipeline::content::chem::Structure>,
 }
 
 impl PageLayout {
@@ -1364,6 +1367,7 @@ pub fn analyze(page: &PageText) -> PageLayout {
         drawing: None,
         flowcharts: Vec::new(),
         tables: Vec::new(),
+        structures: Vec::new(),
     };
     let lines: Vec<Line> = all_lines().cloned().collect();
     ev.figure_line = drawings::has_figure_line(&lines);
@@ -1563,6 +1567,7 @@ pub fn analyze(page: &PageText) -> PageLayout {
         drawing: None,
         flowcharts: Vec::new(),
         tables: Vec::new(),
+        structures: Vec::new(),
     }
 }
 

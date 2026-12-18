@@ -147,7 +147,9 @@ pub(crate) fn extent(l: &Line) -> (f32, f32, f32, f32) {
 /// of CJK text indented one to four characters past the line before, the line after it back
 /// at that edge (Chinese descriptions mark paragraphs only so: WO 2025/255847 A1 ran each
 /// page into one paragraph; a hanging indent, later lines indented, is the other shape), but
-/// not after a line opening with a paragraph number, which hangs in the margin.
+/// not after a line opening with a paragraph number, which hangs in the margin. Latin text
+/// likewise (PLAN 32: a typewritten page read by PaddleOCR, FR 2 276 260 A2), from half a
+/// character in, if the line before ended its paragraph (a sentence's end, or short).
 pub(crate) fn blocks(lines: Vec<Line>) -> Vec<Paragraph> {
     let extents: Vec<(f32, f32, f32, f32)> = lines.iter().map(extent).collect();
     let cjk = |l: &Line| {
@@ -163,7 +165,7 @@ pub(crate) fn blocks(lines: Vec<Line>) -> Vec<Paragraph> {
     };
     let breaks: Vec<bool> = (0..lines.len())
         .map(|k| {
-            if k == 0 || !cjk(&lines[k]) || !cjk(&lines[k - 1]) {
+            if k == 0 || cjk(&lines[k]) != cjk(&lines[k - 1]) {
                 return false;
             }
             // Not the text beside a hanging paragraph number (KR: `[0033] 방송 …` read as one
@@ -182,10 +184,51 @@ pub(crate) fn blocks(lines: Vec<Line>) -> Vec<Paragraph> {
             let (p, e) = (extents[k - 1], extents[k]);
             let h = (p.3 - p.1).max(e.3 - e.1);
             let step = e.0 - p.0;
-            let back = extents
-                .get(k + 1)
-                .is_none_or(|n| (n.0 - p.0).abs() < 0.6 * h && n.1 > e.1);
-            (1.2 * h..=4.5 * h).contains(&step) && back
+            if cjk(&lines[k]) {
+                let back = extents
+                    .get(k + 1)
+                    .is_none_or(|n| (n.0 - p.0).abs() < 0.6 * h && n.1 > e.1);
+                return (1.2 * h..=4.5 * h).contains(&step) && back;
+            }
+            // Latin (PLAN 32): one to about eight characters in, the line after it back at
+            // the edge, and the line before ending a paragraph: a sentence's end, or short
+            // of the lines' right side (not a hanging indent's first line, a claim's or a
+            // list item's, running on).
+            let Some(n) = extents.get(k + 1) else {
+                return false;
+            };
+            // A label and its value (`(73) Patentinhaber:` over `Lantiq …` on a front page)
+            // are one paragraph.
+            if lines[k - 1]
+                .words
+                .last()
+                .is_some_and(|w| w.text.ends_with(':'))
+            {
+                return false;
+            }
+            // So are a list item's or a field's lines under a bullet or an INID code, the
+            // rest hanging (`• CATES, George, A.` over `Richmond Hill, Ontario …`; `(73)
+            // Proprietor: Pfizer Inc.` over `New York, NY …`: EP B1 front pages).
+            let inid = |t: &str| {
+                t.len() == 4
+                    && t.starts_with('(')
+                    && t.ends_with(')')
+                    && t[1..3].chars().all(|c| c.is_ascii_digit())
+            };
+            if lines[k - 1]
+                .words
+                .first()
+                .is_some_and(|w| w.text.starts_with(['•', '·', '▪', '◦', '‣']) || inid(&w.text))
+            {
+                return false;
+            }
+            let back = (n.0 - p.0).abs() < 0.3 * h && n.1 > e.1 && n.0 < e.2;
+            let ended = lines[k - 1].words.last().is_some_and(|w| {
+                w.text
+                    .trim_end_matches(['"', '\'', '”', '’', ')', ']'])
+                    .ends_with(['.', '!', '?'])
+            }) || p.2 < e.2.max(n.2) - 2.0 * h;
+            (0.4 * h..=4.5 * h).contains(&step) && back && ended
         })
         .collect();
     let mut out: Vec<Paragraph> = Vec::new();
@@ -685,6 +728,51 @@ mod tests {
             line(vec![w("为按键的小型化", 100.0, 1900.0, 190.0)]),
         ];
         assert_eq!(blocks(lines).len(), 2);
+    }
+
+    #[test]
+    fn an_indented_latin_first_line_starts_a_paragraph() {
+        let w = |t: &str, x0: f32, x1: f32, y: f32| Word {
+            text: t.to_string(),
+            x0,
+            y0: y,
+            x1,
+            y1: y + 30.0,
+            style: Default::default(),
+        };
+        let line = |x0: f32, x1: f32, t: &str, y: f32| Line {
+            words: vec![w(t, x0, x1, y)],
+        };
+        // FR 2 276 260 A2 p. 2: `On a décrit …` indented after a sentence's end.
+        let lines = vec![
+            line(100.0, 1900.0, "La présente invention concerne", 100.0),
+            line(100.0, 1500.0, "des fumées.", 145.0),
+            line(190.0, 1900.0, "On a décrit dans le brevet", 190.0),
+            line(100.0, 1900.0, "principal un procédé", 235.0),
+        ];
+        assert_eq!(blocks(lines).len(), 2);
+        // A hanging indent: a claim's second line, the claim's first running on.
+        let lines = vec![
+            line(100.0, 1900.0, "1. Procédé de traitement des", 100.0),
+            line(190.0, 1500.0, "fumées.", 145.0),
+            line(100.0, 1900.0, "2. Procédé selon la", 190.0),
+            line(190.0, 1900.0, "revendication 1", 235.0),
+        ];
+        assert_eq!(blocks(lines).len(), 1);
+        // A front page's label over its indented value (DE 103 13 645 B4).
+        let lines = vec![
+            line(100.0, 700.0, "(73) Patentinhaber:", 100.0),
+            line(190.0, 1200.0, "Lantiq Deutschland GmbH", 145.0),
+            line(100.0, 600.0, "(72) Erfinder:", 190.0),
+        ];
+        assert_eq!(blocks(lines).len(), 1);
+        // A list item's address under its bullet (EP 97 930 274 B2's inventors).
+        let lines = vec![
+            line(100.0, 700.0, "• CATES, George, A.", 100.0),
+            line(160.0, 1200.0, "Richmond Hill, Ontario L4C 3T5 (CA)", 145.0),
+            line(100.0, 700.0, "• SANHUEZA, Sonia, E.", 190.0),
+        ];
+        assert_eq!(blocks(lines).len(), 1);
     }
 
     #[test]

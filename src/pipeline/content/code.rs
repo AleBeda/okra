@@ -11,7 +11,7 @@ const MONO_SHARE: f32 = 0.8;
 
 /// 3: a monospace code line; 2: a syntax line in an ordinary font; 0: not code. A
 /// contents entry (dot leaders) is never code.
-fn code_kind(l: &Line, syntax_tables: bool, mono_counts: bool) -> u8 {
+fn code_kind(l: &Line, syntax_tables: bool, mono_counts: bool, notation: bool) -> u8 {
     let text = l.text();
     if text.contains("....") {
         return 0;
@@ -26,7 +26,7 @@ fn code_kind(l: &Line, syntax_tables: bool, mono_counts: bool) -> u8 {
         .sum();
     if mono_counts && all > 0 && mono as f32 >= MONO_SHARE * all as f32 {
         3
-    } else if syntax_tables && syntax(&text) {
+    } else if (syntax_tables && syntax(&text)) || (notation && data(&text)) {
         2
     } else {
         0
@@ -85,6 +85,53 @@ fn syntax(text: &str) -> bool {
     control || mnemonic || header || name
 }
 
+/// A line of data notation, in any document (PLAN 24: a patent's JSON and XML listings,
+/// EP 21798680): a JSON member (`"type": "object",`), brackets alone (`},`, `] }`; OCR reads
+/// `]` as `1`: `} 1,`), or an XML tag (`<xs:element name="a">`, `</xs:sequence>`).
+fn data(text: &str) -> bool {
+    let t = text.trim();
+    // The key's closing quote may be misread (`"properties™: {`).
+    let quotes = ['"', '“', '”'];
+    // Its value JSON too: nothing yet, a string, an object, an array (`[` read `|`), a number
+    // (`0` read `O`) or a literal (not prose quoting a term, `“di-substituted”: R—CH—CH—R;`).
+    let value = |v: &str| {
+        let v = v.trim();
+        v.is_empty()
+            || v.starts_with(['"', '“', '”', '{', '[', '|', '-'])
+            || v.trim_end_matches(',') == "O"
+            || v.starts_with(|c: char| c.is_ascii_digit())
+            || ["true", "false", "null"].iter().any(|l| v.starts_with(l))
+    };
+    let member = t.strip_prefix(quotes).is_some_and(|r| {
+        r.split_once(':').is_some_and(|(key, v)| {
+            let key = key.trim_end();
+            key.len() <= 40 && key.ends_with(['"', '“', '”', '™']) && value(v)
+        })
+    });
+    // An object on one line (`{ "enum": [ 1 ], "linear": "linear interpolation."},`).
+    let inline =
+        t.starts_with(['{', '[']) && ["\":", "\" :", "”:", "” :"].iter().any(|m| t.contains(m));
+    let brackets = bare_brackets(t);
+    // A string alone (`"shapeType"`, `"teapot.bin",`).
+    let string = t.trim_end_matches(',').len() >= 3
+        && t.trim_end_matches(',').starts_with(quotes)
+        && t.trim_end_matches(',').ends_with(quotes)
+        && !t.contains(' ');
+    // A tag's words beyond its name are attributes (not a heading in angle brackets,
+    // `<Tooth brushing jelly prescription>`).
+    let tag = t.starts_with('<')
+        && t.ends_with('>')
+        && t[1..].starts_with(|c: char| c.is_ascii_alphabetic() || c == '/' || c == '?')
+        && (!t.contains(' ') || t.contains('='));
+    member || inline || brackets || string || tag
+}
+
+/// A line of closing or opening brackets alone (`},`, `]`, `} 1,`): notation inside a
+/// listing, but no listing by itself (a block diagram's frame read as `]`).
+fn bare_brackets(t: &str) -> bool {
+    !t.is_empty() && t.contains(['{', '}', '[', ']']) && t.chars().all(|c| "{}[],1 '’`".contains(c))
+}
+
 /// Whether monospace marks code in a document: unless most of its words are monospace.
 pub fn mono_marks_code<'a>(words: impl Iterator<Item = &'a crate::pipeline::ocr::Word>) -> bool {
     let (mut mono, mut all) = (0usize, 0usize);
@@ -108,10 +155,12 @@ fn punctuated(l: &Line) -> bool {
 /// can look like statements).
 /// `mono_counts`: monospace marks code (false in a document set mostly in a monospace
 /// font, such as a German utility model in Courier: `mono_marks_code`).
+/// `notation`: also JSON and XML in ordinary fonts (`data`; not in office documents).
 pub fn regions(
     page: &[&[Line]],
     syntax_tables: bool,
     mono_counts: bool,
+    notation: bool,
 ) -> Vec<Vec<Option<usize>>> {
     // Per line: 2 code, 1 a statement (code only beside code), 0 not code.
     let flat: Vec<(usize, usize, u8)> = page
@@ -122,7 +171,7 @@ pub fn regions(
                 (
                     b,
                     i,
-                    match code_kind(l, syntax_tables, mono_counts) {
+                    match code_kind(l, syntax_tables, mono_counts, notation) {
                         0 => u8::from(statement(l)),
                         k => k,
                     },
@@ -153,7 +202,13 @@ pub fn regions(
             [] => {
                 let line = &page[run[0].0][run[0].1];
                 let lone = run.len() == 1 && line.words.len() >= 2 && punctuated(line);
-                syntax >= 1 && (run.len() >= 2 || lone)
+                // More than brackets: a key, a string, a tag or a statement (but a syntax
+                // table's closing brackets on the next page are code: XP 30303268).
+                let more = syntax_tables
+                    || run
+                        .iter()
+                        .any(|r| r.2 == 2 && !bare_brackets(page[r.0][r.1].text().trim()));
+                syntax >= 1 && more && (run.len() >= 2 || lone)
             }
             [one] => run.len() >= 2 || punctuated(&page[one.0][one.1]),
             _ => true,
@@ -163,6 +218,65 @@ pub fn regions(
                 region[b][l] = Some(next);
             }
             next += 1;
+        }
+    }
+    // A listing of data notation runs on over up to three lines OCR garbled or a string
+    // wrapped (`}'`, `n type ". "number" ,`, `effect. Diameter of the sphere …`): between
+    // two notation lines of code regions, they join one region.
+    if notation {
+        let at = |region: &[Vec<Option<usize>>], k: usize| region[flat[k].0][flat[k].1];
+        let note = |k: usize| data(&page[flat[k].0][flat[k].1].text());
+        let mut k = 0;
+        while k < flat.len() {
+            let Some(r) = at(&region, k) else {
+                k += 1;
+                continue;
+            };
+            // The next line in a region or of notation, three lines on at most.
+            let next =
+                (k + 1..flat.len().min(k + 4)).find(|&j| at(&region, j).is_some() || note(j));
+            // Not across a caption (`Table 5`, read `Table S`) or the text (`Table 6
+            // illustrates …`; a sentence's first line, `EXAMPLE 2 This example shows …`; an
+            // introduction, `with:`): a wrapped string holds a quote, or the line before it
+            // leaves one open (`"gltf_detailedDescription": "The index of an accessor`).
+            let quotes = |j: usize| {
+                let t = page[flat[j].0][flat[j].1].text();
+                t.chars().filter(|c| ['"', '“', '”'].contains(c)).count()
+            };
+            let prose = |j: usize| {
+                let t = page[flat[j].0][flat[j].1].text();
+                let words: Vec<&str> = t.split_whitespace().collect();
+                let caption = words.len() <= 3
+                    && ["Table", "TABLE", "Fig.", "FIG.", "Figure"].contains(&words[0]);
+                let open = j > 0 && quotes(j - 1) % 2 == 1;
+                // Words, not a key garbled into letters (`n typell H n int n ’`).
+                let real = words
+                    .iter()
+                    .filter(|w| w.chars().filter(|c| c.is_alphabetic()).count() >= 2)
+                    .count();
+                let text = quotes(j) == 0 && !open && (real >= 5 || t.trim_end().ends_with(':'));
+                words.is_empty() || caption || text
+            };
+            let bridged = |j: usize| (k + 1..j).all(|i| !prose(i));
+            if let Some(next) =
+                next.filter(|&j| note(k) && note(j) && at(&region, j) != Some(r) && bridged(j))
+            {
+                for j in k + 1..next {
+                    region[flat[j].0][flat[j].1] = Some(r);
+                }
+                match at(&region, next) {
+                    Some(other) => {
+                        for (b, l, _) in &flat[next..] {
+                            if region[*b][*l] == Some(other) {
+                                region[*b][*l] = Some(r);
+                            }
+                        }
+                    }
+                    // A closing bracket alone (`]`): no region of its own.
+                    None => region[flat[next].0][flat[next].1] = Some(r),
+                }
+            }
+            k += 1;
         }
     }
     region
@@ -239,6 +353,39 @@ mod tests {
     }
 
     #[test]
+    fn data_notation_in_any_document() {
+        for t in [
+            "\"type\": \"object\",",
+            "“description”: \"A haptic object.\",",
+            "\"$schema\" : \"http://json-schema.org/draft-04/schema\",",
+            "},",
+            "} 1,",
+            "]",
+            "}’",
+            "\"properties™: {",
+            "\"shapeType\"",
+            "\"minimum\":  O,",
+            "\"anyOf\":  |",
+            "{ \"enum\" [ 1 ], \"linear\": \"linear interpolation.\"},",
+            "<xs:element name=\"a\" type=\"xs:string\"/>",
+            "</xs:sequence>",
+        ] {
+            assert!(data(t), "{t}");
+        }
+        for t in [
+            "\"a display\" means a screen: see claim 1",
+            "1, 2 and 3",
+            "<100 nm",
+            "the value [mm] of the gap",
+            "“di-substituted”: R—CH—CH—R;",
+            "A haptic object.",
+            "<Tooth brushing jelly prescription>",
+        ] {
+            assert!(!data(t), "{t}");
+        }
+    }
+
+    #[test]
     fn syntax_tables_in_ordinary_fonts() {
         for t in [
             "for (i = 0; i < avatarCount; i++) {",
@@ -274,7 +421,7 @@ mod tests {
         ];
         let prose = vec![line("The syntax of the box is as follows.", 0, false)];
         let page: Vec<&[Line]> = vec![&claim, &prose, &table];
-        let r = regions(&page, true, true);
+        let r = regions(&page, true, true, true);
         assert_eq!(r[0], vec![None]);
         assert_eq!(r[2], vec![Some(0); 3]);
     }
@@ -290,9 +437,56 @@ mod tests {
         ];
         let inline = vec![line("constrain_set3_flag shall all be set to 0.", 0, false)];
         let page: Vec<&[Line]> = vec![&prose, &listing, &inline];
-        let r = regions(&page, true, true);
+        let r = regions(&page, true, true, true);
         assert_eq!(r[1], vec![Some(0); 4]);
         assert_eq!((r[0][0], r[2][0]), (None, None));
+        // Two listings parted by a sentence on two lines (XP 30277541): not one region.
+        let first = vec![line("</Bitstream>", 0, true)];
+        let sentence = vec![
+            line(
+                "EXAMPLE 2 This example shows an example of BSD with XML",
+                0,
+                false,
+            ),
+            line("streaming instructions attributes.", 0, false),
+        ];
+        let second = vec![
+            line("<?xml version=\"1.0\" ?>", 0, true),
+            line("<Bitstream>", 0, true),
+        ];
+        let page: Vec<&[Line]> = vec![&first, &sentence, &second];
+        let r = regions(&page, false, true, true);
+        assert_eq!(r[1], vec![None, None]);
+        assert_ne!(r[0][0], r[2][0]);
+        // A string wrapped over a line without quotes (EP 21798680), and a key garbled into
+        // letters: one region.
+        let member = vec![
+            line("\"index\": {", 0, false),
+            line(
+                "\"description\": \"The index of an accessor containing",
+                0,
+                false,
+            ),
+        ];
+        let wrapped = vec![
+            line(
+                "the data. That accessor must have componentType ‘FLOAT' and",
+                0,
+                false,
+            ),
+            line("must respect the WAV format.\"", 0, false),
+        ];
+        let close = vec![
+            line("},", 0, false),
+            line("\"lod\": {", 0, false),
+            line("n typell H n int n ’", 0, false),
+            line("\"description\": \"Number of details\",", 0, false),
+        ];
+        let page: Vec<&[Line]> = vec![&member, &wrapped, &close];
+        let r = regions(&page, false, false, true);
+        assert_eq!(r[1], vec![r[0][0]; 2]);
+        assert_eq!(r[2], vec![r[0][0]; 4]);
+        assert!(r[0][0].is_some() && r[0][1] == r[0][0]);
         let lines: Vec<&Line> = listing.iter().collect();
         assert_eq!(
             text(&lines),

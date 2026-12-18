@@ -649,6 +649,17 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
             );
             garbage && after >= 0.6 && after >= before + 0.15
         };
+        // OSD very sure (PLAN 34): a figure label the upright reading lacks, or a drawing
+        // sheet read with as many words, is enough (EP 1 725 046 B1: Fig. 49, flowchart text
+        // read sideways as 65 words against 52, OSD 6.1; Fig. 16, its label not read
+        // turned, 27 words against 25, OSD 4.1). Still a drawing sheet turned: not one whose
+        // header, upright, read it as a sheet (US 4 041 467 sheet 23, OSD 5.2: turned, its
+        // sideways diagram read as more words of garbage and the page as text), unless every
+        // page of the document is a sheet (a file wrapper's drawings).
+        let very_sure = sure_sideways && osd.is_some_and(|o| o.3 >= 2.0 * OSD_SURE);
+        // A file wrapper's drawings document: every page is a sheet (below), turned or not.
+        let drawings_document =
+            kind::drawings_document(plan.path.file_name().and_then(|n| n.to_str()).unwrap_or(""));
         if std::env::var_os("OKRA_DEBUG_TURN").is_some()
             && let Some((turn, _, t, n)) = &best
         {
@@ -670,6 +681,11 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
                         || ocr::reread::plausibility(&t) > ocr::reread::plausibility(&text))
                     && (layout::analyze(&t).evidence.figure_line || labels(&t) > labels(&text)))
                 || (sure_sideways && n >= base && labels(&t) > labels(&text))
+                || (very_sure
+                    && (labels(&t) > labels(&text)
+                        || (n >= base
+                            && upright.drawing.is_some()
+                            && (layout::analyze(&t).drawing.is_some() || drawings_document))))
                 || (n > base && clearer(&t)))
         {
             upright_label = upright.drawing.as_ref().and_then(|d| d.label);
@@ -762,6 +778,15 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         {
             Some(mut sparse) => {
                 fixups::ocr(&mut sparse);
+                // A sheet that is mostly a halftone photograph (PLAN 33): its dots break the
+                // labels; a smoothed copy reads them (CA 3 113 686 A1 Figure 3A: `24`).
+                if layout.drawing.is_some() && halftone(&image) {
+                    let smooth = image::imageops::blur(&image, 2.0);
+                    if let Some(mut more) = engines.recognize_sparse(lang, &smooth, DPI)? {
+                        fixups::ocr(&mut more);
+                        sparse = ocr::merge_new_words(&sparse, &more);
+                    }
+                }
                 let merged = ocr::merge_new_words(&text, &sparse);
                 let again = layout::analyze(&merged);
                 // A figure label found: noise can pass for a sheet label (`151/151` from two
@@ -773,6 +798,22 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
                 if labelled {
                     text = merged;
                     (again, None)
+                } else if layout.drawing.is_some() {
+                    // No figure label (printed white on a photograph): the sheet's reference
+                    // numerals alone, which cannot make a sheet label (PLAN 33: CA 3 113 686
+                    // A1 Figure 3A, `10`, `42`, `56` lost).
+                    let numerals = numerals_only(&sparse);
+                    let merged = ocr::merge_new_words(&text, &numerals);
+                    let again = layout::analyze(&merged);
+                    if again.drawing.is_some()
+                        && again.drawing.as_ref().and_then(|d| d.label)
+                            == layout.drawing.as_ref().and_then(|d| d.label)
+                    {
+                        text = merged;
+                        (again, None)
+                    } else {
+                        (layout, None)
+                    }
                 } else {
                     (layout, None)
                 }
@@ -823,6 +864,50 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
             }
             layout.tables = found;
         }
+        // A table without rules or caption (PLAN 25 a: an EPO communication's summary of
+        // requirements), as on born-digital pages: a block that is a grid. Office forms too:
+        // their boxes are rules, and no rule is looked at here.
+        if !captioned && layout.drawing.is_none() {
+            let blocks: Vec<&[ocr::Line]> = layout.body.iter().map(|b| &b.lines[..]).collect();
+            let mut found = tables::detect_unruled(&blocks, &layout.tables);
+            // A grid that reads as a table (`tables::plausible_scanned_grid`), read with
+            // confidence (a mean of 70 or more, by characters): a page of garbage OCR made
+            // of a photograph or a chart falls into columns too (CA 3 113 686 A1).
+            found.retain(|t| {
+                if !tables::plausible_scanned_grid(t) {
+                    return false;
+                }
+                let (mut sum, mut n) = (0.0f32, 0usize);
+                for w in lines
+                    .iter()
+                    .filter(|l| tables::holds(t, l))
+                    .flat_map(|l| &l.words)
+                {
+                    let c = w.text.chars().count();
+                    sum += w.style.conf.unwrap_or(0.0) * c as f32;
+                    n += c;
+                }
+                n > 0 && sum >= 70.0 * n as f32
+            });
+            for t in &mut found {
+                t.from_image = true;
+            }
+            layout.tables.extend(found);
+        }
+    }
+    // Chemical structures on a scanned text page of a patent (PLAN 12, ADR-0163): found by
+    // their closed rings, marked in the text in place of the garbage OCR makes of bonds and
+    // atom labels. Not inside a table (a table of compounds keeps its cells), not on drawing
+    // sheets or office forms.
+    if plan.kind.patent() && layout.drawing.is_none() && page_form(&text).is_none() {
+        let inside = |s: &content::chem::Structure, t: &content::tables::Table| {
+            let (cx, cy) = ((s.bbox[0] + s.bbox[2]) / 2.0, (s.bbox[1] + s.bbox[3]) / 2.0);
+            cx >= t.bbox[0] && cx <= t.bbox[2] && cy >= t.bbox[1] && cy <= t.bbox[3]
+        };
+        layout.structures = content::chem::find(&image, &text)
+            .into_iter()
+            .filter(|s| !layout.tables.iter().any(|t| inside(s, t)))
+            .collect();
     }
     layout.evidence.dithered = dithered;
     // The form number, also printed sideways in a margin (`EPO FORM P0459` up the left edge
@@ -1467,6 +1552,54 @@ fn margin_label(t: &str) -> bool {
             .and_then(|r| r.strip_suffix(b))
             .is_some_and(|n| digits(n, 1..=5))
     })
+}
+
+/// A page that is mostly a halftone photograph: smoothed, at least a quarter of it mid-grey
+/// (a line drawing's strokes blur into a few per cent; PLAN 33).
+fn halftone(image: &image::GrayImage) -> bool {
+    let small = image::imageops::resize(
+        image,
+        (image.width() / 4).max(1),
+        (image.height() / 4).max(1),
+        image::imageops::FilterType::Triangle,
+    );
+    let mid = small
+        .pixels()
+        .filter(|p| (48..=208).contains(&p.0[0]))
+        .count();
+    4 * mid >= small.pixels().len()
+}
+
+/// A page's reference numerals alone (`10`, `110a`), each a line of its own: two digits
+/// or more, read with some confidence (a lone `3` or `4` is mostly a speck or a hatching),
+/// on lines of numerals only (not a header's date, `Apr. 11, 2000 Sheet 1 of 11`).
+fn numerals_only(text: &PageText) -> PageText {
+    let words: Vec<ocr::Word> = text
+        .paragraphs
+        .iter()
+        .flat_map(|p| &p.lines)
+        .filter(|l| {
+            l.words
+                .iter()
+                .all(|w| patent::drawings::is_numeral(&w.text))
+        })
+        .flat_map(|l| &l.words)
+        .filter(|w| {
+            patent::drawings::is_numeral(&w.text)
+                && w.text.chars().take_while(char::is_ascii_digit).count() >= 2
+                && w.style.conf.is_some_and(|c| c >= 60.0)
+        })
+        .cloned()
+        .collect();
+    PageText {
+        paragraphs: words
+            .into_iter()
+            .map(|w| ocr::Paragraph {
+                lines: vec![ocr::Line { words: vec![w] }],
+            })
+            .collect(),
+        ..text.clone()
+    }
 }
 
 /// Below this orientation confidence, Tesseract's OSD can't tell (a landscape drawing
