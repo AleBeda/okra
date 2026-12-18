@@ -1,0 +1,16 @@
+{"title": "Arrow-label (Yes/No) recall on the 15 reference charts",
+ "subtitle": "Share of the references' labelled arrows okra writes with the right label, heuristic by heuristic",
+ "start": {"label": "0.7.4 (before the flowchart plan)", "value": 8.7},
+ "steps": [
+  {"label": "#19–21 description repairs, sparse labels", "value": 24.6},
+  {"label": "#22 straight-line mask (Hough-style)", "value": 29.0},
+  {"label": "#27 arrowheads by template", "value": 30.4},
+  {"label": "#30 arrowheads learned per sheet", "value": 31.9},
+  {"label": "#32 lines ending short of a line join it", "value": 34.8},
+  {"label": "#33–34 containers, buses", "value": 36.2},
+  {"label": "#36 sideways charts read turned", "value": 37.7},
+  {"label": "#49–51 geometric diamonds, junctions", "value": 40.6},
+  {"label": "#53 a decision's second answer", "value": 53.6},
+  {"label": "#54 answer word at the arrow's corner", "value": 58.0},
+  {"label": "#55 the same answer twice resolved", "value": 59.4}],
+ "end": "now"}

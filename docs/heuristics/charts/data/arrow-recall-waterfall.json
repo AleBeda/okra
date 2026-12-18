@@ -1,0 +1,14 @@
+{"title": "Arrow recall on the 15 reference charts",
+ "subtitle": "Share of the references' arrows okra finds, heuristic by heuristic (2026-12-02 to 12-03); grey: a scoring fix, not okra",
+ "start": {"label": "0.7.4 (before the flowchart plan)", "value": 57.5},
+ "steps": [
+  {"label": "#22 straight-line mask (Hough-style)", "value": 61.5},
+  {"label": "#27 arrowheads by template", "value": 62.1},
+  {"label": "#32 lines ending short of a line join it", "value": 65.5},
+  {"label": "#33–34, #42 containers, buses, number step", "value": 66.1},
+  {"label": "#36 sideways charts read turned", "value": 69.5},
+  {"label": "scorer: glued words matched", "value": 71.8, "scorer": true},
+  {"label": "#45–46 rescue, nearest box", "value": 72.4},
+  {"label": "#49–51 geometric diamonds, junctions", "value": 75.3},
+  {"label": "#52 decisions looping back to themselves", "value": 76.4}],
+ "end": "now"}

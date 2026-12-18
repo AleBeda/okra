@@ -1,0 +1,9 @@
+{"title": "Table cells exactly right, EP 89908987's B1 (16 tables of compound names)",
+ "subtitle": "Share of the cells of the EPO's XML tables okra writes with the same text, heuristic by heuristic",
+ "start": {"label": "before the table work", "value": 7},
+ "steps": [
+  {"label": "#5 ruling lines from the image", "value": 43},
+  {"label": "#11 cells spanning columns", "value": 47},
+  {"label": "#23 a ruled row split at its entry numbers", "value": 73},
+  {"label": "#38 blocks the PDF draws late", "value": 82}],
+ "end": "0.16.0"}

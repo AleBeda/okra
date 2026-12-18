@@ -1,0 +1,11 @@
+{"title": "Table cells exactly right, eleven EPO B publications",
+ "subtitle": "Share of the 7,873 cells of the EPO's XML tables okra writes with the same text, heuristic by heuristic (2026-12-13 to 12-14)",
+ "start": {"label": "before #26 (2026-12-13)", "value": 60.7},
+ "steps": [
+  {"label": "#26–31 captioned unruled tables, values by names", "value": 76.3},
+  {"label": "#35–37 sideways and continued tables without rules", "value": 78.8},
+  {"label": "#38–46 blocks drawn late, hyphens in cells", "value": 87.0},
+  {"label": "#47 frames with column rules only", "value": 88.0},
+  {"label": "#48–51 units, even lines in frames, grids", "value": 88.6},
+  {"label": "#52 even lines in any ruled row", "value": 89.3}],
+ "end": "0.16.0"}

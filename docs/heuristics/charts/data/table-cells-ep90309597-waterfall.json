@@ -1,0 +1,8 @@
+{"title": "Table cells exactly right, EP 0 416 833 B1 (two tables of numbers)",
+ "subtitle": "Share of the cells of the EPO's XML tables okra writes with the same text, heuristic by heuristic",
+ "start": {"label": "before the table work", "value": 42},
+ "steps": [
+  {"label": "#5 ruling lines from the image", "value": 84},
+  {"label": "#12 HTML tables (cells spanning columns)", "value": 85},
+  {"label": "#31 EP margin line numbers make no drawing sheet", "value": 100}],
+ "end": "0.16.0"}
