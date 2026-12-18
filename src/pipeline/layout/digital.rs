@@ -401,8 +401,99 @@ pub fn page_text(glyphs: &[Glyph], width: u32, height: u32) -> PageText {
         confidence: None,
         width,
         height,
-        paragraphs: blocks(lines(&attach_accents(glyphs))),
+        paragraphs: blocks(hanging_numbers(
+            lines(&attach_accents(glyphs)),
+            width as f32,
+        )),
     }
+}
+
+/// A section number (`3`, `3.1`, `4.5.3`, `2.`).
+fn section_number(t: &str) -> bool {
+    let t = t.strip_suffix('.').unwrap_or(t);
+    let parts: Vec<&str> = t.split('.').collect();
+    parts.len() <= 4
+        && parts
+            .iter()
+            .all(|p| (1..=2).contains(&p.len()) && p.chars().all(|c| c.is_ascii_digit()))
+}
+
+/// Section numbers drawn apart from their text, joined to it. An EPO communication's
+/// born-digital PDF draws its column of section numbers after the text, so in drawing order they
+/// came last, a block of numbers at the page's end (PLAN 25); a scan's OCR orders lines by
+/// position and joins them anyway. A line that is a section number alone, in the page's left
+/// margin (no line ends before it), goes to the start of the nearest line beside it on its right
+/// (overlapping it vertically by half its height, at most a fifth of the page width away) if that
+/// line starts with a letter at a left edge of the text (where two more lines of three words or
+/// more start): the number hangs in the margin. Numbers elsewhere (a datasheet's bit positions, a
+/// rotated watermark's digits, a gutter's line numbers) stay as they were, and so do line numbers
+/// in a page's margin.
+fn hanging_numbers(mut lines: Vec<Line>, page_width: f32) -> Vec<Line> {
+    // Where lines of three words or more start, to 1 % of the width: a start shared by three of
+    // them is a left edge of the text.
+    let step = 0.01 * page_width;
+    let starts: Vec<f32> = lines
+        .iter()
+        .filter(|l| l.words.len() >= 3)
+        .map(|l| extent(l).0)
+        .collect();
+    let at_edge = |x: f32| starts.iter().filter(|&&s| (s - x).abs() <= step).count() >= 3;
+    // Line numbers (5, 10, 15 …): three or more multiples of 5 alone on their lines, their right
+    // edges aligned. EP B1 pages print them in the margin beside full-width tables.
+    let fives: Vec<f32> = lines
+        .iter()
+        .filter(|l| l.words.len() == 1)
+        .filter(|l| {
+            l.words[0]
+                .text
+                .parse::<u32>()
+                .is_ok_and(|v| v > 0 && v % 5 == 0)
+        })
+        .map(|l| extent(l).2)
+        .collect();
+    let line_number = |l: &Line| {
+        let x = extent(l).2;
+        l.words[0].text.parse::<u32>().is_ok_and(|v| v % 5 == 0)
+            && fives.iter().filter(|&&f| (f - x).abs() <= step).count() >= 3
+    };
+    let mut k = 0;
+    while k < lines.len() {
+        let single = lines[k].words.len() == 1
+            && section_number(&lines[k].words[0].text)
+            && !line_number(&lines[k]);
+        if !single {
+            k += 1;
+            continue;
+        }
+        let n = extent(&lines[k]);
+        let h = n.3 - n.1;
+        let beside = |j: usize| {
+            let e = extent(&lines[j]);
+            j != k && n.3.min(e.3) - n.1.max(e.1) >= 0.5 * h
+        };
+        // In the page's left margin, no line ending before it: a line number in the gutter has its
+        // column's text there, if not on its own row.
+        let first = !(0..lines.len()).any(|j| j != k && extent(&lines[j]).2 <= n.0);
+        let target = (0..lines.len())
+            .filter(|&j| first && beside(j))
+            .filter(|&j| {
+                let e = extent(&lines[j]);
+                e.0 > n.2 && e.0 - n.2 <= 0.2 * page_width && at_edge(e.0)
+            })
+            .min_by(|&a, &b| extent(&lines[a]).0.total_cmp(&extent(&lines[b]).0))
+            // A paragraph's text starts with a letter; a number beside a number is a table's.
+            .filter(|&j| lines[j].text().starts_with(char::is_alphabetic));
+        match target {
+            Some(j) => {
+                let number = lines.remove(k).words.remove(0);
+                let j = if j > k { j - 1 } else { j };
+                lines[j].words.insert(0, number);
+                // The lines after k moved up by one: look at k again.
+            }
+            None => k += 1,
+        }
+    }
+    lines
 }
 
 #[cfg(test)]
@@ -640,6 +731,77 @@ mod tests {
         let mut g = run("이동", 300.0, 100.0);
         g.extend(run("단말기", 360.0, 100.0)); // a space-wide gap, no space character
         assert_eq!(texts(&page_text(&g, 2480, 3508)), [vec!["이동 단말기"]]);
+    }
+
+    #[test]
+    fn section_numbers_drawn_last_join_their_lines() {
+        // An EPO communication: the text first, its section numbers drawn after it.
+        let mut g = run("Art. 54(1) and (2) EPC", 400.0, 1069.0);
+        g.extend(run("D3 discloses a display", 400.0, 1163.0));
+        g.extend(run("of claim 1 is new", 400.0, 1250.0));
+        g.extend(run("3", 200.0, 1069.0));
+        g.extend(run("3.1", 200.0, 1163.0));
+        let p = page_text(&g, 2480, 3508);
+        let all: Vec<String> = p
+            .paragraphs
+            .iter()
+            .flat_map(|b| &b.lines)
+            .map(Line::text)
+            .collect();
+        assert_eq!(
+            all,
+            [
+                "3 Art. 54(1) and (2) EPC",
+                "3.1 D3 discloses a display",
+                "of claim 1 is new"
+            ]
+        );
+        // A number with no text beside it stays as it is (a page number, a table cell).
+        let lone = page_text(&run("12", 1200.0, 3300.0), 2480, 3508);
+        assert_eq!(texts(&lone), [vec!["12"]]);
+        // Line numbers in the gutter (text before them, on their row or not), a number before a
+        // year.
+        let mut g = run("left column", 300.0, 500.0);
+        g.extend(run("right column", 1300.0, 500.0));
+        g.extend(run("5", 1240.0, 500.0));
+        for y in [700.0, 800.0, 900.0] {
+            g.extend(run("of the right column", 1300.0, y));
+        }
+        g.extend(run("10", 1220.0, 700.0));
+        g.extend(run("2010", 600.0, 900.0));
+        g.extend(run("0", 500.0, 900.0));
+        let p = page_text(&g, 2480, 3508);
+        let all: Vec<String> = p
+            .paragraphs
+            .iter()
+            .flat_map(|b| &b.lines)
+            .map(Line::text)
+            .collect();
+        assert!(
+            all.iter().any(|t| t == "0")
+                && !all
+                    .iter()
+                    .any(|t| t.starts_with("5 ") || t.starts_with("10 ")),
+            "{all:?}"
+        );
+        // Line numbers in the margin beside a full-width table whose rows start with a letter.
+        let mut g = Vec::new();
+        for (i, y) in [500.0, 750.0, 1000.0, 1250.0].into_iter().enumerate() {
+            g.extend(run("I row of the table", 400.0, y));
+            g.extend(run(&format!("{}", 5 * (i + 1)), 200.0, y));
+        }
+        let p = page_text(&g, 2480, 3508);
+        let all: Vec<String> = p
+            .paragraphs
+            .iter()
+            .flat_map(|b| &b.lines)
+            .map(Line::text)
+            .collect();
+        assert!(
+            all.iter().all(|t| t.starts_with('I') || t.len() <= 2),
+            "{all:?}"
+        );
+        assert!(!section_number("2024") && !section_number("1.2.3.4.5") && section_number("2."));
     }
 
     #[test]
