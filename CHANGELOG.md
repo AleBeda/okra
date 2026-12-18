@@ -2,7 +2,7 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.16.0] — 2026-12-18
 ### Added
 - The claim tree marks independent claims of another category that refer to an earlier claim (an apparatus or module to carry out the method of claim 1, a medium storing the program of claim 9, the use of the product of claim 7): `1 ⇠ 8` in the `[[claim tree]]` line, the rounded box of an independent claim and a dotted arrow in the Mermaid chart, instead of a dependency.
 - Turn sheets (settings key `u`, `--turn-sheets`, `turn_sheets` in the settings file; off by default): landscape drawing sheets of born-digital PDFs are turned upright too, as scanned ones always are. Only the page's rotation changes; the original is kept as for scans. Digitally signed PDFs are left alone, and the log says so.

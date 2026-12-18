@@ -91,18 +91,18 @@ changes move them).
 |---|---|---|
 | 1 | 15ffc6f | `src/pipeline/lang.rs:109` (offices), `src/pipeline/lang.rs:408` (`decide`) |
 | 2 | 15ffc6f | `src/pipeline/lang.rs:221` |
-| 3 | 15ffc6f | `src/pipeline/mod.rs:2083` (`detect_language`), `src/pipeline/lang.rs:99` |
-| 4 | 15ffc6f | `src/pipeline/mod.rs:2083` |
+| 3 | 15ffc6f | `src/pipeline/mod.rs:2234` (`detect_language`), `src/pipeline/lang.rs:99` |
+| 4 | 15ffc6f | `src/pipeline/mod.rs:2234` |
 | 5 | 15ffc6f | `src/pipeline/lang.rs:283` |
 | 6 | 15ffc6f | `src/pipeline/lang.rs:408` |
-| 7 | 15ffc6f | `src/pipeline/lang.rs:489`, `src/pipeline/mod.rs:410` |
+| 7 | 15ffc6f | `src/pipeline/lang.rs:489`, `src/pipeline/mod.rs:441` |
 | 8 | 72a5e02 | `src/pipeline/lang.rs:105` |
-| 9 | 0271be1 | `src/pipeline/mod.rs:2130` |
-| 10 | e908f7c | `src/pipeline/mod.rs:2110` |
+| 9 | 0271be1 | `src/pipeline/mod.rs:2281` |
+| 10 | e908f7c | `src/pipeline/mod.rs:2261` |
 | 11 | e908f7c | `src/pipeline/lang.rs:388` |
-| 12 | 3de15fc | `src/pipeline/mod.rs:410` |
-| 13 | 100fca9 | `src/pipeline/lang.rs:303`, `src/pipeline/mod.rs:614` |
+| 12 | 3de15fc | `src/pipeline/mod.rs:441` |
+| 13 | 100fca9 | `src/pipeline/lang.rs:303`, `src/pipeline/mod.rs:694` |
 | 14 | 594fc9a | `src/pipeline/lang.rs:109` |
-| 15 | 594fc9a | `src/pipeline/mod.rs:2150` |
+| 15 | 594fc9a | `src/pipeline/mod.rs:2301` |
 | 16 | 55c69ed | `src/pipeline/lang.rs:144`, `src/pipeline/lang.rs:171`, `src/pipeline/kind.rs:251` |
-| 18 | 55c69ed | `src/pipeline/lang.rs:469`, `src/pipeline/mod.rs:434` |
+| 18 | 55c69ed | `src/pipeline/lang.rs:469`, `src/pipeline/mod.rs:465` |

@@ -46,13 +46,13 @@ date. Languages are as okra detected them per document.
 
 ### Regression (`scripts/regress.sh`, before every commit)
 
-260 documents, 9,648 pages: 6,576 pages scanned (OCR'd), 3,072 born-digital (text taken from the PDF). 187 documents entirely scanned, 21 entirely born-digital, 52 mixed.
+374 documents, 10,798 pages: 7,726 pages scanned (OCR'd), 3,072 born-digital (text taken from the PDF). 301 documents entirely scanned, 21 entirely born-digital, 52 mixed.
 
 | Office | Documents | Pages |
 |---|---|---|
-| EP | 128 | 3,630 |
+| EP | 241 | 4,771 |
 | Non-patent literature | 27 | 1,601 |
-| US | 24 | 792 |
+| US | 25 | 801 |
 | WO | 12 | 1,247 |
 | other (AT, AU, CA, CH, IN) | 11 | 444 |
 | KR | 11 | 292 |
@@ -63,34 +63,34 @@ date. Languages are as okra detected them per document.
 | TW | 6 | 314 |
 | GB | 2 | 47 |
 | HK | 2 | 78 |
-| **Total** | **260** | **9,648** |
+| **Total** | **374** | **10,798** |
 
 | Kind | Documents | Pages |
 |---|---|---|
-| patent publication | 137 | 5,993 |
-| register document | 96 | 2,054 |
+| register document | 209 | 3,195 |
+| patent publication | 138 | 6,002 |
 | non-patent literature | 27 | 1,601 |
-| **Total** | **260** | **9,648** |
+| **Total** | **374** | **10,798** |
 
 | Language (as okra detected it) | Documents | Pages |
 |---|---|---|
-| English | 172 | 6,816 |
-| German | 23 | 561 |
+| English | 278 | 7,793 |
+| German | 24 | 565 |
 | Chinese | 23 | 858 |
-| French | 17 | 347 |
-| Korean | 14 | 554 |
+| French | 20 | 355 |
+| Korean | 18 | 715 |
 | Japanese | 11 | 512 |
-| **Total** | **260** | **9,648** |
+| **Total** | **374** | **10,798** |
 
 | Era (year published; a register document's date) | Documents | Pages |
 |---|---|---|
 | before 1980 | 8 | 219 |
 | 1980–1999 | 24 | 1,376 |
 | 2000–2010 | 21 | 978 |
-| 2011 and later | 172 | 5,318 |
+| 2011 and later | 286 | 6,468 |
 | unknown | 8 | 156 |
 | – | 27 | 1,601 |
-| **Total** | **260** | **9,648** |
+| **Total** | **374** | **10,798** |
 
 ### Extended regression (`scripts/regress_ext.sh`, for key decisions)
 
@@ -135,4 +135,4 @@ date. Languages are as okra detected them per document.
 | unknown | 19 | 506 |
 | **Total** | **1443** | **15,071** |
 
-Figures of 14 December 2026.
+Figures of 17 December 2026.

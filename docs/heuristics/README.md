@@ -14,7 +14,7 @@ of document, and for whoever changes these rules next.
 | [Document and page kinds](KIND_HEURISTICS.md) | Which documents and pages get okra's patent rules (claims, paragraph-number repairs, drawing sheets, the numbering check), and which are office forms, letters or literature | Described in words: no single measure |
 | [Languages](LANGUAGE_HEURISTICS.md) | Which OCR model reads each document, page and paragraph | Not measured yet: a reference of page languages is the next step |
 | [Damaged scans](SCAN_HEURISTICS.md) | Telling a badly read scan from a good one, and reading it again (`--preset accurate`) | Word accuracy on damaged scans: see [PERFORMANCE](../PERFORMANCE.md#damaged-scans-with---preset-accurate) |
-| [Paragraph and claim numbers](NUMBERING_HEURISTICS.md) | Paragraph numbers, claim numbers and numbered embodiments; the numbering check | All 651 claims of 25 documents counted by hand found |
+| [Paragraph and claim numbers](NUMBERING_HEURISTICS.md) | Paragraph numbers, claim numbers and numbered embodiments; the numbering check | All 664 claims of 26 documents counted by hand found |
 | [Tables](TABLE_HEURISTICS.md) | Finding tables, ruled or not, and reading them into rows and cells | 89.3 % of 7,873 cells right, against the EPO's XML of eleven patents |
 | [Chemistry](CHEMISTRY_HEURISTICS.md) | Chemical names, formulas and the labels of Markush structures (`R¹`, `Q²`) | About 365 labels repaired in three documents; those checked on the page images all right |
 | [Flowcharts and block diagrams](FLOWCHART_HEURISTICS.md) | Reading charts on drawing sheets as Mermaid diagrams | On 22 reference charts: boxes 93.2 % precision, 92.5 % recall; lines 97.1 %, 86.5 % |

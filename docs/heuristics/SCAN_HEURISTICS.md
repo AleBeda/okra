@@ -37,6 +37,12 @@ ADR-0145) and PROGRESS. Keep it up to date: add a row for every heuristic tried,
 | 14 | **Garbage text pages tried turned 90° and 270°**, a turn kept when it reads clearly more plausible text | WO 79/00318: 16 → 32 sideways pages turned, 76 → 80 drawing sheets; US 8 676 707 sheet 19 turned right | Kept |
 | 15 | **Running line numbers removed** in both readings: eight lines or more opening with a zero-padded number of four or five digits that runs up by one to three from line to line lose it, lines left empty go; no share of the page's lines required (Tesseract reads the number column as a block of one-word lines) | WO 93/13365 A1 (owner's review): running numbers 98 → 1 (`fast`) and 0 (`accurate`), bogus paragraph numbers 19 → 0; of the owner's decided spots 36 no longer differ; no change over the regression | Kept |
 | 16 | **No second reading on a page with an office form number** | A WO pamphlet's search report annex (`PCT/ISA/210`), whose table PaddleOCR garbled, kept as Tesseract read it | Kept |
+| 17 | **A landscape page laid out on a landscape sheet** (a page shown turned, `/Rotate 90`, gets a sheet turned with it: 792 × 612 pt for Letter) instead of shrunk onto a portrait one | Owner's turned sheets (Windows): at full size again. OCR reads such sheets at full size too: CA 3 199 061 A1 gains figures; AU 1996/55572 B2's faint tables partly better, partly worse; CA 3 113 686 A1's halftone photograph loses its three labels (PLAN 33) | Kept |
+| 18 | **A page carrying annotations not deskewed**: not straightened, cropped or laid out again, so highlights and stamps keep their places | Owner's Acrobat file: page 1 identical with its highlights and stamp (before: 0.6 inch higher, A4 laid out on Letter) | Kept |
+| 19 | **A front page's columns split at the gutter**: on a patent's first page, a gap at 40–60 % of the width (three line heights wide) beside at least two lines of prose (four words or more, most lowercase) splits Tesseract's lines in two | Ten front pages read field by field, then the abstract (`(21) Appl. No.: 14/582,404 if audio is to be played …` before); no word lost. A first version without the prose test cut a grant's two columns of references cited and a figure's labels | Kept |
+| 20 | #14 **in the direction OSD gives when it is sure**: only that turn tried; and a turn that reads a new figure label wins if it reads more words or more plausible text | Text upside down passes for words (`AHOW3W 3JNvHA`): EP 1 725 046 B1 sheets 2 and 47 turned the wrong way or not at all, EP 4 112 079 A1's two charts turned upside down; now right or left alone. Corpus: figure labels 35 → 43 (US 4 041 467), 49 → 57 (WO 96/05309 A2), 41 → 44 (US 2024/0313554 A1) | Kept |
+| 21 | **A turned sheet keeps the sheet label read upright** (printed upright in the header, it is read sideways in the turned image) | `3/8` no longer read `2/308` (a clean copy for grant, sheet 3) | Kept |
+| 22 | **Born-digital drawing sheets turned** (`--turn-sheets`, off by default): a page drawn as its own text by its characters' angles (sideways at least 10 and twice the upright ones), a drawing image under the office's header by #20's test; only `/Rotate` written; signed PDFs left alone | EP 1 725 046 B1: 9 sheets turned, all upright; 2 sideways sheets with figure labels not found | Kept |
 
 ## Where it stands
 
@@ -63,8 +69,14 @@ changes move them).
 | 4 | e3f067c | `src/pipeline/ocr/reread.rs:104`, `src/pipeline/ocr/reread.rs:213` |
 | 6 | e3f067c | `src/pipeline/ocr/reread.rs:37` |
 | 8 | e3f067c | `src/pipeline/ocr/reread.rs:22` |
-| 10 | c1d3500 | `src/pipeline/layout/order.rs:49` |
-| 11 | e3f067c | `src/pipeline/mod.rs:458` |
-| 14 | 77c7f5f | `src/pipeline/mod.rs:550` |
+| 10 | c1d3500 | `src/pipeline/layout/order.rs:172` |
+| 11 | e3f067c | `src/pipeline/mod.rs:489` |
+| 14 | 77c7f5f | `src/pipeline/mod.rs:587` |
 | 15 | f7f7f5e | `src/pipeline/repair/fixups.rs:13` |
-| 16 | f7f7f5e | `src/pipeline/mod.rs:450` |
+| 16 | f7f7f5e | `src/pipeline/mod.rs:481` |
+| 17 | 990a9f6 | `src/pipeline/imaging/deskew.rs:21` |
+| 18 | 990a9f6 | `src/pipeline/mod.rs:423` |
+| 19 | 990a9f6 | `src/pipeline/layout/order.rs:43` |
+| 20 | e8b04be | `src/pipeline/mod.rs:605`, `src/pipeline/mod.rs:672` |
+| 21 | e8b04be | `src/pipeline/mod.rs:675`, `src/pipeline/mod.rs:779` |
+| 22 | e8b04be | `src/pipeline/layout/digital.rs:297`, `src/pipeline/mod.rs:275`, `src/pipeline/mod.rs:1377`, `src/pipeline/imaging/pdfwrite.rs:102` |

@@ -117,7 +117,7 @@ the figures above.
 
 ## Where it stands
 
-On the 22 references (flowcharts and block diagrams; 2026-12-14, release 0.15.0, `scripts/flowchart_score.py`; the same as at 0.14.0):
+On the 22 references (flowcharts and block diagrams; 2026-12-17, release 0.16.0, `scripts/flowchart_score.py`; the same as at 0.14.0 and 0.15.0):
 
 | Element | Precision | Recall |
 |---|---|---|
@@ -126,7 +126,7 @@ On the 22 references (flowcharts and block diagrams; 2026-12-14, release 0.15.0,
 | Direction | 100 % | 100 % |
 | Labels | 95.9 % | 74.6 % |
 
-The corpus regression writes 732 Mermaid charts in 183 files (260 files; at 0.14.0, 623 in 127 of 195).
+The corpus regression writes 800 Mermaid charts in 207 files (374 files; at 0.15.0, 732 in 183 of 260; at 0.14.0, 623 in 127 of 195).
 
 ## Contributions in pictures
 
@@ -179,9 +179,9 @@ appendix; later changes move them).
 | 9 | c60ff1b | `src/pipeline/content/flowchart.rs:522` |
 | 10 | 513b183 | `src/pipeline/content/vflow.rs:208` |
 | 11 | 968cc08 | `src/pipeline/content/flowchart.rs:699` |
-| 13 | bae7e64 | `src/pipeline/mod.rs:1606` |
+| 13 | bae7e64 | `src/pipeline/mod.rs:1716` |
 | 14 | 9162044 | `src/pipeline/content/flowchart.rs:618` |
-| 15 | 513b183 | `src/pipeline/mod.rs:530` |
+| 15 | 513b183 | `src/pipeline/mod.rs:565` |
 | 16 | bd3c11e | `src/pipeline/content/flowchart.rs:236` |
 | 17 | bd3c11e | `src/pipeline/content/flowchart.rs:644` |
 | 18 | 8c634a4 | `src/pipeline/repair/vocabulary.rs:375` |
@@ -199,7 +199,7 @@ appendix; later changes move them).
 | 32 | 691cd00 | `src/pipeline/content/flowchart.rs:1099` |
 | 33 | 691cd00 | `src/pipeline/content/flowchart.rs:558` |
 | 34 | 691cd00 | `src/pipeline/content/flowchart.rs:35` |
-| 36 | 610d00a | `src/pipeline/mod.rs:1554` |
+| 36 | 610d00a | `src/pipeline/mod.rs:1664` |
 | 38 | 610d00a | `src/pipeline/content/arrowheads.rs:573` |
 | 42 | 691cd00 | `src/pipeline/content/flowchart.rs:659` |
 | 43 | 691cd00 | `src/pipeline/content/flowchart.rs:946` |
@@ -214,13 +214,13 @@ appendix; later changes move them).
 | 54 | 9e6b112 | `src/pipeline/content/flowchart.rs:1493` |
 | 55 | 9e6b112 | `src/pipeline/content/flowchart.rs:1603` |
 | 56 | 3de15fc | `src/pipeline/imaging/raster.rs:343` |
-| 57 | 3de15fc | `src/pipeline/mod.rs:652` |
+| 57 | 3de15fc | `src/pipeline/mod.rs:733` |
 | 58 | 3de15fc | `src/pipeline/patent/drawings.rs:470` |
-| 59 | 3de15fc | `src/pipeline/mod.rs:407` |
-| 60 | 3de15fc | `src/pipeline/mod.rs:1364` |
-| 61 | fb819de | `src/pipeline/txt.rs:423` |
+| 59 | 3de15fc | `src/pipeline/mod.rs:438` |
+| 60 | 3de15fc | `src/pipeline/mod.rs:1474` |
+| 61 | fb819de | `src/pipeline/txt.rs:424` |
 | 62 | fb819de | `src/pipeline/content/flowchart.rs:380` |
 | 63 | fb819de | `src/pipeline/content/flowchart.rs:1881` |
-| 64 | fb819de | `src/pipeline/mod.rs:1389` |
+| 64 | fb819de | `src/pipeline/mod.rs:1499` |
 | 65 | fb819de | `src/pipeline/content/flowchart.rs:603` |
 | 66 | fb819de | `src/pipeline/content/flowchart.rs:1379` |
