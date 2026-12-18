@@ -2,6 +2,13 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+### Added
+- Chinese quoted in an English (or other Latin-script) scanned document is read as Chinese: words Tesseract could only read as garbage are read again by the Chinese-capable line recogniser, and its reading is kept when it is mostly Chinese and sure. EPO search opinions quoting Chinese documents and the search terms in translated international search reports come out in Chinese characters.
+
+### Fixed
+- Born-digital EPO communications keep their section numbers (`3`, `3.1` …), each at the start of its paragraph: the PDF draws them after the text, and okra took them for page furniture and dropped them.
+
 ## [0.16.0] — 2026-12-18
 ### Added
 - The claim tree marks independent claims of another category that refer to an earlier claim (an apparatus or module to carry out the method of claim 1, a medium storing the program of claim 9, the use of the product of claim 7): `1 ⇠ 8` in the `[[claim tree]]` line, the rounded box of an independent claim and a dotted arrow in the Mermaid chart, instead of a dependency.
