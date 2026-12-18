@@ -125,8 +125,8 @@ impl LineReader {
         Ok(Self { rec })
     }
 
-    /// The text of each line image.
-    pub fn read(&self, lines: &[GrayImage]) -> Result<Vec<String>> {
+    /// The text of each line image, with the recogniser's confidence (0–1).
+    pub fn read(&self, lines: &[GrayImage]) -> Result<Vec<(String, f32)>> {
         if lines.is_empty() {
             return Ok(Vec::new());
         }
@@ -134,7 +134,8 @@ impl LineReader {
             .iter()
             .map(|l| image::DynamicImage::ImageLuma8(l.clone()).to_rgb8())
             .collect();
-        Ok(self.rec.predict(rgb)?.texts)
+        let read = self.rec.predict(rgb)?;
+        Ok(read.texts.into_iter().zip(read.scores).collect())
     }
 }
 

@@ -72,7 +72,7 @@ impl PaddlePool {
     }
 
     /// Line images read by a line reader (taken from the pool like an engine).
-    fn read_lines(&self, lines: &[GrayImage], accurate: bool) -> Result<Vec<String>> {
+    fn read_lines(&self, lines: &[GrayImage], accurate: bool) -> Result<Vec<(String, f32)>> {
         let lock = || self.readers.lock().unwrap_or_else(|e| e.into_inner());
         let reader = {
             let mut r = lock();
@@ -215,10 +215,23 @@ impl Engines {
     /// Line images of a Latin page read by PaddleOCR (PP-OCRv5 Latin), recognition only, in
     /// one batch: the non-prose spots (ADR-0105, `repair::spots`).
     pub fn read_lines(&mut self, lines: &[GrayImage], accurate: bool) -> Result<Vec<String>> {
+        Ok(self
+            .read_lines_scored(lines, accurate)?
+            .into_iter()
+            .map(|(t, _)| t)
+            .collect())
+    }
+
+    /// `read_lines` with the recogniser's confidence of each line (0–1).
+    pub fn read_lines_scored(
+        &mut self,
+        lines: &[GrayImage],
+        accurate: bool,
+    ) -> Result<Vec<(String, f32)>> {
         let start = std::time::Instant::now();
-        let texts = self.paddle.read_lines(lines, accurate);
+        let read = self.paddle.read_lines(lines, accurate);
         self.ocr_time += start.elapsed();
-        texts
+        read
     }
 
     /// The page read again in sparse-text mode, for Latin scripts (Tesseract; PaddleOCR

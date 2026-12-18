@@ -693,6 +693,12 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
     if !plan.forced && pre.evidence.text_page && pre.drawing.is_none() {
         foreign_paragraphs(engines, lang, &image, &mut text)?;
     }
+    // Chinese, Japanese or Korean quoted in a Latin text, which Tesseract reads as garbage:
+    // read again by PaddleOCR's PP-OCRv6 recogniser (PLAN 26). Before the spots, which would
+    // take the garbage for symbols.
+    if lang.is_latin() && pre.evidence.text_page && pre.drawing.is_none() {
+        cjk_quotes(engines, &image, &mut text);
+    }
     // Non-prose lines (Greek letters, formulas, symbol names) read again with PaddleOCR and
     // merged word by word (ADR-0105). Text pages of Latin languages only.
     if lang.is_latin()
@@ -881,6 +887,103 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         })
     });
     Ok(Page::Ocr(layout, lang, overlay, normalized))
+}
+
+/// Runs of words that may be CJK read by Tesseract's Latin model (`repair::cjk_quotes`), each
+/// read again from its strip of the page by PaddleOCR's PP-OCRv6 recogniser in one batch; a
+/// reading that is mostly CJK and sure replaces the run. Returns the runs replaced; without
+/// PaddleOCR's models the page stays as it is.
+fn cjk_quotes(engines: &mut Engines, image: &image::GrayImage, text: &mut PageText) -> usize {
+    use repair::cjk_quotes;
+    let mut at: Vec<(usize, usize, usize, usize)> = Vec::new();
+    let mut crops: Vec<image::GrayImage> = Vec::new();
+    for (pi, p) in text.paragraphs.iter().enumerate() {
+        // The line before ended in a run: a quote may run on.
+        let mut continued = false;
+        for (li, line) in p.lines.iter().enumerate() {
+            let words: Vec<(&str, Option<f32>)> = line
+                .words
+                .iter()
+                .map(|w| (w.text.as_str(), w.style.conf))
+                .collect();
+            let found = cjk_quotes::runs(&words, continued);
+            continued = found.last().is_some_and(|&(_, b)| b == words.len());
+            for (a, b) in found {
+                let (x0, y0, x1, y1) = line.words[a..b]
+                    .iter()
+                    .fold((f32::MAX, f32::MAX, 0f32, 0f32), |r, w| {
+                        (r.0.min(w.x0), r.1.min(w.y0), r.2.max(w.x1), r.3.max(w.y1))
+                    });
+                let pad = ((y1 - y0) * 0.3).max(4.0);
+                let x = (x0 - pad).max(0.0) as u32;
+                let y = (y0 - pad).max(0.0) as u32;
+                let w = ((x1 + pad) as u32).min(image.width()).saturating_sub(x);
+                let h = ((y1 + pad) as u32).min(image.height()).saturating_sub(y);
+                if w < 10 || h < 6 {
+                    continue;
+                }
+                at.push((pi, li, a, b));
+                crops.push(image::imageops::crop_imm(image, x, y, w, h).to_image());
+            }
+        }
+    }
+    if crops.is_empty() {
+        return 0;
+    }
+    let Ok(read) = engines.read_lines_scored(&crops, true) else {
+        return 0;
+    };
+    let debug = std::env::var_os("OKRA_DEBUG_CJK").is_some();
+    let mut changed = 0;
+    // From the end of each line, so that earlier runs keep their word indices.
+    let mut runs: Vec<_> = at.into_iter().zip(read).collect();
+    runs.sort_by_key(|((pi, li, a, _), _)| std::cmp::Reverse((*pi, *li, *a)));
+    for ((pi, li, a, b), (reading, score)) in runs {
+        let line = &mut text.paragraphs[pi].lines[li];
+        let ok = cjk_quotes::accept(&reading, score);
+        if debug {
+            let old: Vec<&str> = line.words[a..b].iter().map(|w| w.text.as_str()).collect();
+            eprintln!(
+                "cjk {} {score:.2}: {} | {reading}",
+                if ok { "yes" } else { "no " },
+                old.join(" ")
+            );
+        }
+        if !ok {
+            continue;
+        }
+        let (x0, y0, x1, y1) = line.words[a..b]
+            .iter()
+            .fold((f32::MAX, f32::MAX, 0f32, 0f32), |r, w| {
+                (r.0.min(w.x0), r.1.min(w.y0), r.2.max(w.x1), r.3.max(w.y1))
+            });
+        let style = ocr::Style {
+            conf: None,
+            ..line.words[a].style
+        };
+        let parts: Vec<&str> = reading.split_whitespace().collect();
+        let total: usize = parts.iter().map(|t| t.chars().count() + 1).sum();
+        let mut x = x0;
+        let new: Vec<ocr::Word> = parts
+            .iter()
+            .map(|t| {
+                let share = (x1 - x0) * (t.chars().count() + 1) as f32 / total as f32;
+                let word = ocr::Word {
+                    text: (*t).to_string(),
+                    x0: x,
+                    y0,
+                    x1: x + share,
+                    y1,
+                    style,
+                };
+                x += share;
+                word
+            })
+            .collect();
+        line.words.splice(a..b, new);
+        changed += 1;
+    }
+    changed
 }
 
 /// The non-prose lines of a page (`repair::spots::spot_line`) read again by PaddleOCR and
