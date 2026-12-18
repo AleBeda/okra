@@ -4,6 +4,8 @@
 /tests/corpus/
 /tests/derived/
 /tests/models/
+# Third-party models and their Python environments, for trials and export (PLAN 12)
+/third-party-models/
 # Local Claude Code state and private notes
 /.claude/
 /other/
