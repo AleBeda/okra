@@ -1,7 +1,7 @@
 # Progress
 
 **Current phase:** 9 — Hardening and non-patent literature (0.7.0 released 2026-11-30). Public since 2026-11-29 (github.com/AleBeda/okra); 0.5.0 released.
-**Next step:** (2026-12-19, evening) Advanced settings group committed (ADR-0171). **Owner's review (local):** MANUAL (groups table, the three options' passages, appendix), `docs/manual/settings.svg`, CHANGELOG, `packaging/README.txt`. Then: the USPTO weekly archives (owner downloads; grant dates 2024-10-15, 2024-10-29, 2025-05-20) → MolScribe's SMILES against the published MOL files; stereo from the bond predictor; at the next release attach `okra-chem-models-<version>.zip` (`scripts/molscribe/package.sh`). Later: recall (Haworth rings, per-structure misses), Markush as CXSMILES, InChIKey; GB 2 276 675 A's junk flowchart.
+**Next step:** (2026-12-19, evening) Advanced settings group and its pages pushed (ADR-0171; owner reviewed). Next: the USPTO weekly archives (owner downloads; grant dates 2024-10-15, 2024-10-29, 2025-05-20) → MolScribe's SMILES against the published MOL files; stereo from the bond predictor; at the next release attach `okra-chem-models-<version>.zip` (`scripts/molscribe/package.sh`). Later: recall (Haworth rings, per-structure misses), Markush as CXSMILES, InChIKey; GB 2 276 675 A's junk flowchart.
 
 ## Phase checklist
 The status of every PLAN item (done, partly done, open) is in the table at the top of PLAN's Phases (since 2026-12-16; it replaced the checklist kept here).
