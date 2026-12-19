@@ -83,6 +83,7 @@ date: add a row for every heuristic tried, kept or not.
 | 50 | **The decoder with a cache** (owner): a context model (the memory's keys and values per layer, once per structure) and a step model (one token, with the keys and values of the tokens before it) | The same tokens as the whole-prefix decoder on 32 images in float32, and in 8-bit on all 25 structure crops; 0.18 s a structure on average (before 0.25–0.9 s); about 3 MB more memory | Kept (ADR-0170) |
 | 51 | **Tokens tidied to plain SMILES without RDKit**: stereo marks and bond directions dropped (MolScribe replaces them from its bond predictor); punctuation OCR'd into an atom label dropped (`[OH,]`, `[Br;]`); MolScribe's abbreviations expanded from its table, the group written from its attaching atom (`[OMe]` → `O(C)`); R groups as numbered attachment points (`[R2]` → `[2*]`), other variables as `*` | Four samples: bracket tokens left only real atoms (before: `[OMe]`, `[X]`, `[NH2.]`, `[(X1)n1]`, `[N(Pri)2]` …); all 94 SMILES parsed by RDKit | Kept (ADR-0170) |
 | 52 | A reading that is no well-formed SMILES (brackets, parentheses, ring closures; the length limit) leaves the marker alone | None of the four samples' 94 readings dropped | Kept |
+| 53 | **A large component joins the box within 4 px** (was 2): on a deskewed page a bond stops up to 3 px short of an atom label the box took in (`O`, `NH`) | US 12 128 039 p. 16's malate salt whole (its quinoline was left out); four of WO 2005/011681 A1's molecules whole instead of two halves; EP 2 423 290 A1's formula (I) found; US 12 128 039: 24 of 27 readings exactly the published structure (was 21 of 25), the other grants unchanged | Kept |
 
 ## Where Markush text stands
 
@@ -112,6 +113,27 @@ structures is marked (2026-12-18).
 
 Per structure, recall is lower than per page: a page with three structures may have one
 marked (US 12 304 903 B2 p. 4).
+
+## How well structures are read as SMILES
+
+Against the structure files the USPTO publishes with each grant (MOL and CDX, with an image
+of each drawing; `scripts/smiles_eval.py`, 2026-12-20). Stereochemistry is ignored and a
+variable group (R, X, LG) counts as `*`; a reading is right when its largest molecule is
+exactly the published one.
+
+| Grant | okra's SMILES | Exactly a published structure | Right on the drawing | One-molecule drawings read |
+|---|---|---|---|---|
+| US 12 116 349 | 18 | 18 | 18 | 15 of 18 |
+| US 12 128 039 | 27 | 24 | 27 | 11 of 11 |
+| US 12 304 903 B2 | 25 | 24 | 25 | 32 of 40 |
+
+The published files are a weak ground truth. A label ChemDraw could not interpret
+(`HN` stacked, `F.`, `X²`, `R₅`, `CF₃,`) is stored on a carbon, and `H₃CO` sometimes as
+hydroxymethyl: 21 of US 12 128 039's 34 files carry such labels. Every disagreement was
+checked against the drawing; the four left after the fix of row #53 were the files' errors.
+The drawings okra does not read: a small sulfamide reagent (three times), a cinchona
+catalyst drawn in perspective (four times), and molecules without a ring, which the finder
+does not look for (four times).
 
 ## Runtime
 
@@ -207,3 +229,4 @@ appendix; later changes move them).
 | 46 | 6c3a2cc | `src/pipeline/content/chem.rs:731`, `:793`; `src/pipeline/txt.rs` |
 | 49 | 6c3a2cc | `examples/molscribe_probe.rs` |
 | 50–52 | 1263cdc | `src/pipeline/content/smiles.rs` (`Reader::read`, `tidy`, `well_formed`); `scripts/molscribe/export.py` |
+| 53 | b55de8b | `src/pipeline/content/chem.rs` (`grow`); `scripts/smiles_eval.py` |
