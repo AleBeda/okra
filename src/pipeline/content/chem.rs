@@ -693,6 +693,10 @@ fn components(ink: &[Vec<bool>]) -> Vec<[u32; 4]> {
 /// A candidate's box grown over the ink connected to it: components touching the box (a
 /// bond to a substituent, a chain) unless much larger than it (a frame, a table's rules),
 /// and atom labels and small marks within a bond's length, twice (labels on substituents).
+/// "Touching" is within 4 pixels (0.7 mm): a bond stops short of an atom label taken in
+/// (`O`, `NH`) by up to 3 on a deskewed page, and with 2 the rest of the molecule beyond the
+/// label was left out (US 12 128 039 p. 16's malate salt read without its quinoline; four
+/// molecules of WO 2005/011681 A1 found as two halves each).
 fn grow(b: [u32; 4], comps: &[[u32; 4]]) -> [u32; 4] {
     const NEAR: u32 = 14;
     let mut b = b;
@@ -707,7 +711,7 @@ fn grow(b: [u32; 4], comps: &[[u32; 4]]) -> [u32; 4] {
             if cw.min(ch) <= 8 && cw.max(ch) >= 45 {
                 continue;
             }
-            let near = if small { NEAR } else { 2 };
+            let near = if small { NEAR } else { 4 };
             let touches = c[0] <= b[2] + near
                 && b[0] <= c[2] + near
                 && c[1] <= b[3] + near
@@ -830,6 +834,19 @@ mod tests {
                 })
                 .collect(),
         }
+    }
+
+    #[test]
+    fn grown_over_a_label_to_the_rest_of_the_molecule() {
+        // A ring system, an `O` label 6 pixels below it, and a second ring system whose bond
+        // stops 3 pixels short of the label: one box over all three.
+        let rings = [100, 100, 200, 160];
+        let o = [140, 166, 150, 176];
+        let rest = [60, 179, 180, 260];
+        assert_eq!(grow(rings, &[rings, o, rest]), [60, 100, 200, 260]);
+        // A second structure 10 pixels away stays apart.
+        let other = [210, 100, 300, 160];
+        assert_eq!(grow(rings, &[rings, other]), rings);
     }
 
     #[test]
