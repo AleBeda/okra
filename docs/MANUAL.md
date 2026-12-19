@@ -170,6 +170,8 @@ In the settings, `n` chooses the Markdown file's name: `X.md`, `X.md.txt` or `X_
 
 **One file for many** (`okra stitch`, command line only): several text or Markdown files in one collection file, for tools that accept few uploads; see [The command line](#the-command-line).
 
+**Chemical structures.** On scanned pages of patents, a chemical structure drawn in the text is marked where it stands, `[[chemical structure (I)]]`, with the label printed beside it (or named by the sentence before it), in place of the letters OCR makes of its bonds and atom labels. With `--smiles` (or `smiles` in the [settings file](#appendix-the-settings-file); not in the settings screen), okra also reads each structure and writes it as [SMILES](https://en.wikipedia.org/wiki/Simplified_Molecular_Input_Line_Entry_System) after the marker: `[[chemical structure (I)]] CC(=O)Oc1ccccc1C(=O)O`. This needs the **chemistry model add-on**: download `okra-chem-models-<version>.zip` from the [releases page](https://github.com/AleBeda/okra/releases) and unzip it into the `models` folder next to okra (it creates `models/molscribe/`, 136 MB). It is a machine reading of a drawing (by [MolScribe](https://github.com/thomas0809/MolScribe)), without stereochemistry, and a variable group (R, X, Ar) comes out as `*`: check important structures against the PDF. Each structure takes about 0.2 s, and the model, once loaded, takes about 0.7 GB of memory; a document without structures never loads it. If the add-on is not where it belongs, `okra process` and `okra watch` with `--smiles` stop before reading any file and say what to download, which folder must hold its files, and where they found a misplaced copy (in the okra folder, one folder too deep, or the archive still zipped in your downloads); the terminal UI shows the same as a red warning in its log and goes on, marking the structures without SMILES.
+
 **Marked-up documents.** Amended claims or descriptions with annotations (the EP Register's `…-HWA-` documents, or any file that says it is marked up) strike deleted text through and underline inserted text. okra finds these lines on scanned pages (and as drawn lines on born-digital pages), reads the words under them, and takes Word's tracked changes from a Word file as they are; it writes deleted text as `~~deleted~~` and inserted text as `<ins>inserted</ins>`, which GitHub and most Markdown viewers show struck and underlined. `--critic-markup` (or `critic_markup` in the [settings file](#appendix-the-settings-file)) writes CriticMarkup instead: `{--deleted--}`, `{++inserted++}`. See [the marker reference](MARKERS.md).
 
 ## Mermaid charts and other options
@@ -233,6 +235,7 @@ The options match the UI's settings, for that run only (the settings file keeps 
 | `--turn-sheets` | turn sheets on |
 | `--npl-figure-charts` | with `--mermaid`, charts also in literature figures that are pictures (not in the UI) |
 | `--critic-markup` | struck and inserted text as `{--…--}` and `{++…++}` (not in the UI) |
+| `--smiles` | chemical structures also as SMILES; needs the chemistry model add-on (not in the UI) |
 | `--log summary\|detail` | per-file log |
 | `--pdf-dir`, `--originals-dir`, `--txt-dir`, `--md-dir`, `--log-dir DIR` | where the files go |
 | `--dir DIR` (UI only, repeatable) | watched folders for this session |
@@ -338,6 +341,7 @@ For advanced use. Most entries are also in the settings screen (`s`) and on the 
 | `turn_sheets` | `false` | landscape drawing sheets of born-digital PDFs turned upright | `u`, `--turn-sheets` |
 | `npl_figure_charts` | `false` | with `mermaid`, figures that are pictures in born-digital literature read by OCR to find charts (slow) | `--npl-figure-charts`; *not in the UI* |
 | `critic_markup` | `false` | struck and inserted text of marked-up documents as CriticMarkup (`{--…--}`, `{++…++}`) instead of `~~…~~` and `<ins>…</ins>` | `--critic-markup`; *not in the UI* |
+| `smiles` | `false` | chemical structures on scanned pages of patents also read as SMILES, after their marker; needs the chemistry model add-on in `models/molscribe/` | `--smiles`; *not in the UI* |
 | `log` | `"off"` | per-file log: `off`, `summary`, `detail` | `g`, `--log` |
 | `pdf_dir`, `orig_dir`, `txt_dir`, `md_dir`, `log_dir` | `""`, `"ORIGINALS"`, `""`, `""`, `"LOGS"` | where the files go; `""` = next to `X.pdf`, a relative folder is relative to it | `P` `O` `T` `M` `G`, `--pdf-dir` … |
 | `split`, `log_height` | `40`, `8` | the UI's pane sizes (percent; rows) | resize mode (`R`) |

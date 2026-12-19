@@ -16,7 +16,7 @@ of document, and for whoever changes these rules next.
 | [Damaged scans](SCAN_HEURISTICS.md) | Telling a badly read scan from a good one, and reading it again (`--preset accurate`) | Word accuracy on damaged scans: see [PERFORMANCE](../PERFORMANCE.md#damaged-scans-with---preset-accurate) |
 | [Paragraph and claim numbers](NUMBERING_HEURISTICS.md) | Paragraph numbers, claim numbers and numbered embodiments; the numbering check | All 664 claims of 26 documents counted by hand found |
 | [Tables](TABLE_HEURISTICS.md) | Finding tables, ruled or not, and reading them into rows and cells | 89.3 % of 7,873 cells right, against the EPO's XML of eleven patents |
-| [Chemistry](CHEMISTRY_HEURISTICS.md) | Chemical names, formulas and the labels of Markush structures (`R¹`, `Q²`) | About 365 labels repaired in three documents; those checked on the page images all right |
+| [Chemistry](CHEMISTRY_HEURISTICS.md) | Chemical names, formulas, the labels of Markush structures (`R¹`, `Q²`), and structures drawn on text pages | About 365 labels repaired in three documents, those checked on the page images all right; structures found on 58 of about 70 pages in four samples, no false alarm on 137 control pages |
 | [Flowcharts and block diagrams](FLOWCHART_HEURISTICS.md) | Reading charts on drawing sheets as Mermaid diagrams | On 22 reference charts: boxes 93.2 % precision, 92.5 % recall; lines 97.1 %, 86.5 % |
 | [Struck and underlined text](REDLINE_HEURISTICS.md) | Amendments marked up with deletions struck through and insertions underlined; Word's tracked changes | Words of seven annotated sets matched: 12,739 → 15,221 (+19 %) |
 

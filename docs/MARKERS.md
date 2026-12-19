@@ -37,7 +37,7 @@ The first line of every text file repeats, briefly, the meaning of the markers i
 | **▸ DESCRIPTION** | | | | |
 | `[[embodiment N]]` | Embodiment N is explained in detail here (its headline, or its first mention after the list of drawings) | Explicitly numbered embodiments | Only that place, not mentions | — |
 | `[[formula (N)]]` | A display formula, numbered N if printed (`[[formula]]` if not) | Formulas set apart | As read ⁴ | `<maths>` |
-| `[[chemical structure (I)]]` | A chemical structure drawn here, in place of what OCR makes of its bonds and atom labels; with its label, `(I)`, if one is printed beside it or the sentence before names it (`… of formula (Ia):`), else `[[chemical structure]]` | Scanned text pages of patents ¹² | Found by its rings ¹² | `<chemistry>` |
+| `[[chemical structure (I)]]` | A chemical structure drawn here, in place of what OCR makes of its bonds and atom labels; with its label, `(I)`, if one is printed beside it or the sentence before names it (`… of formula (Ia):`), else `[[chemical structure]]`; with `--smiles`, followed by the structure as SMILES (`[[chemical structure (I)]] CC(=O)Oc1ccccc1C(=O)O`) | Scanned text pages of patents ¹² | Found by its rings; the SMILES a model's reading ¹² | `<chemistry>` |
 | `[[table]]` … `[[end table]]` | A table, as a pipe table, or an HTML table where cells span columns (first row: the header) | Ruled tables ⁵ | Cells exact ⁶ | `<tables>` |
 | `[[code]]` … `[[end code]]` | Program code, line breaks and indentation as printed | Monospace lines in born-digital PDFs; JSON and XML listings in any PDF ⁷ | As extracted | — |
 | `[[footnote]]` | A footnote, moved after the paragraph it interrupted | Born-digital PDFs | As extracted | — |
@@ -104,7 +104,12 @@ The first line of every text file repeats, briefly, the meaning of the markers i
     regular angles) and boxed with the bonds, chains and atom labels joined to them. Not found:
     a structure without a ring, and sugars drawn in perspective (Haworth projections). In a
     reaction scheme, reagents joined by `+` share one marker. Not inside a table, on drawing
-    sheets or on born-digital pages. The structure itself (as SMILES) is not given yet.
+    sheets or on born-digital pages. With `--smiles` and the chemistry model add-on, the
+    structure is read by MolScribe and written as SMILES after the marker (in the Markdown file
+    inside the marker's backticks): without stereochemistry, abbreviations expanded (`OMe`,
+    `Ph`, `CF3`), an R group as a numbered attachment point (`R2` as `[2*]`) and other variable
+    groups (`X`, `Ar`) as `*`; a reading that is no well-formed SMILES is left out. Check
+    important structures against the PDF.
 
 ## Documents without the patent markers
 

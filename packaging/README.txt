@@ -25,6 +25,9 @@ okra reads their text directly and writes X.txt and X.md; the file stays as it
 is. Struck and underlined text of marked-up documents, and Word's tracked
 changes, are written as ~~deleted~~ and <ins>inserted</ins> (--critic-markup:
 {--deleted--} and {++inserted++}).
+Chemical structures drawn on scanned patent pages are marked [[chemical structure]];
+with --smiles they are also read as SMILES. That needs the chemistry model add-on,
+okra-chem-models-@VERSION@.zip from the releases page, unzipped into models/.
 
 First start
 -----------

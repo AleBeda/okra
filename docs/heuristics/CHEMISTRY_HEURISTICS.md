@@ -2,7 +2,7 @@
 
 A record of every heuristic tried for reading chemistry in patent documents, in the order tried,
 with its measured effect and whether it was kept (owner, 2026-12-03). Compiled from the decision
-records (ADR-0033, ADR-0046, ADR-0051, ADR-0076, ADR-0077, ADR-0097) and PROGRESS. Keep it up to
+records (ADR-0033, ADR-0046, ADR-0051, ADR-0076, ADR-0077, ADR-0097, ADR-0163) and PROGRESS. Keep it up to
 date: add a row for every heuristic tried, kept or not.
 
 ## Scope and how effects were measured
@@ -12,9 +12,14 @@ date: add a row for every heuristic tried, kept or not.
 - **Markush text** (owner, 2026-12-03): the definitions of a generic formula's groups
   (`wherein R¹ is H or C₁-C₆ alkyl; R² is …`, `NR⁶R⁷`, `R¹R²C=CR³R⁴`). OCR turns the group
   labels' superscripts into marks (`R%`, `R®`, `R’`) and their subscripts into letters (`Rs`).
-- Chemical **structures** drawn in figures (SMILES; Markush structures as CXSMILES) are a future
-  development (PLAN item 12, owner): they need a structure-recognition model, whose cost the owner
-  wants to understand first.
+- Chemical **structures** drawn on the text pages of patents (PLAN item 12), in two steps
+  (owner, 2026-12-18): first **found** and marked in the text, `[[chemical structure (I)]]`, in
+  place of the garbage OCR makes of bonds and atom labels (#35–#46, in okra); then **read** as
+  SMILES by a structure-recognition model, MolScribe (#47–#52: `--smiles`, with a model
+  add-on).
+  Markush structures as CXSMILES come later. Structures were measured by marking by eye, on
+  contact sheets of every page, which pages hold a structure, and counting the pages where one
+  was found; the model on MolScribe's own benchmark of real images and on the boxes okra finds.
 - **Samples:** five chemistry patents in the local corpus (`tests/corpus/chemistry/`, not
   cleared for publication) and US 2010/0282467 A1 (public: a page excerpt is in the public
   regression set). Markush text: WO2005011681A1 (claims and definitions), US 2010/0282467 A1
@@ -60,6 +65,24 @@ date: add a row for every heuristic tried, kept or not.
 | 32 | **`5` read as `S` in the label R5** (`NHRS`, `NCORS`, `RS`) in chemistry documents that write R5 elsewhere, in the document's own form (`R⁵`); `(RS)` stays (a configuration) | EP 0 014 057 B1: 12 labels, English, German and French text | Kept |
 | 33 | **A subscript 2 read as a comma** after `SO`, `CO`, `NO` followed by more formula (`NSO,R3`, `NCO,R`), or by a second comma | `NNO,,` → `NNO₂,` (as the EPO's XML) but `K,CO,,` (K₂CO₃) → `K,CO₂,` | Narrowed: second comma after `NO` only; kept |
 | 34 | **Dashes in formula chains** of single group letters (`—A—-B`, `A———B`) as one hyphen each: the bond as the EPO's XML and line notations write it (owner: hyphen) | 22 chains in EP 0 014 057 B1 (English, German, French claims) | Kept |
+| 35 | **Structures: a page score from a Hough transform** (owner's idea): OCR'd words blanked, thin strokes kept, line segments from a Hough transform at 150 dpi; the weight of segments at a hexagon's angles (30°/150°, 60°/120°) against other oblique ones | 0.4–0.8 on US 12 116 349's structure pages, at most 0.2 elsewhere; but 0.2 on a two-column claims page with small structures (US 12 304 903 B2 p. 21) | Dropped: decide per candidate (#36) |
+| 36 | A candidate: segments grouped where their ends meet, four or more, 70 % of the oblique ones at a hexagon's angles | Hexagon systems found; pentagons (108°) missed; a box over the core only; 5 false alarms on 137 control pages (EP 1 725 046 B1 Fig. 4, a perspective view of two grids, the highest) | Replaced (#37) |
+| 37 | **A closed ring**: a cycle of five or six corners, sides within 0.6–1.5 of their median, every corner turning the same way by the regular polygon's angle ±20° (straight corners under 20° dropped); segments of every direction | Pages with structures found: 8 of 9, 11 of 13, about 14 of 15, 25 of about 33 (see below); **no false alarm** on the 137 control pages; Haworth sugars (perspective rings) not found, by design | Kept |
+| 38 | Bond ends joined also where the bonds' lines cross near both ends | The thin-stroke filter thins the corners: rings close that stayed open | Kept (part of #37) |
+| 39 | One virtual edge across a blanked atom label (two loose ends within 20 px) | Rings with an `N` or `O` in them close | Kept |
+| 40 | **Two thin-stroke passes** (24 and 32 of 49 pixels), candidates united | The strict pass erases double bonds, the lenient one joins other ink; each finds rings the other misses | Kept |
+| 41 | The box: the ring system only | Substituents and chains cut off | Grown (#42) |
+| 42 | **The box grown over the ink connected to it** (substituents, chains; atom labels within 14 px), not over a component over three times the box (frames, table rules); three steps, then six | MolScribe on US 12 116 349: a propyl and whole molecules no longer cut off with six steps (p. 12, 20, 21) | Kept (six steps) |
+| 43 | … not along a reaction arrow or a rule (8 px thick or less, 90 px long or more) | A reaction's starting material and product boxed apart | Kept |
+| 44 | Candidates that overlap join | One box for one structure found by both passes or by two rings | Kept |
+| 45 | **No box over 15 % of the page** | The first regression's two false alarms (a sideways block diagram grown to 42 %, a WO front page) gone; the 130 structures of the five samples take at most 5 % | Kept |
+| 46 | **The marker**: the lines inside a box (and a short unread line beside it) replaced by one paragraph, `[[chemical structure (I)]]`, with the label printed at its right (`(I)`, `(Ia)`, `(II-a)`, `(12)`) or named by the sentence before it (`… of formula (Ia):`); a caption inside the box (`[Chem. 7]`, `[化 1]`) stays text; not inside a table, not on drawing sheets | Four chemistry samples, US 2010/0282467 A1, US 2014/037559 A1, EP 2 423 290 A1 and an EP B1 marked; 38 ms a page, no measurable time in the regression | Kept |
+| 47 | **Reading a structure: MolScribe** (MIT; PyTorch), as published | Right SMILES for the boxes tried; 3.8 s a structure, mostly in its Python post-processing (RDKit, a process pool per call) | Reference |
+| 48 | MolScribe **exported to ONNX** in three parts (encoder, decoder over the whole prefix, bond predictor); the decoder's positional encoding added by position; **8-bit** matrix products (convolutions stay float: no 8-bit kernel on the CPU) | MolScribe's real images, stereo ignored: USPTO 191 of 200 (float), 190 of 200 (8-bit); CLEF 80 of 100 both; the two agree on 299 of 300; 136 MB on disk, 0.7 GB peak (float: 1.1 GB) | Kept (8-bit) |
+| 49 | **In Rust** through ONNX Runtime (as PaddleOCR): MolScribe's preprocessing, greedy decoding with its output rule (after an x coordinate a y, after a y no coordinate), its tokens turned into SMILES without RDKit (`examples/molscribe_probe.rs`) | US 12 116 349's 25 boxes: the same molecules as MolScribe's own (25 of 25, stereo ignored); 0.6 s to load; per structure 0.15 s encoder, 0.1–0.7 s decoder (it grows with the molecule: no cache yet) | Kept; in okra as `--smiles` (#50–#52) |
+| 50 | **The decoder with a cache** (owner): a context model (the memory's keys and values per layer, once per structure) and a step model (one token, with the keys and values of the tokens before it) | The same tokens as the whole-prefix decoder on 32 images in float32, and in 8-bit on all 25 structure crops; 0.18 s a structure on average (before 0.25–0.9 s); about 3 MB more memory | Kept (ADR-0170) |
+| 51 | **Tokens tidied to plain SMILES without RDKit**: stereo marks and bond directions dropped (MolScribe replaces them from its bond predictor); punctuation OCR'd into an atom label dropped (`[OH,]`, `[Br;]`); MolScribe's abbreviations expanded from its table, the group written from its attaching atom (`[OMe]` → `O(C)`); R groups as numbered attachment points (`[R2]` → `[2*]`), other variables as `*` | Four samples: bracket tokens left only real atoms (before: `[OMe]`, `[X]`, `[NH2.]`, `[(X1)n1]`, `[N(Pri)2]` …); all 94 SMILES parsed by RDKit | Kept (ADR-0170) |
+| 52 | A reading that is no well-formed SMILES (brackets, parentheses, ring closures; the length limit) leaves the marker alone | None of the four samples' 94 readings dropped | Kept |
 
 ## Where Markush text stands
 
@@ -72,6 +95,23 @@ date: add a row for every heuristic tried, kept or not.
 No wrong digit was found; each formula reads consistently with the document's own definitions
 (US 2010/0282467 A1: R¹ and R³ hydrocarbyl, R² and R⁴ hydrogen; WO2005011681A1: R⁷ is alkyl,
 benzyl or R⁹R¹⁰). Real primes (`NR′R″`, `R′`, `R″`) stay.
+
+## Where structures stand
+
+Pages with a structure, marked by eye; a page counts as found when at least one of its
+structures is marked (2026-12-18).
+
+| Document | Pages with structures | Found | Missed |
+|---|---|---|---|
+| US 12 116 349 | 9 | 8 | a page whose only structure is a small pentagon |
+| US 12 128 039 | 13 | 11 | – |
+| US 12 304 903 B2 | about 15 | 14 | – |
+| WO 2005/011681 A1 | about 33 | 25 | – |
+| WO 2025/049645 A1 | 8 | 0 | Haworth projections (perspective rings), by design |
+| 137 control pages without chemistry | 0 | 0 false alarms | – |
+
+Per structure, recall is lower than per page: a page with three structures may have one
+marked (US 12 304 903 B2 p. 4).
 
 ## Runtime
 
@@ -91,6 +131,12 @@ looks like a formula, and changes nothing without small raised or lowered digits
 
 The chemical-name repair (#23–#29), measured on 2026-12-06 the same way: +0.1 % on eight ordinary documents (within noise).
 
+Finding structures (#35–#46): 38 ms a page, on scanned text pages of patents; no measurable
+time in the regression. Reading them (`--smiles`, #47–#52) costs 0.18 s a structure on
+average and 0.7 GB while the model is loaded: an option, off by default, the model a separate
+download (owner, 2026-12-19). US 12 116 349 (22 pages, 18 structures): 9.1 s against 6.6 s
+without.
+
 No measurable cost without chemistry, so the repairs always run: no `--chem` switch for them
 (owner). A switch would still make sense for something costly, such as PaddleOCR on formula words
 (#6) or a structure-recognition model.
@@ -105,10 +151,14 @@ No measurable cost without chemistry, so the repairs always run: no `--chem` swi
 - **Some two-digit subscripts stay garbled** (a `0` read alone is rarely sure).
 - **PaddleOCR for formula words** (#6): only behind a `--chem` option, as it loads a model for
   Latin documents; later.
-- **Chemical structures** (PLAN item 12): SMILES for plain structures, CXSMILES for Markush
-  structures, from a structure-recognition model (MolScribe or DECIMER, not OSRA: GPL); no model
-  download until the owner decides on the cost (~100–400 MB, ~0.5–1 GB memory, ~0.3–3 s per
-  structure).
+- **Structures not found:** Haworth projections (a vocabulary prior is queued: *glucose,
+  pyranose, saccharide*), a lone small pentagon, some structures on pages where another was
+  found. A reaction's `+` joins its reagents in one box.
+- **Reading structures** (`--smiles`, #47–#52): accuracy on patent scans not measured yet
+  (next: against the USPTO's structure files for the US samples); no stereo (wedges from the
+  bond predictor next); condensed formulas MolScribe's table lacks (`N(Pri)2`) come out as `*`.
+  Later: Markush structures as CXSMILES, an InChIKey after the SMILES. DECIMER only if
+  MolScribe disappoints; not OSRA (GPL).
 
 ## Lessons
 
@@ -148,3 +198,12 @@ appendix; later changes move them).
 | 32 | bbcade2 | `src/pipeline/repair/groups.rs:19` |
 | 33 | bbcade2 | `src/pipeline/repair/groups.rs:27` |
 | 34 | bbcade2 | `src/pipeline/repair/groups.rs:47` |
+| 37 | 6c3a2cc | `src/pipeline/content/chem.rs:440` (`rings`), `:621` (`ring_shaped`) |
+| 38, 39 | 6c3a2cc | `src/pipeline/content/chem.rs:440` |
+| 40 | 6c3a2cc | `src/pipeline/content/chem.rs:44` |
+| 42, 43 | 6c3a2cc | `src/pipeline/content/chem.rs:694` (`grow`) |
+| 44 | 6c3a2cc | `src/pipeline/content/chem.rs:340` (`merge`) |
+| 45 | 6c3a2cc | `src/pipeline/content/chem.rs:24`, `:109` |
+| 46 | 6c3a2cc | `src/pipeline/content/chem.rs:731`, `:793`; `src/pipeline/txt.rs` |
+| 49 | 6c3a2cc | `examples/molscribe_probe.rs` |
+| 50–52 | 1263cdc | `src/pipeline/content/smiles.rs` (`Reader::read`, `tidy`, `well_formed`); `scripts/molscribe/export.py` |
