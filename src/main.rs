@@ -589,6 +589,7 @@ fn main() -> Result<()> {
             let turn_sheets = turn_sheets || cli.turn_sheets;
             let npl_figure_charts = npl_figure_charts || cli.npl_figure_charts;
             let smiles = smiles || cli.smiles;
+            check_smiles(smiles, models.clone())?;
             let critic_markup = critic_markup || cli.critic_markup;
             let render = Render::start()?;
             match output {
@@ -597,7 +598,6 @@ fn main() -> Result<()> {
                         bail!("--output takes exactly one input file");
                     };
                     let mut engines = engines(tessdata, models)?;
-                    warn_smiles(smiles, &engines.models);
                     let workers = cores(n);
                     process_to(
                         &render,
@@ -854,6 +854,7 @@ fn main() -> Result<()> {
             let turn_sheets = turn_sheets || cli.turn_sheets;
             let npl_figure_charts = npl_figure_charts || cli.npl_figure_charts;
             let smiles = smiles || cli.smiles;
+            check_smiles(smiles, models.clone())?;
             let critic_markup = critic_markup || cli.critic_markup;
             let opts = job::Options {
                 language: lang_of(lang)?,
@@ -988,8 +989,18 @@ fn scheduler(
     render: Render,
 ) -> Result<(Scheduler, Receiver<Event>)> {
     let engines = engines(tessdata, models)?;
-    warn_smiles(opts.smiles, &engines.models);
     let state = State::open(&state_path(state)?)?;
+    // The terminal UI's `smiles` setting without the add-on: a warning in its log.
+    if opts.smiles
+        && let Some(p) = okra::pipeline::content::smiles::problem(&engines.models)
+    {
+        let p = p.join(" ");
+        let _ = state.log(
+            None,
+            "warning",
+            &format!("{p} Structures are marked alone."),
+        );
+    }
     let config = Config {
         cap: cores,
         opts,
@@ -1129,15 +1140,21 @@ fn beside_exe(name: &str) -> Result<PathBuf> {
         .join(name))
 }
 
-/// `--smiles` without the chemistry model add-on: structures keep their marker alone.
-fn warn_smiles(smiles: bool, models: &std::path::Path) {
-    if smiles && !okra::pipeline::content::smiles::available(models) {
-        eprintln!(
-            "okra: --smiles: the chemistry model add-on is not in {} (folder `{}`); \
-             structures are marked without SMILES",
-            models.display(),
-            okra::pipeline::content::smiles::DIR
-        );
+/// `--smiles` asked for on the command line without the chemistry model add-on in place: an
+/// error before any file, saying where it belongs (`smiles::problem`). The terminal UI
+/// instead logs it as a warning and goes on, the structures marked alone (`scheduler`).
+fn check_smiles(smiles: bool, models: Option<PathBuf>) -> Result<()> {
+    if smiles && let Some(p) = okra::pipeline::content::smiles::problem(&models_dir(models)?) {
+        bail!("{}\n  Or run without --smiles.", p.join("\n  "));
+    }
+    Ok(())
+}
+
+/// `--models`, `$OKRA_MODELS`, else `models` next to the executable.
+fn models_dir(models: Option<PathBuf>) -> Result<PathBuf> {
+    match models.or_else(|| std::env::var_os("OKRA_MODELS").map(PathBuf::from)) {
+        Some(dir) => Ok(dir),
+        None => beside_exe("models"),
     }
 }
 
@@ -1147,11 +1164,7 @@ fn engines(tessdata: Option<PathBuf>, models: Option<PathBuf>) -> Result<Engines
         Some(dir) => dir,
         None => beside_exe("tessdata")?,
     };
-    let models = match models.or_else(|| env("OKRA_MODELS")) {
-        Some(dir) => dir,
-        None => beside_exe("models")?,
-    };
-    Ok(Engines::new(tessdata, models))
+    Ok(Engines::new(tessdata, models_dir(models)?))
 }
 
 /// `--state`, `$OKRA_STATE`, else the local data directory (macOS `~/Library/Application

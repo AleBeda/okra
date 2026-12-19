@@ -1935,11 +1935,12 @@ fn log_text(e: &LogEntry) -> (String, String) {
 }
 
 /// Where a log line's warning begins in its text after the event (PLAN 21), shown in a
-/// colour that stands out against the yellow events: a failure's whole text, or a finished
+/// colour that stands out against the yellow events: a failure's or a warning's whole text
+/// (`--smiles` without its add-on), or a finished
 /// file's `check the text: …` (numbers missing, twice or out of order); the text's end if
 /// there is none.
 fn warning_at(e: &LogEntry, rest: &str) -> usize {
-    if e.event == "failed" {
+    if e.event == "failed" || e.event == "warning" {
         return 0;
     }
     rest.find("check the text:").unwrap_or(rest.len())
