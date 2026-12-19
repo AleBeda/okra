@@ -132,6 +132,9 @@ pub struct Plan {
     /// Born-digital NPL pages with a figure caption also rendered and OCR'd to find charts
     /// drawn as images (ADR-0147); the caller sets it.
     pub npl_figure_charts: bool,
+    /// Chemical structures read as SMILES (`content::smiles`, ADR-0170), when the model
+    /// add-on is in the models directory; the caller sets it.
+    pub smiles: bool,
     /// Struck and inserted text written as CriticMarkup (`{--…--}`, `{++…++}`), not `~~…~~`
     /// and `<ins>…</ins>` (ADR-0139); the caller sets it.
     pub critic_markup: bool,
@@ -218,6 +221,7 @@ pub fn plan(
         reorder_pdf: false,
         turn_sheets: false,
         npl_figure_charts: false,
+        smiles: false,
         critic_markup: false,
         marked_up,
     })
@@ -908,6 +912,17 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
             .into_iter()
             .filter(|s| !layout.tables.iter().any(|t| inside(s, t)))
             .collect();
+        // Each read as SMILES (`--smiles`, ADR-0170), from its box on the page.
+        if plan.smiles {
+            for s in &mut layout.structures {
+                let [x0, y0, x1, y1] = s.bbox.map(|v| v.max(0.0) as u32);
+                let (x1, y1) = (x1.min(image.width()), y1.min(image.height()));
+                if x1 > x0 && y1 > y0 {
+                    let crop = image::imageops::crop_imm(&image, x0, y0, x1 - x0, y1 - y0);
+                    s.smiles = content::smiles::read(&engines.models, &crop.to_image());
+                }
+            }
+        }
     }
     layout.evidence.dithered = dithered;
     // The form number, also printed sideways in a margin (`EPO FORM P0459` up the left edge

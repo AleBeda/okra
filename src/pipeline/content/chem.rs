@@ -25,12 +25,13 @@ const MAX_SHARE: f32 = 0.15;
 /// Directions within this many degrees of a hexagonal direction count for it.
 const TOL: i32 = 5;
 
-/// A structure found: its box in the page image's pixels and its rings (six- and
-/// five-membered).
+/// A structure found: its box in the page image's pixels, its rings (six- and
+/// five-membered) and, with `--smiles`, its SMILES as read (`content::smiles`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Structure {
     pub bbox: [f32; 4],
     pub rings: (usize, usize),
+    pub smiles: Option<String>,
 }
 
 /// The chemical structures on a scanned page, top to bottom.
@@ -76,6 +77,7 @@ pub fn find(img: &GrayImage, text: &PageText) -> Vec<Structure> {
                 (b[3] + 1) as f32 * s,
             ],
             rings,
+            smiles: None,
         })
         .collect();
     // Boxes that overlap are one structure (a ring system and a substituent's ring, found
@@ -847,6 +849,7 @@ mod tests {
         let s = Structure {
             bbox: [400.0, 1000.0, 1200.0, 1500.0],
             rings: (1, 0),
+            smiles: None,
         };
         // Atom labels inside; prose beside it reaching past the box; the label at its right.
         assert!(holds(

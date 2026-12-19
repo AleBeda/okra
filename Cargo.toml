@@ -19,6 +19,9 @@ libc = "0.2.191"
 lopdf = "0.47.0"
 notify = "9.0.0"
 oar-ocr = "0.11.0"
+# Chemical structures read as SMILES (`--smiles`, ADR-0170): the onnxruntime binding PaddleOCR
+# (oar-ocr) uses, the same version (one runtime per process).
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std"] }
 pdfium-render = "0.9.6"
 ratatui = "0.30.2"
 rusqlite = { version = "0.43", features = ["bundled"] }
@@ -35,8 +38,6 @@ quick-xml = "0.42.0"
 zip = { version = "9.8", default-features = false, features = ["deflate-flate2"] }
 
 [dev-dependencies]
-# examples/molscribe_probe.rs (PLAN 12): the onnxruntime binding PaddleOCR (oar-ocr) uses.
-ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std"] }
 
 [build-dependencies]
 chrono = { version = "0.4", default-features = false, features = ["clock"] }

@@ -81,6 +81,10 @@ struct Cli {
     /// by OCR to find charts drawn as images (slow: seconds per figure; few charts).
     #[arg(long, help_heading = "Terminal UI options")]
     npl_figure_charts: bool,
+    /// Read the chemical structures drawn on scanned pages of patents as SMILES (needs the
+    /// chemistry model add-on in the models directory; about 0.2 s a structure).
+    #[arg(long, help_heading = "Terminal UI options")]
+    smiles: bool,
     /// Struck and inserted text of marked-up documents as CriticMarkup ({--…--}, {++…++})
     /// instead of ~~…~~ and <ins>…</ins>.
     #[arg(long, help_heading = "Terminal UI options")]
@@ -184,6 +188,10 @@ enum Command {
         /// pages by OCR to find charts drawn as images (slow; few charts).
         #[arg(long)]
         npl_figure_charts: bool,
+        /// Read the chemical structures drawn on scanned pages of patents as SMILES (needs
+        /// the chemistry model add-on in the models directory; about 0.2 s a structure).
+        #[arg(long)]
+        smiles: bool,
         /// Struck and inserted text of marked-up documents as CriticMarkup ({--…--},
         /// {++…++}) instead of ~~…~~ and <ins>…</ins>.
         #[arg(long)]
@@ -271,6 +279,10 @@ enum Command {
         /// pages by OCR to find charts drawn as images (slow; few charts).
         #[arg(long)]
         npl_figure_charts: bool,
+        /// Read the chemical structures drawn on scanned pages of patents as SMILES (needs
+        /// the chemistry model add-on in the models directory; about 0.2 s a structure).
+        #[arg(long)]
+        smiles: bool,
         /// Struck and inserted text of marked-up documents as CriticMarkup ({--…--},
         /// {++…++}) instead of ~~…~~ and <ins>…</ins>.
         #[arg(long)]
@@ -495,6 +507,9 @@ fn main() -> Result<()> {
             if cli.npl_figure_charts {
                 session.npl_figure_charts = true;
             }
+            if cli.smiles {
+                session.smiles = true;
+            }
             if cli.critic_markup {
                 session.critic_markup = true;
             }
@@ -542,6 +557,7 @@ fn main() -> Result<()> {
             reorder_pdf,
             turn_sheets,
             npl_figure_charts,
+            smiles,
             critic_markup,
             pdf_dir,
             originals_dir,
@@ -572,6 +588,7 @@ fn main() -> Result<()> {
             let reorder_pdf = reorder_pdf || cli.reorder_pdf;
             let turn_sheets = turn_sheets || cli.turn_sheets;
             let npl_figure_charts = npl_figure_charts || cli.npl_figure_charts;
+            let smiles = smiles || cli.smiles;
             let critic_markup = critic_markup || cli.critic_markup;
             let render = Render::start()?;
             match output {
@@ -580,6 +597,7 @@ fn main() -> Result<()> {
                         bail!("--output takes exactly one input file");
                     };
                     let mut engines = engines(tessdata, models)?;
+                    warn_smiles(smiles, &engines.models);
                     let workers = cores(n);
                     process_to(
                         &render,
@@ -596,6 +614,7 @@ fn main() -> Result<()> {
                         reorder_pdf,
                         turn_sheets,
                         npl_figure_charts,
+                        smiles,
                         critic_markup,
                         (log, &outputs),
                         !no_progress,
@@ -613,6 +632,7 @@ fn main() -> Result<()> {
                         reorder_pdf,
                         turn_sheets,
                         npl_figure_charts,
+                        smiles,
                         critic_markup,
                         log,
                         dirs: outputs,
@@ -803,6 +823,7 @@ fn main() -> Result<()> {
             reorder_pdf,
             turn_sheets,
             npl_figure_charts,
+            smiles,
             critic_markup,
             pdf_dir,
             originals_dir,
@@ -832,6 +853,7 @@ fn main() -> Result<()> {
             let reorder_pdf = reorder_pdf || cli.reorder_pdf;
             let turn_sheets = turn_sheets || cli.turn_sheets;
             let npl_figure_charts = npl_figure_charts || cli.npl_figure_charts;
+            let smiles = smiles || cli.smiles;
             let critic_markup = critic_markup || cli.critic_markup;
             let opts = job::Options {
                 language: lang_of(lang)?,
@@ -844,6 +866,7 @@ fn main() -> Result<()> {
                 reorder_pdf,
                 turn_sheets,
                 npl_figure_charts,
+                smiles,
                 critic_markup,
                 log,
                 dirs: outputs,
@@ -965,6 +988,7 @@ fn scheduler(
     render: Render,
 ) -> Result<(Scheduler, Receiver<Event>)> {
     let engines = engines(tessdata, models)?;
+    warn_smiles(opts.smiles, &engines.models);
     let state = State::open(&state_path(state)?)?;
     let config = Config {
         cap: cores,
@@ -1105,6 +1129,18 @@ fn beside_exe(name: &str) -> Result<PathBuf> {
         .join(name))
 }
 
+/// `--smiles` without the chemistry model add-on: structures keep their marker alone.
+fn warn_smiles(smiles: bool, models: &std::path::Path) {
+    if smiles && !okra::pipeline::content::smiles::available(models) {
+        eprintln!(
+            "okra: --smiles: the chemistry model add-on is not in {} (folder `{}`); \
+             structures are marked without SMILES",
+            models.display(),
+            okra::pipeline::content::smiles::DIR
+        );
+    }
+}
+
 fn engines(tessdata: Option<PathBuf>, models: Option<PathBuf>) -> Result<Engines> {
     let env = |var: &str| std::env::var_os(var).map(PathBuf::from);
     let tessdata = match tessdata.or_else(|| env("TESSDATA_PREFIX")) {
@@ -1214,6 +1250,7 @@ fn process_to(
     reorder_pdf: bool,
     turn_sheets: bool,
     npl_figure_charts: bool,
+    smiles: bool,
     critic_markup: bool,
     log: (job::LogLevel, &job::Dirs),
     show_progress: bool,
@@ -1241,6 +1278,7 @@ fn process_to(
     plan.reorder_pdf = reorder_pdf;
     plan.turn_sheets = turn_sheets;
     plan.npl_figure_charts = npl_figure_charts;
+    plan.smiles = smiles;
     plan.critic_markup = critic_markup;
     let planned = start.elapsed();
     let total = plan.info.pages();

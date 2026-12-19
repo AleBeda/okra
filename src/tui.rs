@@ -479,6 +479,7 @@ pub fn options(s: &Settings) -> job::Options {
         reorder_pdf: s.reorder_pdf,
         turn_sheets: s.turn_sheets,
         npl_figure_charts: s.npl_figure_charts,
+        smiles: s.smiles,
         critic_markup: s.critic_markup,
         log: s.log,
         dirs: job::Dirs {

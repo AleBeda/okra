@@ -13,5 +13,6 @@ pub mod redline;
 pub mod rules;
 pub mod sections;
 pub mod series;
+pub mod smiles;
 pub mod tables;
 pub mod vflow;

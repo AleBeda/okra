@@ -49,6 +49,7 @@ fn start(dir: &Path, runtime: &Path, cap: usize) -> (Scheduler, std::sync::mpsc:
             reorder_pdf: false,
             turn_sheets: false,
             npl_figure_charts: false,
+            smiles: false,
             critic_markup: false,
             log: Default::default(),
             dirs: Default::default(),

@@ -149,11 +149,18 @@ pub fn declaration(source: &str, paragraphs: &[Paragraph], markdown: bool) -> St
              wrong; check the PDF.",
         );
     }
-    if used(|m| matches!(m, Marker::Structure(_))) {
+    if used(|m| matches!(m, Marker::Structure(..))) {
         say(
             "[[chemical structure (I)]] marks a chemical structure drawn on the page, with its \
              label if printed beside it or named by the sentence before it, in place of the \
              letters OCR makes of its atoms and bonds; see the PDF.",
+        );
+    }
+    if used(|m| matches!(m, Marker::Structure(_, Some(_)))) {
+        say(
+            "A SMILES after the marker is the structure as a model (MolScribe) read the \
+             drawing, without stereochemistry, a variable group (R, X, Ar) as *: check it \
+             against the PDF.",
         );
     }
     if markdown {
@@ -183,8 +190,9 @@ pub enum Marker {
     /// Program code, verbatim, between these two (`pipeline::code`).
     Code,
     EndCode,
-    /// A chemical structure drawn on the page, with its printed label (`content::chem`).
-    Structure(Option<String>),
+    /// A chemical structure drawn on the page, with its printed label (`content::chem`) and,
+    /// with `--smiles`, its SMILES as read (`content::smiles`).
+    Structure(Option<String>, Option<String>),
     /// A ruled table as a pipe table, between these two (`pipeline::tables`).
     Table,
     EndTable,
@@ -222,8 +230,14 @@ impl Marker {
             Marker::Inid(n) => format!("[[INID {n:02}]]"),
             Marker::Formula(Some(n)) => format!("[[formula ({n})]]"),
             Marker::Formula(None) => "[[formula]]".into(),
-            Marker::Structure(Some(l)) => format!("[[chemical structure ({l})]]"),
-            Marker::Structure(None) => "[[chemical structure]]".into(),
+            Marker::Structure(label, smiles) => {
+                let label = label
+                    .as_ref()
+                    .map(|l| format!(" ({l})"))
+                    .unwrap_or_default();
+                let smiles = smiles.as_ref().map(|s| format!(" {s}")).unwrap_or_default();
+                format!("[[chemical structure{label}]]{smiles}")
+            }
             Marker::Section(Some(n)) => format!("[[section {n}]]"),
             Marker::Section(None) => "[[section]]".into(),
             Marker::Abstract => "[[abstract]]".into(),
@@ -796,7 +810,9 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                         }
                         if !in_table(first, l) {
                             found.retain(|(a, z, ..)| *z < first || *a > l);
-                            found.push((first, l, Marker::Structure(labels[k].clone()), Some(k)));
+                            let smiles = layout.structures[k].smiles.clone();
+                            let marker = Marker::Structure(labels[k].clone(), smiles);
+                            found.push((first, l, marker, Some(k)));
                         }
                         l += 1;
                     }
@@ -960,7 +976,7 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                                 start = last + 1;
                                 continue;
                             }
-                            if let Marker::Structure(_) = marker {
+                            if let Marker::Structure(..) = marker {
                                 // Written once, where its first line is; its other lines go.
                                 let k = region.unwrap_or(0);
                                 if !drawn[k] {
@@ -968,8 +984,9 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                                     // No label beside it: the one the sentence before it
                                     // names (`… compound of formula (Ia).`).
                                     let marker = match marker {
-                                        Marker::Structure(None) => Marker::Structure(
+                                        Marker::Structure(None, smiles) => Marker::Structure(
                                             out.last().and_then(|p| chem::named(&p.text)),
+                                            smiles,
                                         ),
                                         m => m,
                                     };

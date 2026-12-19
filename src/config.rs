@@ -41,6 +41,10 @@ pub struct Settings {
     /// read by OCR to find charts drawn as images (ADR-0147): slow, few charts, off by default.
     /// Settings file and command line only, not in the UI.
     pub npl_figure_charts: bool,
+    /// Chemical structures drawn on scanned pages of patents read as SMILES (ADR-0170), with
+    /// the chemistry model add-on in the models directory: about 0.2 s a structure, the model
+    /// in memory once loaded. Settings file and command line only, not in the UI.
+    pub smiles: bool,
     /// Struck and inserted text of marked-up documents as CriticMarkup (`{--…--}`,
     /// `{++…++}`) instead of `~~…~~` and `<ins>…</ins>` (ADR-0139). Settings file and
     /// command line only, not in the UI.
@@ -81,6 +85,7 @@ impl Default for Settings {
             reorder_pdf: false,
             turn_sheets: false,
             npl_figure_charts: false,
+            smiles: false,
             critic_markup: false,
             log: crate::job::LogLevel::Off,
             log_dir: crate::job::LOGS.into(),
@@ -180,6 +185,7 @@ mod tests {
             reorder_pdf: true,
             turn_sheets: true,
             npl_figure_charts: true,
+            smiles: true,
             critic_markup: true,
             log: crate::job::LogLevel::Detail,
             log_dir: "logs".into(),
