@@ -175,6 +175,32 @@ In chemistry patents, OCR turns the small subscripts of formulas into letters an
 
 For comparison, OCR alone: `carboxyl, C,-C,, alkoxy, Cs-C,, aryloxy, C,-C,, alkoxycarbonyl, …`
 
+## Tables
+
+Tables come out as tables: a pipe table, or an HTML table where a heading spans columns, between `[[table]]` and `[[end table]]`. A table continued on the next page is one table. Superscripts and subscripts are written on the line (`2-2` for 2⁻², `q1` for q₁).
+
+![EP 0 416 833 B1, page 13: Table 3, headings d = 1 and d = 2 each over three columns, a third heading row, 21 rows of numbers and dashes, a footnote row](showcase/ep0416833-p13-table.png)
+
+*EP 0 416 833 B1, page 13 of the PDF (born-digital). Against the EPO's own markup of this table, every one of its cells is right.*
+
+```markdown
+`[[table]]`
+
+<table>
+<tr><th colspan="2"></th><th colspan="3">d = 1</th><th colspan="3">d = 2</th></tr>
+<tr><td>I</td><td>UPA=UPB=0</td><td>UPA=1</td><td colspan="2">UPB=1</td><td>UPA=1</td><td colspan="2">UPB=1</td></tr>
+<tr><td></td><td>I'</td><td>I'</td><td>I'</td><td>EX</td><td>I'</td><td>I'</td><td>EX</td></tr>
+<tr><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>3</td><td>1</td><td>1</td></tr>
+<tr><td>2</td><td>2</td><td>3</td><td>1</td><td>0</td><td>-</td><td>-</td><td>-</td></tr>
+<tr><td>3</td><td>3</td><td>4</td><td>2</td><td>0</td><td>5</td><td>1</td><td>0</td></tr>
+…
+<tr><td>21</td><td>21</td><td>21</td><td>20</td><td>0</td><td>21</td><td>19</td><td>0</td></tr>
+<tr><td colspan="8">(-) indicates don't care.</td></tr>
+</table>
+
+`[[end table]]`
+```
+
 ## Drawing sheets
 
 Each drawing sheet gets a `[[drawing sheet N/M]]` line with its figure labels as tags (`[[FIG. 3]]`, so a figure can be found by search), the reference signs matched with the terms the description uses for them, the other numerals and the words on the sheet.

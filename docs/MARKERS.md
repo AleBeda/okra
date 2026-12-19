@@ -37,8 +37,9 @@ The first line of every text file repeats, briefly, the meaning of the markers i
 | **▸ DESCRIPTION** | | | | |
 | `[[embodiment N]]` | Embodiment N is explained in detail here (its headline, or its first mention after the list of drawings) | Explicitly numbered embodiments | Only that place, not mentions | — |
 | `[[formula (N)]]` | A display formula, numbered N if printed (`[[formula]]` if not) | Formulas set apart | As read ⁴ | `<maths>` |
+| `[[chemical structure (I)]]` | A chemical structure drawn here, in place of what OCR makes of its bonds and atom labels; with its label, `(I)`, if one is printed beside it or the sentence before names it (`… of formula (Ia):`), else `[[chemical structure]]` | Scanned text pages of patents ¹² | Found by its rings ¹² | `<chemistry>` |
 | `[[table]]` … `[[end table]]` | A table, as a pipe table, or an HTML table where cells span columns (first row: the header) | Ruled tables ⁵ | Cells exact ⁶ | `<tables>` |
-| `[[code]]` … `[[end code]]` | Program code, line breaks and indentation as printed | Monospace lines, born-digital PDFs ⁷ | As extracted | — |
+| `[[code]]` … `[[end code]]` | Program code, line breaks and indentation as printed | Monospace lines in born-digital PDFs; JSON and XML listings in any PDF ⁷ | As extracted | — |
 | `[[footnote]]` | A footnote, moved after the paragraph it interrupted | Born-digital PDFs | As extracted | — |
 | **▸ DRAWINGS** | | | | |
 | `[[drawing sheet N/M]]` | Sheet N of M; then its figures, its reference signs with their terms (`Reference signs: 130 code data; …`), other numerals and words | Pages read as drawing sheets ⁸ | Terms from the description ⁹ | `<figure>` |
@@ -69,11 +70,15 @@ The first line of every text file repeats, briefly, the meaning of the markers i
    are found in the image: with a table caption, also tables ruled only above and below; without
    one, full grids of filled cells on a page of text. Tables without rules (columns aligned by
    white space only) are reconstructed under a table caption (`Table 3`) or a `(continued)`
-   line, also sideways ones; others come out as lines of text.
+   line, also sideways ones; on scanned pages also without a caption where the columns are
+   clear and the cells short and well read (the tables of an EPO communication); others come
+   out as lines of text.
 6. A table with a cell spanning several columns (a heading over a group of columns) is written
    as an HTML table, `<th colspan="3">`, which LLMs and Markdown viewers read; a cell spanning
    rows appears in one of them.
-7. Not in office or party documents, where monospace text is quoted prior art.
+7. Not in office or party documents, where monospace text is quoted prior art. JSON and XML
+   are recognised by their keys, strings and tags (`"type": "object",`, `</xs:sequence>`); a
+   listing continued on the next page comes out as two blocks.
 8. Sideways sheets are turned and read; pages of tables and reference lists are not drawing
    sheets.
 9. The terms for reference signs come from the description; a numeral it doesn't explain is
@@ -95,6 +100,11 @@ The first line of every text file repeats, briefly, the meaning of the markers i
     exactly, in any document; a word changed in part is written as the old word struck and the
     new one inserted (`~~red~~ <ins>reed</ins>`). `--critic-markup` (or `critic_markup` in the settings file) writes CriticMarkup
     instead: `{--deleted--}`, `{++inserted++}`.
+12. A structure is found by its closed rings (five or six bonds of about equal length at
+    regular angles) and boxed with the bonds, chains and atom labels joined to them. Not found:
+    a structure without a ring, and sugars drawn in perspective (Haworth projections). In a
+    reaction scheme, reagents joined by `+` share one marker. Not inside a table, on drawing
+    sheets or on born-digital pages. The structure itself (as SMILES) is not given yet.
 
 ## Documents without the patent markers
 

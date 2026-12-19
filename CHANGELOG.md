@@ -5,6 +5,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 ## [Unreleased]
 ### Added
 - Chinese quoted in an English (or other Latin-script) scanned document is read as Chinese: words Tesseract could only read as garbage are read again by the Chinese-capable line recogniser, and its reading is kept when it is mostly Chinese and sure. EPO search opinions quoting Chinese documents and the search terms in translated international search reports come out in Chinese characters.
+- Chemical structures drawn on scanned pages of patents are marked where they stand, `[[chemical structure (I)]]` with the label printed beside the drawing or named by the sentence before it, in place of the garbage OCR made of bonds and atom labels. The structure itself is not read yet.
+- Tables without rules or caption on scanned pages are written as tables when their columns are clear and their cells short and well read.
+- JSON and XML printed in a patent's description come out as `[[code]]` blocks with their indentation, no longer as broken tables or run-on paragraphs.
+
+### Changed
+- In text read by PaddleOCR (`--preset accurate`) and on born-digital pages, an indented first line starts a new paragraph in Latin-script text too, as it already did in Chinese and Japanese: typewritten pages no longer run into one paragraph.
+- A scanned drawing sheet that Tesseract's orientation detection is very sure is sideways is turned also when the turned reading finds as many words, or a figure label the upright one lacks.
+- Drawing sheets that are mostly a halftone photograph are also read smoothed for their reference signs, and sheets without a readable figure label keep the reference numerals found on them.
 
 ### Fixed
 - Born-digital EPO communications keep their section numbers (`3`, `3.1` …), each at the start of its paragraph: the PDF draws them after the text, and okra took them for page furniture and dropped them.
