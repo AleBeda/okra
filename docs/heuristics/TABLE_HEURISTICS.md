@@ -91,6 +91,7 @@ refresh the figures with each minor release (`scripts/release_data.sh`).
 | 54 | #53 **not counting the blocks it already moved**, as #38 did | Counting them, EP 89908987's front-page note at the foot (drawn first) came right after the office's names, before every field: once the names were moved above it, no later field had only the note below it. Not counting them, the note is last again | Kept |
 | 55 | #51 also **not a table of contents** (dot leaders: `1.4  Ethics . . .  14`), **a listing with line numbers** (the first column rising by one, more where an empty line has no cell; most lines with code: a call written without a space, `=`, `:`, quotes, `#`, brackets), **nor a reference list** under its heading (`REFERENCES`) | Found reviewing the corpus regression of #47–#54: a thesis's contents had become 15 tables, a datasheet's 7, a standard's 1, a book's Python listings and a scanned paper's two-column references 1 each; all text again (30 tables in 8 documents). The thesis's 3 real new tables (acronyms, research questions, participants) stay. A first version wanted exactly two cells and numbers rising by one: the book's longer listing (an empty line `102`, a line in three cells) stayed a table | Kept |
 | 56 | #51's classes also **in full-width characters and in cells of their own** (`Ａ６３Ｆ  13/80  (2014.01)`), and **INID codes run into their field's name** (`(21)出願番号  特願2025-…`) | Three JP front pages: their classes and fields had become 5 tables; text again | Kept |
+| 57 | **Grids without rules or caption on scans** (PLAN 25 a): #50's test on a scanned page's blocks, if four rows or more, cells of six words at most, half of them with three letters or digits, the words read with a mean confidence of 70; not with an INID code in a cell, two columns one of which is only marks of three characters at most (a bulleted list; a column of US citations, `2004/0068469 | Al`), two thirds of the lettered cells in capitals, an EPO form's header (`Datum`, `Blatt`, `Box No.`), fewer than half the rows with two cells filled, nor half the cells codons or amino acids (a sequence listing) | EP 26206547's search opinion: its summary of requirements a table; in the corpus an amino-acid table, a neuron count, US references-cited lists and a search report's family annex found. Before the guards (first regression): a typewritten justified line, a photograph's garbage, front-page fields, a structure's atom labels, a bulleted list, flowchart boxes on a sheet read as text, EPO form headers, three lines of a reference-sign list, columns of US citations and a sequence listing's entries had become tables | Kept |
 
 ## Where it stands
 
@@ -100,6 +101,13 @@ refresh the figures with each minor release (`scripts/release_data.sh`).
   96 %, EP 0 880 564 B1 86 %, EP 0 942 928 B2 82 %, EP 89908987 82 %, EP 0 609 533 B1 79 %,
   EP 0 893 409 B1 78 %, EP 2 202 308 B1 54 %, EP 0 777 732 B1 52 % (its big ruled tables lose
   column rules: `WEIGHT CHANGE Days n Mean Std. Error p` one cell).
+
+  ![Cells right in the eleven publications, heuristic by heuristic](charts/table-cells-11-waterfall.svg)
+
+  ![EP 89908987's cells right, heuristic by heuristic](charts/table-cells-ep89908987-waterfall.svg)
+
+  ![EP 90309597's cells right, heuristic by heuristic](charts/table-cells-ep90309597-waterfall.svg)
+
 - **The first two (2026-12-13, before #26):** EP 90309597 85 %, EP 89908987 73 %. The
   second's misses were thought to be OCR slips in long compound names (PLAN 15 item 7); counted
   cell by cell, nearly all were names read right but put in the wrong row (several entries per

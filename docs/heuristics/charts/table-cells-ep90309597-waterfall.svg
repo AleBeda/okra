@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="270" viewBox="0 0 900 270" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+<rect width="900" height="270" fill="#ffffff"/>
+<text x="20" y="28" font-size="17" font-weight="600" fill="#191919">Table cells exactly right, EP 0 416 833 B1 (two tables of numbers)</text>
+<text x="20" y="50" font-size="12.5" fill="#666666">Share of the cells of the EPO's XML tables okra writes with the same text, heuristic by heuristic</text>
+<line x1="330.0" y1="64" x2="330.0" y2="220" stroke="#ececec" stroke-width="1"/>
+<text x="330.0" y="238" font-size="11.5" fill="#666666" text-anchor="middle">0 %</text>
+<line x1="432.0" y1="64" x2="432.0" y2="220" stroke="#ececec" stroke-width="1"/>
+<text x="432.0" y="238" font-size="11.5" fill="#666666" text-anchor="middle">20 %</text>
+<line x1="534.0" y1="64" x2="534.0" y2="220" stroke="#ececec" stroke-width="1"/>
+<text x="534.0" y="238" font-size="11.5" fill="#666666" text-anchor="middle">40 %</text>
+<line x1="636.0" y1="64" x2="636.0" y2="220" stroke="#ececec" stroke-width="1"/>
+<text x="636.0" y="238" font-size="11.5" fill="#666666" text-anchor="middle">60 %</text>
+<line x1="738.0" y1="64" x2="738.0" y2="220" stroke="#ececec" stroke-width="1"/>
+<text x="738.0" y="238" font-size="11.5" fill="#666666" text-anchor="middle">80 %</text>
+<line x1="840.0" y1="64" x2="840.0" y2="220" stroke="#ececec" stroke-width="1"/>
+<text x="840.0" y="238" font-size="11.5" fill="#666666" text-anchor="middle">100 %</text>
+<text x="320" y="89" font-size="12.5" fill="#191919" text-anchor="end">before the table work</text>
+<rect x="330.0" y="75" width="214.2" height="20" rx="3" fill="#5c5c5c"/>
+<line x1="544.2" y1="95" x2="544.2" y2="105" stroke="#9c9c9c" stroke-width="1"/>
+<text x="550.2" y="89" font-size="12" fill="#191919">42 %</text>
+<text x="320" y="119" font-size="12.5" fill="#191919" text-anchor="end">#5 ruling lines from the image</text>
+<rect x="544.2" y="105" width="214.2" height="20" rx="3" fill="#257de0"/>
+<line x1="758.4" y1="125" x2="758.4" y2="135" stroke="#9c9c9c" stroke-width="1"/>
+<text x="764.4" y="119" font-size="12" fill="#191919">+42</text>
+<text x="320" y="149" font-size="12.5" fill="#191919" text-anchor="end">#12 HTML tables (cells spanning columns)</text>
+<rect x="758.4" y="135" width="5.1" height="20" rx="3" fill="#257de0"/>
+<line x1="763.5" y1="155" x2="763.5" y2="165" stroke="#9c9c9c" stroke-width="1"/>
+<text x="769.5" y="149" font-size="12" fill="#191919">+1</text>
+<text x="320" y="179" font-size="12.5" fill="#191919" text-anchor="end">#31 EP margin line numbers make no drawing sheet</text>
+<rect x="763.5" y="165" width="76.5" height="20" rx="3" fill="#257de0"/>
+<text x="846.0" y="179" font-size="12" fill="#191919">+15</text>
+<text x="320" y="209" font-size="12.5" fill="#191919" text-anchor="end">0.16.0</text>
+<rect x="330.0" y="195" width="510.0" height="20" rx="3" fill="#5c5c5c"/>
+<text x="846.0" y="209" font-size="12" fill="#191919">100 %</text>
+</svg>
