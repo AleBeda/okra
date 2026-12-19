@@ -175,6 +175,20 @@ In chemistry patents, OCR turns the small subscripts of formulas into letters an
 
 For comparison, OCR alone: `carboxyl, C,-C,, alkoxy, Cs-C,, aryloxy, C,-C,, alkoxycarbonyl, …`
 
+## Chemical structures
+
+On scanned pages of patents, okra marks each chemical structure where it is drawn, instead of the stray letters OCR makes of its bonds and atom labels. With [`--smiles`](MANUAL.md#text-outputs-txt-and-md) and the chemistry model add-on, it also reads the drawing and writes the molecule after the marker as [SMILES](https://en.wikipedia.org/wiki/Simplified_Molecular_Input_Line_Entry_System), which chemistry software and databases understand (stereochemistry is not read). Here the drawing is read exactly: it is cabozantinib.
+
+![US 12,128,039 B2, page 16: cabozantinib, a dimethoxyquinoline joined through an oxygen to a phenyl, a cyclopropane with two amides, a fluorophenyl](showcase/us12128039-p16-structure.png)
+
+*US 12,128,039 B2, page 16 of the PDF (top of column 26). `--smiles` is new since okra 0.16.0.*
+
+```markdown
+`[[page 16]]` `[[col. 25]]` `[[chemical structure]] COC1=CC2=C(C=C1OC)N=CC=C2OC1=CC=C(NC(=O)C2(C(=O)NC3=CC=C(F)C=C3)CC2)C=C1`
+```
+
+In three US chemistry patents, all 70 structures okra read as SMILES are the molecules drawn, checked against the structure files the USPTO publishes with each grant (and against the drawing where those files are wrong).
+
 ## Tables
 
 Tables come out as tables: a pipe table, or an HTML table where a heading spans columns, between `[[table]]` and `[[end table]]`. A table continued on the next page is one table. Superscripts and subscripts are written on the line (`2-2` for 2⁻², `q1` for q₁).
