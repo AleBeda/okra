@@ -403,6 +403,16 @@ impl Scheduler {
         *self.shared.opts.lock().unwrap_or_else(|e| e.into_inner()) = opts;
     }
 
+    /// The models directory (the chemistry add-on's place, `smiles::problem`).
+    pub fn models(&self) -> &std::path::Path {
+        &self.shared.models
+    }
+
+    /// A warning in the log, shown red in the terminal UI.
+    pub fn warn(&self, detail: &str) {
+        let _ = self.shared.state().log(None, "warning", detail);
+    }
+
     /// The newest `limit` log entries of the state DB.
     pub fn log(&self, limit: usize) -> Vec<crate::state::LogEntry> {
         self.shared.state().recent_log(limit).unwrap_or_default()

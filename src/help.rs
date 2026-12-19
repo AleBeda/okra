@@ -302,6 +302,18 @@ pub const KEYS: &[(Option<&str>, &str)] = &[
         Some("P O T M G"),
         "where the OCR'd PDF, the originals, X.txt, the Markdown file and the logs go (empty: next to X.pdf)",
     ),
+    (
+        Some("S"),
+        "advanced: chemical structures also as SMILES on / off (needs the chemistry model add-on)",
+    ),
+    (
+        Some("f"),
+        "advanced: with charts, literature figures that are pictures read by OCR for charts on / off (slow)",
+    ),
+    (
+        Some("K"),
+        "advanced: struck and inserted text as CriticMarkup ({--…--}, {++…++}) on / off",
+    ),
     (None, "Directory field (a, ^O, e)"),
     (
         Some("← → Home End"),

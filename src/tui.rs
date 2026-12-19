@@ -79,6 +79,8 @@ pub struct View {
     pub completions: Vec<String>,
     /// Directories each entry stands for (ADR-0039), by entry.
     pub dir_counts: Vec<usize>,
+    /// The chemistry model add-on is installed: the settings say so beside `smiles`.
+    pub smiles_addon: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -171,8 +173,12 @@ pub fn run(
     }
     let mut watcher = Watcher::new(resolved.clone(), watch::SETTLE);
     let dir_counts = counts(&resolved, session.dirs.len());
+    if session.smiles {
+        smiles_warning(sched);
+    }
     let log = sched.log(LOG_ENTRIES);
     let mut view = View {
+        smiles_addon: crate::pipeline::content::smiles::available(sched.models()),
         dozing: false,
         flash: None,
         settings: session,
@@ -457,6 +463,15 @@ fn carry(before: &Settings, after: &Settings, mut saved: Settings) -> Settings {
     if before.turn_sheets != after.turn_sheets {
         saved.turn_sheets = after.turn_sheets;
     }
+    if before.smiles != after.smiles {
+        saved.smiles = after.smiles;
+    }
+    if before.npl_figure_charts != after.npl_figure_charts {
+        saved.npl_figure_charts = after.npl_figure_charts;
+    }
+    if before.critic_markup != after.critic_markup {
+        saved.critic_markup = after.critic_markup;
+    }
     if before.log != after.log {
         saved.log = after.log;
     }
@@ -533,8 +548,19 @@ fn apply(
     if before.cores != after.cores {
         sched.set_cap(after.effective_cores());
     }
+    if after.smiles && !before.smiles {
+        smiles_warning(sched);
+    }
     sched.set_options(options(after));
     resolved
+}
+
+/// `smiles` on without the chemistry model add-on in place: a warning in the log saying
+/// where it belongs (`smiles::problem`); okra goes on, the structures marked alone.
+fn smiles_warning(sched: &Scheduler) {
+    if let Some(p) = crate::pipeline::content::smiles::problem(sched.models()) {
+        sched.warn(&format!("{} Structures are marked alone.", p.join(" ")));
+    }
 }
 
 /// A key in the directory prompt (ADR-0045); false when it ends the prompt. `adds`: the
@@ -1388,7 +1414,8 @@ fn keyed_line(line: &str) -> Line<'static> {
 }
 
 /// A row of the settings overlay (owner's order: Processing, with cores and preset first
-/// and the language; Text outputs; Per-file log; Where the files go).
+/// and the language; Text outputs; Per-file log; Where the files go; Advanced, the options
+/// rarely needed, ADR-0171).
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Row {
     Cores,
@@ -1403,9 +1430,12 @@ enum Row {
     Charts,
     Log,
     Dest(Dest),
+    Smiles,
+    FigureCharts,
+    Critic,
 }
 
-const ROWS: [Row; 16] = [
+const ROWS: [Row; 19] = [
     Row::Cores,
     Row::Preset,
     Row::Deskew,
@@ -1422,6 +1452,9 @@ const ROWS: [Row; 16] = [
     Row::Dest(Dest::Txt),
     Row::Dest(Dest::Md),
     Row::Dest(Dest::Log),
+    Row::Smiles,
+    Row::FigureCharts,
+    Row::Critic,
 ];
 
 impl Row {
@@ -1432,6 +1465,7 @@ impl Row {
             Row::Txt => Some("Text outputs"),
             Row::Log => Some("Per-file log"),
             Row::Dest(Dest::Pdf) => Some("Where the files go"),
+            Row::Smiles => Some("Advanced (rarely needed)"),
             _ => None,
         }
     }
@@ -1454,6 +1488,9 @@ impl Row {
             Row::Dest(Dest::Txt) => "T",
             Row::Dest(Dest::Md) => "M",
             Row::Dest(Dest::Log) => "G",
+            Row::Smiles => "S",
+            Row::FigureCharts => "f",
+            Row::Critic => "K",
         }
     }
 
@@ -1475,10 +1512,14 @@ impl Row {
             Row::Dest(Dest::Txt) => "txt to",
             Row::Dest(Dest::Md) => "md to",
             Row::Dest(Dest::Log) => "logs to",
+            Row::Smiles => "smiles",
+            Row::FigureCharts => "figure charts",
+            Row::Critic => "critic markup",
         }
     }
 
-    fn value(self, s: &Settings) -> String {
+    fn value(self, v: &View) -> String {
+        let s = &v.settings;
         let on = |b: bool| if b { "on" } else { "off" }.to_string();
         let dir = |d: &str| {
             if d.trim().is_empty() {
@@ -1500,6 +1541,10 @@ impl Row {
             Row::Charts => on(s.mermaid),
             Row::Log => s.log.name().to_string(),
             Row::Dest(d) => dir(d.get(s)),
+            Row::Smiles if !v.smiles_addon => format!("{} (add-on not installed)", on(s.smiles)),
+            Row::Smiles => on(s.smiles),
+            Row::FigureCharts => on(s.npl_figure_charts),
+            Row::Critic => on(s.critic_markup),
         }
     }
 
@@ -1545,6 +1590,9 @@ impl Row {
                 }
             }
             Row::Charts => s.mermaid = !s.mermaid,
+            Row::Smiles => s.smiles = !s.smiles,
+            Row::FigureCharts => s.npl_figure_charts = !s.npl_figure_charts,
+            Row::Critic => s.critic_markup = !s.critic_markup,
             Row::Log => {
                 use crate::job::LogLevel::{Detail, Off, Summary};
                 s.log = match (s.log, forward) {
@@ -1622,7 +1670,7 @@ fn draw_settings(f: &mut Frame, v: &View, sel: usize) {
             Span::raw(mark),
             Span::styled(format!("{:<4}", row.key()), key_style()),
             Span::raw(format!("{:<14}", row.label())),
-            Span::styled(row.value(&v.settings), value_style),
+            Span::styled(row.value(v), value_style),
         ]);
         if i == sel {
             line = line.style(Style::new().add_modifier(Modifier::UNDERLINED));
@@ -1679,6 +1727,15 @@ fn status_line(v: &View) -> Line<'static> {
     }
     if s.turn_sheets {
         items.push("turn sheets".into());
+    }
+    if s.smiles {
+        items.push("smiles".into());
+    }
+    if s.npl_figure_charts {
+        items.push("figure charts".into());
+    }
+    if s.critic_markup {
+        items.push("critic markup".into());
     }
     if s.log != crate::job::LogLevel::Off {
         items.push(format!("log {}", s.log.name()));
@@ -1737,6 +1794,9 @@ fn changed_setting(before: &Settings, after: &Settings) -> Option<&'static str> 
         (before.txt_dir != after.txt_dir, "T"),
         (before.md_dir != after.md_dir, "M"),
         (before.log_dir != after.log_dir, "G"),
+        (before.smiles != after.smiles, "S"),
+        (before.npl_figure_charts != after.npl_figure_charts, "f"),
+        (before.critic_markup != after.critic_markup, "K"),
     ]
     .into_iter()
     .find_map(|(changed, key)| changed.then_some(key))
@@ -2067,6 +2127,7 @@ mod tests {
             pan: 0,
             completions: Vec::new(),
             dir_counts: vec![1, 1],
+            smiles_addon: false,
         }
     }
 
@@ -2319,6 +2380,24 @@ mod tests {
             })
         ));
         assert_eq!(settings_key(key(KeyCode::Esc), 3, &mut v), None);
+        // Advanced: SMILES, figure charts, CriticMarkup (ADR-0171), saved like the others.
+        let before = v.settings.clone();
+        for (c, row) in [('S', 16), ('f', 17), ('K', 18)] {
+            assert_eq!(
+                settings_key(key(KeyCode::Char(c)), 0, &mut v),
+                Some(Prompt::Settings(row))
+            );
+        }
+        let s = &v.settings;
+        assert!(s.smiles && s.npl_figure_charts && s.critic_markup);
+        let saved = carry(&before, s, before.clone());
+        assert!(saved.smiles && saved.npl_figure_charts && saved.critic_markup);
+        v.prompt = Some(Prompt::Settings(16));
+        let all = screen(&v, 110, 34).join("\n");
+        assert!(all.contains("Advanced (rarely needed)"), "{all}");
+        assert!(all.contains("on (add-on not installed)"), "{all}");
+        assert!(all.contains("critic markup"), "{all}");
+        v.prompt = None;
         // Keys highlighted in the help line.
         let line = keyed_line("? help · a add · …");
         let styled: Vec<(&str, bool)> = line

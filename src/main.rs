@@ -990,17 +990,6 @@ fn scheduler(
 ) -> Result<(Scheduler, Receiver<Event>)> {
     let engines = engines(tessdata, models)?;
     let state = State::open(&state_path(state)?)?;
-    // The terminal UI's `smiles` setting without the add-on: a warning in its log.
-    if opts.smiles
-        && let Some(p) = okra::pipeline::content::smiles::problem(&engines.models)
-    {
-        let p = p.join(" ");
-        let _ = state.log(
-            None,
-            "warning",
-            &format!("{p} Structures are marked alone."),
-        );
-    }
     let config = Config {
         cap: cores,
         opts,
@@ -1142,7 +1131,7 @@ fn beside_exe(name: &str) -> Result<PathBuf> {
 
 /// `--smiles` asked for on the command line without the chemistry model add-on in place: an
 /// error before any file, saying where it belongs (`smiles::problem`). The terminal UI
-/// instead logs it as a warning and goes on, the structures marked alone (`scheduler`).
+/// instead logs it as a warning and goes on, the structures marked alone (`tui`).
 fn check_smiles(smiles: bool, models: Option<PathBuf>) -> Result<()> {
     if smiles && let Some(p) = okra::pipeline::content::smiles::problem(&models_dir(models)?) {
         bail!("{}\n  Or run without --smiles.", p.join("\n  "));

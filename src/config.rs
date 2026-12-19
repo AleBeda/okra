@@ -39,15 +39,15 @@ pub struct Settings {
     pub turn_sheets: bool,
     /// In non-patent literature, born-digital pages with a figure caption also rendered and
     /// read by OCR to find charts drawn as images (ADR-0147): slow, few charts, off by default.
-    /// Settings file and command line only, not in the UI.
+    /// Advanced, rarely needed (ADR-0171): key `f` in the settings.
     pub npl_figure_charts: bool,
     /// Chemical structures drawn on scanned pages of patents read as SMILES (ADR-0170), with
     /// the chemistry model add-on in the models directory: about 0.2 s a structure, the model
-    /// in memory once loaded. Settings file and command line only, not in the UI.
+    /// in memory once loaded. Advanced, rarely needed (ADR-0171): key `S` in the settings.
     pub smiles: bool,
     /// Struck and inserted text of marked-up documents as CriticMarkup (`{--…--}`,
-    /// `{++…++}`) instead of `~~…~~` and `<ins>…</ins>` (ADR-0139). Settings file and
-    /// command line only, not in the UI.
+    /// `{++…++}`) instead of `~~…~~` and `<ins>…</ins>` (ADR-0139). Advanced, rarely needed
+    /// (ADR-0171): key `K` in the settings.
     pub critic_markup: bool,
     /// The per-file log (owner): `off`, `summary` or `detail`; written to `log_dir`.
     pub log: crate::job::LogLevel,
