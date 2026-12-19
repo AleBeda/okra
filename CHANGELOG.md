@@ -11,6 +11,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - JSON and XML printed in a patent's description come out as `[[code]]` blocks with their indentation, no longer as broken tables or run-on paragraphs.
 
 ### Changed
+- The settings screen has an Advanced group for the options rarely needed, which were on the command line and in the settings file only: `S` smiles, `f` figure charts (literature figures that are pictures read for charts), `K` critic markup.
 - In text read by PaddleOCR (`--preset accurate`) and on born-digital pages, an indented first line starts a new paragraph in Latin-script text too, as it already did in Chinese and Japanese: typewritten pages no longer run into one paragraph.
 - A scanned drawing sheet that Tesseract's orientation detection is very sure is sideways is turned also when the turned reading finds as many words, or a figure label the upright one lacks.
 - Drawing sheets that are mostly a halftone photograph are also read smoothed for their reference signs, and sheets without a readable figure label keep the reference numerals found on them.
