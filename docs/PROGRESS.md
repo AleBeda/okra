@@ -1,7 +1,7 @@
 # Progress
 
 **Current phase:** 9 — Hardening and non-patent literature (0.7.0 released 2026-11-30). Public since 2026-11-29 (github.com/AleBeda/okra); 0.5.0 released.
-**Next step:** (2026-12-19, night) PLAN 12's marker step, 25 (a), 24, 32, 33, 34 and 19 (b) committed and pushed; the regression baseline is the new code's. **Waiting for the owner's review (local, not pushed):** CHANGELOG (Unreleased), SHOWCASE (a table transcribed well: EP 0 416 833 B1 Table 3, with `docs/showcase/ep0416833-p13-table.png`), MARKERS (the structure marker), TABLE_HEURISTICS (#57, three new waterfalls). **Owner's choices for PLAN 12 step 2** (MolScribe inside okra): the option's name and flag, and whether the 136 MB model is a separate download into `models/`. Then the KV cache and wedges for MolScribe; a sample of the extended corpus for chemistry false alarms; GB 2 276 675 A's junk flowchart (sheet 3/4).
+**Next step:** (2026-12-19, night) PLAN 12's marker step, 25 (a), 24, 32, 33, 34 and 19 (b) committed and pushed; the regression baseline is the new code's. CHANGELOG (Unreleased), SHOWCASE (a table transcribed well: EP 0 416 833 B1 Table 3), MARKERS (the structure marker), TABLE_HEURISTICS and the redrawn charts reviewed by the owner and pushed (2026-12-19). **Owner's choices for PLAN 12 step 2** (MolScribe inside okra): the option's name and flag, and whether the 136 MB model is a separate download into `models/`. Then the KV cache and wedges for MolScribe; a sample of the extended corpus for chemistry false alarms; GB 2 276 675 A's junk flowchart (sheet 3/4).
 
 ## Phase checklist
 The status of every PLAN item (done, partly done, open) is in the table at the top of PLAN's Phases (since 2026-12-16; it replaced the checklist kept here).
