@@ -75,7 +75,7 @@ okra = []
 for line in open(txt, encoding='utf-8'):
     if line.startswith('<!--'):
         continue
-    for mm in re.finditer(r'\[\[chemical structure( \([^)]*\))?\]\] ?(\S*)', line):
+    for mm in re.finditer(r'\[\[chemical structure( [a-z]?\([^)]*\))?\]\] ?(\S*)', line):
         okra.append(((mm.group(1) or '').strip(), mm.group(2)))
 xml = open(glob.glob(os.path.join(xmldir, '*.XML'))[0], encoding='utf-8', errors='replace').read()
 def largest(ms):

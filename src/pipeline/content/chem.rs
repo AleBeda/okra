@@ -9,7 +9,8 @@
 //! to it (substituents, chains, atom labels). Pure: page image and OCR words in, boxes out.
 //! The trial tool `examples/chem_probe.rs` draws them.
 
-use crate::pipeline::ocr::{Line, PageText};
+use crate::pipeline::layout::digital::cjk;
+use crate::pipeline::ocr::{Line, PageText, Word};
 use image::{GrayImage, Luma};
 
 /// Working resolution: the page image's divided by this (300 dpi → 150).
@@ -37,7 +38,31 @@ pub struct Structure {
 /// The chemical structures on a scanned page, top to bottom.
 pub fn find(img: &GrayImage, text: &PageText) -> Vec<Structure> {
     let (blanked, all_ink) = blank_text(img, text);
-    let comps = components(&all_ink);
+    // The box does not grow over the words of a line of prose (FR 2 418 222 A2 p. 3: the
+    // sentence above a scheme, within reach of its `O`): its lowercase words only, as OCR may
+    // run a structure's atom labels into the prose beside it (US 12 116 349 p. 14: `KN F
+    // NSCLC, which method …`).
+    let prose: Vec<[f32; 4]> = text
+        .paragraphs
+        .iter()
+        .flat_map(|p| &p.lines)
+        .filter(|l| prose(l))
+        .flat_map(|l| &l.words)
+        .filter(|w| w.text.chars().all(char::is_lowercase))
+        .map(|w| [w.x0, w.y0, w.x1, w.y1])
+        .collect();
+    let s = SCALE as f32;
+    let comps: Vec<_> = components(&all_ink)
+        .into_iter()
+        .filter(|c| {
+            !prose.iter().any(|e| {
+                c[0] as f32 * s >= e[0] - s
+                    && c[1] as f32 * s >= e[1] - s
+                    && (c[2] + 1) as f32 * s <= e[2] + s
+                    && (c[3] + 1) as f32 * s <= e[3] + s
+            })
+        })
+        .collect();
     // Two passes: the strict thin-stroke limit loses double bonds, the lenient one keeps ink
     // that joins other strokes; each finds rings the other misses.
     let mut found: Vec<([u32; 4], (usize, usize))> = Vec::new();
@@ -48,7 +73,10 @@ pub fn find(img: &GrayImage, text: &PageText) -> Vec<Structure> {
             if g.b[2] - g.b[0] < 20 || g.b[3] - g.b[1] < 20 {
                 continue;
             }
-            let rings = rings(&segs, &g.members);
+            let mut rings = rings(&segs, &g.members);
+            if rings.0 + rings.1 == 0 {
+                rings = rings_alone(&ink, g.b);
+            }
             if rings.0 + rings.1 == 0 {
                 continue;
             }
@@ -66,7 +94,6 @@ pub fn find(img: &GrayImage, text: &PageText) -> Vec<Structure> {
             found.push((grown, rings));
         }
     }
-    let s = SCALE as f32;
     let mut out: Vec<Structure> = found
         .into_iter()
         .map(|(b, rings)| Structure {
@@ -130,7 +157,10 @@ fn blank_text(img: &GrayImage, text: &PageText) -> (Ink, Ink) {
     let mut img = img.clone();
     for w in &words {
         let alnum = w.text.chars().any(char::is_alphanumeric);
-        if !alnum || w.y1 - w.y0 > 1.6 * median {
+        // A heading in CJK script is blanked however tall: the boxes of its strokes close
+        // rings (`【新型說明書】`, TW M670463 U p. 4).
+        let tall = w.y1 - w.y0 > 1.6 * median && !w.text.chars().any(cjk);
+        if !alnum || tall {
             continue;
         }
         for y in w.y0.max(0.0) as u32..(w.y1 as u32).min(img.height()) {
@@ -443,6 +473,7 @@ fn rings(segs: &[Seg], members: &[usize]) -> (usize, usize) {
     const JOIN: f32 = 6.0;
     const CORNER: f32 = 12.0;
     const LABEL: f32 = 20.0;
+    let members = &along_longer(segs, members);
     // Atoms: union-find over the members' end points.
     let ends: Vec<(f32, f32)> = members
         .iter()
@@ -595,6 +626,53 @@ fn rings(segs: &[Seg], members: &[usize]) -> (usize, usize) {
     (six, five)
 }
 
+/// Rings of the group found again with the box's ink alone (and a few pixels around it). The
+/// page-wide transform keeps one line among near neighbours (within 6° and 3 pixels), and a
+/// line that runs on through a column of text collects the stray pixels of every line of it:
+/// it hid a short bond beside it (a pyrrolidine's upright side, US 12 116 349 p. 19).
+fn rings_alone(ink: &[Vec<bool>], b: [u32; 4]) -> (usize, usize) {
+    const PAD: u32 = 4;
+    let h = ink.len() as u32;
+    let w = ink.first().map_or(0, Vec::len) as u32;
+    let (x0, y0) = (b[0].saturating_sub(PAD), b[1].saturating_sub(PAD));
+    let (x1, y1) = ((b[2] + PAD + 1).min(w), (b[3] + PAD + 1).min(h));
+    let crop: Vec<Vec<bool>> = (y0..y1)
+        .map(|y| ink[y as usize][x0 as usize..x1 as usize].to_vec())
+        .collect();
+    let segs = segments(&crop);
+    let all: Vec<usize> = (0..segs.len()).collect();
+    rings(&segs, &all)
+}
+
+/// The members without the segments that lie along a longer one (both ends within 2.5 px of
+/// its line and inside its extent): the Hough transform finds a bond also in pieces, and the
+/// ends of the pieces, mid-bond, chained the corners at both ends of it into one atom (a small
+/// pyrrolidine collapsed to three atoms, US 12 116 349 p. 19).
+fn along_longer(segs: &[Seg], members: &[usize]) -> Vec<usize> {
+    let len = |s: &Seg| ((s.b.0 - s.a.0).powi(2) + (s.b.1 - s.a.1).powi(2)).sqrt();
+    let on = |p: (f32, f32), t: &Seg| {
+        let (dx, dy) = (t.b.0 - t.a.0, t.b.1 - t.a.1);
+        let l = len(t);
+        let k = ((p.0 - t.a.0) * dx + (p.1 - t.a.1) * dy) / l;
+        let off = ((p.0 - t.a.0) * dy - (p.1 - t.a.1) * dx).abs() / l;
+        off <= 2.5 && (-2.0..=l + 2.0).contains(&k)
+    };
+    members
+        .iter()
+        .copied()
+        .filter(|&i| {
+            let s = &segs[i];
+            !members.iter().any(|&j| {
+                let t = &segs[j];
+                j != i
+                    && (len(t) > len(s) || (len(t) == len(s) && j < i))
+                    && on(s.a, t)
+                    && on(s.b, t)
+            })
+        })
+        .collect()
+}
+
 /// The polygon without its straight corners (turning under 20°): a ring side split by an
 /// extra atom where a double bond's inner line ends is one side again.
 fn straightened(p: &[(f32, f32)]) -> Vec<(f32, f32)> {
@@ -733,8 +811,15 @@ fn grow(b: [u32; 4], comps: &[[u32; 4]]) -> [u32; 4] {
     b
 }
 
-/// A structure's printed label (`(I)`, `(Ia)`, `(II-a)`, `(IV')`, `(12)`), without its brackets.
+/// A structure's printed label (`(I)`, `(Ia)`, `(II-a)`, `(IV')`, `(12)`), without its brackets;
+/// a compound's letter in a scheme (`f(1)`, `g(1)`) with them.
 pub fn label(token: &str) -> Option<String> {
+    let mut c = token.chars();
+    if let (Some(l), Some('(')) = (c.next(), c.next())
+        && l.is_ascii_lowercase()
+    {
+        return label(&token[1..]).map(|_| token.to_string());
+    }
     let inner = token.strip_prefix('(')?.strip_suffix(')')?;
     let core = inner.trim_end_matches(['\'', '′']);
     let (head, tail) = match core.split_once('-') {
@@ -760,11 +845,60 @@ pub fn named(text: &str) -> Option<String> {
     matches!(before.as_str(), "formula" | "formulae" | "formulas").then_some(last)
 }
 
+/// The structure a word is a label of: under it or in its lower part (within three of the
+/// word's heights of its bottom edge), the word's middle within its width. Two compounds of a
+/// scheme side by side have their labels read as one line (`e(1) f(1)`).
+pub fn under(structures: &[Structure], w: &Word) -> Option<usize> {
+    let h = w.y1 - w.y0;
+    let cx = (w.x0 + w.x1) / 2.0;
+    structures.iter().position(|s| {
+        let b = s.bbox;
+        cx > b[0] && cx < b[2] && w.y0 >= b[3] - 3.0 * h && w.y0 <= b[3] + 3.0 * h
+    })
+}
+
+/// A word that may be a scheme's compound label read without its letter (`f(1)` read `(1)`:
+/// OCR dropped the letter under the drawing, US 12 128 039 p. 9), with the page region to
+/// read again: a plain label under a structure (`under`); the region reaches a letter's width
+/// and a half to its left (the word's box may or may not take in the letter OCR dropped).
+pub fn clipped_label(structures: &[Structure], w: &Word) -> Option<[f32; 4]> {
+    if !w.text.starts_with('(') || label(&w.text).is_none() {
+        return None;
+    }
+    let h = w.y1 - w.y0;
+    under(structures, w).map(|_| {
+        [
+            w.x0 - 1.5 * h,
+            w.y0 - 0.25 * h,
+            w.x1 + 0.25 * h,
+            w.y1 + 0.25 * h,
+        ]
+    })
+}
+
+/// The letter of a label read again (`clipped_labels`): the reading starts with one lowercase
+/// letter and a bracket (`f(1)`, `f()`: Tesseract reads the letter but not always the rest).
+pub fn letter(reread: &str) -> Option<char> {
+    let mut c = reread.trim_start().chars();
+    match (c.next(), c.next()) {
+        (Some(l), Some('(')) if l.is_ascii_lowercase() => Some(l),
+        _ => None,
+    }
+}
+
 fn extent(l: &Line) -> Option<[f32; 4]> {
     let (a, z) = (l.words.first()?, l.words.last()?);
     let y0 = l.words.iter().map(|w| w.y0).fold(f32::MAX, f32::min);
     let y1 = l.words.iter().map(|w| w.y1).fold(f32::MIN, f32::max);
     Some([a.x0, y0, z.x1, y1])
+}
+
+/// A line of prose: three or more words of three or more letters each (`selon le schéma
+/// réactionnel suivant`); atom labels and conditions have digits, brackets or short words
+/// (`Hal(CH2)nCN`, `Et OH`, `(acide de Lewis)`).
+fn prose(l: &Line) -> bool {
+    let word = |w: &Word| w.text.chars().count() >= 3 && w.text.chars().all(char::is_alphabetic);
+    l.words.iter().filter(|w| word(w)).count() >= 3
 }
 
 /// A line drawn in the structure (atom labels, bonds read as letters): its middle inside the
@@ -818,7 +952,7 @@ pub fn beside(s: &Structure, l: &Line) -> Option<Option<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pipeline::ocr::Word;
+    use crate::pipeline::ocr::{Paragraph, Word};
 
     fn line(words: &[(&str, f32, f32)], y: f32) -> Line {
         Line {
@@ -834,6 +968,93 @@ mod tests {
                 })
                 .collect(),
         }
+    }
+
+    #[test]
+    fn pieces_along_a_bond_are_not_atoms() {
+        let seg = |a: (f32, f32), b: (f32, f32)| Seg {
+            oblique: true,
+            hex: false,
+            a,
+            b,
+        };
+        // A bond, a piece of it found on its own, and another bond from its end.
+        let segs = [
+            seg((0.0, 0.0), (30.0, 10.0)),
+            seg((12.0, 5.0), (27.0, 10.0)),
+            seg((30.0, 10.0), (40.0, 35.0)),
+        ];
+        assert_eq!(along_longer(&segs, &[0, 1, 2]), vec![0, 2]);
+    }
+
+    #[test]
+    fn a_ring_found_in_its_box_alone() {
+        // A regular pentagon of radius 30 at (60, 60), its sides drawn 2 pixels thick.
+        let mut ink = vec![vec![false; 120]; 120];
+        let corner = |k: usize| {
+            let a = (k as f32 * 72.0 - 90.0).to_radians();
+            (60.0 + 30.0 * a.cos(), 60.0 + 30.0 * a.sin())
+        };
+        for k in 0..5 {
+            let (p, q) = (corner(k), corner(k + 1));
+            for i in 0..=100 {
+                let t = i as f32 / 100.0;
+                let (x, y) = (p.0 + t * (q.0 - p.0), p.1 + t * (q.1 - p.1));
+                for (dx, dy) in [(0, 0), (1, 0), (0, 1)] {
+                    ink[(y as usize) + dy][(x as usize) + dx] = true;
+                }
+            }
+        }
+        assert_eq!(rings_alone(&ink, [30, 30, 90, 90]), (0, 1));
+    }
+
+    #[test]
+    fn tall_words_kept_unless_cjk() {
+        let img = GrayImage::from_pixel(400, 400, Luma([0]));
+        let mut text = PageText::default();
+        let words = [
+            ("a", 0.0, 50.0),
+            ("b", 60.0, 110.0),
+            ("c", 120.0, 170.0),
+            ("d", 180.0, 230.0),
+        ];
+        let mut lines = vec![line(&words, 0.0)];
+        lines.push(line(&[("CH3", 0.0, 100.0)], 100.0));
+        lines.push(line(&[("【新型說明書】", 0.0, 100.0)], 200.0));
+        for l in &mut lines[1..] {
+            l.words[0].y1 += 60.0;
+        }
+        text.paragraphs.push(Paragraph { lines });
+        let (ink, _) = blank_text(&img, &text);
+        let inked = |y: u32| ink[(y / SCALE) as usize][10];
+        assert!(!inked(20) && inked(120) && !inked(220));
+    }
+
+    #[test]
+    fn labels_under_their_structures() {
+        let s = |x0: f32| Structure {
+            bbox: [x0, 1000.0, x0 + 400.0, 1400.0],
+            rings: (1, 0),
+            smiles: None,
+        };
+        let structures = [s(400.0), s(1000.0)];
+        let w = |x0: f32, y0: f32| Word {
+            text: "(1)".into(),
+            x0,
+            y0,
+            x1: x0 + 40.0,
+            y1: y0 + 26.0,
+            style: Default::default(),
+        };
+        assert_eq!(under(&structures, &w(560.0, 1420.0)), Some(0));
+        assert_eq!(under(&structures, &w(1160.0, 1380.0)), Some(1));
+        assert_eq!(under(&structures, &w(560.0, 1600.0)), None);
+        assert_eq!(under(&structures, &w(860.0, 1420.0)), None);
+        let r = clipped_label(&structures, &w(560.0, 1420.0)).unwrap();
+        assert_eq!(r[0], 560.0 - 39.0);
+        let mut f = w(560.0, 1420.0);
+        f.text = "f(1)".into();
+        assert_eq!(clipped_label(&structures, &f), None);
     }
 
     #[test]
@@ -860,7 +1081,15 @@ mod tests {
         ] {
             assert_eq!(label(t).as_deref(), Some(l), "{t}");
         }
-        for t in ["(the)", "(a)", "(1234)", "I", "(Iab)", "(2008)"] {
+        assert_eq!(label("f(1)").as_deref(), Some("f(1)"));
+        assert_eq!(letter("f(1)\n"), Some('f'));
+        assert_eq!(letter("g()"), Some('g'));
+        assert_eq!(letter("(1)"), None);
+        assert_eq!(letter("fd)"), None);
+        assert_eq!(letter("— f(1)"), None);
+        for t in [
+            "(the)", "(a)", "(1234)", "I", "(Iab)", "(2008)", "f(x)", "ab(1)", "F(1)",
+        ] {
             assert_eq!(label(t), None, "{t}");
         }
         let s = Structure {
@@ -893,5 +1122,12 @@ mod tests {
         );
         assert_eq!(named("a compound of formulae (II):").as_deref(), Some("II"));
         assert_eq!(named("as shown in FIG. (2)."), None);
+        let words = |t: &str| {
+            let ws: Vec<_> = t.split(' ').map(|w| (w, 0.0, 10.0)).collect();
+            line(&ws, 0.0)
+        };
+        assert!(prose(&words("selon le schéma réactionnel suivant")));
+        assert!(!prose(&words("Hal(CH2)nCN + N - K")));
+        assert!(!prose(&words("(acide de Lewis)")));
     }
 }

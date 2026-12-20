@@ -231,9 +231,16 @@ impl Marker {
             Marker::Formula(Some(n)) => format!("[[formula ({n})]]"),
             Marker::Formula(None) => "[[formula]]".into(),
             Marker::Structure(label, smiles) => {
+                // `(I)` is kept without its brackets, `f(1)` with them.
                 let label = label
                     .as_ref()
-                    .map(|l| format!(" ({l})"))
+                    .map(|l| {
+                        if l.ends_with(')') {
+                            format!(" {l}")
+                        } else {
+                            format!(" ({l})")
+                        }
+                    })
                     .unwrap_or_default();
                 let smiles = smiles.as_ref().map(|s| format!(" {s}")).unwrap_or_default();
                 format!("[[chemical structure{label}]]{smiles}")
@@ -737,8 +744,32 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                         let s = &layout.structures;
                         if let Some(k) = s.iter().position(|s| chem::holds(s, l)) {
                             held.insert((bi, li), k);
-                            if labels[k].is_none() {
-                                labels[k] = l.words.last().and_then(|w| chem::label(&w.text));
+                            // A label under a structure is its own (two compounds' labels
+                            // read as one line); else the line's last word, as a label.
+                            for w in &l.words {
+                                if let (Some(j), Some(t)) =
+                                    (chem::under(s, w), chem::label(&w.text))
+                                {
+                                    labels[j].get_or_insert(t);
+                                }
+                            }
+                            if let Some(w) = l.words.last()
+                                && chem::under(s, w).is_none()
+                                && labels[k].is_none()
+                            {
+                                labels[k] = chem::label(&w.text);
+                            }
+                        } else if let Some(under) = l
+                            .words
+                            .iter()
+                            .map(|w| Some((chem::under(s, w)?, chem::label(&w.text)?)))
+                            .collect::<Option<Vec<_>>>()
+                            .filter(|u| !u.is_empty())
+                        {
+                            // A line of labels under structures (`g(1)`, `e(1) f(1)`).
+                            held.insert((bi, li), under[0].0);
+                            for (j, t) in under {
+                                labels[j].get_or_insert(t);
                             }
                         } else if let Some((k, label)) = s
                             .iter()

@@ -912,6 +912,57 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
             .into_iter()
             .filter(|s| !layout.tables.iter().any(|t| inside(s, t)))
             .collect();
+        // A compound's label under it read again when OCR dropped its letter (`f(1)`).
+        let mut clipped = Vec::new();
+        for (bi, b) in layout.body.iter().enumerate() {
+            for (li, l) in b.lines.iter().enumerate() {
+                for (wi, w) in l.words.iter().enumerate() {
+                    if let Some(r) = content::chem::clipped_label(&layout.structures, w) {
+                        clipped.push(((bi, li, wi), r));
+                    }
+                }
+            }
+        }
+        for ((bi, li, wi), r) in clipped {
+            let [x0, y0] = [r[0], r[1]].map(|v| v.max(0.0) as u32);
+            let x1 = (r[2].max(0.0) as u32).min(image.width());
+            let y1 = (r[3].max(0.0) as u32).min(image.height());
+            if x1 <= x0 || y1 <= y0 {
+                continue;
+            }
+            // On white, a word's height around it: Tesseract misreads a tight crop.
+            let m = y1 - y0;
+            let mut crop = image::GrayImage::from_pixel(x1 - x0 + 2 * m, 3 * m, image::Luma([255]));
+            image::imageops::replace(
+                &mut crop,
+                &image::imageops::crop_imm(&image, x0, y0, x1 - x0, y1 - y0).to_image(),
+                m as i64,
+                m as i64,
+            );
+            // As it is and twice the size (Tesseract reads `f(1)` as `(1)`, `f()`, `fd)`).
+            let big = image::imageops::resize(
+                &crop,
+                2 * crop.width(),
+                2 * crop.height(),
+                image::imageops::FilterType::Triangle,
+            );
+            let letter = [(&crop, DPI), (&big, 2 * DPI)]
+                .into_iter()
+                .find_map(|(m, dpi)| {
+                    let t = engines.recognize_block(Lang::Eng, m, dpi).ok().flatten()?;
+                    let reread: String = t
+                        .paragraphs
+                        .iter()
+                        .flat_map(|p| &p.lines)
+                        .map(|l| l.text())
+                        .collect();
+                    content::chem::letter(&reread)
+                });
+            if let Some(l) = letter {
+                let w = &mut layout.body[bi].lines[li].words[wi];
+                w.text = format!("{l}{}", w.text);
+            }
+        }
         // Each read as SMILES (`--smiles`, ADR-0170), from its box on the page.
         if plan.smiles {
             for s in &mut layout.structures {
