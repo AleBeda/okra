@@ -289,9 +289,12 @@ fn label_candidates(text: &str) -> Option<(Vec<u32>, bool)> {
             }
             false
         }
-        // Separated, the old number comes first (`4 2.`, `6-3.`, `13-7.`): the new is the last.
+        // Separated, the old number comes first (`4 2.`, `6-3.`, `13-7.`): the new is the last,
+        // or its end, the old number's last digit glued to it (`4+512.`: 15 struck, read
+        // `4+5`, then 12).
         many => {
-            out.extend(many.last().and_then(|g| g.parse::<u32>().ok()));
+            let g = many.last().unwrap();
+            out.extend((1..=g.len()).filter_map(|k| g[g.len() - k..].parse::<u32>().ok()));
             true
         }
     };
@@ -1198,6 +1201,13 @@ mod tests {
                 .unwrap()
                 .0,
             [2]
+        );
+        // Claim 12, formerly 15, its struck `15` read `4+5` (a set of marked-up claims).
+        assert_eq!(
+            label_candidates("4+512. The method according to any one of claims")
+                .unwrap()
+                .0,
+            [2, 12, 512]
         );
         assert!(label_candidates("3—Mechanism—according—to—Claim").is_none());
         // An ordinary claim set: no paired labels, no redline run.

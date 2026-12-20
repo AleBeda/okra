@@ -493,7 +493,11 @@ pub fn continues_page(prev: &[Line], next: &[Line]) -> bool {
     let full = prev.len() >= 2 && last.x1 >= right_edge - 2.0 * height;
     let terminal = ['.', '!', '?', ':', ';', '。', '．', '！', '？', '：', '；'];
     let open = !end.ends_with(terminal) && full;
-    hyphen || lower || open
+    // A sentence never ends with a comma, however short its last line: in scripts without
+    // lower case the only sign it runs on (a Korean claim's `제2항에 있어서,` closing a page;
+    // these were joined only by a stale flag before, ADR-0174).
+    let comma = end.ends_with([',', '，', '、']);
+    hyphen || lower || open || comma
 }
 
 #[cfg(test)]
@@ -693,5 +697,17 @@ mod tests {
         let inid = vec![line(&["(45)", "Date"], 100.0, 300.0)];
         assert!(!continues_page(&hyphen, &numbered));
         assert!(!continues_page(&hyphen, &inid));
+        // A comma closing the page, however short the line: a Korean claim runs on.
+        let comma = vec![
+            line(
+                &["상기", "임계", "변화량", "미만인지", "식별하는"],
+                100.0,
+                3000.0,
+            ),
+            line(&["단계는,"], 100.0, 3040.0),
+        ];
+        let korean = vec![line(&["상기", "임계", "시간", "동안"], 100.0, 300.0)];
+        assert!(continues_page(&comma, &korean));
+        assert!(!continues_page(&comma, &numbered));
     }
 }

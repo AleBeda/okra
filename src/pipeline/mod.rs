@@ -602,6 +602,25 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
     {
         let base = real_words(&text);
         let mut best: Option<(u32, image::GrayImage, PageText, usize)> = None;
+        // A halftone photograph (ADR-0176): its dots hide the figure label from both turns,
+        // but sparse reading finds its reference numerals the right way up (WO 2016/001908
+        // sheet 3/7: `310`–`340` at confidence 92–96 turned 90°, none upright or at 270°).
+        let halftone = halftone(&image);
+        let sparse_numerals =
+            |engines: &mut Engines, img: &image::GrayImage| -> Result<(usize, PageText)> {
+                let mut t = engines
+                    .recognize_sparse(lang, img, DPI)?
+                    .unwrap_or_default();
+                fixups::ocr(&mut t);
+                Ok((sure_numerals(&t), t))
+            };
+        let upright_numerals = if halftone {
+            sparse_numerals(engines, &image)?.0
+        } else {
+            0
+        };
+        let mut by_numerals: Option<(u32, image::GrayImage, PageText, usize)> = None;
+        let mut other_numerals = 0;
         // OSD sure of the direction: only its turn (Tesseract's 270 is read upright turned 90°
         // clockwise). Text read upside down passes for words (`AHOW3W 3JNvHA`, FRAME
         // MEMORY), so the wrong turn can read as many as the right one (EP 1 725 046 B1
@@ -619,6 +638,17 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
             let mut t = engines.recognize(lang, &img, DPI)?;
             fixups::ocr(&mut t);
             let n = real_words(&t);
+            if halftone {
+                let (k, sparse) = sparse_numerals(engines, &img)?;
+                if by_numerals.as_ref().is_none_or(|b| k > b.3) {
+                    other_numerals = by_numerals.as_ref().map_or(0, |b| b.3);
+                    // The page read with its numerals (they make it a drawing sheet).
+                    let t = ocr::merge_new_words(&t, &numerals_only(&sparse));
+                    by_numerals = Some((turn, img.clone(), t, k));
+                } else {
+                    other_numerals = other_numerals.max(k);
+                }
+            }
             if std::env::var_os("OKRA_DEBUG_TURN").is_some() {
                 eprintln!(
                     "turn p{}: try {turn} words {n} labels {} text {:.120}",
@@ -691,6 +721,13 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
                             && upright.drawing.is_some()
                             && (layout::analyze(&t).drawing.is_some() || drawings_document))))
                 || (n > base && clearer(&t)))
+        {
+            upright_label = upright.drawing.as_ref().and_then(|d| d.label);
+            (image, text, rotated) = (img, t, turn);
+        } else if let Some((turn, img, t, k)) = by_numerals
+            && k >= 3
+            && k >= 2 * upright_numerals.max(1)
+            && k >= 2 * other_numerals.max(1)
         {
             upright_label = upright.drawing.as_ref().and_then(|d| d.label);
             (image, text, rotated) = (img, t, turn);
@@ -1639,6 +1676,22 @@ fn halftone(image: &image::GrayImage) -> bool {
 /// A page's reference numerals alone (`10`, `110a`), each a line of its own: two digits
 /// or more, read with some confidence (a lone `3` or `4` is mostly a speck or a hatching),
 /// on lines of numerals only (not a header's date, `Apr. 11, 2000 Sheet 1 of 11`).
+/// The words of `text` read surely as reference numerals: two to four digits, perhaps in
+/// brackets, at confidence 90 or more (a halftone's dots read as `7`, `2%` below that).
+fn sure_numerals(text: &PageText) -> usize {
+    text.paragraphs
+        .iter()
+        .flat_map(|p| &p.lines)
+        .flat_map(|l| &l.words)
+        .filter(|w| {
+            let digits = w.text.trim_matches(['(', ')']);
+            (2..=4).contains(&digits.len())
+                && digits.chars().all(|c| c.is_ascii_digit())
+                && w.style.conf.is_some_and(|c| c >= 90.0)
+        })
+        .count()
+}
+
 fn numerals_only(text: &PageText) -> PageText {
     let words: Vec<ocr::Word> = text
         .paragraphs
@@ -2621,6 +2674,47 @@ fn plain(text: &PageText) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_halftones_sure_numerals() {
+        let word = |t: &str, conf: f32| ocr::Word {
+            text: t.into(),
+            x0: 0.0,
+            y0: 0.0,
+            x1: 1.0,
+            y1: 1.0,
+            style: ocr::Style {
+                conf: Some(conf),
+                ..Default::default()
+            },
+        };
+        // WO 2016/001908 sheet 3/7 read sparse: its labels, and its dots read as numbers.
+        let words = [
+            word("7", 82.0),
+            word("57", 50.0),
+            word("310)", 92.0),
+            word("320", 96.0),
+            word("7%", 73.0),
+            word("330", 96.0),
+            word("340", 96.0),
+            word("2016", 95.0),
+            word("12345", 95.0),
+            word("74", 56.0),
+        ];
+        let text = PageText {
+            width: 100,
+            height: 100,
+            paragraphs: vec![ocr::Paragraph {
+                lines: words
+                    .into_iter()
+                    .map(|w| ocr::Line { words: vec![w] })
+                    .collect(),
+            }],
+            confidence: None,
+        };
+        // `2016` counts too: a year in the header is read upright and turned alike.
+        assert_eq!(sure_numerals(&text), 5);
+    }
 
     #[test]
     fn a_turned_sheets_own_text_follows_the_image() {

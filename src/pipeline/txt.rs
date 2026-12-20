@@ -396,6 +396,16 @@ pub(crate) fn finish_marks(text: String, critic: bool) -> String {
         .replace(INS_CLOSE, ins_close)
 }
 
+/// Whether a code paragraph's listing has ended: its last line a closing bracket at the
+/// margin (`}`, `]`, `};`), a whole JSON document or schema.
+fn code_closed(text: &str) -> bool {
+    text.lines()
+        .rev()
+        .map(|l| l.trim_end_matches(MARK).trim_end())
+        .find(|l| !l.is_empty())
+        .is_some_and(|l| matches!(l, "}" | "]" | "};"))
+}
+
 /// `n` marks separated by spaces.
 fn marks(n: usize) -> String {
     vec![MARK.to_string(); n].join(" ")
@@ -533,6 +543,9 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
     let mut in_refs = false;
     // The last table written (index into `out`, columns), for tables running on.
     let mut last_table: Option<(usize, usize)> = None;
+    // The code listing last written (its region on its page, index into `out`), for a
+    // listing running on in the next block or onto the next page (PLAN 24).
+    let mut open_code: Option<(usize, usize)> = None;
     // Words written inside a line: a line-end hyphen is kept if the document writes the
     // hyphenated form more often than the joined one (ADR-0033).
     let lines: Vec<String> = pages
@@ -706,7 +719,6 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                         }
                     }
                 }
-                let mut open_code: Option<(usize, usize)> = None;
                 // Tables (not those that are mostly syntax code: those stay code blocks),
                 // and which are written already.
                 let page_tables: Vec<tables::Table> = layout
@@ -1037,14 +1049,24 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                                     .map(|i| code_lines[&(bi, i)].clone())
                                     .collect();
                                 // Continued from the previous block: before its end marker.
-                                if let (Some(r), Some((open, at))) = (region, open_code)
-                                    && r == open
-                                    && at + 1 == out.len()
-                                    && pending.is_empty()
-                                {
+                                // Also from the previous page (ADR-0175): the listing just
+                                // written, nothing after it but the page marker, which waits
+                                // for what follows, as after a continued table; not after a
+                                // listing that closed (its last line a bracket at the margin).
+                                let continued = open_code.is_some_and(|(open, at)| {
+                                    at + 1 == out.len()
+                                        && if pending.is_empty() {
+                                            region == Some(open)
+                                        } else {
+                                            pending.iter().all(|m| matches!(m, Marker::Page(_)))
+                                                && !code_closed(&out[at].text)
+                                        }
+                                });
+                                if let (true, Some((_, at))) = (continued, open_code) {
                                     let t = &mut out[at].text;
                                     t.truncate(t.len() - MARK.len_utf8() - 1);
                                     *t += &format!("\n{}\n{MARK}", lines.join("\n"));
+                                    open_code = region.map(|r| (r, at));
                                 } else {
                                     open_code = region.map(|r| (r, out.len()));
                                     pending.push(Marker::Code);
@@ -2527,6 +2549,36 @@ pub(crate) mod tests {
             body(&[PageContent::Layout(&p1), PageContent::Layout(&p2)]),
             "[[page 3]] CLAIMS\n\n[[claim tree]] 1 ← 2\n\n[[claim 1]] 1. A keyboard.\n\n[[page 4]] [[claim 2]] 2. The keyboard of claim 1.\n\n"
         );
+    }
+
+    #[test]
+    fn a_listing_runs_on_over_the_page_break() {
+        let page = |lines: &[&[&str]], label: &str| {
+            let lines = lines.iter().map(|l| line(l)).collect();
+            layout(vec![block(lines, false, None)], Some(label))
+        };
+        let open = page(
+            &[&["{"], &["\"name\":", "\"teapot\","], &["\"nodes\":", "["]],
+            "14",
+        );
+        let rest = page(
+            &[
+                &["\"id\":", "0,"],
+                &["\"mesh\":", "1"],
+                &["]"],
+                &["}"],
+                &["Table", "3"],
+            ],
+            "15",
+        );
+        let out = body(&[PageContent::Layout(&open), PageContent::Layout(&rest)]);
+        assert_eq!(out.matches("[[code]]").count(), 1, "{out}");
+        assert!(out.contains("\"nodes\": [\n\"id\": 0,"), "{out}");
+        assert!(out.contains("[[page 15]] Table 3"), "{out}");
+        // A listing that closed at the margin stays apart from the next page's.
+        let closed = page(&[&["{"], &["\"name\":", "\"teapot\""], &["}"]], "14");
+        let out = body(&[PageContent::Layout(&closed), PageContent::Layout(&rest)]);
+        assert_eq!(out.matches("[[code]]").count(), 2, "{out}");
     }
 
     #[test]

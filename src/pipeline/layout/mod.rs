@@ -545,6 +545,14 @@ fn join_unnumbered(pages: &mut [Option<&mut PageLayout>]) -> usize {
 /// Sets `continues` on the first body block of each text page that carries on the last
 /// paragraph of the text page before (`paragraphs::continues_page`); returns how many.
 fn join_pages(pages: &mut [Option<&mut PageLayout>]) -> usize {
+    // A page's first block continues nothing on its own page: a flag it carries is for a
+    // block removed since (a running header over a claim, `EP… (marked-up)`, ran claim 12
+    // into claim 11), so only the page before decides (ADR-0174).
+    for l in pages.iter_mut().flatten() {
+        if let Some(b) = l.body.first_mut() {
+            b.continues = false;
+        }
+    }
     let mut n = 0;
     for i in 1..pages.len() {
         let (before, after) = pages.split_at_mut(i);
@@ -1575,6 +1583,64 @@ pub fn analyze(page: &PageText) -> PageLayout {
 mod tests {
     use super::*;
     use crate::pipeline::ocr::{Style, Word};
+
+    #[test]
+    fn a_page_opens_with_its_own_paragraph_after_its_header_went() {
+        let line = |t: &str, y: f32| Line {
+            words: t
+                .split(' ')
+                .enumerate()
+                .map(|(i, w)| Word {
+                    text: w.into(),
+                    x0: 300.0 + 120.0 * i as f32,
+                    y0: y,
+                    x1: 400.0 + 120.0 * i as f32,
+                    y1: y + 40.0,
+                    style: Style::default(),
+                })
+                .collect(),
+        };
+        let page = |body: Vec<Block>| PageLayout {
+            width: 2480,
+            height: 3508,
+            body,
+            removed: Vec::new(),
+            header: Vec::new(),
+            footer: Vec::new(),
+            page_label: None,
+            evidence: Evidence {
+                text_page: true,
+                ..Default::default()
+            },
+            drawing: None,
+            flowcharts: Vec::new(),
+            tables: Vec::new(),
+            structures: Vec::new(),
+        };
+        // Claim 11 ends page 3; page 4's claim 12 had continued the running header above
+        // it, removed since (`1312.`: 13 struck, 12 inserted, read as one number).
+        let mut p3 = page(vec![Block {
+            lines: vec![
+                line(
+                    "11. The display module according to claim 1, wherein the",
+                    3000.0,
+                ),
+                line("radius is greater than or equal to 0.5 mm.", 3060.0),
+            ],
+            continues: false,
+            column_label: None,
+        }]);
+        let mut p4 = page(vec![Block {
+            lines: vec![line(
+                "1312. The display module according to claim 1,",
+                300.0,
+            )],
+            continues: true,
+            column_label: None,
+        }]);
+        assert_eq!(join_pages(&mut [Some(&mut p3), Some(&mut p4)]), 0);
+        assert!(!p4.body[0].continues);
+    }
 
     #[test]
     fn a_block_drawn_late_goes_up() {
