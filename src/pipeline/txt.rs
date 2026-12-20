@@ -159,7 +159,8 @@ pub fn declaration(source: &str, paragraphs: &[Paragraph], markdown: bool) -> St
     if used(|m| matches!(m, Marker::Structure(_, Some(_)))) {
         say(
             "A SMILES after the marker is the structure as a model (MolScribe) read the \
-             drawing, without stereochemistry, a variable group (R, X, Ar) as *: check it \
+             drawing, without stereochemistry, a variable group (R, X, Ar) as *, named after \
+             the SMILES as CXSMILES atom labels (`|$;_R1;;X$|`: _R1 the R group R1); check it \
              against the PDF.",
         );
     }

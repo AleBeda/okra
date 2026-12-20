@@ -389,12 +389,14 @@ fn as_atom(group: &str) -> String {
     }
 }
 
-/// MolScribe's tokens as plain SMILES (what its post-processing does with RDKit, as far as
-/// text allows): stereo marks and double-bond directions dropped (MolScribe takes stereo from
-/// the bond predictor, not from these); punctuation OCR'd with an atom label dropped (`[OH,]`,
-/// `[Br;]`); abbreviations expanded (`[OMe]`); R groups as numbered attachment points
-/// (`[R2]` → `[2*]`) and other variables (`[X]`, `[Ar]`, an unknown label) as `*`.
+/// MolScribe's tokens as SMILES (what its post-processing does with RDKit, as far as text
+/// allows): stereo marks and double-bond directions dropped (MolScribe takes stereo from the
+/// bond predictor, not from these); punctuation OCR'd with an atom label dropped (`[OH,]`,
+/// `[Br;]`); abbreviations expanded (`[OMe]`); variable groups as `*`, named by CXSMILES atom
+/// labels (ADR-0177): an R group as its R-group reference (`[R2]` → `*` labelled `_R2`), others
+/// as printed (`[X]`, `[Ar]`, `[N(Pri)2]`): `C*.*C |$;_R2;X;$|`.
 fn tidy(raw: &str) -> String {
+    let mut labels: Vec<(usize, String)> = Vec::new();
     let mut out = String::new();
     let mut rest = raw;
     while let Some(open) = rest.find('[') {
@@ -412,17 +414,64 @@ fn tidy(raw: &str) -> String {
             format!("[{inside}]")
         } else if let Some((_, smiles)) = group {
             as_atom(smiles)
-        } else if let Some(n) = inside
-            .strip_prefix('R')
-            .filter(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
-        {
-            format!("[{n}*]")
         } else {
+            let label = match inside
+                .strip_prefix('R')
+                .filter(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+            {
+                Some(n) => format!("_R{n}"),
+                // `$`, `;` and `|` would end the label or the extension.
+                None => inside
+                    .replace(['$', ';', '|'], "")
+                    .split_whitespace()
+                    .collect(),
+            };
+            if !label.is_empty() {
+                labels.push((atoms(&out), label));
+            }
             "*".to_string()
         };
         rest = &rest[open + close + 1..];
     }
-    out + &rest.replace(['/', '\\'], "")
+    out += &rest.replace(['/', '\\'], "");
+    if labels.is_empty() {
+        return out;
+    }
+    let mut names = vec![String::new(); atoms(&out)];
+    for (i, label) in labels {
+        names[i] = label;
+    }
+    format!("{out} |${}$|", names.join(";"))
+}
+
+/// The atoms written in `smiles` so far: bracket atoms, `*`, and the organic subset (`Cl` and
+/// `Br` one atom each, aromatic lower case); bonds, branches, ring closures and `.` are none.
+fn atoms(smiles: &str) -> usize {
+    let b = smiles.as_bytes();
+    let (mut n, mut i) = (0, 0);
+    while i < b.len() {
+        match b[i] {
+            b'[' => {
+                n += 1;
+                i += smiles[i..].find(']').map_or(b.len() - i, |k| k + 1);
+                continue;
+            }
+            b'%' => i += 2,
+            b'C' if b.get(i + 1) == Some(&b'l') => {
+                n += 1;
+                i += 1;
+            }
+            b'B' if b.get(i + 1) == Some(&b'r') => {
+                n += 1;
+                i += 1;
+            }
+            b'*' | b'B' | b'C' | b'N' | b'O' | b'P' | b'S' | b'F' | b'I' | b'b' | b'c' | b'n'
+            | b'o' | b'p' | b's' => n += 1,
+            _ => {}
+        }
+        i += 1;
+    }
+    n
 }
 
 /// Whether `s` is well-formed SMILES as far as can be told without chemistry: not empty, no
@@ -579,7 +628,8 @@ impl Reader {
             seq.push(next);
             if next == EOS {
                 let smiles = tidy(&self.vocab.smiles(&seq[1..]));
-                return Ok(well_formed(&smiles).then_some(smiles));
+                let plain = smiles.split(" |").next().unwrap_or_default();
+                return Ok(well_formed(plain).then_some(smiles));
             }
         }
         Ok(None)
@@ -645,11 +695,15 @@ mod tests {
             ("C1([OMe])C(OC)=CC=C[C]1", "C1(O(C))C(OC)=CC=C[C]1"),
             ("[OMe]C1=CC=CC=C1", "O(C)C1=CC=CC=C1"),
             ("[Ph]C(=O)[CO2Et]", "c1(ccccc1)C(=O)C(=O)(OCC)"),
-            ("C[R2].[X]C[N(Pri)2]", "C[2*].*C*"),
+            ("C[R2].[X]C[N(Pri)2]", "C*.*C* |$;_R2;X;;N(Pri)2$|"),
+            (
+                "[R1]C1=CC=C([R12])C=C1Cl",
+                "*C1=CC=C(*)C=C1Cl |$_R1;;;;;_R12;;;$|",
+            ),
             ("[Na+].[13CH3][O-]", "[Na+].[13CH3][O-]"),
         ] {
             assert_eq!(tidy(raw), smiles, "{raw}");
-            assert!(well_formed(smiles), "{smiles}");
+            assert!(well_formed(smiles.split(" |").next().unwrap()), "{smiles}");
         }
     }
 
