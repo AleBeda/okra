@@ -2,7 +2,7 @@
 
 okra turns patent PDFs — scanned or born-digital — into searchable PDFs and clean text. The Markdown version keeps what matters for reading and citing a patent: where pages and columns begin, the claims and how they depend on each other, what is on each drawing sheet, and even flowcharts, redrawn as Mermaid charts.
 
-Here is what that looks like on real documents: each example shows a piece of the original page, then the Markdown okra wrote for it (okra 0.16.0, `okra --text md --mermaid`).
+Here is what that looks like on real documents: each example shows a piece of the original page, then the Markdown okra wrote for it (okra 0.17.0, `okra --text md --mermaid`).
 
 ## Pages and columns
 
@@ -181,7 +181,7 @@ On scanned pages of patents, okra marks each chemical structure where it is draw
 
 ![US 12,128,039 B2, page 16: cabozantinib, a dimethoxyquinoline joined through an oxygen to a phenyl, a cyclopropane with two amides, a fluorophenyl](showcase/us12128039-p16-structure.png)
 
-*US 12,128,039 B2, page 16 of the PDF (top of column 26). `--smiles` is new since okra 0.16.0.*
+*US 12,128,039 B2, page 16 of the PDF (top of column 26). `--smiles` is new in okra 0.17.0.*
 
 ```markdown
 `[[page 16]]` `[[col. 25]]` `[[chemical structure]] COC1=CC2=C(C=C1OC)N=CC=C2OC1=CC=C(NC(=O)C2(C(=O)NC3=CC=C(F)C=C3)CC2)C=C1`
@@ -353,14 +353,14 @@ it is postulated that the physiologically-active compound histamine, which occur
 ```markdown
 Hoiroen o jert of this dnvention tc Frovidge e p}r‘.cQ:.l.'?.:,z..!xsg conpocition thet is suitzble for exposure by either argon-ion lec:ir or tungsten helide light. kecording to the invention, there is provided a photoconductive composition comprising at least one photoconductor and, as sensitiser, a compound having the formula:
 
-C E CH
+`[[chemical structure]]`
 
 vherein R represents alkyl;
 
 R1 represents alkyl or aryl;
 ```
 
-*The broken first line is lost ("It is an object of this invention to provide a photoconductive composition that is suitable for exposure by either argon-ion laser or tungsten halide light"); the text recovers within two lines. The structural formula is not read (see below).*
+*The broken first line is lost ("It is an object of this invention to provide a photoconductive composition that is suitable for exposure by either argon-ion laser or tungsten halide light"); the text recovers within two lines. The structural formula is marked `[[chemical structure]]` where it stands (see below).*
 
 **A search report filled in on a typewriter, 1978.** Faint grey form lines and a typewritten citation, the kind of page `--preset accurate` is for: pages read with low confidence are read a second time with another recogniser.
 
@@ -409,15 +409,14 @@ FR - A - 2 323 629 (ICI) & DE - A - 2. 540 823 \* Patentanspriche, Seiten 24-25 
 *FR 2 418 222 A2 (1979), page 2 of the PDF.*
 
 ```markdown
-`[[formula]]` OH
-C=N- CH, - COR (I)
-2n
-X3
+`[[chemical structure]]`
+
+`[[formula]]` C=N- CH, - COR (I)
 ```
 
-*Only the letters around the drawing are read, out of order. okra does not read drawn structures yet, on scans or born-digital pages; the drawing is the reference.*
+*The drawn ring is marked `[[chemical structure]]` where it stands, in place of the letters OCR made of it; the chain typed beside it stays text, a formula with its number (I). Read as SMILES (`--smiles`), drawings of this age come out in fragments: the drawing is the reference.*
 
 ---
 
-<sub>**About these examples.** The Markdown above is okra's output, copied unchanged (`…` marks where it was shortened). Patent documents and scans vary enormously, so results on other documents may differ: check important text, claims and charts against the original. For a rough idea, on our own (small) test set okra marked all 651 claims of 25 hand-counted documents, found about 34 of 38 flowcharts and block diagrams in two scanned US patents, and read 92–100 % of the words correctly in scans, depending on language and document. More figures: [PERFORMANCE.md](PERFORMANCE.md). The page crops come from US, European, German and French patent documents (sources: USPTO, EPO, DPMA, INPI); sources and notices: [PATENT_SOURCES.md](PATENT_SOURCES.md).</sub>
+<sub>**About these examples.** The Markdown above is okra's output, copied unchanged (`…` marks where it was shortened). Patent documents and scans vary enormously, so results on other documents may differ: check important text, claims and charts against the original. For a rough idea, on our own (small) test set okra marked all 664 claims of 26 hand-counted documents, found about 34 of 38 flowcharts and block diagrams in two scanned US patents, and read 93–100 % of the words correctly in scans, depending on language and document. More figures: [PERFORMANCE.md](PERFORMANCE.md). The page crops come from US, European, German and French patent documents (sources: USPTO, EPO, DPMA, INPI); sources and notices: [PATENT_SOURCES.md](PATENT_SOURCES.md).</sub>
 

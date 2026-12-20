@@ -22,7 +22,7 @@ each minor release.
     OCR'd, and compared with their own text, clean and with simulated scan artefacts (skew, low
     resolution, noise, dust and scratches, distortion, fax, JPEG; `scripts/degrade.sh`, results
     in [PERFORMANCE.md](PERFORMANCE.md));
-  - claims found, against the true count of 25 documents counted by hand;
+  - claims found, against the true count of 26 documents counted by hand;
   - tables, against the tables of the EPO's XML of eleven granted patents (`scripts/table_eval.py`);
   - flowcharts, against 22 charts (flowcharts and block diagrams) drawn by hand as references (`scripts/flowchart_score.py`);
   - the owner's reviews: front pages, claims and descriptions checked against the page images,
@@ -46,11 +46,11 @@ date. Languages are as okra detected them per document.
 
 ### Regression (`scripts/regress.sh`, before every commit)
 
-374 documents, 10,798 pages: 7,726 pages scanned (OCR'd), 3,072 born-digital (text taken from the PDF). 301 documents entirely scanned, 21 entirely born-digital, 52 mixed.
+417 documents, 11,026 pages: 7,954 pages scanned (OCR'd), 3,072 born-digital (text taken from the PDF). 344 documents entirely scanned, 21 entirely born-digital, 52 mixed.
 
 | Office | Documents | Pages |
 |---|---|---|
-| EP | 241 | 4,771 |
+| EP | 284 | 4,999 |
 | Non-patent literature | 27 | 1,601 |
 | US | 25 | 801 |
 | WO | 12 | 1,247 |
@@ -63,34 +63,34 @@ date. Languages are as okra detected them per document.
 | TW | 6 | 314 |
 | GB | 2 | 47 |
 | HK | 2 | 78 |
-| **Total** | **374** | **10,798** |
+| **Total** | **417** | **11,026** |
 
 | Kind | Documents | Pages |
 |---|---|---|
-| register document | 209 | 3,195 |
+| register document | 252 | 3,423 |
 | patent publication | 138 | 6,002 |
 | non-patent literature | 27 | 1,601 |
-| **Total** | **374** | **10,798** |
+| **Total** | **417** | **11,026** |
 
 | Language (as okra detected it) | Documents | Pages |
 |---|---|---|
-| English | 278 | 7,793 |
+| English | 317 | 7,967 |
+| Chinese | 26 | 888 |
 | German | 24 | 565 |
-| Chinese | 23 | 858 |
 | French | 20 | 355 |
 | Korean | 18 | 715 |
-| Japanese | 11 | 512 |
-| **Total** | **374** | **10,798** |
+| Japanese | 12 | 536 |
+| **Total** | **417** | **11,026** |
 
 | Era (year published; a register document's date) | Documents | Pages |
 |---|---|---|
 | before 1980 | 8 | 219 |
 | 1980–1999 | 24 | 1,376 |
 | 2000–2010 | 21 | 978 |
-| 2011 and later | 286 | 6,468 |
+| 2011 and later | 329 | 6,696 |
 | unknown | 8 | 156 |
 | – | 27 | 1,601 |
-| **Total** | **374** | **10,798** |
+| **Total** | **417** | **11,026** |
 
 ### Extended regression (`scripts/regress_ext.sh`, for key decisions)
 
@@ -135,4 +135,4 @@ date. Languages are as okra detected them per document.
 | unknown | 19 | 506 |
 | **Total** | **1443** | **15,071** |
 
-Figures of 17 December 2026.
+Figures of 20 December 2026.

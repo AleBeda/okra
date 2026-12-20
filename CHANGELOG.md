@@ -2,7 +2,7 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.17.0] — 2026-12-20
 ### Added
 - Chinese quoted in an English (or other Latin-script) scanned document is read as Chinese: words Tesseract could only read as garbage are read again by the Chinese-capable line recogniser, and its reading is kept when it is mostly Chinese and sure. EPO search opinions quoting Chinese documents and the search terms in translated international search reports come out in Chinese characters.
 - Chemical structures drawn on scanned pages of patents are marked where they stand, `[[chemical structure (I)]]` with the label printed beside the drawing or named by the sentence before it, in place of the garbage OCR made of bonds and atom labels. The labels of a reaction scheme's compounds are kept too (`[[chemical structure f(1)]]`), read again when OCR dropped their letter.

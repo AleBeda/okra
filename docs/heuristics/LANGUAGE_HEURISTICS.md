@@ -50,6 +50,7 @@ Keep it up to date: add a row for every heuristic tried, kept or not.
 | 16 | **An office's code before a publication number anywhere in the file name**, not only at its start (owner: names vary): after a separator, a number of five digits or more that may hold separators (`KR 10-2006-0039825`, `US 5,913,228`), the code in capitals unless it touches the number (not `in 2019`, `at 25`); of several, the first with a national language (an EPO citation `D-PCT_KR20201234567A_EP12345678`: KR, not the citing case EP) | The owner's two Korean citations had no office, their 300-dpi Hangul scans were read with the English model by okra 0.14.0; now Korean, as good as the same publications under their plain names. Over 1748 corpus names only three file-wrapper names change (office EP: no language) | Kept |
 | 17 | (#8's reasoning) **a CJK document's drawing sheet read in English costs little**: reference numerals are Latin | Wrong: the drawing sheets of KR 10-2006-0039825 have Korean labels beside Latin step numbers (`S41`, `case1`); OSD called them Latin (0.4–4.4) or Han, and they kept no Korean word (owner) | Replaced by #18 |
 | 18 | **A switch away from a CJK document's language is confirmed by a reading in the document's language**: the page switches only when that reading is in the other script; it stays when the reading is in the document's script, or too short to tell and the document's model could have written the other script (Latin and Han; kana and Hangul only their own models write: there OSD's answer stands). One more OCR of each page OSD wanted to switch | Corpus regression (2026-12-14): 128 pages of 18 CJK documents had switched, now 23 of 13. Drawing sheets kept far more: figure labels 16 → 31 (a Chinese WO pamphlet), 19 → 32 (WO 2025/255847), 99 → 134 (JP 2010-192104 A); CJK characters on the sheets of TW I611548 B 3 → 225. Text pages read in English before now right: JP 2010-192104 A's lens data (`FEER T (REX FEEKH` → `非球面係数 … A4 =0.51919725×10-2`), the Chinese abstracts of TW I611548 B and TW 2024-27674 A, page 7 of WO 2015/020283 (Korean); KR 10-1444091 B1's page 48 now a drawing sheet with its figure. Eight pages OSD called Japanese in Chinese documents (drawing sheets, a reference list) were all Chinese. One loss: the claims of CN 85201789 U, a poor 1985 scan, read worse with the Chinese model than, by chance, with the Japanese one. No document slower | Kept |
+| 19 | **Chinese quoted in a Latin-script scan read again** by the PP-OCRv6 line recogniser: runs of three or more words Tesseract read as garbage (unsure, or neither a number nor an English word), in which letters and digits make up at least half the characters (separators aside); the reading replaces the run when its score is 0.8 or more and it has three CJK characters or more, a third of its letters. The page keeps its language | An EPO search opinion's Chinese quotes and translated search reports' Chinese search terms come out in Chinese characters; regression: 9 files changed, all for the better. The time it cost (up to 4 %) fell on figures' rules and leaders read as marks: the letters-and-digits filter cut those runs from 275 to 113 on the worst file, with every kept reading still read. Not reached: a single quoted term (fewer than three garbage words) | Kept |
 
 ## Where it stands
 
@@ -91,18 +92,19 @@ changes move them).
 |---|---|---|
 | 1 | 15ffc6f | `src/pipeline/lang.rs:109` (offices), `src/pipeline/lang.rs:408` (`decide`) |
 | 2 | 15ffc6f | `src/pipeline/lang.rs:221` |
-| 3 | 15ffc6f | `src/pipeline/mod.rs:2234` (`detect_language`), `src/pipeline/lang.rs:99` |
-| 4 | 15ffc6f | `src/pipeline/mod.rs:2234` |
+| 3 | 15ffc6f | `src/pipeline/mod.rs:2536` (`detect_language`), `src/pipeline/lang.rs:99` |
+| 4 | 15ffc6f | `src/pipeline/mod.rs:2536` |
 | 5 | 15ffc6f | `src/pipeline/lang.rs:283` |
 | 6 | 15ffc6f | `src/pipeline/lang.rs:408` |
-| 7 | 15ffc6f | `src/pipeline/lang.rs:489`, `src/pipeline/mod.rs:441` |
+| 7 | 15ffc6f | `src/pipeline/lang.rs:489`, `src/pipeline/mod.rs:445` |
 | 8 | 72a5e02 | `src/pipeline/lang.rs:105` |
-| 9 | 0271be1 | `src/pipeline/mod.rs:2281` |
-| 10 | e908f7c | `src/pipeline/mod.rs:2261` |
+| 9 | 0271be1 | `src/pipeline/mod.rs:2583` |
+| 10 | e908f7c | `src/pipeline/mod.rs:2563` |
 | 11 | e908f7c | `src/pipeline/lang.rs:388` |
-| 12 | 3de15fc | `src/pipeline/mod.rs:441` |
-| 13 | 100fca9 | `src/pipeline/lang.rs:303`, `src/pipeline/mod.rs:694` |
+| 12 | 3de15fc | `src/pipeline/mod.rs:445` |
+| 13 | 100fca9 | `src/pipeline/lang.rs:303`, `src/pipeline/mod.rs:714` |
 | 14 | 594fc9a | `src/pipeline/lang.rs:109` |
-| 15 | 594fc9a | `src/pipeline/mod.rs:2301` |
+| 15 | 594fc9a | `src/pipeline/mod.rs:2603` |
 | 16 | 55c69ed | `src/pipeline/lang.rs:144`, `src/pipeline/lang.rs:171`, `src/pipeline/kind.rs:251` |
-| 18 | 55c69ed | `src/pipeline/lang.rs:469`, `src/pipeline/mod.rs:465` |
+| 18 | 55c69ed | `src/pipeline/lang.rs:469`, `src/pipeline/mod.rs:469` |
+| 19 | cc8ac05, a1642bb | `src/pipeline/repair/cjk_quotes.rs:43` (`garbage`), `src/pipeline/repair/cjk_quotes.rs:70` (`runs`), `src/pipeline/repair/cjk_quotes.rs:120` (`accept`), `src/pipeline/mod.rs:1047` (`cjk_quotes`) |

@@ -164,9 +164,9 @@
 <text class="s" x="458.7" y="496" text-anchor="middle">medium</text>
 <text class="s" x="526.0" y="496" text-anchor="middle">heavy</text>
 <path class="f0" d="M324.0,311.4 L391.3,312.9 L458.7,328.6 L526.0,366.1"/>
-<path class="l0" d="M324.0,311.4 L391.3,312.6 L458.7,319.8 L526.0,323.4"/>
+<path class="l0" d="M324.0,311.4 L391.3,312.7 L458.7,319.8 L526.0,323.4"/>
 <g><circle class="m0" cx="324.0" cy="311.4" r="4.5"/><title>English, Dust and scratches, 300 dpi: F1 0.992</title></g>
-<g><circle class="m0" cx="391.3" cy="312.6" r="4.5"/><title>English, Dust and scratches, 300 dpi: F1 0.985</title></g>
+<g><circle class="m0" cx="391.3" cy="312.7" r="4.5"/><title>English, Dust and scratches, 300 dpi: F1 0.984</title></g>
 <g><circle class="m0" cx="458.7" cy="319.8" r="4.5"/><title>English, Dust and scratches, 300 dpi: F1 0.943</title></g>
 <g><circle class="m0" cx="526.0" cy="323.4" r="4.5"/><title>English, Dust and scratches, 300 dpi: F1 0.921</title></g>
 <path class="f1" d="M324.0,310.6 L391.3,312.4 L458.7,333.9 L526.0,372.6"/>
@@ -199,12 +199,12 @@
 <g><circle class="m0" cx="655.3" cy="312.9" r="4.5"/><title>English, Dust and scratches, 150 dpi: F1 0.983</title></g>
 <g><circle class="m0" cx="722.7" cy="327.0" r="4.5"/><title>English, Dust and scratches, 150 dpi: F1 0.900</title></g>
 <g><circle class="m0" cx="790.0" cy="338.4" r="4.5"/><title>English, Dust and scratches, 150 dpi: F1 0.833</title></g>
-<path class="f1" d="M588.0,310.6 L655.3,312.7 L722.7,339.8 L790.0,380.0"/>
-<path class="l1" d="M588.0,310.5 L655.3,312.6 L722.7,339.2 L790.0,378.1"/>
+<path class="f1" d="M588.0,310.6 L655.3,312.7 L722.7,339.8 L790.0,380.2"/>
+<path class="l1" d="M588.0,310.5 L655.3,312.6 L722.7,339.2 L790.0,378.3"/>
 <g><rect class="m1" x="583.5" y="306.0" width="9.0" height="9.0" rx="1"/><title>German, Dust and scratches, 150 dpi: F1 0.997</title></g>
 <g><rect class="m1" x="650.8" y="308.1" width="9.0" height="9.0" rx="1"/><title>German, Dust and scratches, 150 dpi: F1 0.985</title></g>
 <g><rect class="m1" x="718.2" y="334.7" width="9.0" height="9.0" rx="1"/><title>German, Dust and scratches, 150 dpi: F1 0.829</title></g>
-<g><rect class="m1" x="785.5" y="373.6" width="9.0" height="9.0" rx="1"/><title>German, Dust and scratches, 150 dpi: F1 0.599</title></g>
+<g><rect class="m1" x="785.5" y="373.8" width="9.0" height="9.0" rx="1"/><title>German, Dust and scratches, 150 dpi: F1 0.598</title></g>
 <path class="f2" d="M588.0,312.1 L655.3,313.3 L722.7,332.6 L790.0,368.4"/>
 <path class="l2" d="M588.0,312.1 L655.3,313.3 L722.7,331.6 L790.0,360.4"/>
 <g><circle class="m2 o" cx="588.0" cy="312.1" r="4.5"/><title>French, Dust and scratches, 150 dpi: F1 0.988</title></g>

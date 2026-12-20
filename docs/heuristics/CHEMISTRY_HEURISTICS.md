@@ -84,6 +84,12 @@ date: add a row for every heuristic tried, kept or not.
 | 51 | **Tokens tidied to plain SMILES without RDKit**: stereo marks and bond directions dropped (MolScribe replaces them from its bond predictor); punctuation OCR'd into an atom label dropped (`[OH,]`, `[Br;]`); MolScribe's abbreviations expanded from its table, the group written from its attaching atom (`[OMe]` → `O(C)`); R groups as numbered attachment points (`[R2]` → `[2*]`), other variables as `*` | Four samples: bracket tokens left only real atoms (before: `[OMe]`, `[X]`, `[NH2.]`, `[(X1)n1]`, `[N(Pri)2]` …); all 94 SMILES parsed by RDKit | Kept (ADR-0170) |
 | 52 | A reading that is no well-formed SMILES (brackets, parentheses, ring closures; the length limit) leaves the marker alone | None of the four samples' 94 readings dropped | Kept |
 | 53 | **A large component joins the box within 4 px** (was 2): on a deskewed page a bond stops up to 3 px short of an atom label the box took in (`O`, `NH`) | US 12 128 039 p. 16's malate salt whole (its quinoline was left out); four of WO 2005/011681 A1's molecules whole instead of two halves; EP 2 423 290 A1's formula (I) found; US 12 128 039: 24 of 27 readings exactly the published structure (was 21 of 25), the other grants unchanged | Kept |
+| 54 | **A group without a ring looked at again in its own box**: the line search run on the box's ink alone. Over the whole page, a line running on through a column of text collects the stray pixels of every line of it and hides a short bond beside it (within 6° and 3 px), so a ring never closed | US 12 116 349 p. 19: both small pyrrolidine sulfonamides found (a pyrrolidine's upright side had 34 votes, the line through the text column beside it 71); with #55, structures marked on the three grants 70 → 112, every one exactly a published molecule or right on the drawing; one-molecule drawings read 15 → 18 of 18 (US 12 116 349) and 32 → 36 of 40 (US 12 304 903 B2, the cinchona catalyst found) | Kept |
+| 55 | **Pieces found along a longer bond are dropped** before bond ends become atoms: the line search finds a bond also in pieces, and their ends, mid-bond, joined the atoms at both ends of it into one | The same pyrrolidine had collapsed to three atoms; with #54 above | Kept |
+| 56 | **A scheme's compound label kept with its letter** (`f(1)`, `g(1)`; was only `(I)`, `(12)`), and a plain label under a structure read again, twice the size, when OCR dropped its letter: the letter kept if the reading starts with a lowercase letter and a bracket (Tesseract reads the crop as `f(1)`, `f()` or `fd)`; at page size `(1)`) | US 12 128 039: `f(1)`, `g(1)`, `e(2)`, `g(3)` (were `(1)` or none); its p. 9 has one label still wrong, `(1)` from the sentence before the drawing, which OCR read without the patent's `f` | Kept |
+| 57 | **Labels matched to the structure they are under**, word by word: two compounds' labels side by side are read as one line (`e(1) f(1)`); a line of labels only, under structures, is their labels and no longer text (`[[formula]] g(1)`) | US 12 128 039 p. 9: the right label to each of two compounds (before, the line's last word to the first) | Kept |
+| 58 | **A word in CJK script is blanked however tall** before strokes are looked for (a word over 1.6 times the median height is otherwise left, as OCR's reading of a drawing) | TW M670463 U p. 4: the heading `【新型說明書】`, in large type, no longer marked as a structure (#54 had found a pentagon in the boxes of its characters) | Kept |
+| 59 | **The box does not grow over the lowercase words of a line of prose** (three or more words of three or more letters): their letters are small marks within reach of an atom label. Over the whole line, it also cut off atom labels OCR ran into the prose of the next column (US 12 116 349 p. 14: two `F` read as `*`) | FR 2 418 222 A2 p. 3: the sentence above a scheme (`selon le schéma réactionnel suivant`) no longer taken into it through the top `O`; the three grants' SMILES unchanged | Kept |
 
 ## Where Markush text stands
 
@@ -112,7 +118,8 @@ structures is marked (2026-12-18).
 | 137 control pages without chemistry | 0 | 0 false alarms | – |
 
 Per structure, recall is lower than per page: a page with three structures may have one
-marked (US 12 304 903 B2 p. 4).
+marked (US 12 304 903 B2 p. 4). Rows #54–#55 (2026-12-20) raised it: on the three US grants,
+70 structures marked became 112 (see below).
 
 ## How well structures are read as SMILES
 
@@ -123,17 +130,18 @@ exactly the published one.
 
 | Grant | okra's SMILES | Exactly a published structure | Right on the drawing | One-molecule drawings read |
 |---|---|---|---|---|
-| US 12 116 349 | 18 | 18 | 18 | 15 of 18 |
-| US 12 128 039 | 27 | 24 | 27 | 11 of 11 |
-| US 12 304 903 B2 | 25 | 24 | 25 | 32 of 40 |
+| US 12 116 349 | 30 | 30 | 30 | 18 of 18 |
+| US 12 128 039 | 45 | 40 | 45 | 11 of 11 |
+| US 12 304 903 B2 | 37 | 34 | 37 | 36 of 40 |
 
 The published files are a weak ground truth. A label ChemDraw could not interpret
 (`HN` stacked, `F.`, `X²`, `R₅`, `CF₃,`) is stored on a carbon, and `H₃CO` sometimes as
 hydroxymethyl: 21 of US 12 128 039's 34 files carry such labels. Every disagreement was
-checked against the drawing; the four left after the fix of row #53 were the files' errors.
-The drawings okra does not read: a small sulfamide reagent (three times), a cinchona
-catalyst drawn in perspective (four times), and molecules without a ring, which the finder
-does not look for (four times).
+checked against the drawing; the eight left after rows #54–#55 are the files' errors (variable
+groups stored as atoms) or the files' gaps (a methyl ester drawn and named in US 12 304 903 B2
+whose file has the acid). The drawings okra does not read are molecules without a ring, which
+the finder does not look for (four times). Before rows #54–#55 it also missed a small
+sulfamide reagent (three times) and a cinchona catalyst drawn in perspective (four times).
 
 ## Runtime
 
@@ -176,8 +184,7 @@ No measurable cost without chemistry, so the repairs always run: no `--chem` swi
 - **Structures not found:** Haworth projections (a vocabulary prior is queued: *glucose,
   pyranose, saccharide*), a lone small pentagon, some structures on pages where another was
   found. A reaction's `+` joins its reagents in one box.
-- **Reading structures** (`--smiles`, #47–#52): accuracy on patent scans not measured yet
-  (next: against the USPTO's structure files for the US samples); no stereo (wedges from the
+- **Reading structures** (`--smiles`, #47–#52): measured on three US grants (above); no stereo (wedges from the
   bond predictor next); condensed formulas MolScribe's table lacks (`N(Pri)2`) come out as `*`.
   Later: Markush structures as CXSMILES, an InChIKey after the SMILES. DECIMER only if
   MolScribe disappoints; not OSRA (GPL).
@@ -220,13 +227,19 @@ appendix; later changes move them).
 | 32 | bbcade2 | `src/pipeline/repair/groups.rs:19` |
 | 33 | bbcade2 | `src/pipeline/repair/groups.rs:27` |
 | 34 | bbcade2 | `src/pipeline/repair/groups.rs:47` |
-| 37 | 6c3a2cc | `src/pipeline/content/chem.rs:440` (`rings`), `:621` (`ring_shaped`) |
-| 38, 39 | 6c3a2cc | `src/pipeline/content/chem.rs:440` |
-| 40 | 6c3a2cc | `src/pipeline/content/chem.rs:44` |
-| 42, 43 | 6c3a2cc | `src/pipeline/content/chem.rs:694` (`grow`) |
-| 44 | 6c3a2cc | `src/pipeline/content/chem.rs:340` (`merge`) |
-| 45 | 6c3a2cc | `src/pipeline/content/chem.rs:24`, `:109` |
-| 46 | 6c3a2cc | `src/pipeline/content/chem.rs:731`, `:793`; `src/pipeline/txt.rs` |
+| 37 | 6c3a2cc | `src/pipeline/content/chem.rs:470` (`rings`), `:621` (`ring_shaped`) |
+| 38, 39 | 6c3a2cc | `src/pipeline/content/chem.rs:470` |
+| 40 | 6c3a2cc | `src/pipeline/content/chem.rs:69` |
+| 42, 43 | 6c3a2cc | `src/pipeline/content/chem.rs:772` (`grow`) |
+| 44 | 6c3a2cc | `src/pipeline/content/chem.rs:370` (`merge`) |
+| 45 | 6c3a2cc | `src/pipeline/content/chem.rs:25`, `:109` |
+| 46 | 6c3a2cc | `src/pipeline/content/chem.rs:813`, `:793`; `src/pipeline/txt.rs` |
 | 49 | 6c3a2cc | `examples/molscribe_probe.rs` |
 | 50–52 | 1263cdc | `src/pipeline/content/smiles.rs` (`Reader::read`, `tidy`, `well_formed`); `scripts/molscribe/export.py` |
 | 53 | b55de8b | `src/pipeline/content/chem.rs` (`grow`); `scripts/smiles_eval.py` |
+| 54 | a507803 | `src/pipeline/content/chem.rs` (`rings_alone`, `find`) |
+| 55 | a507803 | `src/pipeline/content/chem.rs` (`along_longer`, `rings`) |
+| 56 | a507803 | `src/pipeline/content/chem.rs` (`label`, `under`, `clipped_label`, `letter`); `src/pipeline/mod.rs`; `scripts/smiles_eval.py` |
+| 57 | a507803 | `src/pipeline/txt.rs` (structure lines and labels) |
+| 58 | a507803 | `src/pipeline/content/chem.rs` (`blank_text`) |
+| 59 | a507803 | `src/pipeline/content/chem.rs` (`prose`, `find`) |

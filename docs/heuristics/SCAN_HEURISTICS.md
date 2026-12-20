@@ -43,6 +43,8 @@ ADR-0145) and PROGRESS. Keep it up to date: add a row for every heuristic tried,
 | 20 | #14 **in the direction OSD gives when it is sure**: only that turn tried; and a turn that reads a new figure label wins if it reads more words or more plausible text | Text upside down passes for words (`AHOW3W 3JNvHA`): EP 1 725 046 B1 sheets 2 and 47 turned the wrong way or not at all, EP 4 112 079 A1's two charts turned upside down; now right or left alone. Corpus: figure labels 35 → 43 (US 4 041 467), 49 → 57 (WO 96/05309 A2), 41 → 44 (US 2024/0313554 A1) | Kept |
 | 21 | **A turned sheet keeps the sheet label read upright** (printed upright in the header, it is read sideways in the turned image) | `3/8` no longer read `2/308` (a clean copy for grant, sheet 3) | Kept |
 | 22 | **Born-digital drawing sheets turned** (`--turn-sheets`, off by default): a page drawn as its own text by its characters' angles (sideways at least 10 and twice the upright ones), a drawing image under the office's header by #20's test; only `/Rotate` written; signed PDFs left alone | EP 1 725 046 B1: 9 sheets turned, all upright; 2 sideways sheets with figure labels not found | Kept |
+| 23 | **A Latin first-line indent starts a paragraph** in text read by PaddleOCR (`--preset accurate`) and on born-digital pages, as a CJK one did: indented 0.4 to 4.5 line heights, the next line back at the previous line's edge, and the line before ending its paragraph (a sentence's end, or short). A line ending in `:` or opening with a bullet or INID code keeps the indented line after it | FR 2 276 260 A2 (`accurate`): a typewritten page no longer one paragraph (`Ledit élément …`, `L'invention a donc …` start theirs) | Kept |
+| 24 | #20 **when OSD is very sure** (twice its threshold): a turn is also taken when the turned reading finds a figure label the upright one lacks, or reads as many words and is still a drawing sheet. With it, lines level with the sheet label count as the sheet's header | EP 1 725 046 B1 with `--turn-sheets`: Fig. 16 and Fig. 49 turned and read (47 drawing sheets, was 46); US 6 049 854 sheet 6/11 turned, its reference signs found; not US 4 041 467's sheet 23/118, whose turned diagram reads as more garbage | Kept |
 
 ## Where it stands
 
@@ -70,13 +72,15 @@ changes move them).
 | 6 | e3f067c | `src/pipeline/ocr/reread.rs:37` |
 | 8 | e3f067c | `src/pipeline/ocr/reread.rs:22` |
 | 10 | c1d3500 | `src/pipeline/layout/order.rs:172` |
-| 11 | e3f067c | `src/pipeline/mod.rs:489` |
-| 14 | 77c7f5f | `src/pipeline/mod.rs:587` |
+| 11 | e3f067c | `src/pipeline/mod.rs:493` |
+| 14 | 77c7f5f | `src/pipeline/mod.rs:591` |
 | 15 | f7f7f5e | `src/pipeline/repair/fixups.rs:13` |
-| 16 | f7f7f5e | `src/pipeline/mod.rs:481` |
+| 16 | f7f7f5e | `src/pipeline/mod.rs:485` |
 | 17 | 990a9f6 | `src/pipeline/imaging/deskew.rs:21` |
-| 18 | 990a9f6 | `src/pipeline/mod.rs:423` |
+| 18 | 990a9f6 | `src/pipeline/mod.rs:427` |
 | 19 | 990a9f6 | `src/pipeline/layout/order.rs:43` |
-| 20 | e8b04be | `src/pipeline/mod.rs:605`, `src/pipeline/mod.rs:672` |
-| 21 | e8b04be | `src/pipeline/mod.rs:675`, `src/pipeline/mod.rs:779` |
-| 22 | e8b04be | `src/pipeline/layout/digital.rs:297`, `src/pipeline/mod.rs:275`, `src/pipeline/mod.rs:1377`, `src/pipeline/imaging/pdfwrite.rs:102` |
+| 20 | e8b04be | `src/pipeline/mod.rs:609`, `src/pipeline/mod.rs:687` |
+| 21 | e8b04be | `src/pipeline/mod.rs:695`, `src/pipeline/mod.rs:830` |
+| 22 | e8b04be | `src/pipeline/layout/digital.rs:340`, `src/pipeline/mod.rs:279`, `src/pipeline/mod.rs:1679`, `src/pipeline/imaging/pdfwrite.rs:102` |
+| 23 | 6c3a2cc | `src/pipeline/layout/digital.rs:153` (`blocks`) |
+| 24 | 6c3a2cc | `src/pipeline/mod.rs:663` (`very_sure`) |

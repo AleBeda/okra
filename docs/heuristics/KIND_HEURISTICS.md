@@ -40,6 +40,8 @@ Keep it up to date: add a row for every heuristic tried, kept or not.
 | 17 | #16 in any case and within two line heights | Real labels dropped in 12 documents; US 4 041 467 lost 17 labels of old circuit sheets | Dropped |
 | 18 | **An office's code before a publication number anywhere in the file name** (owner: names vary, don't assume one pattern), not only at its start: after a separator, a number of five digits or more (separators allowed: `KR 10-2006-0039825`, `US 5,913,228`), the code in capitals unless it touches the number; of several codes the first with a national language (an EPO citation `D-PCT_KR20201234567A_EP12345678`: KR, not the citing case EP). For the kind, `EP`/`WO` further in the name don't count (an application number names a wrapper's documents of every kind) | The owner's two Korean citations had no office (the name starts with `D`), so their language fell to OSD on a 300-dpi Hangul scan and okra 0.14.0 read them as English (`®CH &t 9l =&` for `대한민국특허청`); now Korean, like the same publications under their plain names. Over the 1748 corpus names, only three file-wrapper names change, gaining office EP (no language, no kind) | Kept |
 | 19 | **A figure label under a heading naming the abstract's figure** (`【指定代表圖】` over `圖2`; JP `【選択図】`, KR `대표도`, `representative drawing`) is not the page's own label, so #7 still applies | TW I611548 B (and its TIPO copy): the abstract's last page, with its reference-sign list, became a drawing sheet once read in Chinese (LANGUAGE_HEURISTICS #18); text again | Kept |
+| 20 | **Data notation is code**, in any document but office letters: JSON members, inline objects, lone brackets and strings, XML tags (with attributes when words follow the name); two such lines up to five lines apart with no prose between make one listing. Not prose quoting a term, nor a heading in angle brackets | A description printing JSON and XML in tables: about 49 `[[code]]` listings with their indentation, no longer broken tables or run-on paragraphs. Open: a listing continued on the next page is two blocks | Kept |
+| 21 | **Reference numerals of a sheet without a readable figure label kept**, and a **halftone sheet also read smoothed**: on a sheet mostly mid-grey (a photograph), sparse mode reads a blurred copy too; without a figure label, numerals of two digits or more read with confidence 60 or more, on lines of numerals only, are kept if the page is still a drawing with the same sheet label | CA 3 113 686 A1 Figure 3B: `28` and `58` found (`42`, `54` still missed). Single digits and unsure numerals were noise in a first try | Kept |
 
 ## Where it stands
 
@@ -57,19 +59,21 @@ changes move them).
 
 | # | Commit | Where |
 |---|---|---|
-| 2 | c1d3500 | `src/pipeline/kind.rs:55`, `src/pipeline/kind.rs:16` |
-| 3 | c1d3500 | `src/pipeline/txt.rs:1032` |
-| 4 | 888adca | `src/pipeline/patent/forms.rs:14`, `src/pipeline/txt.rs:1044` |
-| 5 | 888adca | `src/pipeline/mod.rs:239` |
+| 2 | c1d3500 | `src/pipeline/kind.rs:141`, `src/pipeline/kind.rs:16` |
+| 3 | c1d3500 | `src/pipeline/txt.rs:1162` |
+| 4 | 888adca | `src/pipeline/patent/forms.rs:14`, `src/pipeline/txt.rs:1174` |
+| 5 | 888adca | `src/pipeline/mod.rs:243` |
 | 7 | 77c7f5f | `src/pipeline/patent/drawings.rs:56` |
-| 8 | 77c7f5f | `src/pipeline/mod.rs:587` |
+| 8 | 77c7f5f | `src/pipeline/mod.rs:591` |
 | 9 | d9bea2f | `src/pipeline/patent/forms.rs:98` |
 | 10 | d9bea2f | `src/pipeline/kind.rs:143` |
 | 11 | d9bea2f | `src/pipeline/kind.rs:186` (the wrapper type decides before #10) |
 | 12 | 496bb71 | `src/pipeline/kind.rs:47` |
 | 13 | 496bb71 | `src/pipeline/kind.rs:274` |
-| 14 | 11ba8b6 | `src/pipeline/txt.rs:653` |
-| 15 | 32f4ef3 | `src/pipeline/kind.rs:66`, `src/pipeline/mod.rs:786` |
-| 16 | 32f4ef3 | `src/pipeline/patent/drawings.rs:261` |
+| 14 | 11ba8b6 | `src/pipeline/txt.rs:686` |
+| 15 | 32f4ef3 | `src/pipeline/kind.rs:66`, `src/pipeline/mod.rs:837` |
+| 16 | 32f4ef3 | `src/pipeline/patent/drawings.rs:279` |
 | 18 | 55c69ed | `src/pipeline/lang.rs:157`, `src/pipeline/lang.rs:171`, `src/pipeline/kind.rs:251` |
 | 19 | 55c69ed | `src/pipeline/patent/drawings.rs:38`, `src/pipeline/patent/drawings.rs:56` |
+| 20 | 6c3a2cc | `src/pipeline/content/code.rs:91` (`data`), `src/pipeline/content/code.rs:159` (`regions`) |
+| 21 | 6c3a2cc | `src/pipeline/mod.rs:785`, `src/pipeline/mod.rs:1625` (`halftone`), `src/pipeline/mod.rs:1642` (`numerals_only`) |

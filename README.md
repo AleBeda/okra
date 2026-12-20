@@ -11,7 +11,7 @@ Status: **active development**; until 1.0, markers and settings may still change
 
 ## Performance
 
-On scans of known text, okra reads 92–100% of the words correctly depending on language and document (Chinese, Korean and German at the top); skew up to 4°, scans down to 120 dpi, JPEG and fax-like scans hardly change that, and all 651 claims of 25 hand-counted documents are found. Charts, tables and speed: [docs/PERFORMANCE.md](docs/PERFORMANCE.md). What the Markdown output looks like (pages, columns, line numbers removed, claims, formulas, chemical formulas, drawing sheets, flowcharts as Mermaid), with snippets of the original pages: [docs/SHOWCASE.md](docs/SHOWCASE.md). What okra was tested on (about 1,600 documents and 22,000 pages from eleven patent offices, WIPO included, and the literature) and how: [docs/TESTING.md](docs/TESTING.md).
+On scans of known text, okra reads 93–100% of the words correctly depending on language and document (Chinese, Korean and German at the top); skew up to 4°, scans down to 120 dpi, JPEG and fax-like scans hardly change that, and all 664 claims of 26 hand-counted documents are found. Charts, tables and speed: [docs/PERFORMANCE.md](docs/PERFORMANCE.md). What the Markdown output looks like (pages, columns, line numbers removed, claims, formulas, chemical formulas, drawing sheets, flowcharts as Mermaid), with snippets of the original pages: [docs/SHOWCASE.md](docs/SHOWCASE.md). What okra was tested on (about 1,900 documents and 26,000 pages from sixteen patent offices, WIPO included, and the literature) and how: [docs/TESTING.md](docs/TESTING.md).
 
 ## Install
 
