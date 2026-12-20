@@ -2,6 +2,16 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+### Changed
+- A code listing (JSON, XML) that runs over a page break is one `[[code]]` block, no longer two.
+- A sideways drawing sheet that is mostly a greyscale photograph is turned the right way by the reference numerals found on it, and read as a drawing sheet instead of noise.
+- A paragraph whose page ends on a comma runs on into the next page, in Korean, Chinese and Japanese text too.
+
+### Fixed
+- In marked-up claims, a renumbered claim at the top of a page (`1312.`: 13 struck, 12 inserted) no longer runs into the claim before it; and a claim whose struck number OCR read with a `+` (`4+512.`) is found.
+- A paragraph ending with a full stop no longer runs on into the next page when that page opened with a running header that was removed.
+
 ## [0.17.0] — 2026-12-20
 ### Added
 - Chinese quoted in an English (or other Latin-script) scanned document is read as Chinese: words Tesseract could only read as garbage are read again by the Chinese-capable line recogniser, and its reading is kept when it is mostly Chinese and sure. EPO search opinions quoting Chinese documents and the search terms in translated international search reports come out in Chinese characters.

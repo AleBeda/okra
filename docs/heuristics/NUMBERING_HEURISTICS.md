@@ -86,6 +86,8 @@ it up to date: add a row for every heuristic tried, kept or not.
 | 60 | **Claim labels at a page's edge** never running lines (`[Claim 4]` the last line of a page, `[Claim 9]` the first), and a label closed by a parenthesis (`[Claim 11)`, printed `【Claim 11】`) still a label | EP 24823691's CLMSABEX: 13 of 13 claims (the owner's Windows run lost 4 and 9; the Mac lost 11) | Kept |
 | 61 | #59's category nouns: **`module`** (`Modul`, `module`) names a product, like `device` (owner) | Owner's addition; no regression file changed | Kept |
 | 62 | **Section numbers drawn after the text of a born-digital page joined to their paragraphs**: a section number alone on its line (one or two digits, up to four parts), in the left margin, joins the line to its right that starts at a left edge of the text; not a column of line numbers (multiples of 5, right-aligned). Built in drawing order, the numbers came last on the page and were removed as page furniture | A born-digital EPO search opinion: every section number found, each starting its paragraph (`3.1 D3 discloses …`); a scan of the same communication had them already. Regression: two papers' footnote markers and a datasheet's register bit numbers join their text; nothing else changed | Kept |
+| 63 | **Only the page before decides whether a page's first block continues it**: a flag a block got from a block above it on its page that was removed later (a running header) is cleared; and **a comma closing a page runs on**, however short the line (in scripts without lower case the only sign) | A set of marked-up claims: claim 12, under a header, no longer run into claim 11. Regression: finished paragraphs no longer joined across pages (IPRPs, a cover page, references); 76 page breaks after a comma in 40 files now joined, all rightly but four that pull in a header or footer not removed | Kept |
+| 64 | **A struck number glued to the new one after a separator**: a paired claim label also offers the endings of its last digit group (`4+512.`: 15 struck, read `4+5`, then 12); the claim sequence chooses, as for glued labels (#56) | A set of marked-up claims: claim 12 found, all 15 claims | Kept |
 
 ## Where the corpus stands
 
@@ -105,7 +107,7 @@ At release 0.15.0 (2026-12-14) the check flags 36 of 260 files. Of the 195 above
 
 At release 0.16.0 (2026-12-17) the check flags 35 of 374 files. Of the 260 above, 34: EP 13817261's 2020 claims (#58) and EP 0 768 277 A1 are no longer flagged (its claim 74, read `77.`, now taken in sequence). Of the 114 documents added since, mostly EP register documents, one: EP 24819479's priority document, whose paragraph numbers run past the counted range (`193–1183 missing`: numbers of another kind read as paragraphs); not yet looked into.
 
-At release 0.17.0 (2026-12-20) the check flags 36 of 417 files: the same 35 of the 374 above, and of the 43 EP register documents added since, one set of marked-up claims, whose claim 12 begins a page as a renumbered label (`13` struck, `12` inserted) and is run into claim 11; to be fixed.
+At release 0.17.0 (2026-12-20) the check flags 36 of 417 files: the same 35 of the 374 above, and of the 43 EP register documents added since, one set of marked-up claims, whose claim 12 begins a page as a renumbered label (`13` struck, `12` inserted) and is run into claim 11. Since (2026-12-21, #63–#64) that set and another (claim 12 read `4+512.`) are complete and no longer flagged.
 
 Lost numbers hunted on 2026-12-06 (#40–#47), by cause: a text page read as a drawing sheet; a
 number alone above a formula or table image, dropped as a page number or glued to the next block;
@@ -182,3 +184,5 @@ changes move them).
 | 60 | 990a9f6 | `src/pipeline/layout/mod.rs:879`, `src/pipeline/patent/paranum.rs:12` |
 | 61 | 990a9f6 | `src/pipeline/patent/claims.rs:715` |
 | 62 | 44ab4b9 | `src/pipeline/layout/digital.rs:474` (`hanging_numbers`) |
+| 63 | 55732f1 | `src/pipeline/layout/mod.rs:547` (`join_pages`), `src/pipeline/layout/paragraphs.rs:499` (`continues_page`) |
+| 64 | 55732f1 | `src/pipeline/patent/claims.rs:297` (`label_candidates`) |
