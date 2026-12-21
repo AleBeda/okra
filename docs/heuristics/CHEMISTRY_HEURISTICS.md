@@ -92,6 +92,9 @@ date: add a row for every heuristic tried, kept or not.
 | 59 | **The box does not grow over the lowercase words of a line of prose** (three or more words of three or more letters): their letters are small marks within reach of an atom label. Over the whole line, it also cut off atom labels OCR ran into the prose of the next column (US 12 116 349 p. 14: two `F` read as `*`) | FR 2 418 222 A2 p. 3: the sentence above a scheme (`selon le schéma réactionnel suivant`) no longer taken into it through the top `O`; the three grants' SMILES unchanged | Kept |
 | 60 | **Variable groups named in CXSMILES atom labels** (owner's choice of CXSMILES, PLAN 12): each `*` labelled after the SMILES, an R group by its R-group reference (`_R2`), others as MolScribe printed them (`X`, `LG`, `(X1)n1`); atoms counted in the SMILES's order without a chemistry library | US 12 128 039 and US 12 304 903 B2: 22 structures carry labels (`X`, `X2`, `LG`, `_R1`, …); RDKit reads them back on their atoms; the SMILES and its accuracy unchanged (precision 30/30, 40/45, 34/37) | Kept |
 | 61 | **The decoder's stereo marks kept** (`@`, `@@`, `/`, `\`; #51 dropped them, expecting the bond predictor): checked against the published structure files with stereo; MolScribe's own pipeline (bond predictor, wedges and the drawing's geometry through RDKit) read the three misses right, the bond predictor not used for now | Readings right with stereo: US 12 116 349 29 → 30 of 30, US 12 128 039 15 of 15 (none with stereo), US 12 304 903 B2 16 → 31 of 34 (three drawings of the (5S) isoxazoline read R) | Kept |
+| 62 | **Stereocentres set again from the drawing** by MolScribe's bond predictor (`edges.onnx`, in the add-on): the decoder's hidden state at each atom; a marked centre with four neighbours and a wedge or hash at it gets `@`/`@@` from the signed volume of its drawn neighbours (the wedged one up or down, an implicit hydrogen on the far side); other marks as the decoder wrote them | Right with stereo: US 12 304 903 B2 31 → 34 of 34, the others unchanged (30 of 30, 15 of 15); five readings changed, all corrections (the three isoxazolines; a malate now L, as the text says; a cinchona catalyst now (R), (2S), as its name says) | Kept |
+| 63 | **Structures found but not written**: a structure was written only where an OCR'd line lay in its box (atom labels read as letters), and OCR often leaves a drawing none. A label above the box's top right counts as beside it (US grants print the formula number flush right, level with the drawing's top); a structure with no line of its own goes before the first line below its top in its column (the line's middle within the box widened by its width, as OCR may run atom labels into the other column) | Markers: US 12 116 349 32 → 39, US 12 128 039 48 → 52, US 12 304 903 B2 39 → 57 (59 drawn), WO 2005/011681 A1 37 → 51, EP 2 423 290 A1 13 → 17, FR 2 418 222 A2 8 → 13, US 2010/0282467 A1 15 → 23, US 2014/037559 A1 14 → 15; readings exactly a published molecule 37 of 37, 44 of 49, 51 of 55 (were 30 of 30, 40 of 45, 34 of 37). Scheme pages keep OCR's junk around the new markers | Kept |
+| 64 | **Protecting groups written the other way round** (`BnO`, `BzO`, `AcO`, `MsO`, `TfO`, `TsO`, `TBSO`, `TMSO`, `TBDPSO`; also `OTs`, `OTBS`, `OTMS`, `OTBDPS`) added to MolScribe's abbreviations: drawn left of a structure, they came out as `*` | WO 2025/049645 A1, compound 4 cropped by hand: tetra-O-benzyl glucopyranose (C₃₄H₃₆O₆), two of its groups `*` before; the three US grants unchanged | Kept |
 
 ## Where Markush text stands
 
@@ -115,8 +118,8 @@ structures is marked (2026-12-18).
 | US 12 116 349 | 9 | 8 | a page whose only structure is a small pentagon |
 | US 12 128 039 | 13 | 11 | – |
 | US 12 304 903 B2 | about 15 | 14 | – |
-| WO 2005/011681 A1 | about 33 | 25 | – |
-| WO 2025/049645 A1 | 8 | 0 | Haworth projections (perspective rings), by design |
+| WO 2005/011681 A1 | 34 | 34 (2026-12-21; 25 on 2026-12-18) | – |
+| WO 2025/049645 A1 | 8 | 0 | Haworth projections (perspective rings), by design; MolScribe reads them badly (2026-12-21: of five sugars cropped by hand from one scheme, three no reading, two partial) |
 | 137 control pages without chemistry | 0 | 0 false alarms | – |
 
 Per structure, recall is lower than per page: a page with three structures may have one
@@ -186,8 +189,8 @@ No measurable cost without chemistry, so the repairs always run: no `--chem` swi
 - **Structures not found:** Haworth projections (a vocabulary prior is queued: *glucose,
   pyranose, saccharide*), a lone small pentagon, some structures on pages where another was
   found. A reaction's `+` joins its reagents in one box.
-- **Reading structures** (`--smiles`, #47–#52): measured on three US grants (above); stereo as the decoder read it
-  (#61; the bond predictor would fix the three misses, not done); condensed formulas MolScribe's table lacks (`N(Pri)2`) come out as `*` (labelled with the
+- **Reading structures** (`--smiles`, #47–#52): measured on three US grants (above); stereo as the decoder read it,
+  a stereocentre with a wedge read from the drawing (#61–#62); condensed formulas MolScribe's table lacks (`N(Pri)2`) come out as `*` (labelled with the
   text read). R groups are named (#60); Markush beyond that (variable attachment points,
   repeating units) is not represented; an InChIKey after the SMILES later. DECIMER only if
   MolScribe disappoints; not OSRA (GPL).
@@ -248,3 +251,6 @@ appendix; later changes move them).
 | 59 | a507803 | `src/pipeline/content/chem.rs` (`prose`, `find`) |
 | 60 | 26a47fb | `src/pipeline/content/smiles.rs` (`tidy`, `atoms`) |
 | 61 | 03433c2 | `src/pipeline/content/smiles.rs` (`tidy`, `tail`) |
+| 62 | 7732e3b | `src/pipeline/content/smiles.rs` (`Reader::bonds`, `graph`, `restereo`), `scripts/molscribe/package.sh` |
+| 63 | 87513b2 | `src/pipeline/content/chem.rs` (`beside`, `before`), `src/pipeline/txt.rs` (structures without a line) |
+| 64 | 1fc6bce | `src/pipeline/content/smiles.rs` (`ABBREVIATIONS`) |

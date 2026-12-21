@@ -4,6 +4,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 ### Changed
+- With `--smiles`, protecting groups written before the atom they bond to (`BnO`, `BzO`, `AcO`, `TBSO`, `TBDPSO` and others) are expanded, as `OBn` was; they came out as `*`.
+- More chemical structures are marked in the text: one that OCR left no line in was found but not written (a US grant: 39 marked of 59 drawn, now 57). Its label, set above the drawing's top right in US grants, is taken as its own.
+- With `--smiles`, a stereocentre drawn with a wedge or hash is read from the drawing, by MolScribe's bond predictor, now in the chemistry add-on: against the USPTO's structure files of three grants, stereo is right in all 79 structures read correctly otherwise (76 before). An older add-on reads as before.
 - With `--smiles`, the SMILES carries stereochemistry (`@`, `@@` at stereocentres, `/` `\` at double bonds) as the model read the drawing: checked against the USPTO's structure files of three grants, right in 76 of 79 structures read correctly otherwise (it was dropped before).
 - The terminal UI accepts relative folders (`.`, `Inbox`, `../Patents`), made absolute from the folder okra was started in and shown so.
 - `paused` and `standby` in the header stand out in orange, so a stopped okra is seen at a glance.
