@@ -2,7 +2,8 @@
 # Quick accuracy check (PLAN 35, owner 2026-12-21): okra's OCR on image-only copies of
 # born-digital publications, one per language (the front page and ten description pages; the
 # whole Chinese one, whose front-page drawing passed for a structure only in the whole document),
-# scored against the PDF's own text and compared with the last accepted run. The everyday
+# scored against the PDF's own text, and Korean word spacing against KIPO's text
+# (scripts/kr_spacing.py), compared with the last accepted run. The everyday
 # regression reads the born-digital originals, so a change to the OCR path showed only in the
 # release data (0.18.0: HK 40068085 A's front-page drawing written as a structure). About
 # five minutes; run it before pushing a change to the pipeline.
@@ -27,6 +28,14 @@ SAMPLES=$SAMPLES ARTEFACT=clean scripts/degrade.sh
 run=$(ls -d tests/derived/degrade/2*/ | tail -1)
 now="$Q/$(date +%Y%m%d-%H%M%S).tsv"
 cp "$run/scores.tsv" "$now"
+# Korean word spacing (PLAN 37), which the character scores of CJK ignore: the Korean
+# sample's spaces between Hangul syllables against KIPO's text (Google Patents' copy, in the
+# corpus), as a score (1 − share of wrong ones).
+kref=tests/corpus/kr/references/KR20250078468A.kipo.txt
+if [[ -f $kref ]]; then
+  w=$(python3 -I scripts/kr_spacing.py "$run/kor/clean-0/hyp.txt" "$kref" | sed -nE 's/.*\(([0-9.]+) % wrong\).*/\1/p')
+  printf 'kor-spacing\tclean\t0\t0\t-\t-\t-\tF1%.4f\t-\n' "$(echo "1 - $w / 100" | bc -l)" >> "$now"
+fi
 if [[ ! -f $Q/accepted.tsv || -n ${ACCEPT:-} ]]; then
   cp "$now" "$Q/accepted.tsv"
   echo "accepted: $now"

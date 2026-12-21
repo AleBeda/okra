@@ -2114,7 +2114,7 @@ fn annotation(words: &[String]) -> (String, Vec<String>) {
 /// are written without a space (Chinese and Japanese don't separate words); between two
 /// Hangul syllables, Korean words being separated by spaces, as the document's own words
 /// (`hangul`, `fixups::hangul_space`) say.
-fn join_lines(lines: &[String], hangul: &std::collections::HashSet<String>) -> String {
+fn join_lines(lines: &[String], hangul: &fixups::HangulWords) -> String {
     let mut out = String::new();
     for l in lines {
         let cjk_break = out.chars().last().is_some_and(cjk)
