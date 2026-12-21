@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the chemistry model add-on for `--smiles` (PLAN 12, ADR-0170):
 # dist/okra-chem-models-<version>.zip, holding molscribe/ (MolScribe's 8-bit encoder, the
-# decoder's context and step models, vocab.json), MolScribe's license and a README. Users
+# decoder's context and step models, the bond predictor for stereo, vocab.json), MolScribe's license and a README. Users
 # unzip it into okra's models/ folder. Attach it to the GitHub release.
 # Needs the models exported by export.py (default third-party-models/molscribe/onnx).
 # Usage: scripts/molscribe/package.sh [ONNX_DIR]
@@ -12,7 +12,7 @@ src=${1:-third-party-models/molscribe/onnx}
 out=dist/okra-chem-models-$version.zip
 work=$(mktemp -d)
 mkdir -p "$work/molscribe" dist
-for f in encoder.int8.onnx context.int8.onnx step.int8.onnx vocab.json; do
+for f in encoder.int8.onnx context.int8.onnx step.int8.onnx edges.onnx vocab.json; do
   cp "$src/$f" "$work/molscribe/"
 done
 cp packaging/licenses/molscribe-LICENSE.txt "$work/molscribe/LICENSE-MolScribe.txt"

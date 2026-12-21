@@ -3,7 +3,8 @@
 //! PaddleOCR is. The structure's box (`content::chem`) is cropped from the page, the encoder
 //! reads it once, the decoder writes one token at a time with a cache of the tokens before it
 //! (greedy, with MolScribe's output rule), and the tokens are turned into SMILES without
-//! RDKit. No stereo: wedges come from MolScribe's bond predictor, not used yet.
+//! RDKit. Stereo: the decoder's marks, a stereocentre's set again from the drawing where the
+//! bond predictor sees a wedge at it (ADR-0178, ADR-0179).
 //!
 //! The model is an add-on unpacked into the models directory (`molscribe/`, 136 MB), loaded on
 //! the first structure and shared by the workers; without it, structures keep their marker
@@ -38,6 +39,11 @@ const MAX_LEN: usize = 480;
 const LAYERS: usize = 6;
 const HEADS: usize = 8;
 const HEAD_DIM: usize = 32;
+
+/// MolScribe's bond predictor (wedges for stereo), optional: an older add-on lacks it.
+const EDGES: &str = "edges.onnx";
+/// The decoder's hidden width.
+const HIDDEN: usize = 256;
 
 /// Whether the add-on is in `models` (all its files).
 pub fn available(models: &Path) -> bool {
@@ -188,9 +194,17 @@ impl Vocab {
         }
     }
     /// The SMILES the tokens spell, coordinates left out (`CharTokenizer.sequence_to_smiles`).
+    #[cfg(test)]
     fn smiles(&self, seq: &[i64]) -> String {
+        self.spell(seq).0
+    }
+    /// The SMILES the tokens spell, and its atoms that carry coordinates: the decoder step
+    /// whose hidden state stands for the atom (the one fed its y token, counting the start
+    /// token as step 0, as MolScribe's `indices`) and its x and y bins.
+    fn spell(&self, seq: &[i64]) -> (String, Vec<(usize, f32, f32)>) {
         let sym = |t: i64| self.itos[t as usize].as_str();
         let mut out = String::new();
+        let mut atoms = Vec::new();
         let mut i = 0;
         while i < seq.len() {
             let t = seq[i];
@@ -229,12 +243,15 @@ impl Vocab {
                 out.push_str(sym(k));
             }
             i = if j + 2 < seq.len() && self.is_x(seq[j]) && self.is_y(seq[j + 1]) {
+                let x = (seq[j] - self.offset) as f32;
+                let y = (seq[j + 1] - self.offset - self.maxx) as f32;
+                atoms.push((j + 2, x, y));
                 j + 2
             } else {
                 j
             };
         }
-        out
+        (out, atoms)
     }
 }
 
@@ -391,8 +408,8 @@ fn as_atom(group: &str) -> String {
 }
 
 /// MolScribe's tokens as SMILES (what its post-processing does with RDKit, as far as text
-/// allows): its decoder's stereo marks kept (`@`, `@@`, `/`, `\`: right in 76 of 79 readings
-/// checked against the USPTO's files, ADR-0178; its bond predictor is not used); punctuation OCR'd with an atom label dropped (`[OH,]`,
+/// allows): its decoder's stereo marks kept (`@`, `@@`, `/`, `\`, ADR-0178; a stereocentre's set
+/// again from the drawing first, `restereo`); punctuation OCR'd with an atom label dropped (`[OH,]`,
 /// `[Br;]`); abbreviations expanded (`[OMe]`); variable groups as `*`, named by CXSMILES atom
 /// labels (ADR-0177): an R group as its R-group reference (`[R2]` → `*` labelled `_R2`), others
 /// as printed (`[X]`, `[Ar]`, `[N(Pri)2]`): `C*.*C |$;_R2;X;$|`.
@@ -561,6 +578,7 @@ pub struct Reader {
     encoder: Session,
     context: Session,
     step: Session,
+    edges: Option<Session>,
 }
 
 impl Reader {
@@ -579,6 +597,11 @@ impl Reader {
             encoder: session(FILES[0])?,
             context: session(FILES[1])?,
             step: session(FILES[2])?,
+            edges: dir
+                .join(EDGES)
+                .is_file()
+                .then(|| session(EDGES))
+                .transpose()?,
         })
     }
 
@@ -602,6 +625,7 @@ impl Reader {
         );
         drop(out);
         let mut seq = vec![SOS];
+        let mut hidden: Vec<f32> = Vec::new();
         let mut past: (Vec<f32>, Vec<f32>) = (Vec::new(), Vec::new());
         while seq.len() < MAX_LEN {
             let shape = [LAYERS, 1, HEADS, seq.len() - 1, HEAD_DIM];
@@ -621,19 +645,225 @@ impl Reader {
                 .filter(|&(k, _)| self.vocab.allowed(last, k as i64))
                 .max_by(|a, b| a.1.total_cmp(b.1))
                 .map_or(EOS, |(k, _)| k as i64);
+            hidden.extend_from_slice(out["hidden"].try_extract_tensor::<f32>()?.1);
             past = (
                 out["keys"].try_extract_tensor::<f32>()?.1.to_vec(),
                 out["values"].try_extract_tensor::<f32>()?.1.to_vec(),
             );
+            drop(out);
             seq.push(next);
             if next == EOS {
-                let smiles = tidy(&self.vocab.smiles(&seq[1..]));
+                let (raw, atoms) = self.vocab.spell(&seq[1..]);
+                let raw = match self.bonds(&hidden, &atoms) {
+                    Some(bonds) => {
+                        let at: Vec<(f32, f32)> = atoms.iter().map(|&(_, x, y)| (x, y)).collect();
+                        restereo(&raw, &at, &bonds)
+                    }
+                    None => raw,
+                };
+                let smiles = tidy(&raw);
                 let plain = smiles.split(" |").next().unwrap_or_default();
                 return Ok(well_formed(plain).then_some(smiles));
             }
         }
         Ok(None)
     }
+
+    /// The bond predictor's classes between the atoms (MolScribe's `get_edge_prediction`:
+    /// 0 none, 1–4 single to aromatic, 5 the second atom up from the first (a wedge), 6
+    /// down), from the decoder's hidden states (`hidden`: one per step) at the atoms' steps.
+    /// None without the predictor.
+    fn bonds(&mut self, hidden: &[f32], atoms: &[(usize, f32, f32)]) -> Option<Vec<Vec<u8>>> {
+        let edges = self.edges.as_mut()?;
+        let k = atoms.len();
+        let mut h = Vec::with_capacity(k * HIDDEN);
+        for &(step, _, _) in atoms {
+            h.extend_from_slice(hidden.get(step * HIDDEN..(step + 1) * HIDDEN)?);
+        }
+        if k < 2 {
+            return None;
+        }
+        let input = Tensor::from_array(([1usize, k, HIDDEN], h)).ok()?;
+        let out = edges.run(ort::inputs!["hidden" => input]).ok()?;
+        let (_, logits) = out["edges"].try_extract_tensor::<f32>().ok()?;
+        // Softmax over the 7 classes of each pair.
+        let mut p = vec![[0f32; 7]; k * k];
+        for (ij, q) in p.iter_mut().enumerate() {
+            let l: Vec<f32> = (0..7).map(|c| logits[c * k * k + ij]).collect();
+            let m = l.iter().copied().fold(f32::MIN, f32::max);
+            let e: Vec<f32> = l.iter().map(|v| (v - m).exp()).collect();
+            let sum: f32 = e.iter().sum();
+            for c in 0..7 {
+                q[c] = e[c] / sum;
+            }
+        }
+        let mut class = vec![vec![0u8; k]; k];
+        for i in 0..k {
+            for j in 0..k {
+                if i == j {
+                    continue;
+                }
+                let (a, b) = (p[i * k + j], p[j * k + i]);
+                let mut s = [0f32; 7];
+                for c in 0..5 {
+                    s[c] = (a[c] + b[c]) / 2.0;
+                }
+                s[5] = (a[5] + b[6]) / 2.0;
+                s[6] = (a[6] + b[5]) / 2.0;
+                class[i][j] = (0..7).max_by(|&x, &y| s[x].total_cmp(&s[y])).unwrap_or(0) as u8;
+            }
+        }
+        Some(class)
+    }
+}
+
+/// A neighbour in SMILES order: an atom, or a bracket atom's implicit hydrogen.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Neighbour {
+    Atom(usize),
+    H,
+}
+
+/// The atoms of `raw` (the decoder's SMILES, one atom per drawn atom, abbreviations whole):
+/// per atom the byte range of its `@` or `@@`, and its neighbours in the order SMILES reads
+/// chirality by (the atom before, its implicit hydrogen, ring closures, the atoms after).
+/// None if the text is not one this reads.
+#[allow(clippy::type_complexity)]
+fn graph(raw: &str) -> Option<(Vec<Option<std::ops::Range<usize>>>, Vec<Vec<Neighbour>>)> {
+    let b = raw.as_bytes();
+    let mut marks = Vec::new();
+    let mut nb: Vec<Vec<Neighbour>> = Vec::new();
+    let mut rings: std::collections::HashMap<u32, (usize, usize)> = Default::default();
+    let (mut prev, mut stack, mut i) = (None::<usize>, Vec::new(), 0);
+    while i < b.len() {
+        let (len, mark, h) = match b[i] {
+            b'(' => {
+                stack.push(prev);
+                i += 1;
+                continue;
+            }
+            b')' => {
+                prev = stack.pop()?;
+                i += 1;
+                continue;
+            }
+            b'.' => {
+                prev = None;
+                i += 1;
+                continue;
+            }
+            b'-' | b'=' | b'#' | b':' | b'/' | b'\\' => {
+                i += 1;
+                continue;
+            }
+            b'0'..=b'9' | b'%' => {
+                let (n, l) = if b[i] == b'%' {
+                    (raw.get(i + 1..i + 3)?.parse().ok()?, 3)
+                } else {
+                    (u32::from(b[i] - b'0'), 1)
+                };
+                let a = prev?;
+                if let Some((o, slot)) = rings.remove(&n) {
+                    nb[o][slot] = Neighbour::Atom(a);
+                    nb[a].push(Neighbour::Atom(o));
+                } else {
+                    rings.insert(n, (a, nb[a].len()));
+                    nb[a].push(Neighbour::H); // replaced when the ring closes
+                }
+                i += l;
+                continue;
+            }
+            b'[' => {
+                let close = raw[i..].find(']')?;
+                let inside = &raw[i + 1..i + close];
+                let at = inside.find('@');
+                let mark = at.map(|s| {
+                    let n = inside[s..].bytes().take_while(|&c| c == b'@').count();
+                    i + 1 + s..i + 1 + s + n
+                });
+                let h = at.is_some_and(|s| inside[s..].trim_start_matches('@').starts_with('H'));
+                (close + 1, mark, h)
+            }
+            b'C' if b.get(i + 1) == Some(&b'l') => (2, None, false),
+            b'B' if b.get(i + 1) == Some(&b'r') => (2, None, false),
+            b'*' | b'B' | b'C' | b'N' | b'O' | b'P' | b'S' | b'F' | b'I' | b'b' | b'c' | b'n'
+            | b'o' | b'p' | b's' => (1, None, false),
+            _ => return None,
+        };
+        let a = nb.len();
+        nb.push(Vec::new());
+        marks.push(mark);
+        if let Some(p) = prev {
+            nb[p].push(Neighbour::Atom(a));
+            nb[a].push(Neighbour::Atom(p));
+        }
+        if h {
+            nb[a].push(Neighbour::H);
+        }
+        prev = Some(a);
+        i += len;
+    }
+    rings.is_empty().then_some((marks, nb))
+}
+
+/// `raw` with each stereocentre the decoder marked (`@`, `@@`) set again from the drawing
+/// where the bond predictor sees a wedge or a hash at it (MolScribe takes stereo from these,
+/// through RDKit): the neighbours placed at their drawn positions (`at`, image bins, y down),
+/// one up or down by the bond's class (`bonds`: 5 up, 6 down), an implicit hydrogen at the
+/// centre on the side away from the wedges; the sign of the volume they span gives `@` or
+/// `@@`. A centre without four neighbours or without a wedge keeps the decoder's mark, and
+/// so does all of `raw` if its atoms are not the drawn ones.
+fn restereo(raw: &str, at: &[(f32, f32)], bonds: &[Vec<u8>]) -> String {
+    let Some((marks, nb)) = graph(raw) else {
+        return raw.to_string();
+    };
+    if marks.len() != at.len() || bonds.len() != at.len() {
+        return raw.to_string();
+    }
+    let mut out = raw.to_string();
+    for (c, mark) in marks.iter().enumerate().rev() {
+        let Some(range) = mark else { continue };
+        if nb[c].len() != 4 {
+            continue;
+        }
+        let atoms: Vec<usize> = nb[c]
+            .iter()
+            .filter_map(|n| match n {
+                Neighbour::Atom(k) => Some(*k),
+                Neighbour::H => None,
+            })
+            .collect();
+        let len = atoms
+            .iter()
+            .map(|&k| (at[k].0 - at[c].0).hypot(at[k].1 - at[c].1))
+            .sum::<f32>()
+            / atoms.len().max(1) as f32;
+        let z = |k: usize| match bonds[c][k] {
+            5 => len,
+            6 => -len,
+            _ => 0.0,
+        };
+        let up: f32 = atoms.iter().map(|&k| z(k)).sum();
+        if atoms.iter().all(|&k| z(k) == 0.0) || up == 0.0 && atoms.len() < 4 {
+            continue;
+        }
+        let p: Vec<[f32; 3]> = nb[c]
+            .iter()
+            .map(|n| match *n {
+                Neighbour::Atom(k) => [at[k].0, -at[k].1, z(k)],
+                Neighbour::H => [at[c].0, -at[c].1, -up.signum() * len],
+            })
+            .collect();
+        let d = |a: [f32; 3]| [a[0] - p[0][0], a[1] - p[0][1], a[2] - p[0][2]];
+        let (u, v, w) = (d(p[1]), d(p[2]), d(p[3]));
+        let volume = u[0] * (v[1] * w[2] - v[2] * w[1]) - u[1] * (v[0] * w[2] - v[2] * w[0])
+            + u[2] * (v[0] * w[1] - v[1] * w[0]);
+        if volume != 0.0 {
+            // Looking from the first neighbour, the others anticlockwise: `@`.
+            out.replace_range(range.clone(), if volume < 0.0 { "@" } else { "@@" });
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -705,6 +935,35 @@ mod tests {
             assert_eq!(tidy(raw), smiles, "{raw}");
             assert!(well_formed(smiles.split(" |").next().unwrap()), "{smiles}");
         }
+    }
+
+    #[test]
+    fn stereocentres_set_from_the_drawing() {
+        // F above C, Cl lower right on a wedge, Br lower left (image bins, y down): RDKit
+        // reads this drawing as F[C@@H](Cl)Br.
+        let at = [(10.0, 0.0), (10.0, 10.0), (19.0, 15.0), (1.0, 15.0)];
+        let mut bonds = vec![vec![0u8; 4]; 4];
+        for k in [0, 2, 3] {
+            bonds[1][k] = 1;
+            bonds[k][1] = 1;
+        }
+        bonds[1][2] = 5;
+        bonds[2][1] = 6;
+        assert_eq!(restereo("F[C@H](Cl)Br", &at, &bonds), "F[C@@H](Cl)Br");
+        assert_eq!(restereo("F[C@@H](Cl)Br", &at, &bonds), "F[C@@H](Cl)Br");
+        // A hash instead: the other hand.
+        bonds[1][2] = 6;
+        assert_eq!(restereo("F[C@@H](Cl)Br", &at, &bonds), "F[C@H](Cl)Br");
+        // No wedge at the centre, or atoms that are not the drawn ones: the decoder's mark.
+        bonds[1][2] = 1;
+        assert_eq!(restereo("F[C@H](Cl)Br", &at, &bonds), "F[C@H](Cl)Br");
+        assert_eq!(restereo("F[C@H](Cl)BrC", &at, &bonds), "F[C@H](Cl)BrC");
+        // Neighbours in SMILES order: before, implicit H, ring closures, after.
+        let (marks, nb) = graph("C1CC[C@@H]1O").unwrap();
+        use Neighbour::{Atom, H};
+        assert_eq!(nb[3], vec![Atom(2), H, Atom(0), Atom(4)]);
+        assert_eq!(marks[3], Some(6..8));
+        assert_eq!(nb[0], vec![Atom(3), Atom(1)]);
     }
 
     #[test]
