@@ -91,9 +91,9 @@ tests/ examples/ docs/ build.rs
 | 32 | Paragraphs by first-line indent on Latin scans | Done 2026-12-18 (ADR-0166) |
 | 33 | Labels on halftone photographs | Done 2026-12-21: halftone sheets read smoothed (ADR-0167); a sideways halftone sheet turned by its reference numerals (ADR-0176); what CA 3 113 686 A1 still misses is left (owner: not for one document) |
 | 34 | Sideways sheets with an upright figure label | Done 2026-12-18 (ADR-0168); EP 4 112 079 A1's upright labels left alone |
-| 35 | Quick accuracy check on scans | Open (owner 2026-12-21: one of the first things) |
-| 36 | Accuracy references for French and traditional Chinese | Open (sources found, owner to fetch) |
-| 37 | Korean word joins at line ends | Open (owner 2026-12-21: fairly soon) |
+| 35 | Quick accuracy check on scans | In progress (towards 0.19.0) |
+| 36 | Accuracy references for French and traditional Chinese | On hold (owner 2026-12-21): French in hand (four EP with XML); waits for more TW scans with their XML |
+| 37 | Korean word joins at line ends | In progress (towards 0.19.0) |
 | 38 | Sequence listings: marked and decoded | Open |
 | 39 | A file wrapper read as one document | Open |
 | 40 | Runs on the Linux and Windows machines, results back on the Mac | Open |
