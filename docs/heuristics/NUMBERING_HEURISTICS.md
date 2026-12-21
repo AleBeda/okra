@@ -88,6 +88,7 @@ it up to date: add a row for every heuristic tried, kept or not.
 | 62 | **Section numbers drawn after the text of a born-digital page joined to their paragraphs**: a section number alone on its line (one or two digits, up to four parts), in the left margin, joins the line to its right that starts at a left edge of the text; not a column of line numbers (multiples of 5, right-aligned). Built in drawing order, the numbers came last on the page and were removed as page furniture | A born-digital EPO search opinion: every section number found, each starting its paragraph (`3.1 D3 discloses …`); a scan of the same communication had them already. Regression: two papers' footnote markers and a datasheet's register bit numbers join their text; nothing else changed | Kept |
 | 63 | **Only the page before decides whether a page's first block continues it**: a flag a block got from a block above it on its page that was removed later (a running header) is cleared; and **a comma closing a page runs on**, however short the line (in scripts without lower case the only sign) | A set of marked-up claims: claim 12, under a header, no longer run into claim 11. Regression: finished paragraphs no longer joined across pages (IPRPs, a cover page, references); 76 page breaks after a comma in 40 files now joined, all rightly but four that pull in a header or footer not removed | Kept |
 | 64 | **A struck number glued to the new one after a separator**: a paired claim label also offers the endings of its last digit group (`4+512.`: 15 struck, read `4+5`, then 12); the claim sequence chooses, as for glued labels (#56) | A set of marked-up claims: claim 12 found, all 15 claims | Kept |
+| 65 | **Older TW claim labels** `【第6項】` (a number closed by `項】`, so `【第一實施例】` stays out), and their back-references `如申請專利範圍第2項` for the claim tree | TW I611548 B (two copies) and TW 202014437 A: no claims found before; now 9 of 9 and 26 of 26, with their trees | Kept |
 
 ## Where the corpus stands
 
@@ -186,3 +187,4 @@ changes move them).
 | 62 | 44ab4b9 | `src/pipeline/layout/digital.rs:474` (`hanging_numbers`) |
 | 63 | 55732f1 | `src/pipeline/layout/mod.rs:547` (`join_pages`), `src/pipeline/layout/paragraphs.rs:499` (`continues_page`) |
 | 64 | 55732f1 | `src/pipeline/patent/claims.rs:297` (`label_candidates`) |
+| 65 | eb2d24f | `src/pipeline/patent/claims.rs:1032` (`leading_number`), `src/pipeline/patent/claims.rs:518` (`CLAIM_WORDS`) |

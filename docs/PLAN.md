@@ -99,6 +99,7 @@ tests/ examples/ docs/ build.rs
 | 40 | Runs on the Linux and Windows machines, results back on the Mac | Open |
 | 41 | LaTeX for simple formulas | Open |
 | 42 | Counting users, with their consent | Open: the server waits for the owner |
+| 43 | A lighter recogniser for Japanese and traditional Chinese | Open |
 - **0. Scaffold [Sonnet]** — *Done.* cargo init (0.1.0), build.rs build timestamp, .gitignore, MIT LICENSE (provisional), README, a project-level CLAUDE.md (how to resume work, conventions), and docs/{PLAN, PROGRESS, DECISIONS, ARCHITECTURE, LAYOUTS}.md, CHANGELOG.md. Git init, push to the existing private repo, and add a GitHub Actions CI matrix for macOS and Windows (fmt, clippy, test). *Done 2026-11-25.*
 - **1. Corpus and benchmark [Opus]** — *Done.* catalogue the sample layouts in LAYOUTS.md, write ground-truth .txt for about 10–20 pages, and build an evaluation harness (CER, paragraph-number accuracy, column-order check, line-number leakage). Benchmark Tesseract against PaddleOCR (EN first, then DE/FR/CJK) and record the result as an ADR. Final license audit.
 - **2. Core pipeline v1 [Opus design, Sonnet impl]** — *Done.* raster → preprocess → OCR → text-layer PDF writer → txt, for single-column English. CLI `okra process FILE`.
@@ -181,6 +182,8 @@ tests/ examples/ docs/ build.rs
   - **State** (nothing personal): first-start date, start count, the answer (not asked, yes, no), the ID if yes, the month last sent; in the settings file.
   - **The question** (owner's intent; draft): *Help us count okra's users? Once a month okra would send a random number made for this installation, with okra's version and your operating system. It tells us how many people use okra each month, so we can see how useful it is and how much support to plan for. The number is random: it is not made from your MAC address or anything else on your computer, so it cannot be traced back to you or decrypted into anything. Nothing else is sent: no names, no files, no documents. [Yes, count me] [No, thanks] You won't be asked again; you can change this in the settings.*
   - **Documents.** A privacy note in the MANUAL, README and `packaging/README.txt`: what is sent, how often, where it is kept, how to have it deleted (by quoting the ID shown in the settings screen).
+
+- **43. A lighter recogniser for Japanese and traditional Chinese [Opus]** — *Open.* (owner, 2026-12-21.) Scanned Japanese runs 2.5–3.4 s per page here (Korean and Chinese 0.8), and much slower on the owner's Windows PC (JP 5 622 609 B2, 184 pages: 10 min on the Mac): `jpn` and `chi_tra` use PP-OCRv6's medium recogniser (77 MB; the tiny one lacks the kana), which takes about 27 of a dense page's 29 s of OCR on one thread (the detector 2 s; the re-reads nothing). Try PP-OCRv5's mobile recogniser (Chinese, Japanese and English, a fraction of the size) as ONNX: speed, and accuracy on the Japanese references (accuracy list, quick check) and the TW ones once PLAN 36 has them; keep medium for `--preset accurate` if the loss is real. License to check (Apache 2.0 expected).
 
 Progress tracking: docs/PROGRESS.md holds a checklist per phase with dated entries and a "next step" line. Every session reads CLAUDE.md, then PROGRESS.md, and updates both before it ends. ADRs go in DECISIONS.md.
 

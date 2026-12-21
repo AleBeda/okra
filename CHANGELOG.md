@@ -6,6 +6,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 ### Changed
 - Korean text has far fewer words run together where a line ended: whether a line break falls inside a word or between two is now read from the document's own words and syllables (against the office's own text, wrong breaks 12 % → 3 % in born-digital publications, 20 % → 8 % in scans).
 
+### Fixed
+- Taiwanese publications whose file names put the office's letter before the number (`TWI938972B`, `TWM670463U`) are read as traditional Chinese; one was read as Japanese.
+- Claims of older Taiwanese publications, numbered `【第1項】`, are found, with their claim tree.
+
 ## [0.18.0] — 2026-12-21
 ### Changed
 - Reaction schemes in the text lose some of the junk OCR makes of their drawings: a line made only of a drawing's atom labels and bonds read as letters goes with the structure's marker.
