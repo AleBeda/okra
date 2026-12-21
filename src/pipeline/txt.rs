@@ -794,6 +794,8 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                             if let Some(label) = label {
                                 labels[k].get_or_insert(label);
                             }
+                        } else if let Some(k) = chem::junk_in(s, l) {
+                            held.insert((bi, li), k);
                         }
                     }
                 }

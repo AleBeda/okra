@@ -1030,7 +1030,9 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
     if !plan.kind.patent() {
         layout.drawing = None;
     }
-    if plan.mermaid {
+    // Not on a halftone photograph (PLAN 33): its labels and dots passed for boxes and
+    // arrows once its numerals were read (WO 2016/001908 sheet 3/7).
+    if plan.mermaid && !(layout.drawing.is_some() && halftone(&image)) {
         let figure_labels = own_labels.len();
         let with_labels;
         let chart_text = if own_labels.is_empty() {
@@ -1693,6 +1695,12 @@ fn sure_numerals(text: &PageText) -> usize {
 }
 
 fn numerals_only(text: &PageText) -> PageText {
+    // A numeral in brackets, `(310)`, as printed beside a photograph, is the numeral (also
+    // with one bracket lost: `310)`).
+    let bare = |t: &str| -> String {
+        let t = t.strip_prefix('(').unwrap_or(t);
+        t.strip_suffix(')').unwrap_or(t).to_string()
+    };
     let words: Vec<ocr::Word> = text
         .paragraphs
         .iter()
@@ -1700,15 +1708,19 @@ fn numerals_only(text: &PageText) -> PageText {
         .filter(|l| {
             l.words
                 .iter()
-                .all(|w| patent::drawings::is_numeral(&w.text))
+                .all(|w| patent::drawings::is_numeral(&bare(&w.text)))
         })
         .flat_map(|l| &l.words)
         .filter(|w| {
-            patent::drawings::is_numeral(&w.text)
-                && w.text.chars().take_while(char::is_ascii_digit).count() >= 2
+            let t = bare(&w.text);
+            patent::drawings::is_numeral(&t)
+                && t.chars().take_while(char::is_ascii_digit).count() >= 2
                 && w.style.conf.is_some_and(|c| c >= 60.0)
         })
-        .cloned()
+        .map(|w| ocr::Word {
+            text: bare(&w.text),
+            ..w.clone()
+        })
         .collect();
     PageText {
         paragraphs: words
@@ -2714,6 +2726,15 @@ mod tests {
         };
         // `2016` counts too: a year in the header is read upright and turned alike.
         assert_eq!(sure_numerals(&text), 5);
+        // The labels kept as numerals, `310)` without the bracket OCR left of `(310)`.
+        let kept: Vec<String> = numerals_only(&text)
+            .paragraphs
+            .iter()
+            .flat_map(|p| &p.lines)
+            .flat_map(|l| &l.words)
+            .map(|w| w.text.clone())
+            .collect();
+        assert_eq!(kept, ["310", "320", "330", "340", "2016"]);
     }
 
     #[test]

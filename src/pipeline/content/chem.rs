@@ -926,6 +926,31 @@ fn caption(l: &Line) -> bool {
             .any(|p| first.starts_with(p))
 }
 
+/// The structure a line of junk goes with: a line no single structure holds (a scheme's
+/// row read across several) whose words all lie in drawings' boxes and are atom labels or
+/// bonds read as letters (two letters or digits at most: `OH cl`, `o 0 0 OH`). Not a caption
+/// (`[Chem. 1]` stays text), nor a line with a longer word: conditions printed by an arrow
+/// may lie in a grown box (`DMF, rt, 1h`, US 12 116 349).
+pub fn junk_in(structures: &[Structure], l: &Line) -> Option<usize> {
+    let inside = |s: &Structure, w: &Word| {
+        let (cx, cy) = ((w.x0 + w.x1) / 2.0, (w.y0 + w.y1) / 2.0);
+        let b = s.bbox;
+        cx >= b[0] && cx <= b[2] && cy >= b[1] && cy <= b[3]
+    };
+    if l.words.is_empty() || caption(l) {
+        return None;
+    }
+    let short = |w: &Word| w.text.chars().filter(|c| c.is_alphanumeric()).count() <= 2;
+    if !l
+        .words
+        .iter()
+        .all(|w| short(w) && structures.iter().any(|s| inside(s, w)))
+    {
+        return None;
+    }
+    structures.iter().position(|s| inside(s, &l.words[0]))
+}
+
 /// Whether a structure with no line of its own goes before `l`: a line below the structure's
 /// top in its column (its middle within the box widened by its width each side: OCR may run
 /// a drawing's atom labels into the other column's lines, US 12 116 349 p. 14). OCR may leave
@@ -1143,6 +1168,32 @@ mod tests {
         assert_eq!(above(1100.0, 960.0), Some(Some("4".into())));
         assert_eq!(above(1500.0, 880.0), None); // too far above
         assert_eq!(above(500.0, 960.0), None); // above its left half
+        // A line of junk in drawings' boxes goes with them; conditions and captions stay.
+        let two = [
+            s.clone(),
+            Structure {
+                bbox: [1600.0, 1000.0, 2200.0, 1500.0],
+                rings: (1, 0),
+                smiles: None,
+            },
+        ];
+        let row = |ws: &[(&str, f32)]| {
+            let ws: Vec<_> = ws.iter().map(|&(t, x)| (t, x, x + 40.0)).collect();
+            line(&ws, 1200.0)
+        };
+        assert_eq!(
+            junk_in(&two, &row(&[("OH", 500.0), ("cl", 1700.0)])),
+            Some(0)
+        );
+        assert_eq!(
+            junk_in(&two, &row(&[("OH", 500.0), ("DMF,", 1700.0)])),
+            None
+        );
+        assert_eq!(junk_in(&two, &row(&[("OH", 500.0), ("N", 1400.0)])), None);
+        assert_eq!(
+            junk_in(&two, &row(&[("[Chem.", 500.0), ("1]", 560.0)])),
+            None
+        );
         // A structure without a line of its own goes before the first line below its top in
         // its column, not before a line of the other column.
         let text = |x0: f32, x1: f32, y: f32| line(&[("text", x0, x1)], y);
