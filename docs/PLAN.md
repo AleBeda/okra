@@ -93,7 +93,7 @@ tests/ examples/ docs/ build.rs
 | 34 | Sideways sheets with an upright figure label | Done 2026-12-18 (ADR-0168); EP 4 112 079 A1's upright labels left alone |
 | 35 | Quick accuracy check on scans | Done 2026-12-21 (ADR-0180) |
 | 36 | Accuracy references for French and traditional Chinese | On hold (owner 2026-12-21): French in hand (four EP with XML); waits for more TW scans with their XML |
-| 37 | Korean word joins at line ends | Done on branch `korean-joins`, merged after v0.18.0 |
+| 37 | Korean word joins at line ends | Done 2026-12-21 (ADR-0181); spaces lost inside OCR'd lines left |
 | 38 | Sequence listings: marked and decoded | Open |
 | 39 | A file wrapper read as one document | Open |
 | 40 | Runs on the Linux and Windows machines, results back on the Mac | Open |
@@ -162,7 +162,7 @@ tests/ examples/ docs/ build.rs
 
 - **36. Accuracy references for French and traditional Chinese [Sonnet]** — *Open.* (from PLAN 1.) What is measured: a whole publication OCR'd from an image-only copy against an exact text of it. French: born-digital EP A1/B1 in French (European Publication Server, PDF with its XML, publication quality from 2006); EP 4 024 803 A1, already in the corpus and used for five pages of the artefact series, can be the first whole one. Real French scans: INPI's full-text XML of French publications since 1981 (DATA INPI, by licence) against the FR A1 PDFs, with `okra compare`. Traditional Chinese: no born-digital TW publication in the corpus; TIPO's open data gives the gazette and specification as one XML file per case (data.gov.tw dataset 15983, cloud.tipo.gov.tw), compared with the TW PDFs (TWPAT), which are scans.
 
-- **37. Korean word joins at line ends [Opus]** — *Open.* (from PLAN 4; owner, 2026-12-21: fairly soon.) A Korean line that breaks between two words is joined without a space (`순서도` + `도 6은` → `순서도도 6은`): the join rule must tell a break inside a word from one between words.
+- **37. Korean word joins at line ends [Opus]** — *Done 2026-12-21 (ADR-0181).* (from PLAN 4; owner, 2026-12-21: fairly soon.) A Korean line that breaks between two words is joined without a space (`순서도` + `도 6은` → `순서도도 6은`): the join rule must tell a break inside a word from one between words.
 
 - **38. Sequence listings: marked and decoded [Opus]** — *Open.* (owner, 2026-12-21.) Biotech publications carry pages of nucleotide and amino-acid sequences (ST.25 tables, ST.26 listings), which OCR reads as runs of junk. Mark them (`[[sequence listing]]`) and decode them into clean sequences: a tiny alphabet (`acgtun`, the three-letter amino-acid codes) and a regular layout (groups of ten, position numbers), so OCR can be checked and repaired against it.
 

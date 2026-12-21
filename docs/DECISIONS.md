@@ -1227,3 +1227,10 @@ Supersedes in part ADR-0147's rule for rare options (a flag and a settings entry
 - **Verified:** the same build gives the same scores (deterministic); the build before e7b97e1 is flagged (chi_sim 0.9952 → 0.9914).
 - **Found on the way, fixed in `degrade.sh`:** a sample took earlier runs' pages left in its scratch folder (the separated pages and the rendered images: a 7-page sample read as 19); a run where okra failed was scored on the previous variant's text. Neither touched a release's figures (their samples kept the same pages, and okra did not fail).
 - **Not yet:** traditional Chinese (PLAN 36, waits for references).
+
+## ADR-0181 — Korean line ends decided by the document's syllables (PLAN 37) · Accepted · 2026-12-21 (owner)
+- **Before:** a Korean line break was a space only when the document wrote both halves apart and never together; otherwise the halves were glued, as in Chinese and Japanese. Most breaks have no such evidence, and Korean breaks between words about as often as inside them: 212 of 1,742 breaks wrong in three born-digital KR publications.
+- **Now** (`fixups::hangul_space`, `HangulWords`): the words' evidence first (written together → one word; both apart, never together → two); otherwise two words when the share of the document's words that the last syllable ends, times the share that the next syllable begins, outweighs the opposite (`(e·b) > (1−e)(1−b)`, each share smoothed by +1/+2). No parameter tuned on the reference.
+- **Measured** with `scripts/kr_spacing.py` against KIPO's text as Google Patents shows it (kept in the corpus, `tests/corpus/kr/references/`): breaks wrong 212 → 55 (12 % → 3 %); OCR'd copies 355 → 141; KR 10-1444091 B1, not used while designing, 108 → 30 spaces wrong (born-digital) and 304 → 201 (scan). Counts beat the set of distinct words (55 against 68); a space whenever either half is a known word left 103.
+- **Left:** OCR'd Korean also loses spaces inside lines (Tesseract runs words together), now most of what remains on scans.
+- **Guard:** the quick check (ADR-0180) scores Korean spacing (`kor-spacing`), which its character scores ignore.
