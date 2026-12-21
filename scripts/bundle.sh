@@ -33,7 +33,7 @@ fetch tessdata/deu.traineddata https://github.com/tesseract-ocr/tessdata_best/ra
 fetch tessdata/fra.traineddata https://github.com/tesseract-ocr/tessdata_best/raw/main/fra.traineddata
 ms="https://www.modelscope.cn/api/v1/models/greatv/oar-ocr/repo?Revision=master&FilePath="
 for f in pp-ocrv6_medium_det.onnx pp-ocrv6_medium_rec.onnx ppocrv6_dict.txt \
-         pp-ocrv6_tiny_rec.onnx ppocrv6_tiny_dict.txt \
+         pp-ocrv6_tiny_rec.onnx ppocrv6_tiny_dict.txt pp-ocrv6_small_rec.onnx \
          korean_pp-ocrv5_mobile_rec.onnx ppocrv5_korean_dict.txt \
          latin_pp-ocrv5_mobile_rec.onnx ppocrv5_latin_dict.txt; do
   fetch "models/$f" "$ms$f"

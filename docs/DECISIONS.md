@@ -1243,3 +1243,14 @@ Supersedes in part ADR-0147's rule for rare options (a flag and a settings entry
 - **Responsiveness, simply:** the UI never waits for the state DB (`try_log`: the log is read when no worker holds it); the workers run below the UI (Windows `THREAD_PRIORITY_BELOW_NORMAL`, Linux nice 5; macOS raises the UI thread's QoS instead, as a lower QoS would move the workers to the efficiency cores). No cores taken away, no workers suspended.
 - **In work:** a green `▶` before each directory with a file in work.
 
+## ADR-0183 — Japanese and traditional Chinese with the PP-OCRv6 small recogniser (PLAN 43) · Accepted · 2026-12-21 (owner)
+- **Why:** scanned Japanese ran 2.5–3.4 s a page on the Mac (Korean and Chinese 0.8), much slower on the owner's Windows PC (JP 5 622 609 B2, 184 pages). On a dense page the medium recogniser (77 MB) took about 27 of 29 s of OCR; detection 2 s; the re-reads nothing. The full-width Latin signs were not the cause.
+- **Now:** `jpn` and `chi_tra` use PP-OCRv6 small (21 MB) with the medium's dictionary, which has the kana and the traditional characters the tiny one lacks (ADR-0023, ADR-0067). Simplified Chinese keeps tiny, Korean its own model. Medium stays bundled for the Latin spots under `--preset accurate` (ADR-0105).
+- **Measured, small against medium:**
+  - Japanese, image-only copies (`degrade.sh`, clean; front page and ten description pages each) of JP 2025-502847 A, JP 7605548 B1, JP 7698797 B2 and JP 7863724 B2: word F1 0.9465 / 0.9300 / 0.9741 / 0.9806 against 0.9490 / 0.9295 / 0.9695 / 0.9785 (mean 0.9578 against 0.9566), in 128 s against 252 s.
+  - Traditional Chinese, four TW scans against TIPO's XML (CJK characters only; character and 4-gram F1): TW I938972 B 0.9695 / 0.9478 against 0.9723 / 0.9578; TW 202014437 A 0.9955 / 0.9891 against 0.9948 / 0.9886; TW I943514 B 0.9714 / 0.9612 against 0.9694 / 0.9596; TW I946097 B 0.9745 / 0.9687 against 0.9731 / 0.9687; 2.5× faster.
+  - The owner's page 20: 30.3 → 7.7 s. Regression: JP 2010-192104 A (224 pages) 562 → 179 s; TW claim counts unchanged.
+  - The quick check: `jpn` 0.9695 → 0.9741, the rest unchanged.
+- **Not taken:** PP-OCRv5 mobile (17 MB, about as fast). It is a little weaker on traditional Chinese (TW I938972 B 0.9649, TW 202014437 A 0.9933) and reads the long-vowel mark `ー` as `一`.
+- **Licence:** Apache 2.0, like the other PaddleOCR models. It is bundled (`scripts/bundle.sh`, checksum in `packaging/runtime.sha256`).
+
