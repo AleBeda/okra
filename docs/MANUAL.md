@@ -34,7 +34,7 @@ Started without a command, okra opens its terminal UI:
 
 From top to bottom:
 
-- **The header**: okra's version and build time, whether it is running, paused or in standby, the number of cores it may use and the estimated time for all known work (ETA). After three minutes with nothing to do, okra goes into standby: it looks at the folders every few seconds instead of twice a second, which spares the computer. A key, a click, the window brought to the front or a new file wakes it at once (a new file within a few seconds).
+- **The header**: okra's version and build time, whether it is running, paused or in standby (both shown in orange, so a stopped okra is seen at a glance), the number of cores it may use and the estimated time for all known work (ETA). After three minutes with nothing to do, okra goes into standby: it looks at the folders every few seconds instead of twice a second, which spares the computer. A key, a click, the window brought to the front or a new file wakes it at once (a new file within a few seconds).
 - **Directories (priority)**: the folders okra watches, highest priority first.
 - **Queue**: the files waiting or being processed, each with its progress.
 - **All work**: one progress bar for everything known: pages done this session against those still to do.
@@ -138,7 +138,7 @@ A directory entry can be a pattern, to watch many folders at once:
 | `~/Patents/**` | every folder inside `~/Patents`, at any depth, but not `~/Patents` itself |
 | `~/Patents/**/` | the same, and `~/Patents` itself |
 
-The pane shows how many folders an entry stands for (`→ 14 dirs`). New folders that match are picked up within 30 seconds. A trailing `/` matters only after `**`; for a plain folder, `foo` and `foo/` are the same. On Windows, `\` works as well as `/`. On the command line, quote patterns so the shell leaves them alone: `okra watch "~/Patents/**"`.
+The pane shows how many folders an entry stands for (`→ 14 dirs`). New folders that match are picked up within 30 seconds. A trailing `/` matters only after `**`; for a plain folder, `foo` and `foo/` are the same. On Windows, `\` works as well as `/`. A relative entry (`.`, `Inbox`, `../Patents`) is made absolute from the folder okra was started in, and shown so. On the command line, quote patterns so the shell leaves them alone: `okra watch "~/Patents/**"`.
 
 ## Text outputs (.txt and .md)
 

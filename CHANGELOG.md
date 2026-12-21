@@ -4,6 +4,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 ### Changed
+- The terminal UI accepts relative folders (`.`, `Inbox`, `../Patents`), made absolute from the folder okra was started in and shown so.
+- `paused` and `standby` in the header stand out in orange, so a stopped okra is seen at a glance.
 - With `--smiles`, variable groups keep their names: after the SMILES, CXSMILES atom labels name each `*` (`|$;_R2;X$|`: the R group R², a group `X`), so the drawing's R groups can be matched with the text's definitions. An R group was written `[2*]` before.
 - A code listing (JSON, XML) that runs over a page break is one `[[code]]` block, no longer two.
 - A sideways drawing sheet that is mostly a greyscale photograph is turned the right way by the reference numerals found on it, and read as a drawing sheet instead of noise.
