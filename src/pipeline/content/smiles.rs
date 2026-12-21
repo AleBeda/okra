@@ -341,6 +341,7 @@ fn bracket_atom(inside: &str) -> bool {
 /// A bracket atom's end after its element: hydrogens (`H`, `H2`), a charge (`+`, `-2`, `++`),
 /// a class (`:3`).
 fn tail(t: &str) -> bool {
+    let t = t.trim_start_matches('@');
     let t = t
         .strip_prefix('H')
         .map_or(t, |r| r.trim_start_matches(|c: char| c.is_ascii_digit()));
@@ -390,8 +391,8 @@ fn as_atom(group: &str) -> String {
 }
 
 /// MolScribe's tokens as SMILES (what its post-processing does with RDKit, as far as text
-/// allows): stereo marks and double-bond directions dropped (MolScribe takes stereo from the
-/// bond predictor, not from these); punctuation OCR'd with an atom label dropped (`[OH,]`,
+/// allows): its decoder's stereo marks kept (`@`, `@@`, `/`, `\`: right in 76 of 79 readings
+/// checked against the USPTO's files, ADR-0178; its bond predictor is not used); punctuation OCR'd with an atom label dropped (`[OH,]`,
 /// `[Br;]`); abbreviations expanded (`[OMe]`); variable groups as `*`, named by CXSMILES atom
 /// labels (ADR-0177): an R group as its R-group reference (`[R2]` → `*` labelled `_R2`), others
 /// as printed (`[X]`, `[Ar]`, `[N(Pri)2]`): `C*.*C |$;_R2;X;$|`.
@@ -400,13 +401,12 @@ fn tidy(raw: &str) -> String {
     let mut out = String::new();
     let mut rest = raw;
     while let Some(open) = rest.find('[') {
-        out += &rest[..open].replace(['/', '\\'], "");
+        out += &rest[..open];
         let Some(close) = rest[open..].find(']') else {
             out += &rest[open..];
             return out;
         };
         let inside = rest[open + 1..open + close]
-            .replace('@', "")
             .trim_end_matches([',', '.', ';', ':'])
             .to_string();
         let group = ABBREVIATIONS.iter().find(|(a, _)| *a == inside);
@@ -433,7 +433,7 @@ fn tidy(raw: &str) -> String {
         };
         rest = &rest[open + close + 1..];
     }
-    out += &rest.replace(['/', '\\'], "");
+    out += rest;
     if labels.is_empty() {
         return out;
     }
@@ -690,7 +690,7 @@ mod tests {
     #[test]
     fn tokens_tidied_to_smiles() {
         for (raw, smiles) in [
-            ("C[C@@H](F)/C=C/C", "C[CH](F)C=CC"),
+            ("C[C@@H](F)/C=C/C", "C[C@@H](F)/C=C/C"),
             ("CC1=C([Br;])SC=C1[NH2,]", "CC1=C([Br])SC=C1[NH2]"),
             ("C1([OMe])C(OC)=CC=C[C]1", "C1(O(C))C(OC)=CC=C[C]1"),
             ("[OMe]C1=CC=CC=C1", "O(C)C1=CC=CC=C1"),

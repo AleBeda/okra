@@ -52,7 +52,7 @@ def read_mol(path):
         return None, True
     return m, doubtful
 
-def molecules(m):
+def molecules(m, stereo=False):
     out = []
     for f in Chem.GetMolFrags(m, asMols=True, sanitizeFrags=False):
         f = Chem.RWMol(f)
@@ -60,7 +60,8 @@ def molecules(m):
             if a.GetAtomicNum() == 0:
                 a.SetIsotope(0); a.SetAtomMapNum(0)
         f = f.GetMol()
-        Chem.RemoveStereochemistry(f)
+        if not stereo:
+            Chem.RemoveStereochemistry(f)
         try:
             f = Chem.RemoveHs(f)
         except Exception:
@@ -122,3 +123,39 @@ if verbose:
         if d[3][0] not in readset:
             sim, t = best(d[3][0], readset)
             print(f'  MISSED {d[0]}/{d[1]} best okra {sim:.2f}\n     pub  {d[3][0]}\n     okra {t}')
+
+# --stereo: the readings right without stereochemistry, checked with it (the published files'
+# wedges against okra's @/@@ and /\).
+if '--stereo' in sys.argv:
+    pub_st = {}
+    for f in sorted(glob.glob(os.path.join(xmldir, '*.MOL'))):
+        m, doubtful = read_mol(f)
+        if m and not doubtful:
+            for x in molecules(m, stereo=True):
+                Chem.AssignStereochemistry(x, cleanIt=True, force=True)
+                flat = Chem.Mol(x); Chem.RemoveStereochemistry(flat)
+                pub_st.setdefault(Chem.MolToSmiles(flat), set()).add(Chem.MolToSmiles(x))
+    def has_stereo(s):
+        return '@' in s or '/' in s or '\\' in s
+    n = with_st = ok = 0
+    for label, s0 in okra:
+        m = Chem.MolFromSmiles(s0) if s0 else None
+        if not m:
+            continue
+        x = largest(molecules(m, stereo=True))
+        if not x:
+            continue
+        flat = Chem.Mol(x); Chem.RemoveStereochemistry(flat)
+        key = Chem.MolToSmiles(flat)
+        if key not in pub_st:
+            continue
+        n += 1
+        pubs = pub_st[key]
+        if any(has_stereo(p) for p in pubs):
+            with_st += 1
+        mine = Chem.MolToSmiles(x)
+        if mine in pubs:
+            ok += 1
+        elif verbose:
+            print(f'  STEREO {label:6}\n     okra {mine}\n     pub  {sorted(pubs)}')
+    print(f'  stereo: of {n} readings right without stereo ({with_st} published with stereo), {ok} right with it')
