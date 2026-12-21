@@ -16,7 +16,7 @@ The status of every PLAN item (done, partly done, open) is in the table at the t
 - **Non-patent literature:** papers done (headings, abstract/keywords/references, running headers and journal page numbers, footnotes, multi-line formulas, TeX accents, code blocks: ADR-0047–0053). Open: standards (tables, deep clause numbering, `downloaded by EPO` stamp), document kind, figure/table caption tags, pseudo-code without monospace, the thesis/book/datasheet samples (`docs/NPL.md` §7).
 - **Overlay paragraphs:** fixed 2026-11-29 (ADR-0058); left: an attorney reference glued into a text line by Tesseract.
 - **edrex leftover (ADR-0037):** drawing sheets keep their edrex header in the PDF layer (text files describe sheets, so harmless). EP25168970 checked end to end 2026-11-29 (ADR-0057).
-- **`log,(` for `log₂(` (us_a, ADR-0033):** subscript 2 read as a comma (7× in US5913228); not repaired, a guess could be wrong elsewhere.
+- **`log,(` for `log₂(` (us_a, ADR-0033):** repaired since 2026-11-29 (ADR-0047, `repair::formulas`); the owner confirmed the guess 2026-12-21 (CHEMISTRY #4).
 - **Korean line joins (ADR-0032):** Korean lines are joined without a space, which glues two words when the line breaks between words (`순서도` + `도 6은` → `순서도도 6은`); Korean breaks lines both inside and between words. Needs evidence beyond the text (e.g. line fill, a dictionary); low priority.
 - **Nice to have (owner, 2026-11-26):** Edge highlights in the text layer are still slightly off after the word/space fix (Acrobat perfect). Likely Edge's own highlight geometry (pdfium boxes match within 0.03 pt); try font metrics (Ascent/Descent, baseline position) with the owner checking in Edge, keeping Acrobat perfect. Tools: `examples/layer_check.rs`, `tests/data/viewer-check.pdf`.
 
