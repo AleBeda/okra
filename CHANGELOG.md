@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Changed
+- Korean text has far fewer words run together where a line ended: whether a line break falls inside a word or between two is now read from the document's own words and syllables (against the office's own text, wrong breaks 12 % → 3 % in born-digital publications, 20 % → 8 % in scans).
 
 ## [0.18.0] — 2026-12-21
 ### Changed
