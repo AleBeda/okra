@@ -107,6 +107,8 @@ macro_rules! help_os_patterns {
   foo itself), foo/**/ (the same, and foo itself). A trailing / or \\ matters
   only after **: for a plain folder, foo and foo\\ are the same. New folders
   that match are picked up within 30 seconds.
+- A relative folder (., foo, ..\\foo) is made absolute from the folder okra
+  was started in.
 - Settings: okra\\settings.toml in %APPDATA%. State: okra\\state.sqlite in
   %LOCALAPPDATA%, with okra.log next to it: per file the folder, when it was
   detected, started and finished, pages OCR'd or born-digital, dithering,
@@ -124,6 +126,8 @@ macro_rules! help_os_patterns {
   (the same, and foo itself). A trailing / matters only after **: for a plain
   folder, foo and foo/ are the same. New folders that match are picked up
   within 30 seconds.
+- A relative folder (., foo, ../foo) is made absolute from the folder okra
+  was started in.
 - Settings: okra/settings.toml in ~/.config ($XDG_CONFIG_HOME). State:
   okra/state.sqlite in ~/.local/share ($XDG_DATA_HOME), with okra.log next to
   it: per file the folder, when it was detected, started and finished, pages
@@ -142,6 +146,8 @@ macro_rules! help_os_patterns {
   (the same, and foo itself). A trailing / matters only after **: for a plain
   folder, foo and foo/ are the same. New folders that match are picked up
   within 30 seconds.
+- A relative folder (., foo, ../foo) is made absolute from the folder okra
+  was started in.
 - Settings: okra/settings.toml in ~/Library/Application Support. State:
   okra/state.sqlite there too, with okra.log next to it: per file the folder,
   when it was detected, started and finished, pages OCR'd or born-digital,
@@ -175,8 +181,9 @@ macro_rules! help_notes {
 - PDFs that already have visible text (born-digital) are not modified; only
   their text files are written. With turn sheets (s then u, --turn-sheets),
   their landscape drawing sheets are turned upright (the original kept).
-- After three minutes with nothing to do okra is in standby (header): it
-  looks at the folders less often; a key, the window or a new file wakes it.
+- After three minutes with nothing to do okra is in standby (header, in
+  orange like paused): it looks at the folders less often; a key, the window
+  or a new file wakes it.
 - An old invisible OCR layer is replaced by okra's.
 ",
             $crate::help_os_window!(),

@@ -745,9 +745,11 @@ fn clipboard_set(text: &str, v: &mut View) {
 /// kept as typed (`~`, wildcards); an error message if it isn't a new entry, or names no
 /// existing directory and has no wildcard. A trailing separator is dropped from a plain
 /// directory but kept in a pattern, where it counts: `dir/**/` is `dir` and every
-/// directory inside it, `dir/**` only those inside.
+/// directory inside it, `dir/**` only those inside. A relative entry (`.`, `dir`, `../dir`)
+/// is made absolute from the folder okra was started in.
 fn add_dir(text: &str, entries: &[PathBuf]) -> Result<PathBuf, String> {
-    let spec = text.trim();
+    let spec = absolute(text.trim());
+    let spec = spec.as_str();
     let spec = if dirspec::has_wildcard(spec) {
         spec
     } else {
@@ -770,6 +772,38 @@ fn add_dir(text: &str, entries: &[PathBuf]) -> Result<PathBuf, String> {
         return Err(format!("no such directory: {spec}"));
     }
     Ok(entry)
+}
+
+/// `spec` made absolute from the current directory if it is relative (not `~…`), `.` and `..`
+/// resolved in the text (a pattern's wildcards and its trailing separator kept).
+fn absolute(spec: &str) -> String {
+    use std::path::Component;
+    if spec.is_empty() || spec.starts_with('~') || Path::new(spec).is_absolute() {
+        return spec.to_string();
+    }
+    let Ok(cwd) = std::env::current_dir() else {
+        return spec.to_string();
+    };
+    let mut out = PathBuf::new();
+    for c in cwd.join(spec).components() {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if !matches!(
+                    out.components().next_back(),
+                    Some(Component::RootDir) | None
+                ) {
+                    out.pop();
+                }
+            }
+            c => out.push(c),
+        }
+    }
+    let mut out = out.display().to_string();
+    if spec.ends_with(['/', '\\']) && !out.ends_with(std::path::MAIN_SEPARATOR) {
+        out.push(std::path::MAIN_SEPARATOR);
+    }
+    out
 }
 
 /// A key in resize mode: ←/→ move the vertical divider by one column, ↑/↓ the horizontal
@@ -1184,12 +1218,23 @@ pub fn draw(f: &mut Frame, v: &View) {
     } else {
         "running"
     };
+    // Not running: the state stands out, dark text on yellow-orange, readable on light and
+    // dark terminals alike.
+    let state_style = if v.paused || v.dozing {
+        Style::new().fg(Color::Black).bg(Color::Rgb(255, 165, 0))
+    } else {
+        Style::new()
+    };
     f.render_widget(
-        Paragraph::new(format!(
-            " okra {LONG_VERSION} · {state} · cores {} · ETA {}",
-            v.status.cap,
-            clock(v.status.eta)
-        ))
+        Paragraph::new(Line::from(vec![
+            Span::raw(format!(" okra {LONG_VERSION} ·")),
+            Span::styled(format!(" {state} "), state_style),
+            Span::raw(format!(
+                "· cores {} · ETA {}",
+                v.status.cap,
+                clock(v.status.eta)
+            )),
+        ]))
         .style(Style::new().add_modifier(Modifier::BOLD)),
         header,
     );
@@ -2535,6 +2580,29 @@ mod tests {
         for (text, w) in [(help, 7), (prompt, 3)] {
             assert!(fit(text, w, 2).iter().all(|l| l.chars().count() <= w));
         }
+    }
+
+    #[test]
+    fn relative_directories_made_absolute() {
+        let cwd = std::env::current_dir().unwrap();
+        let sep = std::path::MAIN_SEPARATOR;
+        assert_eq!(absolute("."), cwd.display().to_string());
+        assert_eq!(absolute("./src"), cwd.join("src").display().to_string());
+        assert_eq!(
+            absolute("src/../docs"),
+            cwd.join("docs").display().to_string()
+        );
+        let parent = cwd.parent().unwrap();
+        assert_eq!(absolute("../x"), parent.join("x").display().to_string());
+        assert_eq!(
+            absolute("in/**/"),
+            format!("{}{sep}", cwd.join("in").join("**").display())
+        );
+        // Absolute and `~` entries as typed.
+        assert_eq!(absolute("~/in"), "~/in");
+        let abs = cwd.join("x").display().to_string();
+        assert_eq!(absolute(&abs), abs);
+        assert_eq!(add_dir("src", &[]), Ok(cwd.join("src")));
     }
 
     #[test]
