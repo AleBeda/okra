@@ -797,6 +797,23 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                         }
                     }
                 }
+                // A structure without a line of its own: before the first line below its
+                // top in its column (reading order), a marker that takes no line.
+                let mut orphans: std::collections::HashMap<(usize, usize), Vec<usize>> =
+                    Default::default();
+                for k in 0..layout.structures.len() {
+                    if held.values().any(|&j| j == k) {
+                        continue;
+                    }
+                    let s = &layout.structures[k];
+                    let at = layout.body.iter().enumerate().find_map(|(bi, b)| {
+                        let li = b.lines.iter().position(|l| chem::before(s, l))?;
+                        Some((bi, li))
+                    });
+                    if let Some(at) = at {
+                        orphans.entry(at).or_default().push(k);
+                    }
+                }
                 let mut drawn = vec![false; layout.structures.len()];
                 for (bi, b) in layout.body.iter().enumerate() {
                     if b.lines.is_empty() {
@@ -861,6 +878,12 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                         }
                         l += 1;
                     }
+                    for l in 0..all.len() {
+                        for &k in orphans.get(&(bi, l)).into_iter().flatten() {
+                            let smiles = layout.structures[k].smiles.clone();
+                            found.push((l, l, Marker::Structure(None, smiles), Some(k)));
+                        }
+                    }
                     let in_structure =
                         |a: usize, z: usize| (a..=z).any(|i| held.contains_key(&(bi, i)));
                     let mut l = 0;
@@ -905,7 +928,12 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                         }
                         l += 1;
                     }
-                    found.sort_by_key(|(f, ..)| *f);
+                    // An orphan structure first among entries at its line (it takes none).
+                    let orphan = |m: &Marker, r: Option<usize>| {
+                        matches!(m, Marker::Structure(..))
+                            && r.is_some_and(|k| !held.values().any(|&j| j == k))
+                    };
+                    found.sort_by_key(|(f, _, m, r)| (*f, !orphan(m, *r)));
                     let mut start = 0;
                     for f in found.into_iter().map(Some).chain([None]) {
                         let end = f.as_ref().map_or(all.len(), |f| f.0);
@@ -1023,6 +1051,7 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                             }
                             if let Marker::Structure(..) = marker {
                                 // Written once, where its first line is; its other lines go.
+                                let takes_none = orphan(&marker, region);
                                 let k = region.unwrap_or(0);
                                 if !drawn[k] {
                                     drawn[k] = true;
@@ -1043,7 +1072,7 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                                         office: false,
                                     });
                                 }
-                                start = last + 1;
+                                start = if takes_none { first } else { last + 1 };
                                 continue;
                             }
                             if marker == Marker::Code {

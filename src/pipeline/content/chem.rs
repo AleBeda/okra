@@ -926,19 +926,40 @@ fn caption(l: &Line) -> bool {
             .any(|p| first.starts_with(p))
 }
 
+/// Whether a structure with no line of its own goes before `l`: a line below the structure's
+/// top in its column (its middle within the box widened by its width each side: OCR may run
+/// a drawing's atom labels into the other column's lines, US 12 116 349 p. 14). OCR may leave
+/// a drawing no line at all, and the structure is still written where it stands.
+pub fn before(s: &Structure, l: &Line) -> bool {
+    let b = s.bbox;
+    let w = b[2] - b[0];
+    extent(l).is_some_and(|e| {
+        let mid = (e[0] + e[2]) / 2.0;
+        e[1] >= b[1] && mid >= b[0] - w && mid <= b[2] + w
+    })
+}
+
 /// A line alone beside the structure (right of it, within half its width, overlapping its
 /// height) that is its label: `Some(Some(label))`; one too short to be text that OCR made of a
 /// label it could not read (`(4)` read `@`, `®)`, `Q)`): `Some(None)`, junk going with the
-/// structure.
+/// structure. Also a label above the box's top right, within one and a half of its heights:
+/// US grants set a formula's number flush with the column's right edge, level with the
+/// drawing's top, where the box may start lower (US 12 304 903 B2 p. 5: three structures
+/// with no other line, so left out of the text).
 pub fn beside(s: &Structure, l: &Line) -> Option<Option<String>> {
     let e = extent(l)?;
     let [w] = &l.words[..] else {
         return None;
     };
     let b = s.bbox;
-    let right = e[0] >= b[2] - 2.0 && e[0] - b[2] <= 0.5 * (b[2] - b[0]);
+    let width = b[2] - b[0];
+    let right = e[0] >= b[2] - 2.0 && e[0] - b[2] <= 0.5 * width;
     let level = e[3] > b[1] && e[1] < b[3];
-    if !(right && level) {
+    let top_right = e[0] >= b[0] + 0.5 * width
+        && e[0] - b[2] <= width
+        && e[3] <= b[1] + 2.0
+        && b[1] - e[3] <= 1.5 * (e[3] - e[1]);
+    if !(right && level || top_right) {
         return None;
     }
     let n = w.text.chars().count();
@@ -1116,6 +1137,18 @@ mod tests {
         assert_eq!(at("®)", 1500.0), Some(None));
         assert_eq!(at("(I)", 2000.0), None);
         assert_eq!(at("wherein", 1500.0), None);
+        // Above the box's top right, as US grants set a formula's number.
+        let above = |x: f32, y: f32| beside(&s, &line(&[("(4)", x, x + 60.0)], y));
+        assert_eq!(above(1500.0, 960.0), Some(Some("4".into())));
+        assert_eq!(above(1100.0, 960.0), Some(Some("4".into())));
+        assert_eq!(above(1500.0, 880.0), None); // too far above
+        assert_eq!(above(500.0, 960.0), None); // above its left half
+        // A structure without a line of its own goes before the first line below its top in
+        // its column, not before a line of the other column.
+        let text = |x0: f32, x1: f32, y: f32| line(&[("text", x0, x1)], y);
+        assert!(before(&s, &text(400.0, 1200.0, 1600.0)));
+        assert!(!before(&s, &text(400.0, 1200.0, 900.0)));
+        assert!(!before(&s, &text(2400.0, 3000.0, 1600.0)));
         assert_eq!(
             named("the compound according to formula (Ia).").as_deref(),
             Some("Ia")
