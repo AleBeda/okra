@@ -107,8 +107,10 @@ The first line of every text file repeats, briefly, the meaning of the markers i
     sheets or on born-digital pages. With `--smiles` and the chemistry model add-on, the
     structure is read by MolScribe and written as SMILES after the marker (in the Markdown file
     inside the marker's backticks): without stereochemistry, abbreviations expanded (`OMe`,
-    `Ph`, `CF3`), an R group as a numbered attachment point (`R2` as `[2*]`) and other variable
-    groups (`X`, `Ar`) as `*`; a reading that is no well-formed SMILES is left out. Check
+    `Ph`, `CF3`), variable groups as `*`, named in CXSMILES atom labels after the SMILES, one
+    per atom in the SMILES's order, empty for the others: an R group as `_R2` (the R group R²),
+    other variable groups as printed (`X`, `Ar`, `LG`), as in `C*.*C |$;_R2;X;$|`; a reading
+    that is no well-formed SMILES is left out. Check
     important structures against the PDF.
 
 ## Documents without the patent markers

@@ -90,6 +90,7 @@ date: add a row for every heuristic tried, kept or not.
 | 57 | **Labels matched to the structure they are under**, word by word: two compounds' labels side by side are read as one line (`e(1) f(1)`); a line of labels only, under structures, is their labels and no longer text (`[[formula]] g(1)`) | US 12 128 039 p. 9: the right label to each of two compounds (before, the line's last word to the first) | Kept |
 | 58 | **A word in CJK script is blanked however tall** before strokes are looked for (a word over 1.6 times the median height is otherwise left, as OCR's reading of a drawing) | TW M670463 U p. 4: the heading `【新型說明書】`, in large type, no longer marked as a structure (#54 had found a pentagon in the boxes of its characters) | Kept |
 | 59 | **The box does not grow over the lowercase words of a line of prose** (three or more words of three or more letters): their letters are small marks within reach of an atom label. Over the whole line, it also cut off atom labels OCR ran into the prose of the next column (US 12 116 349 p. 14: two `F` read as `*`) | FR 2 418 222 A2 p. 3: the sentence above a scheme (`selon le schéma réactionnel suivant`) no longer taken into it through the top `O`; the three grants' SMILES unchanged | Kept |
+| 60 | **Variable groups named in CXSMILES atom labels** (owner's choice of CXSMILES, PLAN 12): each `*` labelled after the SMILES, an R group by its R-group reference (`_R2`), others as MolScribe printed them (`X`, `LG`, `(X1)n1`); atoms counted in the SMILES's order without a chemistry library | US 12 128 039 and US 12 304 903 B2: 22 structures carry labels (`X`, `X2`, `LG`, `_R1`, …); RDKit reads them back on their atoms; the SMILES and its accuracy unchanged (precision 30/30, 40/45, 34/37) | Kept |
 
 ## Where Markush text stands
 
@@ -185,8 +186,9 @@ No measurable cost without chemistry, so the repairs always run: no `--chem` swi
   pyranose, saccharide*), a lone small pentagon, some structures on pages where another was
   found. A reaction's `+` joins its reagents in one box.
 - **Reading structures** (`--smiles`, #47–#52): measured on three US grants (above); no stereo (wedges from the
-  bond predictor next); condensed formulas MolScribe's table lacks (`N(Pri)2`) come out as `*`.
-  Later: Markush structures as CXSMILES, an InChIKey after the SMILES. DECIMER only if
+  bond predictor next); condensed formulas MolScribe's table lacks (`N(Pri)2`) come out as `*` (labelled with the
+  text read). R groups are named (#60); Markush beyond that (variable attachment points,
+  repeating units) is not represented; an InChIKey after the SMILES later. DECIMER only if
   MolScribe disappoints; not OSRA (GPL).
 
 ## Lessons
@@ -243,3 +245,4 @@ appendix; later changes move them).
 | 57 | a507803 | `src/pipeline/txt.rs` (structure lines and labels) |
 | 58 | a507803 | `src/pipeline/content/chem.rs` (`blank_text`) |
 | 59 | a507803 | `src/pipeline/content/chem.rs` (`prose`, `find`) |
+| 60 | 26a47fb | `src/pipeline/content/smiles.rs` (`tidy`, `atoms`) |
