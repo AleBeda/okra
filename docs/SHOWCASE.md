@@ -177,7 +177,7 @@ For comparison, OCR alone: `carboxyl, C,-C,, alkoxy, Cs-C,, aryloxy, C,-C,, alko
 
 ## Chemical structures
 
-On scanned pages of patents, okra marks each chemical structure where it is drawn, instead of the stray letters OCR makes of its bonds and atom labels. With [`--smiles`](MANUAL.md#text-outputs-txt-and-md) and the chemistry model add-on, it also reads the drawing and writes the molecule after the marker as [SMILES](https://en.wikipedia.org/wiki/Simplified_Molecular_Input_Line_Entry_System), which chemistry software and databases understand (stereochemistry is not read). Here the drawing is read exactly: it is cabozantinib.
+On scanned pages of patents, okra marks each chemical structure where it is drawn, instead of the stray letters OCR makes of its bonds and atom labels. With [`--smiles`](MANUAL.md#text-outputs-txt-and-md) and the chemistry model add-on, it also reads the drawing and writes the molecule after the marker as [SMILES](https://en.wikipedia.org/wiki/Simplified_Molecular_Input_Line_Entry_System), which chemistry software and databases understand (stereochemistry included, as the model read it). Here the drawing is read exactly: it is cabozantinib.
 
 ![US 12,128,039 B2, page 16: cabozantinib, a dimethoxyquinoline joined through an oxygen to a phenyl, a cyclopropane with two amides, a fluorophenyl](showcase/us12128039-p16-structure.png)
 

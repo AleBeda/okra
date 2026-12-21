@@ -4,6 +4,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 ### Changed
+- With `--smiles`, the SMILES carries stereochemistry (`@`, `@@` at stereocentres, `/` `\` at double bonds) as the model read the drawing: checked against the USPTO's structure files of three grants, right in 76 of 79 structures read correctly otherwise (it was dropped before).
 - The terminal UI accepts relative folders (`.`, `Inbox`, `../Patents`), made absolute from the folder okra was started in and shown so.
 - `paused` and `standby` in the header stand out in orange, so a stopped okra is seen at a glance.
 - With `--smiles`, variable groups keep their names: after the SMILES, CXSMILES atom labels name each `*` (`|$;_R2;X$|`: the R group R², a group `X`), so the drawing's R groups can be matched with the text's definitions. An R group was written `[2*]` before.
