@@ -1,7 +1,7 @@
 # Progress
 
 **Current phase:** 9 — Hardening and non-patent literature (0.7.0 released 2026-11-30). Public since 2026-11-29 (github.com/AleBeda/okra); 0.5.0 released.
-**Next step:** (2026-12-21) The owner reviews, locally: MANUAL, MARKERS, SHOWCASE, CHEMISTRY #61 and CHANGELOG for stereo. Then PLAN 12's recall (a first test: does MolScribe read Haworth sugars?), or PLAN 10's audit, as the owner picks.
+**Next step:** (2026-12-21) Stereo docs reviewed and pushed (d098080). Next: PLAN 12's recall (a first test: does MolScribe read Haworth sugars?), or PLAN 10's audit, as the owner picks.
 
 ## Phase checklist
 The status of every PLAN item (done, partly done, open) is in the table at the top of PLAN's Phases (since 2026-12-16; it replaced the checklist kept here).
