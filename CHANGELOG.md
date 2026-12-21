@@ -3,10 +3,17 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- In the Queue pane, the selected file can be held (`h`, also across restarts; `h` again releases it), moved behind the other files of its folder (`l`) or removed (`x`), so a long file no longer holds up the others.
+- A green `▶` marks the folders whose files are in work.
+
 ### Changed
 - Korean text has far fewer words run together where a line ended: whether a line break falls inside a word or between two is now read from the document's own words and syllables (against the office's own text, wrong breaks 12 % → 3 % in born-digital publications, 20 % → 8 % in scans).
 
 ### Fixed
+- Quitting (`q`, now also `Ctrl+C`) is immediate; before, okra went on until every page in work was done, minutes for a long Asian scan on a slower PC. A quit no longer counts as a failed attempt for the files in work.
+- A queued file that is deleted or moved away leaves the queue.
+- The terminal UI stays responsive while every core works.
 - Taiwanese publications whose file names put the office's letter before the number (`TWI938972B`, `TWM670463U`) are read as traditional Chinese; one was read as Japanese.
 - Claims of older Taiwanese publications, numbered `【第1項】`, are found, with their claim tree.
 

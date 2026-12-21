@@ -72,7 +72,15 @@ For each file okra:
 
 In the queue, each file shows its pages done out of its pages (`57/81`) with a bar; a file not yet started shows `(waiting)` until okra has looked at it. The *All work* bar and the ETA cover everything queued; the ETA learns from the pages done (scanned Latin pages, Asian pages and born-digital pages each at their own speed).
 
-`Space` pauses: running pages finish, no new ones start; `Space` again resumes. Quitting with `q` stops at once; unfinished files are picked up again at the next start.
+`Space` pauses: running pages finish, no new ones start; `Space` again resumes. Quitting with `q` (or `Ctrl+C`) stops at once: a file whose outputs are being written finishes first (seconds), the pages being read are dropped, and unfinished files start over at the next start. In the Directories pane a green `▶` marks the folders whose files are in work.
+
+A long file need not hold up the others. In the Queue pane (`Tab`), `↑`/`↓` select a file, then:
+
+- `h` holds it: it keeps its place and the pages already read, but no core takes it up, also after a restart, until `h` releases it;
+- `l` moves it behind the other files of its folder;
+- `x` removes it from the queue: it is dismissed, as `Q` dismisses all, and taken again only if it changes (or after `F`).
+
+A queued file deleted or moved away leaves the queue.
 
 ![Paused: the header says paused](manual/paused.svg)
 
