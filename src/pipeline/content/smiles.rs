@@ -255,9 +255,10 @@ impl Vocab {
     }
 }
 
-/// Abbreviations a drawing writes for a group (MolScribe's `constants.SUBSTITUTIONS`, MIT):
-/// the group as SMILES from the atom that bonds to the structure.
-const ABBREVIATIONS: [(&str, &str); 75] = [
+/// Abbreviations a drawing writes for a group (MolScribe's `constants.SUBSTITUTIONS`, MIT,
+/// and protecting groups written the other way round, as drawn left of a structure: `BnO`,
+/// `TBDPSO`): the group as SMILES from the atom that bonds to the structure.
+const ABBREVIATIONS: [(&str, &str); 88] = [
     ("NO2", "[N+](=O)[O-]"),
     ("O2N", "[N+](=O)[O-]"),
     ("CHO", "C(=O)"),
@@ -333,6 +334,19 @@ const ABBREVIATIONS: [(&str, &str); 75] = [
     ("OCH3", "OC"),
     ("H3CO", "OC"),
     ("SO3H", "S(=O)(=O)O"),
+    ("BnO", "OCc1ccccc1"),
+    ("BzO", "OC(=O)c1ccccc1"),
+    ("AcO", "OC(=O)C"),
+    ("MsO", "OS(=O)(=O)C"),
+    ("TfO", "OS(=O)(=O)C(F)(F)F"),
+    ("TsO", "OS(=O)(=O)c1ccc(C)cc1"),
+    ("OTs", "OS(=O)(=O)c1ccc(C)cc1"),
+    ("TBSO", "O[Si](C)(C)C(C)(C)C"),
+    ("OTBS", "O[Si](C)(C)C(C)(C)C"),
+    ("TMSO", "O[Si](C)(C)C"),
+    ("OTMS", "O[Si](C)(C)C"),
+    ("TBDPSO", "O[Si](c1ccccc1)(c1ccccc1)C(C)(C)C"),
+    ("OTBDPS", "O[Si](c1ccccc1)(c1ccccc1)C(C)(C)C"),
 ];
 
 /// The elements, for bracket atoms (`[Na+]`, `[13CH3]`); aromatic ones in lower case.
@@ -924,6 +938,7 @@ mod tests {
             ("CC1=C([Br;])SC=C1[NH2,]", "CC1=C([Br])SC=C1[NH2]"),
             ("C1([OMe])C(OC)=CC=C[C]1", "C1(O(C))C(OC)=CC=C[C]1"),
             ("[OMe]C1=CC=CC=C1", "O(C)C1=CC=CC=C1"),
+            ("[BnO]C1CCCCC1", "O(Cc1ccccc1)C1CCCCC1"),
             ("[Ph]C(=O)[CO2Et]", "c1(ccccc1)C(=O)C(=O)(OCC)"),
             ("C[R2].[X]C[N(Pri)2]", "C*.*C* |$;_R2;X;;N(Pri)2$|"),
             (
