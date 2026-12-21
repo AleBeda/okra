@@ -8,6 +8,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - A green `▶` marks the folders whose files are in work.
 
 ### Changed
+- Scanned Japanese and traditional Chinese are read 2.5–4 times faster, as accurately (a lighter recogniser): a 184-page Japanese scan takes about a quarter of the time.
 - Korean text has far fewer words run together where a line ended: whether a line break falls inside a word or between two is now read from the document's own words and syllables (against the office's own text, wrong breaks 12 % → 3 % in born-digital publications, 20 % → 8 % in scans).
 
 ### Fixed
