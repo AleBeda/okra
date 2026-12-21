@@ -4,6 +4,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 ### Changed
+- Reaction schemes in the text lose some of the junk OCR makes of their drawings: a line made only of a drawing's atom labels and bonds read as letters goes with the structure's marker.
 - With `--smiles`, protecting groups written before the atom they bond to (`BnO`, `BzO`, `AcO`, `TBSO`, `TBDPSO` and others) are expanded, as `OBn` was; they came out as `*`.
 - More chemical structures are marked in the text: one that OCR left no line in was found but not written (a US grant: 39 marked of 59 drawn, now 57). Its label, set above the drawing's top right in US grants, is taken as its own.
 - With `--smiles`, a stereocentre drawn with a wedge or hash is read from the drawing, by MolScribe's bond predictor, now in the chemistry add-on: against the USPTO's structure files of three grants, stereo is right in all 79 structures read correctly otherwise (76 before). An older add-on reads as before.
@@ -16,6 +17,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - A paragraph whose page ends on a comma runs on into the next page, in Korean, Chinese and Japanese text too.
 
 ### Fixed
+- Reference numerals printed in brackets beside a photograph on a drawing sheet (`(310)`) are listed with the others, and such a photograph is no longer read as a flowchart.
 - In marked-up claims, a renumbered claim at the top of a page (`1312.`: 13 struck, 12 inserted) no longer runs into the claim before it; and a claim whose struck number OCR read with a `+` (`4+512.`) is found.
 - A paragraph ending with a full stop no longer runs on into the next page when that page opened with a running header that was removed.
 
