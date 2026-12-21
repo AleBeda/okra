@@ -85,13 +85,18 @@ echo "$SAMPLES" | while read -r tag spec; do
   [[ -n ${ONLY:-} && $lang != "$ONLY" ]] && continue
   d="$OUT/$tag"; mkdir -p "$d"
   scratch="tests/derived/degrade/work/$tag"; mkdir -p "$scratch/pages" "$scratch/v"  # overwritten
-  k=0
+  # Only this sample's pages: the scratch folder keeps earlier runs' files, and a sample with
+  # other parts or pages (scripts/quick_accuracy.sh) would take them in.
+  k=0 parts=()
   for part in ${spec//+/ }; do
     pdf=${part%:*} range=${part##*:}
     k=$((k + 1))
     pdfseparate -f "${range%-*}" -l "${range#*-}" "$pdf" "$scratch/pages/s$k-p-%03d.pdf"
+    for ((i = 10#${range%-*}; i <= 10#${range#*-}; i++)); do
+      parts+=("$(printf '%s/pages/s%d-p-%03d.pdf' "$scratch" "$k" "$i")")
+    done
   done
-  pdfunite "$scratch"/pages/s*-p-*.pdf "$scratch/original.pdf"
+  pdfunite "${parts[@]}" "$scratch/original.pdf"
   "$OKRA" process "$scratch/original.pdf" --text txt -o "$scratch/ref.pdf" </dev/null >/dev/null 2>"$d/ref.err"
   cp "$scratch/ref.txt" "$d/ref.txt"
   case $lang in chi_sim|chi_tra|jpn|kor) cjk=--cjk;; *) cjk=;; esac
@@ -104,8 +109,10 @@ echo "$SAMPLES" | while read -r tag spec; do
     ext=png; [[ $art == jpeg ]] && ext=jpg
     # Only this variant's pages (the scratch folder holds earlier variants' files too).
     made=()
-    for img in "$v"/p-*.png; do
-      [[ ${img##*/} =~ ^p-[0-9]+\.png$ ]] || continue
+    # pdftoppm pads page numbers to the width of the last one (p-1 or p-01 …).
+    n=$(pdfinfo "$scratch/original.pdf" | awk '/^Pages/{print $2}')
+    for ((i = 1; i <= n; i++)); do
+      img=$(printf '%s/p-%0*d.png' "$v" "${#n}" "$i")
       made+=("${img%.png}.v.$ext")
       if [[ $ops == DIRT* ]]; then
         read -r w h < <(magick identify -format "%w %h" "$img")
@@ -132,7 +139,11 @@ echo "$SAMPLES" | while read -r tag spec; do
     magick "${made[@]}" -density "$dpi" -units PixelsPerInch "$v/image.pdf"
     t0=$(date +%s)
     # shellcheck disable=SC2086
-    "$OKRA" process "$v/image.pdf" --text txt ${PRESET:+--preset $PRESET} -o "$v/hyp.pdf" </dev/null >/dev/null 2>"$keep/hyp.err"
+    # A run that fails leaves the last variant's text in the scratch folder: never score it.
+    if ! "$OKRA" process "$v/image.pdf" --text txt ${PRESET:+--preset $PRESET} -o "$v/hyp.pdf" </dev/null >/dev/null 2>"$keep/hyp.err"; then
+      echo "$tag $art $level: okra failed (see $keep/hyp.err)"
+      continue
+    fi
     secs=$(( $(date +%s) - t0 ))
     cp "$v/hyp.txt" "$keep/hyp.txt"
     score=$("$EVAL" "$d/ref.txt" "$keep/hyp.txt" $cjk 2>/dev/null | sed 's/[a-zA-Z_]*=//g')

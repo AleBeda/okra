@@ -25,6 +25,7 @@ The pages that report results go stale between releases (owner, 2026-12-13). Wit
 ## Conventions
 - `cargo fmt`, `cargo clippy -- -D warnings` and `cargo test` must pass before committing (CI enforces this on macOS and Windows).
 - A plain `cargo test` skips the public-documents test locally (no runtime files in `target/debug`). After any change to okra's output, run `cargo test --release --test public`; if the differences are intended, `OKRA_BLESS=1 cargo test --release --test public`, review the diff and commit it with the change.
+- Before pushing a change to the pipeline (OCR, layout, what is written), run `scripts/quick_accuracy.sh` (about 5 minutes, PLAN 35): it reads image-only copies, which the regression does not. A score marked lower is a regression unless intended; then `ACCEPT=1`.
 - Keep the dependency licenses MIT-compatible: no AGPL/GPL (e.g. no MuPDF). Check before adding a crate and note it in DECISIONS.md.
 - Sample PDFs live in `tests/corpus/` (gitignored, may be confidential). Don't commit them unless the owner has cleared it.
 - Version + build time come from `src/version.rs` (set by `build.rs`). The UI must display `LONG_VERSION`.
