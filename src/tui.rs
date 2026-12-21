@@ -71,6 +71,10 @@ pub struct View {
     pub cols: u16,
     /// First queue file and first log entry shown (scrolling).
     pub queue_top: usize,
+    /// The selected queue row, and its file (the selection stays on the file while the
+    /// files before it finish).
+    pub queue_sel: usize,
+    pub queue_sel_id: Option<crate::sched::FileId>,
     pub log_top: usize,
     /// Columns the focused pane is panned to the right (Shift+wheel, ←/→); 0 again when the
     /// focus moves (Tab).
@@ -194,6 +198,8 @@ pub fn run(
         rows: 0,
         cols: 0,
         queue_top: 0,
+        queue_sel: 0,
+        queue_sel_id: None,
         log_top: 0,
         pan: 0,
         completions: Vec::new(),
@@ -201,6 +207,7 @@ pub fn run(
     };
     request_window_size(&saved);
     progress.finish();
+    crate::priority::interactive();
     let mut terminal = ratatui::init();
     // Mouse capture: Shift+wheel (or a sideways wheel) pans a pane, which terminals don't
     // turn into keys as they do the plain wheel; selecting text then needs Shift (Windows
@@ -253,9 +260,14 @@ pub fn run(
                     sched.enqueue(rank, &path);
                     last_activity = Instant::now();
                 }
+                // A queued file deleted or moved away leaves the queue (owner: a deleted
+                // file stayed there).
+                sched.drop_missing();
                 last_poll = Instant::now();
-                let log = sched.log(LOG_ENTRIES);
-                if log != view.log {
+                // Not while a worker uses the state DB: the UI never waits (owner).
+                if let Some(log) = sched.try_log(LOG_ENTRIES)
+                    && log != view.log
+                {
                     view.log_top = anchor(&view.log, &log, view.log_top);
                     view.log = log;
                     redraw = true;
@@ -273,6 +285,7 @@ pub fn run(
             }
             if status != view.status {
                 view.status = status;
+                follow_selection(&mut view);
                 redraw = true;
             }
             let size = terminal.size()?;
@@ -370,6 +383,9 @@ pub fn run(
     }
     result
 }
+
+/// Columns before each directory for the in-work arrow (`▶ `).
+const DIR_MARK: u16 = 2;
 
 /// Idle this long, okra dozes (PLAN 23): the folders polled every `DOZE_POLL` instead of
 /// twice a second, rescanned and their patterns resolved every `DOZE_RESCAN`.
@@ -906,6 +922,10 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
         None => {}
     }
     let n = v.settings.dirs.len();
+    // Ctrl+C quits, as in other terminal programs.
+    if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
+        return false;
+    }
     // Ctrl with a letter is no setting key (Ctrl+C would toggle charts): only Ctrl+O counts.
     if key.modifiers.contains(KeyModifiers::CONTROL)
         && matches!(key.code, KeyCode::Char(c) if c != 'o')
@@ -967,9 +987,16 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
                     let max = n.saturating_sub(1);
                     v.selected = scroll(code, v.selected, middle, max).unwrap_or(v.selected);
                 }
+                // The selection moves; the list follows it.
                 Focus::Queue => {
-                    let max = v.status.files.len().saturating_sub(middle);
-                    v.queue_top = scroll(code, v.queue_top, middle, max).unwrap_or(0);
+                    let max = v.status.files.len().saturating_sub(1);
+                    v.queue_sel = scroll(code, v.queue_sel, middle, max).unwrap_or(0);
+                    v.queue_sel_id = v.status.files.get(v.queue_sel).map(|f| f.id);
+                    if v.queue_sel < v.queue_top {
+                        v.queue_top = v.queue_sel;
+                    } else if v.queue_sel >= v.queue_top + middle {
+                        v.queue_top = v.queue_sel + 1 - middle;
+                    }
                 }
                 Focus::Log => {
                     let max = v.log.len().saturating_sub(log);
@@ -984,6 +1011,36 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
         KeyCode::Char('J') if v.focus == Focus::Dirs && v.selected + 1 < n => {
             v.settings.dirs.swap(v.selected, v.selected + 1);
             v.selected += 1;
+        }
+        // The selected queue file (owner: a long document must not block the others):
+        // removed (dismissed), held until released, or moved behind its directory's others.
+        KeyCode::Char('x') | KeyCode::Delete if v.focus == Focus::Queue => {
+            if let Some(f) = v.status.files.get(v.queue_sel)
+                && let Some(p) = sched.remove(f.id)
+            {
+                v.message = format!(
+                    "{} removed from the queue; taken again only if it changes (or after F)",
+                    name(&p)
+                );
+            }
+        }
+        KeyCode::Char('h') if v.focus == Focus::Queue => {
+            if let Some(f) = v.status.files.get(v.queue_sel) {
+                v.message = match sched.hold(f.id) {
+                    Some(true) => format!("{} held; h releases it", name(&f.path)),
+                    Some(false) => format!("{} released", name(&f.path)),
+                    None => format!("{} is being written: too late to hold", name(&f.path)),
+                };
+            }
+        }
+        KeyCode::Char('l') if v.focus == Focus::Queue => {
+            if let Some(f) = v.status.files.get(v.queue_sel) {
+                v.message = if sched.later(f.id) {
+                    format!("{} moved behind its directory's other files", name(&f.path))
+                } else {
+                    format!("{} is being written: too late to move", name(&f.path))
+                };
+            }
         }
         KeyCode::Char('x') | KeyCode::Delete if v.focus == Focus::Dirs && v.selected < n => {
             v.settings.dirs.remove(v.selected);
@@ -1258,7 +1315,20 @@ pub fn draw(f: &mut Frame, v: &View) {
         .dirs
         .iter()
         .enumerate()
-        .map(|(i, _)| ListItem::new(panned(&dir_item(v, i), pan_of(Focus::Dirs))))
+        .map(|(i, _)| {
+            // The directories whose files are in work: a green arrow (owner).
+            let working = v.status.files.iter().any(|f| f.rank == i && f.working);
+            let text = panned(&dir_item(v, i), pan_of(Focus::Dirs));
+            if working {
+                ListItem::new(Line::from(vec![
+                    Span::styled("▶ ", Style::new().fg(Color::Green)),
+                    // DIR_MARK columns, as the blank before an idle directory.
+                    Span::styled(text, Style::new().fg(Color::Green)),
+                ]))
+            } else {
+                ListItem::new(format!("  {text}"))
+            }
+        })
         .collect();
     let mut list_state =
         ListState::default().with_selected((!dirs.is_empty()).then_some(v.selected));
@@ -1356,7 +1426,8 @@ pub fn draw(f: &mut Frame, v: &View) {
         None if !v.message.is_empty() => (v.message.clone(), false),
         None => (match v.focus {
             Focus::Dirs => "? help · s settings · a add · ^O browse · e edit · x remove · K/J move · ←→ pan · D clear dirs · Q clear queue · L clear log · F forget · Space pause · R resize · Tab pane · q quit",
-            Focus::Queue | Focus::Log => "? help · s settings · ↑↓/PgUp/PgDn/Home/End scroll · ←→/shift-wheel pan · Q clear queue · L clear log · F forget · a add dir · Space pause · R resize · Tab pane · q quit",
+            Focus::Queue => "? help · s settings · ↑↓/PgUp/PgDn/Home/End select · x remove · h hold/release · l later · ←→ pan · Q clear queue · L clear log · F forget · a add dir · Space pause · R resize · Tab pane · q quit",
+            Focus::Log => "? help · s settings · ↑↓/PgUp/PgDn/Home/End scroll · ←→/shift-wheel pan · Q clear queue · L clear log · F forget · a add dir · Space pause · R resize · Tab pane · q quit",
         }.into(), true),
     };
     // The directory prompt takes the first line; its hints the second.
@@ -1966,7 +2037,8 @@ fn pan(v: &mut View, by: isize) {
     let (texts, width): (Vec<String>, u16) = match v.focus {
         Focus::Dirs => (
             (0..v.settings.dirs.len()).map(|i| dir_item(v, i)).collect(),
-            dirs,
+            // Less the column of the in-work arrow.
+            dirs.saturating_sub(DIR_MARK),
         ),
         Focus::Queue => (
             v.status.files.iter().map(queue_label).collect(),
@@ -2007,9 +2079,26 @@ fn dir_item(v: &View, i: usize) -> String {
 
 /// A queue row's label.
 fn queue_label(file: &crate::sched::FileStatus) -> String {
+    let held = if file.held { " (held)" } else { "" };
     match file.pages {
-        Some(p) if p > 0 => format!("{} {}/{p}", name(&file.path), file.done),
+        Some(p) if p > 0 => format!("{} {}/{p}{held}", name(&file.path), file.done),
+        _ if file.held => format!("{}{held}", name(&file.path)),
         _ => format!("{} (waiting)", name(&file.path)),
+    }
+}
+
+/// Keeps the queue selection on its file as the list changes (files before it finish);
+/// a file gone leaves the selection on the row where it was.
+fn follow_selection(v: &mut View) {
+    let files = &v.status.files;
+    if let Some(i) = v
+        .queue_sel_id
+        .and_then(|id| files.iter().position(|f| f.id == id))
+    {
+        v.queue_sel = i;
+    } else {
+        v.queue_sel = v.queue_sel.min(files.len().saturating_sub(1));
+        v.queue_sel_id = files.get(v.queue_sel).map(|f| f.id);
     }
 }
 
@@ -2081,10 +2170,14 @@ fn draw_queue(f: &mut Frame, v: &View, area: Rect, border: Style) {
         };
         let by = if v.focus == Focus::Queue { v.pan } else { 0 };
         let label = panned(&queue_label(file), by);
-        f.render_widget(
-            Paragraph::new(progress_line(&label, ratio, row.width as usize)),
-            row,
-        );
+        let mut line = progress_line(&label, ratio, row.width as usize);
+        if file.held {
+            line = line.patch_style(Style::new().fg(Color::Yellow));
+        }
+        if v.focus == Focus::Queue && top + i == v.queue_sel {
+            line = line.patch_style(Style::new().add_modifier(Modifier::REVERSED));
+        }
+        f.render_widget(Paragraph::new(line), row);
     }
 }
 
@@ -2147,6 +2240,8 @@ mod tests {
                     rank: 0,
                     pages: Some(10),
                     done: 4,
+                    working: true,
+                    held: false,
                 }],
                 eta: Duration::from_secs(75),
                 cap: 4,
@@ -2168,6 +2263,8 @@ mod tests {
             rows: 30,
             cols: 120,
             queue_top: 0,
+            queue_sel: 0,
+            queue_sel_id: None,
             log_top: 0,
             pan: 0,
             completions: Vec::new(),
@@ -2229,7 +2326,7 @@ mod tests {
         for _ in 0..100 {
             pan(&mut v, PAN_KEY);
         }
-        let width = dirs_width(v.settings.split, v.cols) as usize - 2;
+        let width = dirs_width(v.settings.split, v.cols) as usize - 2 - DIR_MARK as usize;
         assert_eq!(v.pan, dir_item(&v, 2).chars().count() - width);
         assert!(screen_text(&v).contains("xxx/end"));
         assert!(
@@ -2773,5 +2870,48 @@ mod tests {
         };
         let s = carry(&before, &after, saved);
         assert_eq!((s.cores, s.language.as_str()), (2, "deu"));
+    }
+
+    #[test]
+    fn working_directories_and_held_files_are_marked() {
+        let mut v = view();
+        (v.rows, v.cols) = (34, 120);
+        v.status.files.push(FileStatus {
+            id: 2,
+            path: "/data/later/JP5622609.pdf".into(),
+            rank: 1,
+            pages: Some(184),
+            done: 40,
+            working: false,
+            held: true,
+        });
+        let text = screen_text(&v);
+        assert_eq!(text.matches('▶').count(), 1, "only the inbox is in work");
+        assert!(text.contains("▶ 1 /data/inbox"));
+        assert!(text.contains("JP5622609.pdf 40/184 (held)"));
+    }
+
+    #[test]
+    fn the_queue_selection_stays_on_its_file() {
+        let mut v = view();
+        let file = |id| FileStatus {
+            id,
+            path: format!("/data/inbox/{id}.pdf").into(),
+            rank: 0,
+            pages: None,
+            done: 0,
+            working: false,
+            held: false,
+        };
+        v.status.files = vec![file(1), file(2), file(3)];
+        (v.queue_sel, v.queue_sel_id) = (2, Some(3));
+        // The first file finished: the selection moves up with its file.
+        v.status.files.remove(0);
+        follow_selection(&mut v);
+        assert_eq!((v.queue_sel, v.queue_sel_id), (1, Some(3)));
+        // Its file finished: the row where it was, now the last one.
+        v.status.files.pop();
+        follow_selection(&mut v);
+        assert_eq!((v.queue_sel, v.queue_sel_id), (0, Some(2)));
     }
 }

@@ -64,6 +64,10 @@ pub struct FileStatus {
     /// `None` until prepared.
     pub pages: Option<usize>,
     pub done: usize,
+    /// A worker has taken it up.
+    pub working: bool,
+    /// Held by the user (`hold`): no worker takes it.
+    pub held: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -166,6 +170,10 @@ struct Entry {
     classes: Vec<Class>,
     /// `Finish` is running: the file can't be dropped any more.
     finishing: bool,
+    /// A worker has taken one of its items.
+    taken: bool,
+    /// Held by the user: its items wait in `Inner::parked`.
+    held: bool,
     /// When it was queued, and when its first step began (ADR-0040).
     queued: Instant,
     started: Option<Instant>,
@@ -173,6 +181,8 @@ struct Entry {
 
 struct Inner {
     queue: BinaryHeap<Reverse<Item>>,
+    /// Items of held files, back in the queue when the file is released.
+    parked: Vec<Item>,
     files: HashMap<FileId, Entry>,
     next_id: FileId,
     cap: usize,
@@ -234,6 +244,7 @@ impl Scheduler {
         let shared = Arc::new(Shared {
             inner: Mutex::new(Inner {
                 queue: BinaryHeap::new(),
+                parked: Vec::new(),
                 files: HashMap::new(),
                 next_id: 1,
                 cap: 0,
@@ -307,6 +318,8 @@ impl Scheduler {
                 done: 0,
                 classes: Vec::new(),
                 finishing: false,
+                taken: false,
+                held: false,
                 queued: Instant::now(),
                 started: None,
             },
@@ -331,13 +344,28 @@ impl Scheduler {
     /// Drops queued files matching `pred(path, rank)` (a directory removed from monitoring).
     /// Files already writing their outputs finish. Returns the dropped paths.
     pub fn drop_where(&self, pred: impl Fn(&Path, usize) -> bool) -> Vec<PathBuf> {
+        let ids: Vec<FileId> = {
+            let inner = self.shared.lock();
+            inner
+                .files
+                .iter()
+                .filter(|(_, e)| pred(&e.path, e.rank))
+                .map(|(id, _)| *id)
+                .collect()
+        };
+        self.drop_where_id(|i| ids.contains(&i))
+    }
+
+    /// Drops the queued files whose id matches (not those writing their outputs).
+    fn drop_where_id(&self, pred: impl Fn(FileId) -> bool) -> Vec<PathBuf> {
         let mut inner = self.shared.lock();
         let ids: Vec<FileId> = inner
             .files
             .iter()
-            .filter(|(_, e)| !e.finishing && pred(&e.path, e.rank))
+            .filter(|(id, e)| !e.finishing && pred(**id))
             .map(|(id, _)| *id)
             .collect();
+        inner.parked.retain(|i| !ids.contains(&i.file));
         let mut dropped = Vec::new();
         for id in ids {
             if let Some(e) = inner.files.remove(&id) {
@@ -413,6 +441,13 @@ impl Scheduler {
         let _ = self.shared.state().log(None, "warning", detail);
     }
 
+    /// The newest `limit` log entries, or `None` while a worker uses the state DB (the UI
+    /// doesn't wait for it).
+    pub fn try_log(&self, limit: usize) -> Option<Vec<crate::state::LogEntry>> {
+        let state = self.shared.state.try_lock().ok()?;
+        state.recent_log(limit).ok()
+    }
+
     /// The newest `limit` log entries of the state DB.
     pub fn log(&self, limit: usize) -> Vec<crate::state::LogEntry> {
         self.shared.state().recent_log(limit).unwrap_or_default()
@@ -430,6 +465,145 @@ impl Scheduler {
         let _ = self.shared.state().clear_log();
     }
 
+    /// Holds queued file `id`, or releases it if held; returns whether it is now held.
+    /// A held file keeps its place and the pages already read; pages in work finish. The
+    /// hold is kept in the state DB, so the file waits again after a restart.
+    pub fn hold(&self, id: FileId) -> Option<bool> {
+        let (path, hash) = {
+            let inner = self.shared.lock();
+            let e = inner.files.get(&id).filter(|e| !e.finishing)?;
+            (e.path.clone(), e.hash.clone())
+        };
+        let hash = match hash {
+            Some(h) => h,
+            None => crate::state::hash_file(&path).ok()?,
+        };
+        let mut inner = self.shared.lock();
+        let inner = &mut *inner;
+        let e = inner.files.get_mut(&id).filter(|e| !e.finishing)?;
+        e.held = !e.held;
+        let held = e.held;
+        if held {
+            let (mine, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut inner.queue)
+                .into_iter()
+                .partition(|Reverse(i)| i.file == id);
+            inner.queue = BinaryHeap::from(rest);
+            inner.parked.extend(mine.into_iter().map(|Reverse(i)| i));
+        } else {
+            let (mine, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut inner.parked)
+                .into_iter()
+                .partition(|i| i.file == id);
+            inner.parked = rest;
+            inner.queue.extend(mine.into_iter().map(Reverse));
+        }
+        let shown = path.display().to_string();
+        {
+            let state = self.shared.state();
+            let _ = if held {
+                state.hold(&shown, &hash)
+            } else {
+                state.release(&hash)
+            };
+            let _ = state.log(
+                Some(&shown),
+                if held { "held" } else { "released" },
+                if held {
+                    "held in the queue (h releases it)"
+                } else {
+                    "released: processed in its turn"
+                },
+            );
+        }
+        self.shared.changed.notify_all();
+        Some(held)
+    }
+
+    /// Moves queued file `id` behind the other files of its directory (pages already read
+    /// are kept).
+    pub fn later(&self, id: FileId) -> bool {
+        let mut inner = self.shared.lock();
+        let inner = &mut *inner;
+        let arrival = inner.next_id;
+        let Some(e) = inner.files.get_mut(&id).filter(|e| !e.finishing) else {
+            return false;
+        };
+        inner.next_id += 1;
+        e.arrival = arrival;
+        let items: Vec<Reverse<Item>> = std::mem::take(&mut inner.queue)
+            .into_iter()
+            .map(|Reverse(mut i)| {
+                if i.file == id {
+                    i.arrival = arrival;
+                }
+                Reverse(i)
+            })
+            .collect();
+        inner.queue = BinaryHeap::from(items);
+        for i in inner.parked.iter_mut().filter(|i| i.file == id) {
+            i.arrival = arrival;
+        }
+        true
+    }
+
+    /// Removes queued file `id` and marks it dismissed, as `clear` does for all.
+    pub fn remove(&self, id: FileId) -> Option<PathBuf> {
+        let path = self.drop_where_id(|i| i == id).pop()?;
+        let hash = crate::state::hash_file(&path);
+        let state = self.shared.state();
+        if let Ok(hash) = hash {
+            let shown = path.display().to_string();
+            let _ = state.dismiss(&shown, &hash);
+            let _ = state.log(Some(&shown), "dismissed", "removed from the queue");
+        }
+        Some(path)
+    }
+
+    /// Drops queued files that are no longer there (deleted or moved away).
+    pub fn drop_missing(&self) -> Vec<PathBuf> {
+        let gone: Vec<FileId> = {
+            let inner = self.shared.lock();
+            inner
+                .files
+                .iter()
+                .filter(|(_, e)| !e.finishing)
+                .map(|(id, e)| (*id, e.path.clone()))
+                .collect::<Vec<_>>()
+                .into_iter()
+                .filter(|(_, p)| !p.exists())
+                .map(|(id, _)| id)
+                .collect()
+        };
+        if gone.is_empty() {
+            return Vec::new();
+        }
+        let dropped = self.drop_where_id(|i| gone.contains(&i));
+        let state = self.shared.state();
+        for p in &dropped {
+            let _ = state.log(
+                Some(&p.display().to_string()),
+                "gone",
+                "no longer there: dropped from the queue",
+            );
+        }
+        dropped
+    }
+
+    /// Stops at once for a quit: no new work; pages being read are abandoned, files writing
+    /// their outputs finish first (seconds). The process can then exit without waiting for
+    /// the workers.
+    pub fn quit(&self) {
+        let mut inner = self.shared.lock();
+        inner.shutdown = true;
+        self.shared.changed.notify_all();
+        while inner.files.values().any(|e| e.finishing) {
+            inner = self
+                .shared
+                .changed
+                .wait(inner)
+                .unwrap_or_else(|e| e.into_inner());
+        }
+    }
+
     pub fn status(&self) -> Status {
         let inner = self.shared.lock();
         let mut files: Vec<FileStatus> = inner
@@ -441,16 +615,22 @@ impl Scheduler {
                 rank: e.rank,
                 pages: e.plan.as_ref().map(|p| p.info.pages()),
                 done: e.done,
+                working: e.taken && !e.held,
+                held: e.held,
             })
             .collect();
         files.sort_by_key(|f| (f.rank, f.id));
         let mut remaining: HashMap<Class, usize> = HashMap::new();
-        for e in inner.files.values() {
+        for e in inner.files.values().filter(|e| !e.held) {
             for c in &e.classes {
                 *remaining.entry(*c).or_default() += 1;
             }
         }
-        let unprepared = inner.files.values().filter(|e| e.plan.is_none()).count();
+        let unprepared = inner
+            .files
+            .values()
+            .filter(|e| e.plan.is_none() && !e.held)
+            .count();
         let (n, pages) = inner.prepared_pages;
         let avg = (n > 0).then(|| pages as f64 / n as f64);
         Status {
@@ -495,18 +675,21 @@ fn next(shared: &Shared, index: usize) -> Option<Item> {
         }
         if index < inner.cap {
             while let Some(Reverse(item)) = inner.queue.pop() {
-                let live = inner
-                    .files
-                    .get(&item.file)
-                    .is_some_and(|e| e.generation == item.generation);
-                if live {
-                    if item.stage == Stage::Finish
-                        && let Some(e) = inner.files.get_mut(&item.file)
-                    {
-                        e.finishing = true;
-                    }
-                    return Some(item);
+                let Some(e) = inner.files.get_mut(&item.file) else {
+                    continue;
+                };
+                if e.generation != item.generation {
+                    continue;
                 }
+                if e.held {
+                    inner.parked.push(item);
+                    continue;
+                }
+                e.taken = true;
+                if item.stage == Stage::Finish {
+                    e.finishing = true;
+                }
+                return Some(item);
             }
         }
         inner = shared
@@ -517,6 +700,7 @@ fn next(shared: &Shared, index: usize) -> Option<Item> {
 }
 
 fn worker(shared: Arc<Shared>, index: usize) {
+    crate::priority::worker();
     let mut engines = Engines::with_paddle(
         shared.tessdata.clone(),
         shared.models.clone(),
@@ -546,6 +730,17 @@ fn prepare(shared: &Shared, item: Item, engines: &mut Engines) {
     let check = job::check(&path, &shared.state());
     let hash = match check {
         Ok(Check::Go(hash)) => hash,
+        // Held before okra was restarted: it waits again, its preparation parked.
+        Ok(Check::Held(hash)) => {
+            let mut inner = shared.lock();
+            if let Some(e) = inner.files.get_mut(&item.file) {
+                e.hash = Some(hash);
+                e.held = true;
+                e.taken = false;
+                inner.parked.push(item);
+            }
+            return;
+        }
         Ok(Check::Skip(skip)) => return finished(shared, item.file, &path, Outcome::Skipped(skip)),
         Ok(Check::SwapIn { hash, aside }) => {
             let outcome =
@@ -766,6 +961,11 @@ fn failed(shared: &Shared, item: Item, path: &Path, hash: &str, error: anyhow::E
     {
         // Drop the file's other pages now (stale generation).
         let mut inner = shared.lock();
+        // Quitting: pages abandoned as the process ends fail for that reason only; not an
+        // attempt (owner: two quits would have marked the file failed for good).
+        if inner.shutdown {
+            return;
+        }
         match inner.files.get_mut(&item.file) {
             Some(e) if e.generation == item.generation => e.generation += 1,
             _ => return,

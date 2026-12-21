@@ -539,7 +539,14 @@ fn main() -> Result<()> {
                 session.effective_cores(),
                 render,
             )?;
-            tui::run(&sched, &events, session, saved, path.as_deref(), progress)?;
+            let result = tui::run(&sched, &events, session, saved, path.as_deref(), progress);
+            // Quit at once (owner): files writing their outputs finish, the pages being read
+            // are abandoned rather than waited for (minutes for a Japanese scan on a slow PC).
+            sched.quit();
+            if let Err(e) = &result {
+                eprintln!("okra: {e:#}");
+            }
+            okra::priority::exit(i32::from(result.is_err()));
         }
         Some(Command::Process {
             input,

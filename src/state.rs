@@ -72,6 +72,8 @@ pub enum Status {
     Done,
     Failed,
     Dismissed,
+    /// Held in the queue by the user (`h`): queued again held after a restart.
+    Held,
 }
 
 impl Status {
@@ -80,6 +82,7 @@ impl Status {
             Status::Done => "done",
             Status::Failed => "failed",
             Status::Dismissed => "dismissed",
+            Status::Held => "held",
         }
     }
 
@@ -88,6 +91,7 @@ impl Status {
             "done" => Some(Status::Done),
             "failed" => Some(Status::Failed),
             "dismissed" => Some(Status::Dismissed),
+            "held" => Some(Status::Held),
             _ => None,
         }
     }
@@ -299,6 +303,25 @@ impl State {
             "INSERT INTO files (input_hash, path, status, updated) VALUES (?1, ?2, ?3, ?4)
              ON CONFLICT(input_hash) DO UPDATE SET path = ?2, status = ?3, updated = ?4",
             params![input_hash, path, Status::Dismissed.as_str(), now()],
+        )?;
+        Ok(())
+    }
+
+    /// Marks `input_hash` held (`Status::Held`).
+    pub fn hold(&self, path: &str, input_hash: &str) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "INSERT INTO files (input_hash, path, status, updated) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(input_hash) DO UPDATE SET path = ?2, status = ?3, updated = ?4",
+            params![input_hash, path, Status::Held.as_str(), now()],
+        )?;
+        Ok(())
+    }
+
+    /// Takes back `hold`: the file is processed again.
+    pub fn release(&self, input_hash: &str) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "DELETE FROM files WHERE input_hash = ?1 AND status = ?2",
+            params![input_hash, Status::Held.as_str()],
         )?;
         Ok(())
     }

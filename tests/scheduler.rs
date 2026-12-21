@@ -145,3 +145,56 @@ fn dropping_and_clearing() {
     assert!(!d.join("x.ORIG.pdf").exists() && !d.join("ORIGINALS/x.ORIG.pdf").exists());
     let _ = fs::remove_dir_all(&d);
 }
+
+#[test]
+fn holding_moving_and_removing_one_file() {
+    let Some(rt) = runtime() else {
+        eprintln!("skipped: runtime files missing");
+        return;
+    };
+    let (d, files) = setup("hold", &["a.pdf", "b.pdf", "c.pdf", "gone.pdf"]);
+    make_unique(&files);
+    let (sched, events) = start(&d, &rt, 0); // paused
+    let ids: Vec<_> = files.iter().map(|f| sched.enqueue(0, f).unwrap()).collect();
+    // a held, b moved behind c, gone.pdf deleted: c, then b; a waits, gone.pdf leaves.
+    assert_eq!(sched.hold(ids[0]), Some(true));
+    assert!(sched.later(ids[1]));
+    fs::remove_file(&files[3]).unwrap();
+    assert_eq!(sched.drop_missing(), vec![files[3].clone()]);
+    sched.set_cap(1);
+    let order: Vec<String> = finished(&events, 3)
+        .into_iter()
+        .map(|(p, _)| p.file_name().unwrap().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(order, ["gone.pdf", "c.pdf", "b.pdf"]);
+    let held = sched.status().files;
+    assert!(
+        held.len() == 1 && held[0].held && !held[0].working,
+        "{held:?}"
+    );
+    // The hold is in the state DB: a restart queues it held again.
+    let hash = okra::state::hash_file(&files[0]).unwrap();
+    sched.quit();
+    drop(sched);
+    let state = State::open(&d.join("state.sqlite")).unwrap();
+    assert_eq!(
+        state.find_by_hash(&hash).unwrap().unwrap().status,
+        Status::Held
+    );
+    drop(state);
+    let (sched, events) = start(&d, &rt, 1);
+    let id = sched.enqueue(0, &files[0]).unwrap();
+    std::thread::sleep(Duration::from_secs(2));
+    let s = sched.status().files;
+    assert!(s.len() == 1 && s[0].held, "{s:?}");
+    // Released: processed.
+    assert_eq!(sched.hold(id), Some(false));
+    let done = finished(&events, 1);
+    assert!(
+        matches!(done[0].1, Outcome::Replaced { .. }),
+        "{:?}",
+        done[0].1
+    );
+    drop(sched);
+    let _ = fs::remove_dir_all(&d);
+}

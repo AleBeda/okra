@@ -13,6 +13,7 @@ pub mod identity;
 pub mod job;
 pub mod lineedit;
 pub mod pipeline;
+pub mod priority;
 pub mod sched;
 pub mod startup;
 pub mod state;

@@ -238,6 +238,8 @@ pub enum Check {
         hash: String,
         aside: PathBuf,
     },
+    /// Held in the queue by the user; its content hash.
+    Held(String),
 }
 
 /// The dedup check (ADR-0007, ADR-0029): backups, files the state DB knows (done, dismissed,
@@ -262,6 +264,7 @@ pub fn check(path: &Path, state: &State) -> Result<Check> {
                 Some(Skip::Done)
             }
             Status::Dismissed => Some(Skip::Dismissed),
+            Status::Held => return Ok(Check::Held(hash)),
             Status::Failed if r.attempts >= MAX_ATTEMPTS => Some(Skip::Failed),
             // One failed attempt so far: try again (the count continues in the DB).
             Status::Failed => None,
@@ -923,7 +926,8 @@ pub fn run(
         Check::SwapIn { hash, aside } => {
             return swap_and_record(path, &hash, &aside, state, &opts.dirs);
         }
-        Check::Go(hash) => hash,
+        // Named on the command line: processed, held in the terminal UI or not.
+        Check::Go(hash) | Check::Held(hash) => hash,
     };
     // A Word file: its text files, read directly (ADR-0153).
     if pipeline::docx::is_docx(path) {

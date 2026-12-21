@@ -236,7 +236,7 @@ pub const KEYS: &[(Option<&str>, &str)] = &[
     (Some("Tab"), "next pane: Directories, Queue, Log"),
     (
         Some("↑↓ PgUp PgDn Home End"),
-        "scroll the pane (Directories: select); the mouse wheel too",
+        "scroll the pane (Directories, Queue: select); the mouse wheel too",
     ),
     (
         Some(if cfg!(windows) {
@@ -266,12 +266,28 @@ pub const KEYS: &[(Option<&str>, &str)] = &[
     (Some("L"), "clear the log"),
     (Some("F"), "forget processed, failed and dismissed files"),
     (Some("R"), "resize mode: arrows move the dividers, Esc done"),
-    (Some("q"), "quit"),
-    (None, "Directories pane"),
+    (
+        Some("q"),
+        "quit at once, Ctrl+C too (files being written finish; files in work start over next time)",
+    ),
+    (None, "Directories pane (▶: its files are in work)"),
     (Some("e"), "edit the selected directory"),
     (Some("x"), "remove the selected directory"),
     (Some("K J"), "move it up / down (priority)"),
     (Some("D"), "clear all directories"),
+    (None, "Queue pane"),
+    (
+        Some("h"),
+        "hold the selected file (it waits, also after a restart); h again releases it",
+    ),
+    (
+        Some("l"),
+        "later: move it behind the other files of its directory",
+    ),
+    (
+        Some("x"),
+        "remove it from the queue (dismissed: taken again only if it changes, or after F)",
+    ),
     (
         None,
         "Settings (s): ↑↓ select, Space/Enter/→ change, ← back, Esc close; or a key:",
@@ -368,6 +384,7 @@ mod tests {
             "q",
             "x",
             "D",
+            "h",
             "P O T M G",
         ] {
             assert!(KEYS.iter().any(|(key, _)| *key == Some(k)), "{k}");

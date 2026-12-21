@@ -118,6 +118,8 @@ fn file(id: u64, path: &str, rank: usize, pages: Option<usize>, done: usize) -> 
         rank,
         pages,
         done,
+        working: done > 0,
+        held: false,
     }
 }
 
@@ -222,6 +224,8 @@ fn busy() -> View {
         rows: ROWS,
         cols: COLS,
         queue_top: 0,
+        queue_sel: 0,
+        queue_sel_id: None,
         log_top: 0,
         pan: 0,
         completions: Vec::new(),
