@@ -79,8 +79,8 @@ changes move them).
 | 17 | 990a9f6 | `src/pipeline/imaging/deskew.rs:21` |
 | 18 | 990a9f6 | `src/pipeline/mod.rs:427` |
 | 19 | 990a9f6 | `src/pipeline/layout/order.rs:43` |
-| 20 | e8b04be | `src/pipeline/mod.rs:609`, `src/pipeline/mod.rs:687` |
-| 21 | e8b04be | `src/pipeline/mod.rs:695`, `src/pipeline/mod.rs:830` |
-| 22 | e8b04be | `src/pipeline/layout/digital.rs:340`, `src/pipeline/mod.rs:279`, `src/pipeline/mod.rs:1679`, `src/pipeline/imaging/pdfwrite.rs:102` |
+| 20 | e8b04be | `src/pipeline/mod.rs:628`, `src/pipeline/mod.rs:717` |
+| 21 | e8b04be | `src/pipeline/mod.rs:732`, `src/pipeline/mod.rs:867` |
+| 22 | e8b04be | `src/pipeline/layout/digital.rs:340`, `src/pipeline/mod.rs:279`, `src/pipeline/mod.rs:1744`, `src/pipeline/imaging/pdfwrite.rs:102` |
 | 23 | 6c3a2cc | `src/pipeline/layout/digital.rs:153` (`blocks`) |
-| 24 | 6c3a2cc | `src/pipeline/mod.rs:663` (`very_sure`) |
+| 24 | 6c3a2cc | `src/pipeline/mod.rs:693` (`very_sure`) |

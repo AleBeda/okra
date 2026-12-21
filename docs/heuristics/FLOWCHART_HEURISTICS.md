@@ -102,6 +102,7 @@ owner found no good example; folded charts are rarer than first thought (2026-12
 | 64 | **JP figures read at twice the resolution** (page rendered at 600 dpi, each figure OCR'd there) | JP7674683B2: boxes 86 → 214, arrows 83 → 152, charts 13 → 16; 2.5× slower on such pages | Kept |
 | 65 | **Short arrows OCR read as words kept** (a straight run of ink across 70 % of the "word" makes it a line) | References: line R 71.5 → 83.5 %, P 95.9 → 96.4 % | Kept |
 | 66 | **Headless buses** on charts without decisions (≥ 4 boxes, at most half the ends with a head) | No score change; US6061660 Fig. 1 reads as a bus | Kept |
+| 67 | **No flowchart on a halftone drawing sheet** (a page mostly mid-grey, a photograph: KIND #21) | WO 2016/001908 sheet 3/7: once its four numerals were read (KIND #24), its labels and dots made a chart of 6 boxes and 8 arrows; none since. No reference chart lies on such a sheet | Kept |
 
 #49–#51 together: refs boxes 90.2 %, lines P 94.2 % / R 77.2 %, direction 98.5 %, labels 40.6 %;
 chart set flow 43/50, block 25/44; 108 of 315 flowcharts complete by the rule. The diamond search
@@ -117,7 +118,7 @@ the figures above.
 
 ## Where it stands
 
-On the 22 references (flowcharts and block diagrams; 2026-12-20, release 0.17.0, `scripts/flowchart_score.py`; the same as at 0.14.0, 0.15.0 and 0.16.0):
+On the 22 references (flowcharts and block diagrams; 2026-12-21, release 0.18.0, `scripts/flowchart_score.py`; the same as at 0.14.0 to 0.17.0):
 
 | Element | Precision | Recall |
 |---|---|---|
@@ -179,7 +180,7 @@ appendix; later changes move them).
 | 9 | c60ff1b | `src/pipeline/content/flowchart.rs:522` |
 | 10 | 513b183 | `src/pipeline/content/vflow.rs:208` |
 | 11 | 968cc08 | `src/pipeline/content/flowchart.rs:699` |
-| 13 | bae7e64 | `src/pipeline/mod.rs:2018` |
+| 13 | bae7e64 | `src/pipeline/mod.rs:2083` |
 | 14 | 9162044 | `src/pipeline/content/flowchart.rs:618` |
 | 15 | 513b183 | `src/pipeline/mod.rs:569` |
 | 16 | bd3c11e | `src/pipeline/content/flowchart.rs:236` |
@@ -199,7 +200,7 @@ appendix; later changes move them).
 | 32 | 691cd00 | `src/pipeline/content/flowchart.rs:1099` |
 | 33 | 691cd00 | `src/pipeline/content/flowchart.rs:558` |
 | 34 | 691cd00 | `src/pipeline/content/flowchart.rs:35` |
-| 36 | 610d00a | `src/pipeline/mod.rs:1966` |
+| 36 | 610d00a | `src/pipeline/mod.rs:2031` |
 | 38 | 610d00a | `src/pipeline/content/arrowheads.rs:573` |
 | 42 | 691cd00 | `src/pipeline/content/flowchart.rs:659` |
 | 43 | 691cd00 | `src/pipeline/content/flowchart.rs:946` |
@@ -214,13 +215,14 @@ appendix; later changes move them).
 | 54 | 9e6b112 | `src/pipeline/content/flowchart.rs:1493` |
 | 55 | 9e6b112 | `src/pipeline/content/flowchart.rs:1603` |
 | 56 | 3de15fc | `src/pipeline/imaging/raster.rs:343` |
-| 57 | 3de15fc | `src/pipeline/mod.rs:759` |
+| 57 | 3de15fc | `src/pipeline/mod.rs:796` |
 | 58 | 3de15fc | `src/pipeline/patent/drawings.rs:488` |
 | 59 | 3de15fc | `src/pipeline/mod.rs:442` |
-| 60 | 3de15fc | `src/pipeline/mod.rs:1776` |
-| 61 | fb819de | `src/pipeline/txt.rs:457` |
+| 60 | 3de15fc | `src/pipeline/mod.rs:1841` |
+| 61 | fb819de | `src/pipeline/txt.rs:469` |
 | 62 | fb819de | `src/pipeline/content/flowchart.rs:380` |
 | 63 | fb819de | `src/pipeline/content/flowchart.rs:1881` |
-| 64 | fb819de | `src/pipeline/mod.rs:1801` |
+| 64 | fb819de | `src/pipeline/mod.rs:1866` |
 | 65 | fb819de | `src/pipeline/content/flowchart.rs:603` |
 | 66 | fb819de | `src/pipeline/content/flowchart.rs:1379` |
+| 67 | 10620ec | `src/pipeline/mod.rs:1033` |

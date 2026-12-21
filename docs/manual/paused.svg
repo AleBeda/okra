@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1023.99994" height="628" viewBox="0 0 1023.99994 628" font-family="SF Mono, Menlo, Consolas, 'DejaVu Sans Mono', monospace" font-size="14">
 <rect width="100%" height="100%" rx="6" fill="#1e2127"/>
-<text x="8.0" y="21.5" fill="#d7dae0" font-weight="bold" textLength="386.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> okra 0.17.0 (built 2026-12-21 07:41:34 UTC) ·</text>
+<text x="8.0" y="21.5" fill="#d7dae0" font-weight="bold" textLength="386.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> okra 0.18.0 (built 2026-12-21 15:37:45 UTC) ·</text>
 <rect x="394.4" y="8.0" width="67.2" height="18" fill="#ffa500"/>
 <text x="394.4" y="21.5" fill="#282c34" font-weight="bold" textLength="67.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> paused </text>
 <text x="461.6" y="21.5" fill="#d7dae0" font-weight="bold" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">· cores 12 · ETA 0:04:20                                          </text>

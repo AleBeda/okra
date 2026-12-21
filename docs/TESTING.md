@@ -135,4 +135,4 @@ date. Languages are as okra detected them per document.
 | unknown | 19 | 506 |
 | **Total** | **1443** | **15,071** |
 
-Figures of 20 December 2026.
+Figures of 21 December 2026.

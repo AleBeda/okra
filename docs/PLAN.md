@@ -93,7 +93,7 @@ tests/ examples/ docs/ build.rs
 | 34 | Sideways sheets with an upright figure label | Done 2026-12-18 (ADR-0168); EP 4 112 079 A1's upright labels left alone |
 | 35 | Quick accuracy check on scans | Done 2026-12-21 (ADR-0180) |
 | 36 | Accuracy references for French and traditional Chinese | On hold (owner 2026-12-21): French in hand (four EP with XML); waits for more TW scans with their XML |
-| 37 | Korean word joins at line ends | In progress (towards 0.19.0) |
+| 37 | Korean word joins at line ends | Done on branch `korean-joins`, merged after v0.18.0 |
 | 38 | Sequence listings: marked and decoded | Open |
 | 39 | A file wrapper read as one document | Open |
 | 40 | Runs on the Linux and Windows machines, results back on the Mac | Open |

@@ -92,19 +92,19 @@ changes move them).
 |---|---|---|
 | 1 | 15ffc6f | `src/pipeline/lang.rs:109` (offices), `src/pipeline/lang.rs:408` (`decide`) |
 | 2 | 15ffc6f | `src/pipeline/lang.rs:221` |
-| 3 | 15ffc6f | `src/pipeline/mod.rs:2536` (`detect_language`), `src/pipeline/lang.rs:99` |
-| 4 | 15ffc6f | `src/pipeline/mod.rs:2536` |
+| 3 | 15ffc6f | `src/pipeline/mod.rs:2601` (`detect_language`), `src/pipeline/lang.rs:99` |
+| 4 | 15ffc6f | `src/pipeline/mod.rs:2601` |
 | 5 | 15ffc6f | `src/pipeline/lang.rs:283` |
 | 6 | 15ffc6f | `src/pipeline/lang.rs:408` |
 | 7 | 15ffc6f | `src/pipeline/lang.rs:489`, `src/pipeline/mod.rs:445` |
 | 8 | 72a5e02 | `src/pipeline/lang.rs:105` |
-| 9 | 0271be1 | `src/pipeline/mod.rs:2583` |
-| 10 | e908f7c | `src/pipeline/mod.rs:2563` |
+| 9 | 0271be1 | `src/pipeline/mod.rs:2648` |
+| 10 | e908f7c | `src/pipeline/mod.rs:2628` |
 | 11 | e908f7c | `src/pipeline/lang.rs:388` |
 | 12 | 3de15fc | `src/pipeline/mod.rs:445` |
-| 13 | 100fca9 | `src/pipeline/lang.rs:303`, `src/pipeline/mod.rs:714` |
+| 13 | 100fca9 | `src/pipeline/lang.rs:303`, `src/pipeline/mod.rs:751` |
 | 14 | 594fc9a | `src/pipeline/lang.rs:109` |
-| 15 | 594fc9a | `src/pipeline/mod.rs:2603` |
+| 15 | 594fc9a | `src/pipeline/mod.rs:2668` |
 | 16 | 55c69ed | `src/pipeline/lang.rs:144`, `src/pipeline/lang.rs:171`, `src/pipeline/kind.rs:251` |
 | 18 | 55c69ed | `src/pipeline/lang.rs:469`, `src/pipeline/mod.rs:469` |
-| 19 | cc8ac05, a1642bb | `src/pipeline/repair/cjk_quotes.rs:43` (`garbage`), `src/pipeline/repair/cjk_quotes.rs:70` (`runs`), `src/pipeline/repair/cjk_quotes.rs:120` (`accept`), `src/pipeline/mod.rs:1047` (`cjk_quotes`) |
+| 19 | cc8ac05, a1642bb | `src/pipeline/repair/cjk_quotes.rs:43` (`garbage`), `src/pipeline/repair/cjk_quotes.rs:70` (`runs`), `src/pipeline/repair/cjk_quotes.rs:120` (`accept`), `src/pipeline/mod.rs:1086` (`cjk_quotes`) |

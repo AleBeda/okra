@@ -34,7 +34,7 @@ date: add a row for every heuristic tried, kept or not.
 | 1 | `log,(` (subscript 2 read as a comma) left as read | A guess could be wrong elsewhere | Not repaired (then #4) |
 | 2 | **Formula lines tagged** `[[formula (N)]]`: a line set apart (indented, or numbered at the right), not prose, with a relation or operator | Display formulas marked so readers check them; eval scores unchanged | Kept |
 | 3 | **Multi-line formulas as one region** (fractions, sums, matrices across blocks; lone equation numbers) | ICASSP paper: ten equations as ten tagged blocks; a chart axis no longer passes | Kept |
-| 4 | `log` + one stray mark + `(` → `log₂(` / `logₑ(` / `log₁₀(` by the mark (owner: the base is 2, e or 10 in the vast majority of cases) | US5913228's `log₂` lines right | Kept |
+| 4 | `log` + one stray mark + `(` → `log₂(` / `logₑ(` / `log₁₀(` by the mark (owner: the base is 2, e or 10 in the vast majority of cases). A comma or other stray mark is taken for a subscript 2: a single small digit is what OCR turns into a mark, while a subscript `e` or `10` keeps its shape (`loge`, `log10`), and the natural logarithm is mostly written `ln` (owner, 2026-12-21). Undo this row if documents prove it wrong | US5913228's `log₂` lines right; no `log,(` left in the corpus | Kept |
 | 5 | Enlarging the formula word before OCR (1×, 3×, 5×) | `Cy-C3`, `Cy-Cs`: no better; subscripts are 15–26 px tall at 300 dpi | Dropped |
 | 6 | PaddleOCR (`chi_sim`) on formula words | All 39 trial ranges right, two-digit ones too; but loads an ONNX model for Latin documents | Not adopted; candidate for a `--chem` option (owner) |
 | 7 | **Subscripts read again glyph by glyph** (`repair::subscripts`): for words that look like garbled formulas (carbon ranges; `CH`/`NH`/`SO`/`CF`/`CO`/`Cl` + a mark), glyphs 0.5–0.85 as tall as the word's tallest, on its baseline, each read alone as a digit at 2×, 3×, 4×; kept only when the readings agree and one reaches confidence 85 | 427 formula words corrected in the six chemistry patents (`C₁-C₆` 85×, `C₁-C₄` 47×, `NH₂`, `SO₂Cl₂`, `NH₄OH`, `CH₃CN`, `CF₃` …); no wrong digit found on the page images; no other file changed | Kept |
@@ -95,6 +95,8 @@ date: add a row for every heuristic tried, kept or not.
 | 62 | **Stereocentres set again from the drawing** by MolScribe's bond predictor (`edges.onnx`, in the add-on): the decoder's hidden state at each atom; a marked centre with four neighbours and a wedge or hash at it gets `@`/`@@` from the signed volume of its drawn neighbours (the wedged one up or down, an implicit hydrogen on the far side); other marks as the decoder wrote them | Right with stereo: US 12 304 903 B2 31 → 34 of 34, the others unchanged (30 of 30, 15 of 15); five readings changed, all corrections (the three isoxazolines; a malate now L, as the text says; a cinchona catalyst now (R), (2S), as its name says) | Kept |
 | 63 | **Structures found but not written**: a structure was written only where an OCR'd line lay in its box (atom labels read as letters), and OCR often leaves a drawing none. A label above the box's top right counts as beside it (US grants print the formula number flush right, level with the drawing's top); a structure with no line of its own goes before the first line below its top in its column (the line's middle within the box widened by its width, as OCR may run atom labels into the other column) | Markers: US 12 116 349 32 → 39, US 12 128 039 48 → 52, US 12 304 903 B2 39 → 57 (59 drawn), WO 2005/011681 A1 37 → 51, EP 2 423 290 A1 13 → 17, FR 2 418 222 A2 8 → 13, US 2010/0282467 A1 15 → 23, US 2014/037559 A1 14 → 15; readings exactly a published molecule 37 of 37, 44 of 49, 51 of 55 (were 30 of 30, 40 of 45, 34 of 37). Scheme pages keep OCR's junk around the new markers | Kept |
 | 64 | **Protecting groups written the other way round** (`BnO`, `BzO`, `AcO`, `MsO`, `TfO`, `TsO`, `TBSO`, `TMSO`, `TBDPSO`; also `OTs`, `OTBS`, `OTMS`, `OTBDPS`) added to MolScribe's abbreviations: drawn left of a structure, they came out as `*` | WO 2025/049645 A1, compound 4 cropped by hand: tetra-O-benzyl glucopyranose (C₃₄H₃₆O₆), two of its groups `*` before; the three US grants unchanged | Kept |
+| 65 | **Junk lines of a scheme's drawings go with the structure**: a line no structure holds whose words all lie in drawings' boxes and are at most two letters or digits (`OH cl`, `o 0 0 OH`), not a caption, is held by the drawing its first word lies in. Removing such words from lines that also hold text was tried first and withdrawn: a drawing's box grown over an arrow's conditions took `DMF, rt, 1h` and part of a formula | 11 documents: every line removed was atom labels, bonds read as letters or stray marks; conditions and `[Chem. 1]` captions stay | Kept |
+| 66 | #63 **not on a document's first page**: there an office's logo and the abstract's drawing pass for structures | FR 3 143 390 A1 (the office's logo) and HK 40068085 A (a network drawing, on its image-only copy: precision 0.984 → 0.992, as at 0.17.0) lose a false marker; the structure documents keep all theirs | Kept |
 
 ## Where Markush text stands
 
@@ -129,22 +131,22 @@ marked (US 12 304 903 B2 p. 4). Rows #54–#55 (2026-12-20) raised it: on the th
 ## How well structures are read as SMILES
 
 Against the structure files the USPTO publishes with each grant (MOL and CDX, with an image
-of each drawing; `scripts/smiles_eval.py`, 2026-12-20). Stereochemistry is ignored (it is measured apart: #61) and a
+of each drawing; `scripts/smiles_eval.py`, 2026-12-21, release 0.18.0). Stereochemistry is ignored (it is measured apart: #61) and a
 variable group (R, X, LG) counts as `*`; a reading is right when its largest molecule is
 exactly the published one.
 
 | Grant | okra's SMILES | Exactly a published structure | Right on the drawing | One-molecule drawings read |
 |---|---|---|---|---|
-| US 12 116 349 | 30 | 30 | 30 | 18 of 18 |
-| US 12 128 039 | 45 | 40 | 45 | 11 of 11 |
-| US 12 304 903 B2 | 37 | 34 | 37 | 36 of 40 |
+| US 12 116 349 | 37 | 37 | 37 | 18 of 18 |
+| US 12 128 039 | 49 | 44 | 49 | 11 of 11 |
+| US 12 304 903 B2 | 55 | 51 | 54, one not checked | 36 of 40 |
 
 The published files are a weak ground truth. A label ChemDraw could not interpret
 (`HN` stacked, `F.`, `X²`, `R₅`, `CF₃,`) is stored on a carbon, and `H₃CO` sometimes as
 hydroxymethyl: 21 of US 12 128 039's 34 files carry such labels. Every disagreement was
 checked against the drawing; the eight left after rows #54–#55 are the files' errors (variable
 groups stored as atoms) or the files' gaps (a methyl ester drawn and named in US 12 304 903 B2
-whose file has the acid). The drawings okra does not read are molecules without a ring, which
+whose file has the acid). Row #63 added 29 readings, one of them (US 12 304 903 B2) a ninth disagreement not yet checked. The drawings okra does not read are molecules without a ring, which
 the finder does not look for (four times). Before rows #54–#55 it also missed a small
 sulfamide reagent (three times) and a cinchona catalyst drawn in perspective (four times).
 
@@ -254,3 +256,5 @@ appendix; later changes move them).
 | 62 | 7732e3b | `src/pipeline/content/smiles.rs` (`Reader::bonds`, `graph`, `restereo`), `scripts/molscribe/package.sh` |
 | 63 | 87513b2 | `src/pipeline/content/chem.rs` (`beside`, `before`), `src/pipeline/txt.rs` (structures without a line) |
 | 64 | 1fc6bce | `src/pipeline/content/smiles.rs` (`ABBREVIATIONS`) |
+| 65 | 10620ec | `src/pipeline/content/chem.rs:934` (`junk_in`), `src/pipeline/txt.rs:797` |
+| 66 | e7b97e1 | `src/pipeline/txt.rs:806` |

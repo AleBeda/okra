@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.18.0] — 2026-12-21
 ### Changed
 - Reaction schemes in the text lose some of the junk OCR makes of their drawings: a line made only of a drawing's atom labels and bonds read as letters goes with the structure's marker.
 - With `--smiles`, protecting groups written before the atom they bond to (`BnO`, `BzO`, `AcO`, `TBSO`, `TBDPSO` and others) are expanded, as `OBn` was; they came out as `*`.

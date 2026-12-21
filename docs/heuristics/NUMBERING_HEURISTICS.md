@@ -91,7 +91,7 @@ it up to date: add a row for every heuristic tried, kept or not.
 
 ## Where the corpus stands
 
-**Claims:** all 664 claims of the 26 counted documents found, every document exactly (2026-12-20, release 0.17.0, as at 0.16.0; at 0.15.0, 651 of 25). Claims an amendment deletes (struck through from their number on, `~~38. …~~`) are not counted: since struck text is read, the two marked-up claim sets of EP 13817261 show their deleted claims 38–46, and the regression counted them as extra claims until its count left them out.
+**Claims:** all 664 claims of the 26 counted documents found, every document exactly (2026-12-21, release 0.18.0, as at 0.17.0 and 0.16.0; at 0.15.0, 651 of 25). Claims an amendment deletes (struck through from their number on, `~~38. …~~`) are not counted: since struck text is read, the two marked-up claim sets of EP 13817261 show their deleted claims 38–46, and the regression counted them as extra claims until its count left them out.
 
 At release 0.14.0, okra's numbering check over the 195 regression outputs (2026-12-13) flagged 24 files. Most
 are documents without a full numbering of their own: amended descriptions and claims, replies that
@@ -107,7 +107,7 @@ At release 0.15.0 (2026-12-14) the check flags 36 of 260 files. Of the 195 above
 
 At release 0.16.0 (2026-12-17) the check flags 35 of 374 files. Of the 260 above, 34: EP 13817261's 2020 claims (#58) and EP 0 768 277 A1 are no longer flagged (its claim 74, read `77.`, now taken in sequence). Of the 114 documents added since, mostly EP register documents, one: EP 24819479's priority document, whose paragraph numbers run past the counted range (`193–1183 missing`: numbers of another kind read as paragraphs); not yet looked into.
 
-At release 0.17.0 (2026-12-20) the check flags 36 of 417 files: the same 35 of the 374 above, and of the 43 EP register documents added since, one set of marked-up claims, whose claim 12 begins a page as a renumbered label (`13` struck, `12` inserted) and is run into claim 11. Since (2026-12-21, #63–#64) that set and another (claim 12 read `4+512.`) are complete and no longer flagged.
+At release 0.17.0 (2026-12-20) the check flags 36 of 417 files: the same 35 of the 374 above, and of the 43 EP register documents added since, one set of marked-up claims, whose claim 12 begins a page as a renumbered label (`13` struck, `12` inserted) and is run into claim 11. At release 0.18.0 (2026-12-21) it flags 34 of the same 417: that set and another (claim 12 read `4+512.`) are complete (#63–#64), and nothing new is flagged.
 
 Lost numbers hunted on 2026-12-06 (#40–#47), by cause: a text page read as a drawing sheet; a
 number alone above a formula or table image, dropped as a page number or glued to the next block;
@@ -136,53 +136,53 @@ changes move them).
 | 7 | 27bd854 | `src/pipeline/layout/paragraphs.rs:56` |
 | 8 | 27bd854 | `src/pipeline/patent/claims.rs:53` |
 | 9 | 2461544 | `src/pipeline/layout/mod.rs:422` |
-| 10 | 2461544 | `src/pipeline/patent/claims.rs:501` |
-| 11 | 12cff7c | `src/pipeline/mod.rs:1305` |
-| 12 | 12cff7c | `src/pipeline/mod.rs:1456` |
+| 10 | 2461544 | `src/pipeline/patent/claims.rs:504` |
+| 11 | 12cff7c | `src/pipeline/mod.rs:1344` |
+| 12 | 12cff7c | `src/pipeline/mod.rs:1495` |
 | 13 | 12cff7c | `src/pipeline/layout/paragraphs.rs:42` |
 | 14 | 12cff7c | `src/pipeline/patent/claims.rs:53` |
 | 16 | 325f6bf | `src/pipeline/layout/paragraphs.rs:414` |
 | 17 | 12cff7c | `src/pipeline/patent/claims.rs:231` |
 | 18 | 12cff7c | `src/pipeline/patent/claims.rs:53` |
 | 19 | 0271be1 | `src/pipeline/repair/fixups.rs:61` |
-| 21 | de5ff6e | `src/pipeline/layout/mod.rs:730` |
-| 22 | 1d128c0 | `src/pipeline/mod.rs:1305` |
-| 23 | 1d128c0 | `src/pipeline/mod.rs:1377` |
-| 24 | 1d128c0 | `src/pipeline/txt.rs:1518` |
+| 21 | de5ff6e | `src/pipeline/layout/mod.rs:738` |
+| 22 | 1d128c0 | `src/pipeline/mod.rs:1344` |
+| 23 | 1d128c0 | `src/pipeline/mod.rs:1416` |
+| 24 | 1d128c0 | `src/pipeline/txt.rs:1575` |
 | 25 | 1d128c0 | `src/pipeline/patent/claims.rs:18` |
-| 26 | b10d272 | `src/pipeline/layout/mod.rs:819` |
+| 26 | b10d272 | `src/pipeline/layout/mod.rs:827` |
 | 27 | b10d272 | `src/pipeline/patent/numbering.rs:106` |
-| 28 | b10d272 | `src/pipeline/txt.rs:1314` |
-| 29 | b10d272 | `src/pipeline/txt.rs:1401` |
-| 30 | b10d272 | `src/pipeline/txt.rs:1256` |
+| 28 | b10d272 | `src/pipeline/txt.rs:1371` |
+| 29 | b10d272 | `src/pipeline/txt.rs:1458` |
+| 30 | b10d272 | `src/pipeline/txt.rs:1313` |
 | 31 | b10d272 | `src/pipeline/layout/digital.rs:153` |
-| 32 | b10d272 | `src/pipeline/patent/claims.rs:508` |
-| 33 | b10d272 | `src/pipeline/txt.rs:1148` |
+| 32 | b10d272 | `src/pipeline/patent/claims.rs:511` |
+| 33 | b10d272 | `src/pipeline/txt.rs:1205` |
 | 34 | b10d272 | `src/pipeline/patent/embodiments.rs:187` |
 | 35 | e4469cb | `src/pipeline/layout/margins.rs:40` |
-| 36 | e4469cb | `src/pipeline/layout/mod.rs:806` |
+| 36 | e4469cb | `src/pipeline/layout/mod.rs:814` |
 | 38 | e4469cb | `src/pipeline/layout/mod.rs:438` |
 | 39 | e4469cb | `src/pipeline/layout/mod.rs:502` |
-| 40 | e09718f | `src/pipeline/layout/mod.rs:1327` |
+| 40 | e09718f | `src/pipeline/layout/mod.rs:1335` |
 | 41 | e09718f | `src/pipeline/layout/margins.rs:162` |
 | 42 | e09718f | `src/pipeline/layout/paragraphs.rs:182` |
-| 43 | e09718f | `src/pipeline/txt.rs:1580` |
-| 44 | e09718f | `src/pipeline/txt.rs:938` |
+| 43 | e09718f | `src/pipeline/txt.rs:1637` |
+| 44 | e09718f | `src/pipeline/txt.rs:984` |
 | 45 | e09718f | `src/pipeline/layout/paragraphs.rs:94` |
-| 47 | e09718f | `src/pipeline/layout/mod.rs:1050` |
-| 48 | 09b6528 | `src/pipeline/txt.rs:1483` |
-| 49 | 09b6528 | `src/pipeline/txt.rs:1496` |
-| 50 | 09b6528 | `src/pipeline/txt.rs:1500` |
-| 51 | 09b6528 | `src/pipeline/txt.rs:1524` |
+| 47 | e09718f | `src/pipeline/layout/mod.rs:1058` |
+| 48 | 09b6528 | `src/pipeline/txt.rs:1540` |
+| 49 | 09b6528 | `src/pipeline/txt.rs:1553` |
+| 50 | 09b6528 | `src/pipeline/txt.rs:1557` |
+| 51 | 09b6528 | `src/pipeline/txt.rs:1581` |
 | 52 | e505417 | `src/pipeline/patent/claims.rs:65` |
 | 53 | e505417 | `src/pipeline/patent/claims.rs:251` |
-| 54 | e505417 | `src/pipeline/patent/claims.rs:286`, `src/pipeline/txt.rs:1561` |
-| 55 | e505417 | `src/pipeline/patent/claims.rs:269`, `src/pipeline/patent/claims.rs:633` |
-| 56 | 6b9f530 | `src/pipeline/patent/claims.rs:261`, `src/pipeline/patent/claims.rs:311` |
-| 58 | e25ee1f | `src/pipeline/patent/claims.rs:474` |
-| 59 | e25ee1f | `src/pipeline/patent/claims.rs:789`, `src/pipeline/patent/claims.rs:861` |
-| 60 | 990a9f6 | `src/pipeline/layout/mod.rs:879`, `src/pipeline/patent/paranum.rs:12` |
-| 61 | 990a9f6 | `src/pipeline/patent/claims.rs:715` |
+| 54 | e505417 | `src/pipeline/patent/claims.rs:286`, `src/pipeline/txt.rs:1618` |
+| 55 | e505417 | `src/pipeline/patent/claims.rs:269`, `src/pipeline/patent/claims.rs:636` |
+| 56 | 6b9f530 | `src/pipeline/patent/claims.rs:261`, `src/pipeline/patent/claims.rs:314` |
+| 58 | e25ee1f | `src/pipeline/patent/claims.rs:477` |
+| 59 | e25ee1f | `src/pipeline/patent/claims.rs:792`, `src/pipeline/patent/claims.rs:864` |
+| 60 | 990a9f6 | `src/pipeline/layout/mod.rs:887`, `src/pipeline/patent/paranum.rs:12` |
+| 61 | 990a9f6 | `src/pipeline/patent/claims.rs:718` |
 | 62 | 44ab4b9 | `src/pipeline/layout/digital.rs:474` (`hanging_numbers`) |
 | 63 | 55732f1 | `src/pipeline/layout/mod.rs:547` (`join_pages`), `src/pipeline/layout/paragraphs.rs:499` (`continues_page`) |
 | 64 | 55732f1 | `src/pipeline/patent/claims.rs:297` (`label_candidates`) |

@@ -44,6 +44,7 @@ Keep it up to date: add a row for every heuristic tried, kept or not.
 | 21 | **Reference numerals of a sheet without a readable figure label kept**, and a **halftone sheet also read smoothed**: on a sheet mostly mid-grey (a photograph), sparse mode reads a blurred copy too; without a figure label, numerals of two digits or more read with confidence 60 or more, on lines of numerals only, are kept if the page is still a drawing with the same sheet label | CA 3 113 686 A1 Figure 3B: `28` and `58` found (`42`, `54` still missed). Single digits and unsure numerals were noise in a first try | Kept |
 | 22 | #20 **across a page break**: a listing opening a page joins the listing just written when nothing but the page marker came between, unless that one closed (`}`, `]` or `};` at the margin); the page marker goes after the listing | EP 21798680's description: 50 listings became 41; two standards' XML schemas joined likewise; each join checked a true continuation (a closing tag after an open element, the next member of an object) | Kept |
 | 23 | **A sideways halftone sheet turned by its reference numerals**: on a mostly mid-grey page tried for a turn, each way is also read in sparse mode; with no turn chosen otherwise, the way with three sure numerals or more (two to four digits, confidence 90 or more), twice the upright page's and the other way's, is taken, its numerals merged in | WO 2016/001908 sheet 3/7, a photograph set sideways: a drawing sheet with `320`, `330`, `340`, was two lines of noise. Smoothing the turned page for its figure label was tried first: Tesseract's reading changed with the stated resolution, upside down at 300 dpi | Kept |
+| 24 | #21 and #23 **with numerals in brackets**: `(310)`, as printed beside a photograph, is the numeral, also with one bracket lost (`310)`) | WO 2016/001908 sheet 3/7: `310` found beside `320`, `330`, `340` | Kept |
 
 ## Where it stands
 
@@ -62,8 +63,8 @@ changes move them).
 | # | Commit | Where |
 |---|---|---|
 | 2 | c1d3500 | `src/pipeline/kind.rs:141`, `src/pipeline/kind.rs:16` |
-| 3 | c1d3500 | `src/pipeline/txt.rs:1162` |
-| 4 | 888adca | `src/pipeline/patent/forms.rs:14`, `src/pipeline/txt.rs:1174` |
+| 3 | c1d3500 | `src/pipeline/txt.rs:1219` |
+| 4 | 888adca | `src/pipeline/patent/forms.rs:14`, `src/pipeline/txt.rs:1231` |
 | 5 | 888adca | `src/pipeline/mod.rs:243` |
 | 7 | 77c7f5f | `src/pipeline/patent/drawings.rs:56` |
 | 8 | 77c7f5f | `src/pipeline/mod.rs:591` |
@@ -72,12 +73,13 @@ changes move them).
 | 11 | d9bea2f | `src/pipeline/kind.rs:186` (the wrapper type decides before #10) |
 | 12 | 496bb71 | `src/pipeline/kind.rs:47` |
 | 13 | 496bb71 | `src/pipeline/kind.rs:274` |
-| 14 | 11ba8b6 | `src/pipeline/txt.rs:686` |
-| 15 | 32f4ef3 | `src/pipeline/kind.rs:66`, `src/pipeline/mod.rs:837` |
+| 14 | 11ba8b6 | `src/pipeline/txt.rs:701` |
+| 15 | 32f4ef3 | `src/pipeline/kind.rs:66`, `src/pipeline/mod.rs:874` |
 | 16 | 32f4ef3 | `src/pipeline/patent/drawings.rs:279` |
 | 18 | 55c69ed | `src/pipeline/lang.rs:157`, `src/pipeline/lang.rs:171`, `src/pipeline/kind.rs:251` |
 | 19 | 55c69ed | `src/pipeline/patent/drawings.rs:38`, `src/pipeline/patent/drawings.rs:56` |
 | 20 | 6c3a2cc | `src/pipeline/content/code.rs:91` (`data`), `src/pipeline/content/code.rs:159` (`regions`) |
-| 21 | 6c3a2cc | `src/pipeline/mod.rs:785`, `src/pipeline/mod.rs:1625` (`halftone`), `src/pipeline/mod.rs:1642` (`numerals_only`) |
-| 22 | 55732f1 | `src/pipeline/txt.rs:401` (`code_closed`), `src/pipeline/txt.rs:1056` |
-| 23 | 55732f1 | `src/pipeline/mod.rs:622`, `src/pipeline/mod.rs:1681` (`sure_numerals`) |
+| 21 | 6c3a2cc | `src/pipeline/mod.rs:822`, `src/pipeline/mod.rs:1664` (`halftone`), `src/pipeline/mod.rs:1697` (`numerals_only`) |
+| 22 | 55732f1 | `src/pipeline/txt.rs:403` (`code_closed`), `src/pipeline/txt.rs:1091` |
+| 23 | 55732f1 | `src/pipeline/mod.rs:622`, `src/pipeline/mod.rs:1683` (`sure_numerals`) |
+| 24 | 10620ec | `src/pipeline/mod.rs:1697` (`numerals_only`) |
