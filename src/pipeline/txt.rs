@@ -803,8 +803,10 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                 // top in its column (reading order), a marker that takes no line.
                 let mut orphans: std::collections::HashMap<(usize, usize), Vec<usize>> =
                     Default::default();
+                // Not on a document's first page: its office logo and its abstract's drawing
+                // pass for structures there (FR 3 143 390 A1, HK 40068085 A's network).
                 for k in 0..layout.structures.len() {
-                    if held.values().any(|&j| j == k) {
+                    if i == 0 || held.values().any(|&j| j == k) {
                         continue;
                     }
                     let s = &layout.structures[k];
