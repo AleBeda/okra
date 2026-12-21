@@ -9,7 +9,8 @@ groups as *, molecules under 4 heavy atoms (reagents, ions) ignored.
 
 The published files have errors of their own: a label ChemDraw could not interpret is kept
 as an alias on a carbon (repaired here when it is an element: `HN`, `F.`; else the drawing is
-left out), and `H3CO` sometimes comes out as hydroxymethyl. Check a disagreement against the
+left out), and a methoxy written `H3CO` is a superatom bonded through its carbon, which reads as
+hydroxymethyl (repaired here: the bond moved to the oxygen). Check a disagreement against the
 drawing (C*.TIF) before blaming okra."""
 import re, sys, glob, os
 from rdkit import Chem, RDLogger, DataStructs
@@ -45,6 +46,21 @@ def read_mol(path):
                 a.SetAtomicNum(0)
             else:
                 doubtful = True
+    # A methoxy superatom (`H3C^O`) bonded through its carbon: the two atoms swapped.
+    for sg in Chem.GetMolSubstanceGroups(rw):
+        if not sg.HasProp('TYPE') or sg.GetProp('TYPE') != 'SUP':
+            continue
+        label = re.sub(r'\\[sSn]|\^', '', sg.GetProp('LABEL') if sg.HasProp('LABEL') else '')
+        ids = list(sg.GetAtoms())
+        if label not in ('H3CO', 'CH3O', 'MeO') or len(ids) != 2:
+            continue
+        a, b = (rw.GetAtomWithIdx(i) for i in ids)
+        outside = lambda x: any(n.GetIdx() not in ids for n in x.GetNeighbors())
+        if {a.GetSymbol(), b.GetSymbol()} == {'C', 'O'}:
+            inner = a if outside(a) else b
+            if inner.GetSymbol() == 'C':
+                other = b if inner is a else a
+                inner.SetAtomicNum(8); other.SetAtomicNum(6)
     m = rw.GetMol()
     try:
         Chem.SanitizeMol(m)
