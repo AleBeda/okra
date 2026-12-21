@@ -165,7 +165,8 @@ pub fn patent_office_from_filename(name: &str) -> Option<&'static str> {
 /// Every office code in a file name that stands before a publication number, in order, and
 /// whether it starts the name. At
 /// the start of the name: the code in either case, then a digit or a separator (`kr_101444091_b1`,
-/// `JP_S6295029_A`). Elsewhere, after a separator: a number of five digits or more, which may
+/// `JP_S6295029_A`), also with one capital letter before the number (`TWI938972B`,
+/// `TWM670463U`). Elsewhere, after a separator: a number of five digits or more, which may
 /// hold separators (`KR 10-2006-0039825`, `US 5,913,228`, `WO 2015/020283`); with a separator
 /// between code and number, the code in capitals (not `in 12345678`, `at 25 °C`).
 fn offices_in_name(name: &str) -> Vec<(&'static str, bool)> {
@@ -190,6 +191,16 @@ fn offices_in_name(name: &str) -> Vec<(&'static str, bool)> {
             if j > b.len() || !b[i..j].eq_ignore_ascii_case(office.as_bytes()) {
                 continue;
             }
+            // A letter the office puts before its number (`TWI938972B`: TIPO's I for
+            // inventions, M utility models, D designs) is part of the number.
+            // At the name's start in either case, as the code (`twi938972b`).
+            let letter = |c: &u8| c.is_ascii_uppercase() || (i == 0 && c.is_ascii_alphabetic());
+            let j = if b.get(j).is_some_and(letter) && b.get(j + 1).is_some_and(u8::is_ascii_digit)
+            {
+                j + 1
+            } else {
+                j
+            };
             let Some(&next) = b.get(j) else { continue };
             let ok = if i == 0 {
                 next.is_ascii_digit() || sep(next)
@@ -541,6 +552,11 @@ mod tests {
         assert_eq!(office_from_filename("US_9977536_B2.pdf"), Some("US"));
         assert_eq!(office_from_filename("EP3614251A1.pdf"), Some("EP"));
         assert_eq!(office_from_filename("kr_101444091_b1.pdf"), Some("KR"));
+        // TIPO's letter before the number (I inventions, M utility models).
+        assert_eq!(office_from_filename("TWI938972B.pdf"), Some("TW"));
+        assert_eq!(office_from_filename("TWM670463U.pdf"), Some("TW"));
+        assert_eq!(office_from_filename("twi938972b.pdf"), Some("TW"));
+        assert_eq!(office_from_filename("Cited TWI938972B.pdf"), Some("TW"));
         assert_eq!(
             office_from_filename("17830981-2019-01-18-DESC-Description.pdf"),
             None

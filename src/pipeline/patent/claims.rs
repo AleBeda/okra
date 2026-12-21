@@ -36,6 +36,7 @@ const REFERENCES: &[&str] = &[
     "ansprüche",
     "revendication",
     "請求項",
+    "申請專利範圍第",
     "청구항",
     "权利要求",
 ];
@@ -514,6 +515,7 @@ const CLAIM_WORDS: &[&str] = &[
     "revendications",
     "revendication",
     "請求項",
+    "申請專利範圍第",
     "权利要求",
 ];
 
@@ -1027,6 +1029,15 @@ pub fn leading_number(text: &str) -> Option<u32> {
             return digits(t[i + label.len()..].trim_start()).map(|(n, _)| n);
         }
     }
+    // Older TW publications number claims `【第6項】` (TW I611548 B, TW 202014437 A): the
+    // number closed by `項】`, so `【第一實施例】` and the like stay out.
+    if let Some(i) = t.find("【第")
+        && t[..i].chars().count() <= LABEL_REACH
+        && let Some((n, len)) = digits(t[i + "【第".len()..].trim_start())
+        && t[i + "【第".len()..].trim_start()[len..].starts_with("項】")
+    {
+        return Some(n);
+    }
     // `請求項8】如請求項7之設備`: OCR lost the opening bracket (TW scans); the closing one
     // right after the number keeps out references (`如請求項7之`).
     if let Some(rest) = t.strip_prefix("請求項")
@@ -1484,6 +1495,16 @@ mod tests {
 
     #[test]
     fn back_references() {
+        // Older TW publications (`【第2項】如申請專利範圍第1項之半導體結構`).
+        assert_eq!(
+            references("【第2項】如申請專利範圍第1項之半導體結構，其", 2),
+            [1]
+        );
+        assert_eq!(
+            leading_number("【第2項】如申請專利範圍第1項之半導體結構"),
+            Some(2)
+        );
+        assert_eq!(leading_number("【第一實施例】如圖1所示"), None);
         assert_eq!(
             references("The keyboard according to claim 1, wherein", 2),
             [1]
