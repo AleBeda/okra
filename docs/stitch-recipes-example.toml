@@ -1,0 +1,57 @@
+# Stitch recipes, an example (okra stitch --recipes; PLAN 39). Copy it to stitch.toml in
+# okra's preferences folder (macOS ~/Library/Application Support/okra, Windows
+# %APPDATA%\okra, Linux ~/.config/okra), or to okra-stitch.toml in a case folder, where it
+# applies to that folder and its subfolders and overrides the preferences entry by entry.
+#
+# The patterns follow the names of the European Patent Register's downloads
+# (<application>-<date>-<document code>-<title>.pdf), whose texts okra writes beside them;
+# change them to your own names. `*` any characters, `?` one, `{a,b}` either. A pattern
+# ending in .md takes okra's Markdown however it is named (.md, .md.txt, _md.txt), and the
+# collection gets the same suffix. The files one pattern matches come in natural order
+# (D2 before D10). Try a recipe with `okra stitch --recipes --explain FOLDER`.
+
+# Where the date is in a file name (strftime formats, tried in order), and how many days a
+# document may be filed after or before the one it goes with.
+dates = ["%Y-%m-%d", "%Y%m%d"]
+days = 10
+
+# The application as filed: the first description, with the claims and drawings filed
+# within `days` of it.
+[[stitch]]
+output = "appl.md"
+each = "*-DESC-*.md"
+with = ["*-CLMS-*.md", "*-DRAW-*.md"]
+rounds = "first"
+
+# The search opinion: the European search report and its opinion (EPC) ...
+[[stitch]]
+output = "eesr.md"
+files = ["*-1503-*.md", "*-1703-*.md"]
+
+# ... or the international search report and preliminary report (Euro-PCT).
+[[stitch]]
+output = "wrop.md"
+files = ["*-ISR-*.md", "*-IPRP-*.md"]
+
+# Every communication of the examining division: comm-1.md, comm-2.md, ...
+[[stitch]]
+output = "comm.md"
+each = "*-2906-*.md"
+
+# The amendments before examination: the letter, and amended claims and description if any.
+[[stitch]]
+output = "abex.md"
+files = ["*-ABEX-*.md"]
+also = ["*-CLMSABEX-*.md", "*-DESCABEX-*.md"]
+
+# Every reply to the examining division with the claims and description filed with it:
+# exre-1.md, exre-2.md, ...
+[[stitch]]
+output = "exre.md"
+each = "*-EXRE3-*.md"
+with = ["*-CLMS-*.md", "*-DESC-*.md"]
+
+# The prior art: the cited documents named (D1) ..., then other publications.
+[[stitch]]
+output = "pa.md"
+also = ["(D*) {US,EP,JP,KR,CN,WO}_*.md", "{US,EP,JP,KR,CN,WO}_*.md"]

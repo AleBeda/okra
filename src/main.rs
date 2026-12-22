@@ -327,9 +327,14 @@ enum Command {
     /// .md, .md.txt, _md.txt and .txt files; patterns (*.md.txt) work on Windows too. The
     /// output can be .md or .md.txt (for tools that refuse .md uploads); with --max-size it
     /// is split into parts (collection-1.md, collection-2.md, …), each complete in itself.
+    ///
+    /// With --recipes, each folder given is stitched by its recipes (stitch.toml in okra's
+    /// preferences, okra-stitch.toml in the folder or above it): which documents go into
+    /// which collection, by their names and the dates in them; the collections are written
+    /// in the folder. --explain shows what the recipes would take, and why not the rest.
     Stitch {
-        /// The files, folders or patterns to stitch, in this order.
-        #[arg(required = true, value_name = "FILE")]
+        /// The files, folders or patterns to stitch, in this order (with --recipes: folders).
+        #[arg(value_name = "FILE")]
         inputs: Vec<PathBuf>,
         /// The collection file.
         #[arg(short, long, default_value = "collection.md")]
@@ -337,6 +342,24 @@ enum Command {
         /// Largest part, e.g. 2MB or 500KB: split the collection into parts no bigger.
         #[arg(long, value_name = "SIZE")]
         max_size: Option<String>,
+        /// Also stitch the files LIST names, one per line, after those given (`-`: read the
+        /// names from standard input).
+        #[arg(long, value_name = "LIST")]
+        files_from: Option<PathBuf>,
+        /// Stitch each folder given by its recipes; the collections are written in it.
+        #[arg(long)]
+        recipes: bool,
+        /// The recipe file to use instead of stitch.toml in okra's preferences (the folders'
+        /// okra-stitch.toml still apply over it).
+        #[arg(long, value_name = "FILE")]
+        recipe_file: Option<PathBuf>,
+        /// With --recipes: show the collections the recipes would make, the files in each
+        /// with their dates, and why anything is left out; write nothing.
+        #[arg(long)]
+        explain: bool,
+        /// Print the documents a collection holds, in order, one per line.
+        #[arg(long, value_name = "COLLECTION", conflicts_with_all = ["recipes", "files_from", "explain"])]
+        list: Option<PathBuf>,
     },
     /// Compare okra's text of a document with another text of it.
     ///
@@ -789,7 +812,50 @@ fn main() -> Result<()> {
             inputs,
             output,
             max_size,
-        }) => stitch(&inputs, &output, max_size.as_deref())?,
+            files_from,
+            recipes,
+            recipe_file,
+            explain,
+            list,
+        }) => {
+            if let Some(c) = list {
+                let text = std::fs::read_to_string(&c)
+                    .with_context(|| format!("cannot read {}", c.display()))?;
+                let names = okra::recipes::listed(&text).with_context(|| {
+                    format!("{} is not a collection okra stitched", c.display())
+                })?;
+                for n in names {
+                    println!("{n}");
+                }
+            } else if recipes || recipe_file.is_some() || explain {
+                stitch_by_recipes(
+                    &inputs,
+                    recipe_file.as_deref(),
+                    explain,
+                    max_size.as_deref(),
+                )?;
+            } else {
+                let mut inputs = inputs;
+                if let Some(l) = files_from {
+                    let text = if l.as_os_str() == "-" {
+                        std::io::read_to_string(std::io::stdin())?
+                    } else {
+                        std::fs::read_to_string(&l)
+                            .with_context(|| format!("cannot read {}", l.display()))?
+                    };
+                    inputs.extend(
+                        text.lines()
+                            .map(str::trim)
+                            .filter(|l| !l.is_empty())
+                            .map(PathBuf::from),
+                    );
+                }
+                if inputs.is_empty() {
+                    bail!("no files to stitch");
+                }
+                stitch(&inputs, &output, max_size.as_deref())?
+            }
+        }
         Some(Command::Forget { files, all, state }) => {
             let state = State::open(&state_path(state.or(cli.state))?)?;
             if all {
@@ -958,6 +1024,84 @@ fn main() -> Result<()> {
 
 /// `okra stitch` (ADR-0070): the documents read, skipped if they are collections already,
 /// stitched into one collection or into parts.
+/// `okra stitch --recipes`: each folder's collections by its recipes (PLAN 39).
+fn stitch_by_recipes(
+    folders: &[PathBuf],
+    recipe_file: Option<&Path>,
+    explain: bool,
+    max_size: Option<&str>,
+) -> Result<()> {
+    use okra::recipes;
+    if folders.is_empty() {
+        bail!("--recipes: name the folders to stitch");
+    }
+    let prefs = match recipe_file {
+        Some(f) => {
+            if !f.is_file() {
+                bail!("cannot read {}", f.display());
+            }
+            Some(f.to_path_buf())
+        }
+        None => okra::config::config_file(recipes::FILE),
+    };
+    for folder in folders {
+        if !folder.is_dir() {
+            bail!("{} is not a folder", folder.display());
+        }
+        let layers = recipes::layers_for(folder, prefs.as_deref()).map_err(anyhow::Error::msg)?;
+        let r = recipes::Recipes::layered(layers.iter().map(|(_, f)| f));
+        if r.list.is_empty() {
+            bail!(
+                "{}: no recipes (write {} or {} in the folder; see docs/stitch-recipes-example.toml)",
+                folder.display(),
+                prefs
+                    .as_deref()
+                    .map_or_else(|| recipes::FILE.to_string(), |p| p.display().to_string()),
+                recipes::FOLDER_FILE
+            );
+        }
+        let sources = recipes::sources(folder, &r.dates);
+        let plan = recipes::plan(&sources, &r);
+        if explain {
+            println!("{}", folder.display());
+            for (p, _) in &layers {
+                println!("  recipes: {}", p.display());
+            }
+            println!("  dates: {}; days: {}", r.dates.join(", "), r.days);
+        }
+        for o in &plan {
+            if explain {
+                match &o.skipped {
+                    Some(why) => println!("  {}: not written ({why})", o.recipe),
+                    None => {
+                        println!("  {}", o.output);
+                        for &i in &o.files {
+                            let s = &sources[i];
+                            let date = s
+                                .date
+                                .map_or_else(|| "          ".into(), |d| d.to_string());
+                            println!("    {date}  {}", s.name);
+                        }
+                    }
+                }
+                for n in &o.notes {
+                    println!("    left out: {n}");
+                }
+                continue;
+            }
+            match &o.skipped {
+                Some(why) => println!("{}: not written ({why})", folder.join(&o.recipe).display()),
+                None => {
+                    let paths: Vec<PathBuf> =
+                        o.files.iter().map(|&i| sources[i].path.clone()).collect();
+                    stitch(&paths, &folder.join(&o.output), max_size)?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 fn stitch(inputs: &[PathBuf], output: &Path, max_size: Option<&str>) -> Result<()> {
     use okra::stitch::{self, Doc};
     let max = match max_size {
