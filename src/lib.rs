@@ -12,6 +12,7 @@ pub mod help;
 pub mod identity;
 pub mod job;
 pub mod lineedit;
+pub mod links;
 pub mod pipeline;
 pub mod priority;
 pub mod sched;

@@ -409,4 +409,6 @@ The status of every PLAN item (done, partly done, open) is in the table at the t
 
 PLAN 45 added (owner): folders reached through aliases, shortcuts and links in a watched directory are added to the list (not saved), on by default.
 
-**Next step:** PLAN 45 (aliases, shortcuts and links to folders). Then PLAN 38's remaining open items (wide-set scans, checks in the log).
+- 2026-12-22: **Office marks committed** (73b50cc; regression identical to the 139 files checked by hand). **PLAN 45 done** (ADR-0189; owner: an advanced option, on by default): links to folders in a watched directory (Finder aliases, Windows shortcuts, symbolic links, junctions) add entries with the targets' real paths (`target/**/` through a `**` entry), shown below the user's (`+ … ← folder/link`), not saved; `crate::links` (aliases by `NSURL`, `.lnk` read from its LinkInfo), `dirspec::resolve_linked`; `L` (Advanced), `follow_links`, `--no-follow-links`. Verified: fmt, clippy, tests (link loop, a Finder alias made by the bookmark API, a shell link's bytes); the UI in a pseudo-terminal: an alias in `ep1` to `ep2` adds `ep2/**/`, its PDF converted in `ep2`, the settings file unchanged, `L` off removes it. Open: a Windows shortcut tried on the Windows machine.
+
+**Next step:** owner reviews the MANUAL paragraph and rows, `packaging/README.txt`, the CHANGELOG line and the settings screenshot (PLAN 45). Try a Windows shortcut on the Windows machine. Then PLAN 38's remaining open items (wide-set scans, checks in the log).

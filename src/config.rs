@@ -49,6 +49,10 @@ pub struct Settings {
     /// `{++…++}`) instead of `~~…~~` and `<ins>…</ins>` (ADR-0139). Advanced, rarely needed
     /// (ADR-0171): key `K` in the settings.
     pub critic_markup: bool,
+    /// Folders reached through links in a watched directory (Finder aliases, Windows
+    /// shortcuts, symbolic links, junctions) watched too, as entries of their own, not saved
+    /// (PLAN 45). On by default; advanced (ADR-0171): key `L` in the settings.
+    pub follow_links: bool,
     /// The per-file log (owner): `off`, `summary` or `detail`; written to `log_dir`.
     pub log: crate::job::LogLevel,
     /// Where the per-file logs go (`LOGS` inside the input file's folder by default).
@@ -87,6 +91,7 @@ impl Default for Settings {
             npl_figure_charts: false,
             smiles: false,
             critic_markup: false,
+            follow_links: true,
             log: crate::job::LogLevel::Off,
             log_dir: crate::job::LOGS.into(),
             window_cols: 0,
@@ -187,6 +192,7 @@ mod tests {
             npl_figure_charts: true,
             smiles: true,
             critic_markup: true,
+            follow_links: false,
             log: crate::job::LogLevel::Detail,
             log_dir: "logs".into(),
             window_cols: 120,

@@ -89,6 +89,10 @@ struct Cli {
     /// instead of ~~…~~ and <ins>…</ins>.
     #[arg(long, help_heading = "Terminal UI options")]
     critic_markup: bool,
+    /// Don't watch the folders that aliases, shortcuts and links in a watched directory lead
+    /// to (by default they are watched too).
+    #[arg(long, help_heading = "Terminal UI options")]
+    no_follow_links: bool,
     /// Directory for the OCR'd PDF [default: the input file's folder]; relative paths are
     /// relative to each input file's folder (as for the next three).
     #[arg(long, value_name = "DIR", help_heading = "Terminal UI options")]
@@ -287,6 +291,10 @@ enum Command {
         /// {++…++}) instead of ~~…~~ and <ins>…</ins>.
         #[arg(long)]
         critic_markup: bool,
+        /// Don't watch the folders that aliases, shortcuts and links in a watched directory
+        /// lead to (by default they are watched too).
+        #[arg(long)]
+        no_follow_links: bool,
         /// Directory for the OCR'd PDF [default: the input file's folder]; relative paths are
         /// relative to each input file's folder (as for the next three).
         #[arg(long, value_name = "DIR")]
@@ -512,6 +520,9 @@ fn main() -> Result<()> {
             }
             if cli.critic_markup {
                 session.critic_markup = true;
+            }
+            if cli.no_follow_links {
+                session.follow_links = false;
             }
             if let Some(l) = cli.log {
                 session.log = l;
@@ -838,6 +849,7 @@ fn main() -> Result<()> {
             npl_figure_charts,
             smiles,
             critic_markup,
+            no_follow_links,
             pdf_dir,
             originals_dir,
             txt_dir,
@@ -887,7 +899,8 @@ fn main() -> Result<()> {
             };
             let (sched, events) =
                 scheduler(tessdata, models, state, opts, cores(n), Render::start()?)?;
-            let mut resolved = okra::dirspec::resolve_all(&dirs);
+            let follow = !(no_follow_links || cli.no_follow_links);
+            let (mut resolved, mut linked) = okra::dirspec::resolve_linked(&dirs, follow);
             let mut watcher = Watcher::new(resolved.clone(), watch::SETTLE);
             // `forget` log entries from now on hand their files again (`okra forget`).
             let mut forgotten = sched.last_log_id();
@@ -895,13 +908,28 @@ fn main() -> Result<()> {
             for (d, rank) in &resolved {
                 bars.println(&format!("watching {} (priority {})", d.display(), rank + 1));
             }
+            for l in &linked {
+                bars.println(&format!(
+                    "  {} through {}",
+                    l.spec.display(),
+                    l.via.display()
+                ));
+            }
             let mut names = HashMap::new();
             let mut last_resolve = Instant::now();
             loop {
                 // Patterns pick up directories created since (ADR-0039).
                 if last_resolve.elapsed() >= watch::RESCAN {
                     last_resolve = Instant::now();
-                    let now = okra::dirspec::resolve_all(&dirs);
+                    let (now, links) = okra::dirspec::resolve_linked(&dirs, follow);
+                    for l in links.iter().filter(|l| !linked.contains(l)) {
+                        bars.println(&format!(
+                            "  {} through {}",
+                            l.spec.display(),
+                            l.via.display()
+                        ));
+                    }
+                    linked = links;
                     if now != resolved {
                         for (d, rank) in now.iter().filter(|e| !resolved.contains(e)) {
                             bars.println(&format!(

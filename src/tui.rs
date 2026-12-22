@@ -83,6 +83,9 @@ pub struct View {
     pub completions: Vec<String>,
     /// Directories each entry stands for (ADR-0039), by entry.
     pub dir_counts: Vec<usize>,
+    /// Folders reached through links in watched directories, watched as entries of their
+    /// own (PLAN 45): shown below the entries, not saved.
+    pub linked: Vec<dirspec::Linked>,
     /// The chemistry model add-on is installed: the settings say so beside `smiles`.
     pub smiles_addon: bool,
 }
@@ -183,7 +186,7 @@ pub fn run(
         seen.push(d.clone());
         new
     });
-    let mut resolved = dirspec::resolve_all(&session.dirs);
+    let (mut resolved, linked) = dirspec::resolve_linked(&session.dirs, session.follow_links);
     for (d, _) in &resolved {
         fsops::clean_temps(d, STALE_TEMP);
     }
@@ -218,6 +221,7 @@ pub fn run(
         pan: 0,
         completions: Vec::new(),
         dir_counts,
+        linked,
     };
     request_window_size(&saved);
     progress.finish();
@@ -261,7 +265,9 @@ pub fn run(
             // Patterns pick up directories created since (ADR-0039).
             if last_resolve.elapsed() >= resolve_every {
                 last_resolve = Instant::now();
-                let now = dirspec::resolve_all(&view.settings.dirs);
+                let (now, linked) =
+                    dirspec::resolve_linked(&view.settings.dirs, view.settings.follow_links);
+                view.linked = linked;
                 if now != resolved {
                     view.dir_counts = counts(&now, view.settings.dirs.len());
                     watcher.set_dirs(now.clone());
@@ -363,8 +369,10 @@ pub fn run(
                     view.flash = Some((key, Instant::now()));
                 }
                 if view.settings != before {
-                    if let Some(now) = apply(&before, &view.settings, sched, &mut watcher) {
+                    if let Some((now, linked)) = apply(&before, &view.settings, sched, &mut watcher)
+                    {
                         view.dir_counts = counts(&now, view.settings.dirs.len());
+                        view.linked = linked;
                         resolved = now;
                     }
                     // UI changes are saved: carry them over to the saved settings.
@@ -503,6 +511,9 @@ fn carry(before: &Settings, after: &Settings, mut saved: Settings) -> Settings {
     if before.critic_markup != after.critic_markup {
         saved.critic_markup = after.critic_markup;
     }
+    if before.follow_links != after.follow_links {
+        saved.follow_links = after.follow_links;
+    }
     if before.log != after.log {
         saved.log = after.log;
     }
@@ -548,17 +559,17 @@ fn counts(resolved: &[(PathBuf, usize)], entries: usize) -> Vec<usize> {
 }
 
 /// Passes a settings change on to the scheduler and the watcher; returns the directories
-/// the entries now stand for if they changed.
+/// the entries now stand for, and the folders reached through links, if they changed.
 fn apply(
     before: &Settings,
     after: &Settings,
     sched: &Scheduler,
     watcher: &mut Watcher,
-) -> Option<Vec<(PathBuf, usize)>> {
+) -> Option<dirspec::Watched> {
     let mut resolved = None;
-    if before.dirs != after.dirs {
-        let old = dirspec::resolve_all(&before.dirs);
-        let new = dirspec::resolve_all(&after.dirs);
+    if before.dirs != after.dirs || before.follow_links != after.follow_links {
+        let (old, _) = dirspec::resolve_linked(&before.dirs, before.follow_links);
+        let (new, linked) = dirspec::resolve_linked(&after.dirs, after.follow_links);
         let removed: Vec<PathBuf> = old
             .iter()
             .map(|(d, _)| d.clone())
@@ -574,7 +585,7 @@ fn apply(
             fsops::clean_temps(d, STALE_TEMP);
         }
         watcher.set_dirs(new.clone());
-        resolved = Some(new);
+        resolved = Some((new, linked));
     }
     if before.cores != after.cores {
         sched.set_cap(after.effective_cores());
@@ -1346,6 +1357,13 @@ pub fn draw(f: &mut Frame, v: &View) {
                 ListItem::new(format!("  {text}"))
             }
         })
+        .chain(v.linked.iter().map(|l| {
+            let text = panned(&linked_item(l), pan_of(Focus::Dirs));
+            ListItem::new(Span::styled(
+                format!("  {text}"),
+                Style::new().fg(Color::DarkGray),
+            ))
+        }))
         .collect();
     let mut list_state =
         ListState::default().with_selected((!dirs.is_empty()).then_some(v.selected));
@@ -1566,9 +1584,10 @@ enum Row {
     Smiles,
     FigureCharts,
     Critic,
+    Links,
 }
 
-const ROWS: [Row; 19] = [
+const ROWS: [Row; 20] = [
     Row::Cores,
     Row::Preset,
     Row::Deskew,
@@ -1588,6 +1607,7 @@ const ROWS: [Row; 19] = [
     Row::Smiles,
     Row::FigureCharts,
     Row::Critic,
+    Row::Links,
 ];
 
 impl Row {
@@ -1624,6 +1644,7 @@ impl Row {
             Row::Smiles => "S",
             Row::FigureCharts => "f",
             Row::Critic => "K",
+            Row::Links => "L",
         }
     }
 
@@ -1648,6 +1669,7 @@ impl Row {
             Row::Smiles => "smiles",
             Row::FigureCharts => "figure charts",
             Row::Critic => "critic markup",
+            Row::Links => "follow links",
         }
     }
 
@@ -1678,6 +1700,7 @@ impl Row {
             Row::Smiles => on(s.smiles),
             Row::FigureCharts => on(s.npl_figure_charts),
             Row::Critic => on(s.critic_markup),
+            Row::Links => on(s.follow_links),
         }
     }
 
@@ -1726,6 +1749,7 @@ impl Row {
             Row::Smiles => s.smiles = !s.smiles,
             Row::FigureCharts => s.npl_figure_charts = !s.npl_figure_charts,
             Row::Critic => s.critic_markup = !s.critic_markup,
+            Row::Links => s.follow_links = !s.follow_links,
             Row::Log => {
                 use crate::job::LogLevel::{Detail, Off, Summary};
                 s.log = match (s.log, forward) {
@@ -1870,6 +1894,9 @@ fn status_line(v: &View) -> Line<'static> {
     if s.critic_markup {
         items.push("critic markup".into());
     }
+    if !s.follow_links {
+        items.push("links not followed".into());
+    }
     if s.log != crate::job::LogLevel::Off {
         items.push(format!("log {}", s.log.name()));
     }
@@ -1930,6 +1957,7 @@ fn changed_setting(before: &Settings, after: &Settings) -> Option<&'static str> 
         (before.smiles != after.smiles, "S"),
         (before.npl_figure_charts != after.npl_figure_charts, "f"),
         (before.critic_markup != after.critic_markup, "K"),
+        (before.follow_links != after.follow_links, "L"),
     ]
     .into_iter()
     .find_map(|(changed, key)| changed.then_some(key))
@@ -2053,7 +2081,10 @@ fn pan(v: &mut View, by: isize) {
     let dirs = dirs_width(v.settings.split, v.cols);
     let (texts, width): (Vec<String>, u16) = match v.focus {
         Focus::Dirs => (
-            (0..v.settings.dirs.len()).map(|i| dir_item(v, i)).collect(),
+            (0..v.settings.dirs.len())
+                .map(|i| dir_item(v, i))
+                .chain(v.linked.iter().map(linked_item))
+                .collect(),
             // Less the column of the in-work arrow.
             dirs.saturating_sub(DIR_MARK),
         ),
@@ -2092,6 +2123,22 @@ fn dir_item(v: &View, i: usize) -> String {
         String::new()
     };
     format!("{} {}{matches}", i + 1, d.display())
+}
+
+/// A folder reached through a link (PLAN 45): `+`, the entry it stands for, and the link
+/// (its folder and name).
+fn linked_item(l: &dirspec::Linked) -> String {
+    let name = |p: &Path| {
+        p.file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned()
+    };
+    let via = match l.via.parent() {
+        Some(d) => format!("{}/{}", name(d), name(&l.via)),
+        None => name(&l.via),
+    };
+    format!("+ {}  ← {via}", l.spec.display())
 }
 
 /// A queue row's label.
@@ -2286,6 +2333,7 @@ mod tests {
             pan: 0,
             completions: Vec::new(),
             dir_counts: vec![1, 1],
+            linked: Vec::new(),
             smiles_addon: false,
         }
     }

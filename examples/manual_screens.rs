@@ -230,6 +230,7 @@ fn busy() -> View {
         pan: 0,
         completions: Vec::new(),
         dir_counts: vec![1, 14],
+        linked: Vec::new(),
         smiles_addon: true,
     }
 }
@@ -251,6 +252,7 @@ fn first() -> View {
         log: Vec::new(),
         pages_done: 0,
         dir_counts: Vec::new(),
+        linked: Vec::new(),
         smiles_addon: true,
         ..busy()
     }

@@ -337,6 +337,10 @@ pub const KEYS: &[(Option<&str>, &str)] = &[
         Some("K"),
         "advanced: struck and inserted text as CriticMarkup ({--…--}, {++…++}) on / off",
     ),
+    (
+        Some("L"),
+        "advanced: folders that aliases, shortcuts and links in a watched directory lead to also watched on / off",
+    ),
     (None, "Directory field (a, ^O, e)"),
     (
         Some("← → Home End"),

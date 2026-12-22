@@ -89,6 +89,65 @@ pub fn resolve_all(specs: &[PathBuf]) -> Vec<(PathBuf, usize)> {
     out
 }
 
+/// A folder reached through a link in a watched directory (PLAN 45): watched as an entry of
+/// its own, `target/**/` when found by a `**` pattern, ranked with the entry where its link
+/// was found. Not saved: it goes when its link goes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Linked {
+    /// The entry it stands for: the target's real path, with `**` when found by one.
+    pub spec: PathBuf,
+    pub rank: usize,
+    /// The link (alias, shortcut, symbolic link or junction).
+    pub via: PathBuf,
+}
+
+/// The directories watched, each with its entry's rank, and the folders added through
+/// links (`resolve_linked`).
+pub type Watched = (Vec<(PathBuf, usize)>, Vec<Linked>);
+
+/// At most this many folders added through links (a guard against a tree of them).
+const MAX_LINKED: usize = 256;
+
+/// The directories the entries stand for (`resolve_all`), and with `follow` those reached
+/// through links to folders in them (`crate::links`), with the entries these add. A folder
+/// already watched is not added again, so links in a loop end by themselves.
+pub fn resolve_linked(specs: &[PathBuf], follow: bool) -> Watched {
+    let mut out = resolve_all(specs);
+    let mut linked = Vec::new();
+    if !follow {
+        return (out, linked);
+    }
+    let real = |d: &Path| crate::links::real_dir(d).unwrap_or_else(|| d.to_path_buf());
+    let mut seen: std::collections::HashSet<PathBuf> = out.iter().map(|(d, _)| real(d)).collect();
+    let deep = |rank: usize| specs[rank].to_string_lossy().contains("**");
+    let mut queue: Vec<(PathBuf, usize, bool)> =
+        out.iter().map(|(d, r)| (d.clone(), *r, deep(*r))).collect();
+    let mut i = 0;
+    while i < queue.len() && linked.len() < MAX_LINKED {
+        let (dir, rank, deep) = queue[i].clone();
+        i += 1;
+        for (via, target) in crate::links::folder_links(&dir) {
+            if seen.contains(&target) {
+                continue;
+            }
+            let spec = if deep {
+                PathBuf::from(format!("{}/**/", target.display()))
+            } else {
+                target.clone()
+            };
+            let dirs = resolve(&spec.to_string_lossy());
+            linked.push(Linked { spec, rank, via });
+            for d in dirs {
+                if seen.insert(real(&d)) {
+                    out.push((d.clone(), rank));
+                    queue.push((d, rank, deep));
+                }
+            }
+        }
+    }
+    (out, linked)
+}
+
 fn walk(dir: &Path, segments: &[&str], out: &mut Vec<PathBuf>) {
     let Some((seg, rest)) = segments.split_first() else {
         out.push(dir.to_path_buf());
@@ -250,6 +309,41 @@ pub fn complete(input: &str) -> Completion {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn folders_reached_through_links_are_added() {
+        let root = std::env::temp_dir().join(format!("okra-dirspec-links-{}", std::process::id()));
+        let _t = Tree(root.clone());
+        let (ep1, ep2) = (root.join("ep1"), root.join("ep2"));
+        for d in [ep1.join("parent-case"), ep2.join("sub")] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        // ep1 links to its sibling ep2, which links back: a loop.
+        std::os::unix::fs::symlink(&ep2, ep1.join("ep2 link")).unwrap();
+        std::os::unix::fs::symlink(&ep1, ep2.join("sub/back")).unwrap();
+        let real2 = crate::links::real_dir(&ep2).unwrap();
+        let spec = PathBuf::from(format!("{}/**/", ep1.display()));
+        let (dirs, linked) = resolve_linked(std::slice::from_ref(&spec), true);
+        assert_eq!(
+            linked,
+            [Linked {
+                spec: PathBuf::from(format!("{}/**/", real2.display())),
+                rank: 0,
+                via: ep1.join("ep2 link"),
+            }]
+        );
+        let got: Vec<&PathBuf> = dirs.iter().map(|(d, _)| d).collect();
+        assert_eq!(
+            got,
+            [&ep1, &ep1.join("parent-case"), &real2, &real2.join("sub")]
+        );
+        // Off: the entry alone; a plain entry adds the target alone.
+        assert_eq!(resolve_linked(std::slice::from_ref(&spec), false).1, []);
+        let (dirs, linked) = resolve_linked(std::slice::from_ref(&ep1), true);
+        assert_eq!(linked[0].spec, real2);
+        assert_eq!(dirs.len(), 2);
+    }
 
     struct Tree(PathBuf);
     impl Drop for Tree {
