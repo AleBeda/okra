@@ -474,6 +474,26 @@ fn starts_with_heading(text: &str) -> bool {
     HEADINGS.contains(&first.as_str())
 }
 
+/// Whether a line opens the claims: a heading alone (`Claims`), one ending in a colon with
+/// the next column's words after it (`I claim: ing a CDRL1 …`; `I` read `1`), or one glued
+/// to claim 1 (`Patentansprüche 1. …`).
+pub fn opens_claims(text: &str) -> bool {
+    let t = text.trim_start();
+    let t = match t.split_once(' ') {
+        Some(("1" | "l" | "|", rest)) if rest.to_lowercase().starts_with("claim") => {
+            format!("I {rest}")
+        }
+        _ => t.to_string(),
+    };
+    t.split_once(':').is_some_and(|(head, _)| is_heading(head))
+        || is_heading(&t)
+        || (starts_with_heading(text)
+            && text
+                .split_whitespace()
+                .nth(1)
+                .is_some_and(|w| w.trim_end_matches(['.', ')']) == "1"))
+}
+
 /// Whether `read` has as many digits as `expected` and differs in exactly one (`11` for 41).
 fn one_digit_off(expected: u32, read: u32) -> bool {
     let (e, r) = (expected.to_string(), read.to_string());

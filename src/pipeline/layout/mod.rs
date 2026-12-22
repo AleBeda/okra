@@ -344,7 +344,9 @@ fn describe_drawings(pages: &mut [Option<&mut PageLayout>]) {
     let texts: Vec<String> = pages
         .iter()
         .flatten()
-        .filter(|l| l.drawing.is_none())
+        // Nor a listing's page: a row's residues before its number are no term
+        // (`gtgcagcttt aattgtgagc 20`).
+        .filter(|l| l.drawing.is_none() && !l.evidence.sequence_listing)
         .flat_map(|l| l.body.iter())
         .map(|b| b.lines.iter().map(Line::text).collect::<Vec<_>>().join(" "))
         .collect();
@@ -681,13 +683,22 @@ fn propagate_line_numbers(pages: &mut [Option<&mut PageLayout>]) -> usize {
 /// two pages and 40% of them is the header's (footer's) border; on those pages every body
 /// line above (below) it is header (footer).
 fn rule_margins(pages: &mut [Option<&mut PageLayout>]) {
-    let n = pages.iter().flatten().count();
+    // A listing's pages take no part (their rules are a table's, below).
+    let n = pages
+        .iter()
+        .flatten()
+        .filter(|l| !l.evidence.sequence_listing)
+        .count();
     for top in [true, false] {
         // Per page: its rules within the quarter.
         let near: Vec<Vec<f32>> = pages
             .iter()
             .map(|p| {
                 p.as_ref().map_or(Vec::new(), |l| {
+                    // A listing's rules are its table's (ST.26 printouts), not a header's.
+                    if l.evidence.sequence_listing {
+                        return Vec::new();
+                    }
                     let h = l.height as f32;
                     l.evidence
                         .hrules
@@ -1018,6 +1029,12 @@ fn running_lines(pages: &mut [Option<&mut PageLayout>]) {
                 .filter(|&(b, i, _)| {
                     crate::pipeline::patent::claims::leading_number(&l.body[b].lines[i].text())
                         .is_none()
+                })
+                // Nor a sequence listing's own line: ST.26 headings recur at page tops
+                // (`3-38 Sequences`, `3-38-1 Sequence Number [ID] 38`), as do residue rows.
+                .filter(|&(b, i, _)| {
+                    !(l.evidence.sequence_listing
+                        && crate::pipeline::content::sequences::listing_line(&l.body[b].lines[i]))
                 })
                 // Nor a line of a paragraph running on: a page beginning `With reference to
                 // the first aspect, in some implementations of the first aspect, the` three

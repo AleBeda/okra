@@ -1427,9 +1427,26 @@ fn sequence_page(
     // Residues and numbers are Latin in any document: a CJK page's rows are read again in
     // English (its tags keep the page's own reading, below).
     let lang = if lang.is_latin() { lang } else { Lang::Eng };
-    let profile: Vec<u32> = image
-        .rows()
-        .map(|row| row.filter(|p| p.0[0] < 128).count() as u32)
+    // Columns of a vertical rule left out (an ST.26 printout is a ruled table): with them
+    // every pixel row has ink, and the page is one band.
+    let (w, h) = image.dimensions();
+    let rule: Vec<bool> = (0..w)
+        .map(|x| (0..h).filter(|&y| image.get_pixel(x, y).0[0] < 128).count() * 3 > h as usize)
+        .collect();
+    // Rows of a horizontal rule too; both whitened in the image the rows are read from, or
+    // OCR reads them as `|` and `—` among the residues.
+    let across: Vec<bool> = (0..h)
+        .map(|y| (0..w).filter(|&x| image.get_pixel(x, y).0[0] < 128).count() * 5 > w as usize * 4)
+        .collect();
+    let mut clean = image.clone();
+    for (x, y, p) in clean.enumerate_pixels_mut() {
+        if rule[x as usize] || across[y as usize] {
+            p.0[0] = 255;
+        }
+    }
+    let image = &clean;
+    let profile: Vec<u32> = (0..h)
+        .map(|y| (0..w).filter(|&x| image.get_pixel(x, y).0[0] < 128).count() as u32)
         .collect();
     let codes: String = {
         let mut c: Vec<char> = AMINO.iter().flat_map(|a| a.chars()).collect();
@@ -1440,6 +1457,8 @@ fn sequence_page(
     let mut out = Vec::new();
     let mut codons: Option<Vec<String>> = None;
     let mut last_number: Option<usize> = None;
+    // The length the last heading gave (`<211> 21`, `(A) LENGTH: 21 base pairs`).
+    let mut length: Option<usize> = None;
     // The row before was one of amino acids (its numbers follow).
     let mut after_amino = false;
     for (top, bottom) in sequences::bands(&profile) {
@@ -1466,20 +1485,23 @@ fn sequence_page(
         let plain = read("", 0, width)?;
         // Older listings print nucleotides in capitals (`ATG TGC`): read and checked as lower
         // case, written as printed.
-        let lowered: Vec<ocr::Word> = plain
-            .iter()
-            .map(|w| ocr::Word {
-                text: w.text.to_ascii_lowercase(),
-                ..w.clone()
-            })
-            .collect();
+        let lowered = sequences::lowered(&plain);
         let capitals = !sequences::nucleotide_row(&plain)
             && sequences::nucleotide_row(&lowered)
             && sequences::capitals(sequences::residue_words(&plain));
         let words = if capitals || sequences::nucleotide_row(&plain) {
+            let printed = &plain;
             let plain = if capitals { &lowered } else { &plain };
+            // In capitals, with the ambiguity codes the row was read with (`CAYACYAARG`:
+            // older listings and primers print them).
             let alphabet = if capitals {
-                format!("{} ", NUCLEOTIDES.to_ascii_uppercase())
+                let mut a = NUCLEOTIDES.to_ascii_uppercase();
+                for c in "RYKMSWBDHV".chars() {
+                    if printed.iter().any(|w| w.text.contains(c)) {
+                        a.push(c);
+                    }
+                }
+                a + " "
             } else {
                 format!("{NUCLEOTIDES} ")
             };
@@ -1493,11 +1515,20 @@ fn sequence_page(
             // The residues in their alphabet, left of the position number (OCR takes a `g`
             // for a `9` where digits are allowed); a group of the wrong length read alone.
             let n = sequences::residue_words(plain).len();
+            // From the first group (after a label, `3-3-5 Residues`, and a table's rules).
+            let first = sequences::label_words(&plain[..n]).min(n.saturating_sub(1));
+            // Without a label from the page's edge: a group's box may be short of its letters.
+            let start = match first {
+                0 => 0,
+                _ => plain
+                    .get(first)
+                    .map_or(0, |w| (w.x0 as u32).saturating_sub(4)),
+            };
             let end = plain
                 .get(n)
                 .map_or(width, |w| (w.x0 as u32).saturating_sub(4));
-            let mut again = read(0, end)?;
-            let g = sequences::group_size(&plain[..n]);
+            let mut again = read(start, end)?;
+            let g = sequences::group_size(&plain[first..n]);
             // The position numbers say how many letters the row has: when they make it full,
             // its last group is whole too.
             let number: Option<usize> = plain.get(n).and_then(|w| w.text.parse().ok());
@@ -1505,27 +1536,99 @@ fn sequence_page(
                 .zip(last_number)
                 .is_some_and(|(b, a)| b.checked_sub(a) == Some(again.len() * g));
             last_number = number.or(last_number);
-            let last = again.len().saturating_sub(if full { 0 } else { 1 });
-            for group in again.iter_mut().take(last) {
-                if group.text.len() != g {
+            // A short sequence of the older form has no position number: its heading's length
+            // (`LÄNGE: 21 Basenpaare`) says how long its one row is.
+            let k = again.len();
+            let whole = match (number, length) {
+                (None, Some(len)) if k > 0 && (k - 1) * g < len && len <= k * g => Some(len),
+                _ => None,
+            };
+            for (i, group) in again.iter_mut().enumerate() {
+                let size = if i + 1 < k || full {
+                    Some(g)
+                } else {
+                    whole.map(|len| len - (k - 1) * g)
+                };
+                if let Some(size) = size
+                    && group.text.len() != size
+                {
                     let (x0, x1) = (group.x0 as u32, group.x1 as u32);
                     if let [alone] = &read(x0.saturating_sub(6), x1 + 6)?[..]
-                        && alone.text.len() == g
+                        && alone.text.len() == size
                     {
                         group.text = alone.text.clone();
                     }
                 }
             }
             let groups: Vec<String> = again.iter().map(|w| w.text.clone()).collect();
-            let ok = !groups.is_empty() && (sequences::fits(&groups, g, None) || again.len() == n);
-            let mut words = if ok { again } else { plain[..n].to_vec() };
-            codons = (g == 3).then(|| words.iter().map(|w| w.text.clone()).collect());
-            words.extend(plain[n..].iter().cloned());
+            let ok = !groups.is_empty()
+                && (sequences::fits(&groups, g, whole)
+                    || (whole.is_none() && again.len() == n - first));
+            let mut words = printed[..first].to_vec();
+            words.extend(if ok { again } else { plain[first..n].to_vec() });
+            codons = (g == 3).then(|| words[first..].iter().map(|w| w.text.clone()).collect());
             if capitals {
-                for w in &mut words {
+                for w in &mut words[first..] {
                     w.text.make_ascii_uppercase();
                 }
             }
+            words.extend(plain[n..].iter().cloned());
+            words
+        } else if sequences::protein_row(&plain) {
+            // One-letter codes (ST.26): read again in their alphabet between the row's label
+            // (`3-1-5 Residues`) and its position number, a group of the wrong length alone.
+            let n = sequences::residue_words(&plain).len();
+            let first = sequences::label_words(&plain[..n]).min(n.saturating_sub(1));
+            let k = n - first;
+            let number: Option<usize> = plain.get(n).and_then(|w| w.text.parse().ok());
+            // As many letters as the numbers say: from the row before, or the first row's own.
+            let expected = number.and_then(|b| {
+                let since = last_number.and_then(|a| b.checked_sub(a));
+                [since, Some(b)]
+                    .into_iter()
+                    .flatten()
+                    .find(|&len| k > 0 && (k - 1) * 10 < len && len <= k * 10)
+            });
+            last_number = number.or(last_number);
+            let x0 = (plain[first].x0 as u32).saturating_sub(4);
+            let end = plain
+                .get(n)
+                .map_or(width, |w| (w.x0 as u32).saturating_sub(4));
+            // Without the rare `O` and `U` (pyrrolysine, selenocysteine): OCR's `Q` read as `O`.
+            let alphabet: String = sequences::PROTEIN
+                .chars()
+                .filter(|c| !"OU".contains(*c))
+                .chain([' '])
+                .collect();
+            let mut again = read(&alphabet, x0, end)?;
+            if again.len() == k {
+                for (i, group) in again.iter_mut().enumerate() {
+                    let size = if i + 1 < k {
+                        Some(10)
+                    } else {
+                        expected.map(|len| len - (k - 1) * 10)
+                    };
+                    if let Some(size) = size
+                        && group.text.len() != size
+                    {
+                        let (a, b) = (group.x0 as u32, group.x1 as u32);
+                        if let [alone] = &read(&alphabet, a.saturating_sub(6), b + 6)?[..]
+                            && alone.text.len() == size
+                        {
+                            group.text = alone.text.clone();
+                        }
+                    }
+                }
+            }
+            let letters: usize = again.iter().map(|w| w.text.len()).sum();
+            let ok = again.len() == k
+                && again[..k.saturating_sub(1)]
+                    .iter()
+                    .all(|w| w.text.len() == 10)
+                && expected.is_none_or(|len| letters == len);
+            let mut words = plain[..first].to_vec();
+            words.extend(if ok { again } else { plain[first..n].to_vec() });
+            words.extend(plain[n..].iter().cloned());
             words
         } else if sequences::amino_row(&plain) {
             let again = read(&codes, 0, width)?;
@@ -1590,6 +1693,13 @@ fn sequence_page(
                 .cloned()
                 .collect();
             ocr.sort_by(|a, b| a.x0.total_cmp(&b.x0));
+            let heading = ocr::Line { words: ocr.clone() };
+            if let Some(len) = sequences::heading_length(&heading).or_else(|| match &ocr[..] {
+                [t, n, ..] if t.text == "<211>" => n.text.parse().ok(),
+                _ => None,
+            }) {
+                length = Some(len);
+            }
             ocr
         };
         after_amino = sequences::amino_row(&words);

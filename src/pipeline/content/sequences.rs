@@ -34,6 +34,141 @@ pub const AMINO: &[&str] = &[
 /// `g`: `aaagdtgctg`, `ctyg`).
 pub const NUCLEOTIDES: &str = "acgtun";
 
+/// The one-letter amino-acid codes ST.26 prints proteins in (`MEHKEVVLLL`), `X` and the
+/// ambiguous and rare ones included.
+pub const PROTEIN: &str = "ACDEFGHIKLMNPQRSTVWYXBZUO";
+
+/// A heading of a listing in the older form (before ST.25, 1998; in English, German or
+/// French): `(2) INFORMATION FOR SEQ ID NO: 19:`, `(A) LÄNGE: 21 Basenpaare`,
+/// `(xi) SEQUENZBESCHREIBUNG: SEQ ID NO: 18:`.
+pub fn old_heading(line: &Line) -> bool {
+    const HEADINGS: &[&str] = &[
+        "INFORMATION FOR SEQ ID",
+        "INFORMATION ZU SEQ ID",
+        "ANGABEN ZU SEQ ID",
+        "INFORMATIONS POUR LA SEQ",
+        "SEQUENCE DESCRIPTION",
+        "SEQUENZBESCHREIBUNG",
+        "DESCRIPTION DE LA SEQUENCE",
+        "SEQUENCE CHARACTERISTICS",
+        "SEQUENZ CHARAKTERISTIKA",
+        "SEQUENZKENNZEICHEN",
+        "CARACTERISTIQUES DE LA SEQUENCE",
+        "LENGTH:",
+        "LÄNGE:",
+        "LONGUEUR:",
+        "STRANDEDNESS:",
+        "STRANGFORM:",
+        "TOPOLOGY:",
+        "TOPOLOGIE:",
+        "MOLECULE TYPE:",
+        "ART DES MOLEKÜLS:",
+    ];
+    let t = line.text().to_uppercase();
+    HEADINGS.iter().any(|h| t.contains(h))
+}
+
+/// The length an older heading gives (`(A) LENGTH: 21 base pairs`, `LÄNGE: 20 Basenpaare`):
+/// the number after the colon.
+pub fn heading_length(line: &Line) -> Option<usize> {
+    let t = line.text().to_uppercase();
+    let at = ["LENGTH:", "LÄNGE:", "LONGUEUR:"]
+        .iter()
+        .find_map(|h| t.find(h).map(|i| i + h.len()))?;
+    t[at..].split_whitespace().next()?.parse().ok()
+}
+
+/// An ST.26 heading as printed (`3-1-1 Sequence Number [ID] 1`, `3-1-2 Molecule Type AA`,
+/// `3-1-5 Residues`): a numbered item, then one of ST.26's element names.
+fn st26_heading(line: &Line) -> bool {
+    let mut w = line.words.iter().map(|w| w.text.as_str());
+    let numbered = w.next().is_some_and(|n| {
+        let parts: Vec<&str> = n.split('-').collect();
+        parts.len() >= 2
+            && parts
+                .iter()
+                .all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
+    });
+    numbered
+        && w.next().is_some_and(|n| {
+            [
+                "Sequence",
+                "Sequences",
+                "Molecule",
+                "Length",
+                "Features",
+                "Residues",
+                "File",
+            ]
+            .contains(&n)
+        })
+}
+
+/// A row of one-letter amino-acid codes (ST.26: `CRNPDAVAAP YCYTRDPGVR … 114`), maybe after
+/// its label (`3-1-5 Residues`): groups of ten in `PROTEIN`, the last maybe shorter, and the
+/// row's last position; a row of one group only (`PGYYALYFDY 10`) when the position is its
+/// length. Not nucleotides in capitals (nine letters in ten `ACGTUN`), nor capitals in a
+/// heading (`SEQUENCE LISTING`: no position).
+pub fn protein_row(words: &[Word]) -> bool {
+    let Some(number) = words.last().and_then(|w| w.text.parse::<usize>().ok()) else {
+        return false;
+    };
+    let groups: Vec<&str> = residue_words(words)
+        .iter()
+        .map(|w| w.text.as_str())
+        .rev()
+        .take_while(|t| (1..=10).contains(&t.len()) && t.chars().all(|c| PROTEIN.contains(c)))
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
+    let Some((last, rest)) = groups.split_last() else {
+        return false;
+    };
+    let letters: String = groups.concat();
+    let bases = letters.chars().filter(|c| "ACGTUN".contains(*c)).count();
+    let whole = if rest.is_empty() {
+        last.len() == number && number >= 5
+    } else {
+        rest.iter().all(|t| t.len() == 10) && number % 10 == last.len() % 10
+    };
+    whole && bases * 10 < letters.len() * 9
+}
+
+/// A line of a listing's own: a tag, an older or ST.26 heading, or a row of residues.
+pub fn listing_line(line: &Line) -> bool {
+    // An ST.26 feature table's own words (`NonEnglishQualifier Value`, `mol_type=protein`).
+    const ST26: &[&str] = &[
+        "NonEnglishQualifier",
+        "Qualifiers",
+        "mol_type=",
+        "organism=",
+    ];
+    let text = line.text();
+    ST26.iter().any(|w| text.contains(w))
+        || tag(line).is_some()
+        || old_heading(line)
+        || st26_heading(line)
+        || nucleotide_row(&line.words)
+        || amino_row(&line.words)
+        || protein_row(&line.words)
+        || (capitals(residue_words(&line.words)) && nucleotide_row(&lowered(&line.words)))
+}
+
+/// The words of a row's label before its residues (ST.26: `3-1-5 Residues`): leading item
+/// numbers and `Residues`. A misread group (`€gc`, `€gg9999agcyg`) is a residue.
+pub fn label_words(words: &[Word]) -> usize {
+    let item = |t: &str| {
+        t.split('-').count() >= 2
+            && t.split('-')
+                .all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
+    };
+    words
+        .iter()
+        .take_while(|w| w.text == "Residues" || item(&w.text))
+        .count()
+}
+
 /// The ST.25 tag a line starts with: `<210>`.
 fn tag(line: &Line) -> Option<u32> {
     let t = line.words.first()?.text.as_str();
@@ -71,6 +206,17 @@ pub fn nucleotide_row(words: &[Word]) -> bool {
         .collect();
     let ok = letters.iter().filter(|c| "acgtun".contains(**c)).count();
     clean.len() * 4 >= groups.len() * 3 && !letters.is_empty() && ok * 100 >= letters.len() * 70
+}
+
+/// A row's words in lower case (nucleotides printed in capitals: `ATG TGC`).
+pub fn lowered(words: &[Word]) -> Vec<Word> {
+    words
+        .iter()
+        .map(|w| Word {
+            text: w.text.to_ascii_lowercase(),
+            ..w.clone()
+        })
+        .collect()
 }
 
 /// Residues printed in capitals: three words in four start with one.
@@ -332,16 +478,43 @@ pub fn row_groups(lines: &[Vec<&Word>]) -> Vec<Vec<(usize, usize)>> {
 /// Whether the page is part of a sequence listing: ST.25 tag lines with a sequence type
 /// (`<212> DNA`), residues or the listing's header, or rows of residues alone.
 pub fn listing_page(lines: &[Line]) -> bool {
+    // A page where the claims begin is read as text, the listing's end with it: claims
+    // read as a listing would lose their numbers (EP 95929591 B1, p. 119).
+    if lines
+        .iter()
+        .any(|l| crate::pipeline::patent::claims::opens_claims(&l.text()))
+    {
+        return false;
+    }
     let tagged: Vec<(u32, &Line)> = lines
         .iter()
         .filter(|l| l.words.len() <= TAG_WORDS)
         .filter_map(|l| Some((tag(l)?, l)))
         .collect();
     let rows = rows(lines);
+    // Headings of the older form or of ST.26, which are not tags.
+    // In rows: OCR reads an ST.26 printout's columns apart (`3-1-1` | `Sequence Number`).
+    let headings = rows
+        .iter()
+        .filter(|l| old_heading(l) || st26_heading(l))
+        .count();
+    // Nucleotides in capitals only beside a heading or a tag: a description lists primers
+    // so too (`21. AATACAACGT TCAGCAGGAC CAYACYAARG …`, EP 10075154 B1).
+    let beside = headings > 0 || !tagged.is_empty();
     let residues = rows
         .iter()
-        .filter(|r| nucleotide_row(&r.words) || amino_row(&r.words))
+        .filter(|r| {
+            nucleotide_row(&r.words)
+                || amino_row(&r.words)
+                || protein_row(&r.words)
+                || (beside
+                    && capitals(residue_words(&r.words))
+                    && nucleotide_row(&lowered(&r.words)))
+        })
         .count();
+    if headings >= 3 && (residues > 0 || headings >= 6) {
+        return true;
+    }
     let typed = tagged.iter().any(|(t, l)| {
         *t == 212
             && l.words
@@ -457,6 +630,112 @@ mod tests {
             bands(&profile),
             vec![(20, 50), (80, 110), (140, 170), (200, 230), (230, 260)]
         );
+    }
+
+    fn row(text: &str) -> Vec<Word> {
+        text.split(' ')
+            .enumerate()
+            .map(|(i, t)| word(t, 120.0 * i as f32, 0.0))
+            .collect()
+    }
+
+    fn line(text: &str, y: f32) -> Line {
+        Line {
+            words: text
+                .split(' ')
+                .enumerate()
+                .map(|(i, t)| word(t, 120.0 * i as f32, y))
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn one_letter_protein_rows_are_told_from_capitals_and_headings() {
+        assert!(protein_row(&row(
+            "CRNPDAVAAP YCYTRDPGVR WEYCNLTQCS DAEGTAVAPP PSEQ 114"
+        )));
+        assert!(protein_row(&row(
+            "3-1-5 Residues MEHKEVVLLL LLFLKSAAPE QSHVVQDCYH 30"
+        )));
+        assert!(protein_row(&row("PGYYALYFDY 10")));
+        assert!(!protein_row(&row("GGATCCCTGC TCCAGCAGCT GCAAGGTGCA 30")));
+        assert!(!protein_row(&row("SEQUENCE LISTING")));
+        assert!(!protein_row(&row("PCT 2")));
+    }
+
+    #[test]
+    fn a_page_where_the_claims_begin_is_no_listing() {
+        let mut page: Vec<Line> = [
+            "(2) INFORMATION FOR SEQ ID NO:99:",
+            "(i) SEQUENCE CHARACTERISTICS:",
+            "(A) LENGTH: 20 amino acids",
+            "(D) TOPOLOGY: linear",
+            "(ii) MOLECULE TYPE: peptide",
+            "(xi) SEQUENCE DESCRIPTION: SEQ ID NO:99:",
+        ]
+        .iter()
+        .enumerate()
+        .map(|(i, t)| line(t, 60.0 * i as f32))
+        .collect();
+        assert!(listing_page(&page));
+        page.push(line("Claims", 360.0));
+        assert!(!listing_page(&page));
+        page.pop();
+        page.push(line("Patentansprüche 1. Verfahren", 360.0));
+        assert!(!listing_page(&page));
+        page.pop();
+        page.push(line("1 claim: ing a CDRL1 region", 360.0));
+        assert!(!listing_page(&page));
+    }
+
+    #[test]
+    fn a_label_is_only_at_the_start_of_a_row() {
+        assert_eq!(label_words(&row("3-1-5 Residues MEHKEVVLLL LLFLKSAAPE")), 2);
+        assert_eq!(label_words(&row("cgttcttccg €gg9999agcyg aatagcatcg")), 0);
+        assert_eq!(label_words(&row("€gc gac gtc 288")), 0);
+    }
+
+    #[test]
+    fn older_and_st26_headings_make_a_listing_page() {
+        let german = [
+            "(2) INFORMATION ZU SEQ ID NO: 19: (i) SEQUENZ CHARAKTERISTIKA:",
+            "(A) LÄNGE: 21 Basenpaare (B) ART: Nukleinsäure",
+            "(C) STRANGFORM: Einzel (D) TOPOLOGIE: linear",
+            "(xi) SEQUENZBESCHREIBUNG: SEQ ID NO: 19:",
+            "GGCAGTCATC CAGCTTCGGA G",
+        ];
+        let lines: Vec<Line> = german
+            .iter()
+            .enumerate()
+            .map(|(i, t)| line(t, 60.0 * i as f32))
+            .collect();
+        assert!(listing_page(&lines));
+        assert_eq!(heading_length(&lines[1]), Some(21));
+        let st26 = [
+            "3-1 Sequences",
+            "3-1-1 Sequence Number [ID] 1",
+            "3-1-2 Molecule Type AA",
+            "3-1-3 Length 24",
+            "3-1-5 Residues MEHKEVVLLL LLFLKSAAPE QSHV 24",
+        ];
+        let lines: Vec<Line> = st26
+            .iter()
+            .enumerate()
+            .map(|(i, t)| line(t, 60.0 * i as f32))
+            .collect();
+        assert!(listing_page(&lines));
+        // A description that names a sequence's length is no listing.
+        let prose = [
+            "The probe has a length: 21 bases, as in SEQ ID NO: 19.",
+            "The primers were designed by the method of Example 2.",
+            "Each was used at 10 µM in the reaction described above.",
+        ];
+        let lines: Vec<Line> = prose
+            .iter()
+            .enumerate()
+            .map(|(i, t)| line(t, 60.0 * i as f32))
+            .collect();
+        assert!(!listing_page(&lines));
     }
 
     #[test]
