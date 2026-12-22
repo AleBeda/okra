@@ -448,6 +448,28 @@ impl Scheduler {
         state.recent_log(limit).ok()
     }
 
+    /// The newest log entry's id (`State::last_log_id`).
+    pub fn last_log_id(&self) -> i64 {
+        self.shared.state().last_log_id().unwrap_or(0)
+    }
+
+    /// The `forget` entries after log entry `*after` (`State::forgotten_since`), moving
+    /// `*after` past them; empty while a worker uses the state DB (the UI never waits).
+    pub fn try_forgotten(&self, after: &mut i64) -> Vec<Option<String>> {
+        let Ok(state) = self.shared.state.try_lock() else {
+            return Vec::new();
+        };
+        // The log was cleared: its ids start again.
+        if state.last_log_id().is_ok_and(|last| last < *after) {
+            *after = 0;
+        }
+        let found = state.forgotten_since(*after).unwrap_or_default();
+        if let Some((id, _)) = found.last() {
+            *after = *id;
+        }
+        found.into_iter().map(|(_, p)| p).collect()
+    }
+
     /// The newest `limit` log entries of the state DB.
     pub fn log(&self, limit: usize) -> Vec<crate::state::LogEntry> {
         self.shared.state().recent_log(limit).unwrap_or_default()

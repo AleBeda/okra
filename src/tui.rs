@@ -176,6 +176,8 @@ pub fn run(
         fsops::clean_temps(d, STALE_TEMP);
     }
     let mut watcher = Watcher::new(resolved.clone(), watch::SETTLE);
+    // `forget` log entries from now on hand their files again (`okra forget` elsewhere).
+    let mut forgotten = sched.last_log_id();
     let dir_counts = counts(&resolved, session.dirs.len());
     if session.smiles {
         smiles_warning(sched);
@@ -256,6 +258,7 @@ pub fn run(
                 }
             }
             if last_poll.elapsed() >= poll_every {
+                watcher.rehand_forgotten(&sched.try_forgotten(&mut forgotten));
                 for (rank, path) in watcher.poll(Instant::now()) {
                     sched.enqueue(rank, &path);
                     last_activity = Instant::now();

@@ -803,7 +803,13 @@ fn main() -> Result<()> {
                 n += state.forget_identities(&paths, doc_id.as_deref())?;
                 let shown = f.display().to_string();
                 if n > 0 {
-                    state.log(Some(&shown), "forget", "record forgotten")?;
+                    // Absolute: a running okra hands the file again by this path.
+                    let at = std::path::absolute(f).unwrap_or_else(|_| f.clone());
+                    state.log(
+                        Some(&at.display().to_string()),
+                        "forget",
+                        "record forgotten",
+                    )?;
                 }
                 println!(
                     "{shown}: {}",
@@ -883,6 +889,8 @@ fn main() -> Result<()> {
                 scheduler(tessdata, models, state, opts, cores(n), Render::start()?)?;
             let mut resolved = okra::dirspec::resolve_all(&dirs);
             let mut watcher = Watcher::new(resolved.clone(), watch::SETTLE);
+            // `forget` log entries from now on hand their files again (`okra forget`).
+            let mut forgotten = sched.last_log_id();
             let mut bars = Bars::new(!no_progress);
             for (d, rank) in &resolved {
                 bars.println(&format!("watching {} (priority {})", d.display(), rank + 1));
@@ -906,6 +914,7 @@ fn main() -> Result<()> {
                         resolved = now;
                     }
                 }
+                watcher.rehand_forgotten(&sched.try_forgotten(&mut forgotten));
                 for (rank, path) in watcher.poll(Instant::now()) {
                     sched.enqueue(rank, &path);
                 }

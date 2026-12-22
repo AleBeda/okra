@@ -442,6 +442,24 @@ impl State {
         self.conn.execute("DELETE FROM log", []).map(|_| ())
     }
 
+    /// The newest log entry's id, 0 for none: where a running okra starts to look for
+    /// `forget` entries (`forgotten_since`).
+    pub fn last_log_id(&self) -> rusqlite::Result<i64> {
+        self.conn
+            .query_row("SELECT COALESCE(MAX(id), 0) FROM log", [], |r| r.get(0))
+    }
+
+    /// The `forget` entries after log entry `after`, oldest first: (id, the file's path, or
+    /// None for all files). `okra forget` in another terminal writes them, and a running
+    /// okra hands those files out again (owner: a forgotten file waited until moved).
+    pub fn forgotten_since(&self, after: i64) -> rusqlite::Result<Vec<(i64, Option<String>)>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id, path FROM log WHERE event = 'forget' AND id > ?1 ORDER BY id")?;
+        let rows = stmt.query_map(params![after], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        rows.collect()
+    }
+
     /// The newest `limit` log entries, newest first.
     pub fn recent_log(&self, limit: usize) -> rusqlite::Result<Vec<LogEntry>> {
         let mut stmt = self.conn.prepare(
@@ -541,6 +559,22 @@ mod tests {
         let by_out = s.find_by_hash("out1").unwrap().unwrap();
         assert_eq!(by_out.input_hash, "in1");
         assert_eq!(s.find_by_hash("nope").unwrap(), None);
+    }
+
+    #[test]
+    fn forget_entries_are_read_after_a_point() {
+        let s = State::open_in_memory().unwrap();
+        s.log(None, "start", "").unwrap();
+        let start = s.last_log_id().unwrap();
+        assert!(s.forgotten_since(start).unwrap().is_empty());
+        s.log(Some("/a/X.pdf"), "forget", "record forgotten")
+            .unwrap();
+        s.log(None, "done", "").unwrap();
+        s.log(None, "forget", "2 file record(s) forgotten").unwrap();
+        let got = s.forgotten_since(start).unwrap();
+        let paths: Vec<_> = got.iter().map(|(_, p)| p.as_deref()).collect();
+        assert_eq!(paths, [Some("/a/X.pdf"), None]);
+        assert!(s.forgotten_since(got[1].0).unwrap().is_empty());
     }
 
     #[test]

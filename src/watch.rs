@@ -120,6 +120,33 @@ impl Watcher {
         }
     }
 
+    /// Hands file `path` again at the next `poll` (it was forgotten). Paths are compared
+    /// as the file system resolves them. Whether it was being watched.
+    pub fn rehand_path(&mut self, path: &Path) -> bool {
+        let want = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        let mut found = false;
+        for (p, t) in self.tracks.iter_mut() {
+            if *p == want || fs::canonicalize(p).is_ok_and(|c| c == want) {
+                t.handed = false;
+                found = true;
+            }
+        }
+        found
+    }
+
+    /// Hands again the files of `forget` log entries (`Scheduler::try_forgotten`): a path's
+    /// file, or every file for an entry without one (`okra forget --all`).
+    pub fn rehand_forgotten(&mut self, forgotten: &[Option<String>]) {
+        for f in forgotten {
+            match f {
+                Some(p) => {
+                    self.rehand_path(Path::new(p));
+                }
+                None => self.rehand(),
+            }
+        }
+    }
+
     pub fn dirs(&self) -> &[PathBuf] {
         &self.dirs
     }
@@ -339,6 +366,23 @@ mod tests {
         assert_eq!(w.poll(after(t0, SETTLE)).len(), 1);
         w.rehand();
         assert_eq!(w.poll(after(t0, SETTLE * 2)), vec![(0, f)]);
+    }
+
+    #[test]
+    fn a_forgotten_path_alone_is_handed_again() {
+        let tmp = TempDir::new();
+        let (a, b) = (tmp.0.join("a.pdf"), tmp.0.join("b.pdf"));
+        fs::write(&a, b"one").unwrap();
+        fs::write(&b, b"two").unwrap();
+        let mut w = Watcher::new(ranked(vec![tmp.0.clone()]), SETTLE);
+        let t0 = Instant::now();
+        w.poll(t0);
+        assert_eq!(w.poll(after(t0, SETTLE)).len(), 2);
+        w.rehand_forgotten(&[Some(b.display().to_string())]);
+        assert_eq!(w.poll(after(t0, SETTLE * 2)), vec![(0, b)]);
+        assert!(!w.rehand_path(&tmp.0.join("c.pdf")));
+        w.rehand_forgotten(&[None]);
+        assert_eq!(w.poll(after(t0, SETTLE * 3)).len(), 2);
     }
 
     #[test]
