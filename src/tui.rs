@@ -166,11 +166,23 @@ pub enum Action {
 pub fn run(
     sched: &Scheduler,
     events: &Receiver<Event>,
-    session: Settings,
+    mut session: Settings,
     mut saved: Settings,
     settings_path: Option<&Path>,
     progress: crate::startup::Progress,
 ) -> Result<()> {
+    // Entries made absolute as when added in the UI: `--dir .` or a `.` in the settings file
+    // stood beside its absolute form once `.` was added again (owner).
+    // The settings file keeps its entries as written.
+    for d in session.dirs.iter_mut() {
+        *d = PathBuf::from(absolute(&d.to_string_lossy()));
+    }
+    let mut seen = Vec::new();
+    session.dirs.retain(|d| {
+        let new = !seen.contains(d);
+        seen.push(d.clone());
+        new
+    });
     let mut resolved = dirspec::resolve_all(&session.dirs);
     for (d, _) in &resolved {
         fsops::clean_temps(d, STALE_TEMP);
@@ -777,11 +789,13 @@ fn add_dir(text: &str, entries: &[PathBuf]) -> Result<PathBuf, String> {
     let entry = PathBuf::from(spec);
     // Patterns compared as written (`Path` equality ignores a trailing separator, which
     // matters in a pattern); directories as paths (`dir` and `dir/` are the same).
+    // Entries compared made absolute too (one written `.` is the current directory).
     let same = |e: &PathBuf| {
+        let e = PathBuf::from(absolute(&e.to_string_lossy()));
         if dirspec::has_wildcard(spec) {
             e.as_os_str() == entry.as_os_str()
         } else {
-            *e == entry
+            e == entry
         }
     };
     if spec.is_empty() || entries.iter().any(same) {
@@ -2703,6 +2717,7 @@ mod tests {
         let abs = cwd.join("x").display().to_string();
         assert_eq!(absolute(&abs), abs);
         assert_eq!(add_dir("src", &[]), Ok(cwd.join("src")));
+        assert!(add_dir(&cwd.display().to_string(), &[PathBuf::from(".")]).is_err());
     }
 
     #[test]
@@ -2712,6 +2727,8 @@ mod tests {
         assert_eq!(add_dir(&typed, &[]), Ok(dir.clone()));
         assert!(add_dir(&dir.display().to_string(), std::slice::from_ref(&dir)).is_err()); // already there
         assert!(add_dir("/no/such/okra/dir", &[]).is_err());
+        // An entry written `.` (`--dir .`, an old settings file) is the current directory.
+        assert!(add_dir(".", &[PathBuf::from(".")]).is_err());
         // Patterns are kept even if nothing matches yet; ~ is kept unexpanded.
         assert_eq!(add_dir("~/inbox*", &[]), Ok(PathBuf::from("~/inbox*")));
         assert_eq!(add_dir("~", &[]), Ok(PathBuf::from("~")));
