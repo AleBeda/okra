@@ -25,6 +25,9 @@ okra reads their text directly and writes X.txt and X.md; the file stays as it
 is. Struck and underlined text of marked-up documents, and Word's tracked
 changes, are written as ~~deleted~~ and <ins>inserted</ins> (--critic-markup,
 or K in the UI's settings: {--deleted--} and {++inserted++}).
+A Finder alias, Windows shortcut or link to another folder inside a watched
+folder has that folder watched too (--no-follow-links, or L in the UI's
+settings, turns this off).
 Chemical structures drawn on scanned patent pages are marked [[chemical structure]];
 with --smiles (S in the UI's settings) they are also read as SMILES. That needs
 the chemistry model add-on, okra-chem-models-@VERSION@.zip from the releases

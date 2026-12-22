@@ -4,6 +4,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 ### Added
+- Folders reached through a Finder alias, a Windows shortcut, a symbolic link or a junction in a watched folder are watched too, as entries of their own shown below the watched folders (the folders reached this way are not saved): a related case kept in another, linked folder is converted where it is, without copying its files. On by default; `L` in the settings (Advanced), `follow_links`, `--no-follow-links`.
 - In the Queue pane, the selected file can be held (`h`, also across restarts; `h` again releases it), moved behind the other files of its folder (`l`) or removed (`x`), so a long file no longer holds up the others.
 - A green `▶` marks the folders whose files are in work.
 - Struck and underlined words in office and party documents (an examiner's struck features and quoted passages, a reply's headings) are kept, as `~~struck~~` and `<u>underlined</u>`; before, only amended claims and descriptions were read this way.

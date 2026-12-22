@@ -109,7 +109,7 @@ Moving a folder up or down (`K`, `J`) re-ranks its queued files at once.
 | Text outputs | txt (`t`), md (`m`), md name (`n`), charts (`c`) |
 | Per-file log | log (`g`): off, summary, detail |
 | Where the files go | PDF (`P`), originals (`O`), txt (`T`), md (`M`), logs (`G`) |
-| Advanced (rarely needed) | smiles (`S`), figure charts (`f`), critic markup (`K`) |
+| Advanced (rarely needed) | smiles (`S`), figure charts (`f`), critic markup (`K`), follow links (`L`) |
 
 The main screen keeps only actions (adding folders, pausing, clearing, quitting), so a stray key never changes a setting.
 
@@ -147,6 +147,8 @@ A directory entry can be a pattern, to watch many folders at once:
 | `~/Patents/**/` | the same, and `~/Patents` itself |
 
 The pane shows how many folders an entry stands for (`→ 14 dirs`). New folders that match are picked up within 30 seconds. A trailing `/` matters only after `**`; for a plain folder, `foo` and `foo/` are the same. On Windows, `\` works as well as `/`. A relative entry (`.`, `Inbox`, `../Patents`) is made absolute from the folder okra was started in, and shown so. On the command line, quote patterns so the shell leaves them alone: `okra watch "~/Patents/**"`.
+
+**Folders reached through links.** A watched folder may hold a Finder alias, a Windows shortcut, a symbolic link or a junction to another folder: a related case kept in a sibling folder, say, so its files are not copied. okra watches that folder too, as an entry of its own shown below yours in the Directories pane (`+ ~/Patents/EP87654321/**/  ← EP12345678/parent case`): with its subfolders when the link was found through a `**` pattern, alone otherwise, with the priority of the entry where the link was found. These entries are not saved: delete the link and the entry goes within 30 seconds. A folder already watched is not added again, so links that lead back do no harm. An alias to a disk that is not connected is skipped (okra mounts nothing and asks nothing); links to single files are ignored. To turn this off: `L` in the settings (Advanced), `follow_links = false` in the settings file, or `--no-follow-links`.
 
 ## Text outputs (.txt and .md)
 
@@ -245,6 +247,7 @@ The options match the UI's settings, for that run only (the settings file keeps 
 | `--npl-figure-charts` | with `--mermaid`, charts also in literature figures that are pictures |
 | `--critic-markup` | struck and inserted text as `{--…--}` and `{++…++}` |
 | `--smiles` | chemical structures also as SMILES; needs the chemistry model add-on |
+| `--no-follow-links` | folders reached through aliases, shortcuts and links not watched |
 | `--log summary\|detail` | per-file log |
 | `--pdf-dir`, `--originals-dir`, `--txt-dir`, `--md-dir`, `--log-dir DIR` | where the files go |
 | `--dir DIR` (UI only, repeatable) | watched folders for this session |
@@ -350,6 +353,7 @@ For advanced use. Every entry is also in the settings screen (`s`) or on the com
 | `turn_sheets` | `false` | landscape drawing sheets of born-digital PDFs turned upright | `u`, `--turn-sheets` |
 | `npl_figure_charts` | `false` | with `mermaid`, figures that are pictures in born-digital literature read by OCR to find charts (slow) | `f`, `--npl-figure-charts` |
 | `critic_markup` | `false` | struck and inserted text of marked-up documents as CriticMarkup (`{--…--}`, `{++…++}`) instead of `~~…~~` and `<ins>…</ins>` | `K`, `--critic-markup` |
+| `follow_links` | `true` | folders that aliases, shortcuts and links in a watched folder lead to are watched too (not saved as entries) | `L`, `--no-follow-links` |
 | `smiles` | `false` | chemical structures on scanned pages of patents also read as SMILES, after their marker; needs the chemistry model add-on in `models/molscribe/` | `S`, `--smiles` |
 | `log` | `"off"` | per-file log: `off`, `summary`, `detail` | `g`, `--log` |
 | `pdf_dir`, `orig_dir`, `txt_dir`, `md_dir`, `log_dir` | `""`, `"ORIGINALS"`, `""`, `""`, `"LOGS"` | where the files go; `""` = next to `X.pdf`, a relative folder is relative to it | `P` `O` `T` `M` `G`, `--pdf-dir` … |
