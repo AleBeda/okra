@@ -189,6 +189,34 @@ On scanned pages of patents, okra marks each chemical structure where it is draw
 
 In three US chemistry patents, all 70 structures okra read as SMILES are the molecules drawn, checked against the structure files the USPTO publishes with each grant (and against the drawing where those files are wrong).
 
+## Sequence listings
+
+A sequence listing's page is marked `[[sequence listing]]` … `[[end sequence listing]]` and written a row a line, as printed: nucleotides in groups, codons over the amino acids they code for, position numbers. On a scan each printed row is read again in its own alphabet: nucleotides in `ACGTN`, amino acids in the letters of their three-letter codes, numbers in digits. A code OCR still misreads is set to the one code it is nearest to, or to the translation of the codon above it; the numbers under the amino acids run in fives and are set right from each other.
+
+![EP 0 777 732 B1, page 69: a DNA sequence with its coding sequence, codons in capitals over the amino acids Met Cys Trp …, numbers 1 to 60 under them, row positions 56 to 248 at the right](showcase/ep0777732-p69-sequence.png)
+
+*EP 0 777 732 B1, page 69 of the PDF (scanned; top). Before okra 0.19 its columns were read one by one: `TGC TGG 5 Cys Trp`, `TAT GTT Tyr Val`, `TCG GTA Ser Val S0`.*
+
+````markdown
+`[[page 69]]` `[[sequence listing]]`
+```
+GGATCCCTGC TCCAGCAGCT GCAAGGTGCA AGAAGAAGAA GATCCCAGGG AGGAAA 56
+ATG TGC TGG AGA CCC CTG TGT CGG TTC CTG TGG CTT TGG TCC TAT CTG 104
+Met Cys Trp Arg Pro Leu Cys Arg Phe Leu Trp Leu Trp Ser Tyr Leu
+1 5 10 15
+TCT TAT GTT CAA GCA GTG CCT ATC CAG AAA GTC CAG GAT GAC ACC AAA 152
+Ser Tyr Val Gln Ala Val Pro Ile Gln Lys Val Gln Asp Asp Thr Lys
+20 25 30
+ACC CTC ATC AAG ACC ATT GTC ACC AGG ATC AAT GAC ATT TCA CAC ACG 200
+Thr Leu Ile Lys Thr Ile Val Thr Arg Ile Asn Asp Ile Ser His Thr
+35 40 45
+CAG TCG GTA TCC GCC AAG CAG AGG GTC ACT GGC TTG GAC TTC ATT CCT 248
+Gln Ser Val Ser Ala Lys Gln Arg Val Thr Gly Leu Asp Phe Ile Pro
+50 55 60
+…
+```
+````
+
 ## Tables
 
 Tables come out as tables: a pipe table, or an HTML table where a heading spans columns, between `[[table]]` and `[[end table]]`. A table continued on the next page is one table. Superscripts and subscripts are written on the line (`2-2` for 2⁻², `q1` for q₁).

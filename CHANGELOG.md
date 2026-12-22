@@ -6,6 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 ### Added
 - In the Queue pane, the selected file can be held (`h`, also across restarts; `h` again releases it), moved behind the other files of its folder (`l`) or removed (`x`), so a long file no longer holds up the others.
 - A green `▶` marks the folders whose files are in work.
+- Pages of a sequence listing (WIPO ST.25) are marked `[[sequence listing]]` … `[[end sequence listing]]` and written a row a line as printed; on scans each row is read again in its own alphabet (nucleotides, amino-acid codes, position numbers), so the sequences come out nearly letter for letter.
 
 ### Changed
 - Scanned Japanese and traditional Chinese are read 2.5–4 times faster, as accurately (a lighter recogniser): a 184-page Japanese scan takes about a quarter of the time.
@@ -15,6 +16,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - Quitting (`q`, now also `Ctrl+C`) is immediate; before, okra went on until every page in work was done, minutes for a long Asian scan on a slower PC. A quit no longer counts as a failed attempt for the files in work.
 - A queued file that is deleted or moved away leaves the queue.
 - The terminal UI stays responsive while every core works.
+- A list of reference signs set in two columns (numerals and terms, as in Taiwanese publications) is kept as text instead of being taken for a drawing sheet.
+- Page headers that OCR reads with different spacing from page to page (an amendment date, a publication number) are removed like the others.
 - Taiwanese publications whose file names put the office's letter before the number (`TWI938972B`, `TWM670463U`) are read as traditional Chinese; one was read as Japanese.
 - Claims of older Taiwanese publications, numbered `【第1項】`, are found, with their claim tree.
 
