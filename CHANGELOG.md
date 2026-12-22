@@ -6,7 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 ### Added
 - In the Queue pane, the selected file can be held (`h`, also across restarts; `h` again releases it), moved behind the other files of its folder (`l`) or removed (`x`), so a long file no longer holds up the others.
 - A green `▶` marks the folders whose files are in work.
-- Pages of a sequence listing (WIPO ST.25 and ST.26, and the older form with `INFORMATION FOR SEQ ID NO`, in English, German or French) are marked `[[sequence listing]]` … `[[end sequence listing]]` and written a row a line as printed; on scans each row is read again in its own alphabet (nucleotides, amino-acid codes, one-letter protein codes, position numbers), so the sequences come out nearly letter for letter. A page where the claims begin is read as text, so the claims keep their numbers.
+- Pages of a sequence listing (WIPO ST.25 and ST.26, and the older form with `INFORMATION FOR SEQ ID NO`, in English, German or French) are marked `[[sequence listing]]` … `[[end sequence listing]]` and written a row a line as printed; on scans each row is read again in its own alphabet (nucleotides, amino-acid codes, one-letter protein codes, position numbers), so the sequences come out nearly letter for letter. Where the claims begin on a listing's last page, with or without a heading, the listing ends there and the claims are read as text, so they keep their numbers.
 
 ### Changed
 - Scanned Japanese and traditional Chinese are read 2.5–4 times faster, as accurately (a lighter recogniser): a 184-page Japanese scan takes about a quarter of the time.

@@ -118,8 +118,9 @@ The first line of every text file repeats, briefly, the meaning of the markers i
     (`<212> DNA`, `RNA`, `PRT`) or a header tag (`<160>`, `<170>`); three headings of an older
     listing (`(2) INFORMATION FOR SEQ ID NO: 1:`, `(A) LENGTH:`, also in German and French) or
     of a printed ST.26 one (`3-1-1 Sequence Number [ID]`) with a row of residues; or five rows of
-    nucleotides, amino-acid codes or one-letter protein codes. A page where the claims begin is
-    not: its listing's end is written with the claims, as text. On scanned pages each printed
+    nucleotides, amino-acid codes or one-letter protein codes. Where the claims begin on a
+    listing's last page (at their heading, or at claim 1 right after the rows), the listing
+    ends and the claims follow as text. On scanned pages each printed
     row is read again as one line: the nucleotides in their alphabet left of the row's position
     number, a group of the wrong length once more alone; three-letter codes in the letters of the codes, a misread letter corrected
     only where one code is nearest (`GIn` → `Gln`), or from the codon printed above it; one-letter

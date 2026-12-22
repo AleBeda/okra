@@ -3,7 +3,7 @@
 A record of every heuristic tried for reading the pages of a sequence listing (nucleotide and
 amino-acid sequences printed at the end of biotech publications), in the order tried, with its
 measured effect and whether it was kept (owner, 2026-12-22). Compiled from the decision record
-(ADR-0185, ADR-0186) and PROGRESS. Keep it up to date: add a row for every heuristic tried, kept or not,
+(ADR-0185 to ADR-0187) and PROGRESS. Keep it up to date: add a row for every heuristic tried, kept or not,
 and refresh the figures with each minor release.
 
 ## Scope and how effects were measured
@@ -76,8 +76,9 @@ and refresh the figures with each minor release.
 | 33 | **#32 for item numbers only** (`3-1-5`, and `Residues`); a row without a label read from the page's edge | Copy a back to 638 / 638 | Kept |
 | 34 | **Nucleotides in capitals only beside a heading or a tag**, read with the ambiguity codes the row was printed with (`CAYACYAARG`) | EP 10075154 B1 p. 20, a list of primers in the description, marked with #26–#33 and its ambiguity codes lost (`CAYACYAARG` → `CAACTAAG`): no longer marked, read as before | Kept |
 | 35 | **The sequence's length from its heading** (`LENGTH:`, `LÄNGE:`, `<211>`) completes a last row without a position number | EP 0 726 274 B1: 31 of 33 sequences as long as their heading says | Kept |
-| 36 | **A page where the claims begin is no listing page**: a claims heading alone, before a colon (`I claim:` read `1 claim: ing a CDRL1 …`), or glued to claim 1 (`Patentansprüche 1. …`); the listing's end is read as text with the claims | EP 95929591 B1 p. 119 keeps claims 1–7 (lost when marked); claim markers back in US 11753450 B2 (0 → 21), US 10392616 B2 (0 → 32), EP 3543697 B1 (11 → 16) | Kept |
+| 36 | **A page where the claims begin is no listing page**: a claims heading alone, before a colon (`I claim:` read `1 claim: ing a CDRL1 …`), or glued to claim 1 (`Patentansprüche 1. …`); the listing's end is read as text with the claims | EP 95929591 B1 p. 119 keeps claims 1–7 (lost when marked); claim markers back in US 11753450 B2 (0 → 21), US 10392616 B2 (0 → 32), EP 3543697 B1 (11 → 16) | Replaced by #38 |
 | 37 | **Listing pages give no terms to reference signs** | TW 202014437 A's sheets lose `300 ctccggctcc ggaagcggaa …`, WO 96/05309 A2's `20 gtgcagcttt aattgtgagc` | Kept |
+| 38 | **A listing's last page split where the claims begin**: the rows above written as the listing, the rest laid out as text; the claims begin at a heading (#36) or, without one, at a line `1.` and a capital right after the rows; the row blocks carry a mark, since page-level steps remove and join blocks | #36's text ran the listing's end and claim 1 into one paragraph (US 12522651 B2 p. 38); claims after the last row without a heading stayed listing rows. US 12522651 B2: 20 claims marked (none); US 2026/0335418 A1: 57 (none); EP 95929591 B1 p. 119's listing part marked, its claims kept | Kept |
 
 ## Where it stands
 
@@ -103,10 +104,8 @@ and refresh the figures with each minor release.
   - TW 202014437 A's listing, its letters set wide: 44 of 72 rows fit; letters are lost inside
     the groups.
   - A row lost whole (copy b) is not noticed: the position numbers would show it.
-  - Claims that follow a listing's last row without a heading (`… 192` then `1. An
-    artificial nucleic acid`, US 2026/0335418 A1) are written as listing rows.
-  - The claims module doesn't take `1 claim:` (`I claim:` misread) for a claims heading: US
-    12522651 B2 has no claim markers.
+  - OCR may read a claims heading and the next column's words as one line (`1 claim: ing a
+    CDRL1 …`, US 12522651 B2): those words stay on the heading's line.
   - The listing's checks (rows, codons, translation) are not reported in the run log.
 
 ## Lessons
@@ -155,3 +154,4 @@ later changes move them).
 | 35 | 7fa1700 | `src/pipeline/content/sequences.rs:73` (`heading_length`), `src/pipeline/mod.rs:1697` |
 | 36 | 7fa1700 | `src/pipeline/patent/claims.rs:480` (`opens_claims`), `src/pipeline/content/sequences.rs:480` (`listing_page`) |
 | 37 | 7fa1700 | `src/pipeline/layout/mod.rs:347` (`describe_drawings`) |
+| 38 | 2a65edb | `src/pipeline/content/sequences.rs:484` (`claims_cut`), `src/pipeline/layout/mod.rs:1411` (`analyze`), `src/pipeline/txt.rs:55` (`listing_paragraph`), `src/pipeline/mod.rs:1426` (`sequence_page`) |
