@@ -40,7 +40,7 @@ The first line of every text file repeats, briefly, the meaning of the markers i
 | `[[chemical structure (I)]]` | A chemical structure drawn here, in place of what OCR makes of its bonds and atom labels; with its label, `(I)`, if one is printed beside it or the sentence before names it (`… of formula (Ia):`), else `[[chemical structure]]`; with `--smiles`, followed by the structure as SMILES (`[[chemical structure (I)]] CC(=O)Oc1ccccc1C(=O)O`) | Scanned text pages of patents ¹² | Found by its rings; the SMILES a model's reading ¹² | `<chemistry>` |
 | `[[table]]` … `[[end table]]` | A table, as a pipe table, or an HTML table where cells span columns (first row: the header) | Ruled tables ⁵ | Cells exact ⁶ | `<tables>` |
 | `[[code]]` … `[[end code]]` | Program code, line breaks and indentation as printed | Monospace lines in born-digital PDFs; JSON and XML listings in any PDF ⁷ | As extracted | — |
-| `[[sequence listing]]` … `[[end sequence listing]]` | A page of a sequence listing, a row a line as printed: tags (`<210>`), nucleotides in groups of ten, amino-acid codes (`Met Ala`), position numbers | Pages of a WIPO ST.25 listing ¹³ | Nucleotides read again in `acgtun`, codes corrected to the nearest of the 25 | — (a separate file) |
+| `[[sequence listing]]` … `[[end sequence listing]]` | A page of a sequence listing, a row a line as printed: tags (`<210>`), nucleotides in groups of ten, amino-acid codes (`Met Ala`), position numbers | Pages of a WIPO ST.25 or ST.26 listing, or of an older one ¹³ | Nucleotides read again in `acgtun`, codes corrected to the nearest of the 25 | — (a separate file) |
 | `[[footnote]]` | A footnote, moved after the paragraph it interrupted | Born-digital PDFs | As extracted | — |
 | **▸ DRAWINGS** | | | | |
 | `[[drawing sheet N/M]]` | Sheet N of M; then its figures, its reference signs with their terms (`Reference signs: 130 code data; …`), other numerals and words | Pages read as drawing sheets ⁸ | Terms from the description ⁹ | `<figure>` |
@@ -115,15 +115,18 @@ The first line of every text file repeats, briefly, the meaning of the markers i
     that is no well-formed SMILES is left out. Check
     important structures against the PDF.
 13. A page is a listing's when it has three tag lines (`<210>` …) with a sequence type
-    (`<212> DNA`, `RNA`, `PRT`) or a header tag (`<160>`, `<170>`), or five rows of nucleotides
-    or amino-acid codes. On scanned pages each printed row is read again as one line: the
-    nucleotides in their alphabet left of the row's position number, a group of the wrong length
-    once more alone; three-letter codes in the letters of the codes, a misread letter corrected
-    only where one code is nearest (`GIn` → `Gln`), or from the codon printed above it; the
-    numbers under amino acids, which run in fives, from each other. Nucleotides in capitals are
-    read the same way and written as printed. Older listings (`(2) INFORMATION FOR SEQ ID NO:
-    1:`) are marked when their residue rows are found. Printed ST.26 listings are not recognised. The listing filed as XML or text
-    alongside the PDF is the exact one.
+    (`<212> DNA`, `RNA`, `PRT`) or a header tag (`<160>`, `<170>`); three headings of an older
+    listing (`(2) INFORMATION FOR SEQ ID NO: 1:`, `(A) LENGTH:`, also in German and French) or
+    of a printed ST.26 one (`3-1-1 Sequence Number [ID]`) with a row of residues; or five rows of
+    nucleotides, amino-acid codes or one-letter protein codes. A page where the claims begin is
+    not: its listing's end is written with the claims, as text. On scanned pages each printed
+    row is read again as one line: the nucleotides in their alphabet left of the row's position
+    number, a group of the wrong length once more alone; three-letter codes in the letters of the codes, a misread letter corrected
+    only where one code is nearest (`GIn` → `Gln`), or from the codon printed above it; one-letter
+    protein codes in their letters, checked against the position numbers; the numbers under
+    amino acids, which run in fives, from each other. Nucleotides in capitals are read the same
+    way and written as printed. The listing filed as XML or text alongside the PDF is the exact
+    one.
 
 ## Documents without the patent markers
 

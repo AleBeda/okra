@@ -3,7 +3,7 @@
 A record of every heuristic tried for reading the pages of a sequence listing (nucleotide and
 amino-acid sequences printed at the end of biotech publications), in the order tried, with its
 measured effect and whether it was kept (owner, 2026-12-22). Compiled from the decision record
-(ADR-0185) and PROGRESS. Keep it up to date: add a row for every heuristic tried, kept or not,
+(ADR-0185, ADR-0186) and PROGRESS. Keep it up to date: add a row for every heuristic tried, kept or not,
 and refresh the figures with each minor release.
 
 ## Scope and how effects were measured
@@ -13,11 +13,14 @@ and refresh the figures with each minor release.
   position at the right; a coding sequence (CDS) as codons over the amino acids they code for,
   numbered in fives under them; proteins as three-letter codes (`Met Ala`), sixteen to a row.
   Older listings (`(2) INFORMATION FOR SEQ ID NO: 1:`) have the same rows, often in capitals.
+- **Listings in WIPO ST.26 form, printed:** numbered items (`3-1-1 Sequence Number [ID] 1`,
+  `3-1-5 Residues`) in a ruled table, nucleotides or one-letter protein codes in groups of ten,
+  the row's last position at the right; or as `SEQ ID NO: 1 moltype = AA length = 11` with the
+  same rows.
   okra marks a listing's pages `[[sequence listing]]` … `[[end sequence listing]]` and writes
   them a row a line, as printed.
-- **Not covered yet:** printed ST.26 listings (none in the corpus), born-digital listings (their
-  text is exact already; their rows are written the same way), and the check of a decoded
-  listing in okra's run log.
+- **Not covered yet:** the check of a decoded listing in okra's run log. Born-digital listings
+  are only marked (their text is exact already; their rows are written the same way).
 - **Measured with:**
   - **The listing's own checks**, which need no reference text: each nucleotide row's letters
     against the difference of its position numbers; each codon against the amino acid printed
@@ -28,6 +31,11 @@ and refresh the figures with each minor release.
     638-residue protein. Copies b and c are poorer scans than a.
   - **The corpus regression** (`scripts/regress.sh`, 424 files): which pages are marked, and
     that no page outside a listing changes.
+  - **A batch of 21 publications with listings** (AU, CN, DE, EP, FR, US, WO; 1994–2026),
+    outside the regression: pages marked, rows fitting their position numbers, older
+    sequences against the length their heading gives, claim markers kept.
+  - **An image-only copy of a born-digital ST.26 listing** (AU 2025 241 694 A1, 16 pages at
+    300 dpi): its residue groups against the born-digital text, in order.
 
 ## The heuristics, in order
 
@@ -58,6 +66,18 @@ and refresh the figures with each minor release.
 | 23 | **DNA read without `u`** unless a `<212> RNA` is on the page (a `gg` set wide reads as `gu`) | TW 202014437 A: rows fitting their numbers 44 → 40 of 72 | Dropped |
 | 24 | **Nucleotides in capitals read again too** (`ATG TGC`, older listings): in `ACGTUN`, checked as lower case, written as printed | EP 0 777 732 B1 p. 69: `CTIT` → `CTT`, `C1G` → `CTG`; the codons now also fill the codes under them (#16) | Kept |
 | 25 | **Numbers under amino acids run in fives**: right after a row of amino acids, the numbers evenly spaced (none lost), a row that doesn't run in fives set from the numbers that agree most (a tie to the later one) | EP 0 777 732 B1 p. 69: `0 58 60` → `50 55 60` | Kept |
+| 26 | **Headings of older listings mark a page**: three of `INFORMATION FOR SEQ ID`, `SEQUENCE DESCRIPTION`, `LENGTH:`, `TOPOLOGY:` … (and German, French: `ANGABEN ZU SEQ ID`, `SEQUENZBESCHREIBUNG`, `LÄNGE:`) with a residue row, or six of them | EP 0 726 274 B1 (German): 14 pages marked, none before; the pages of headings only marked too: EP 95929591 B1 6 → 50 pages, WO 96/05309 A2 14 → 52 | Kept |
+| 27 | **ST.26 headings mark a page**: a numbered item (`3-1-1`) followed by `Sequence`, `Molecule`, `Length`, `Features`, `Residues`; counted in rows, since OCR reads the printout's columns apart | AU 2025 241 694 A1: 16 pages marked, 4 before | Kept |
+| 28 | **One-letter protein rows**: groups of 1–10 letters of the 25 codes and a trailing position, all groups but the last of ten letters, the last agreeing with the position (`… DAEGTAVAPP PSEQ 114`), under 90 % `ACGTUN` | AU 2025 241 694 A1: no block written as code any more (19 before) | Kept |
+| 29 | **Protein rows read again** in 23 letters (not `O`, `U`), a group of the wrong length once more alone; taken when the letters add up to the difference of the row's position and the previous row's | Image-only copy of AU 2025 241 694 A1: 1,511 of 1,602 groups identical, in order, to the born-digital text | Kept |
+| 30 | **An ST.26 printout's rules whitened** before the ink profile: columns dark over a third of the height, rows dark over four fifths of the width | The copy's pages had made one band (the vertical rules), then rows read with `\|` no longer ended in their position; with the rules whitened 1,554 of 1,602 groups identical | Kept |
+| 31 | **A listing's own lines kept**: tags, older and ST.26 headings, ST.26 feature words (`NonEnglishQualifier Value`) and residue rows never removed as running headers or footers; a listing page's rules take no part in rule margins | ST.26 headings recur at page tops (`3-38 Sequences`, `3-44-5 Residues PGYYALYFDY 10`) and were removed, in the born-digital text too: the copy 1,556 of 1,602; EP 95929591 B1 p. 86 keeps `(ii) MOLECULE TYPE` | Kept |
+| 32 | **A row's label left out of its residues**: the leading words that are not all letters (`3-1-5 Residues`) | A misread first group (`€gc`) taken for a label: copy a's codons 638 → 622 | Replaced by #33 |
+| 33 | **#32 for item numbers only** (`3-1-5`, and `Residues`); a row without a label read from the page's edge | Copy a back to 638 / 638 | Kept |
+| 34 | **Nucleotides in capitals only beside a heading or a tag**, read with the ambiguity codes the row was printed with (`CAYACYAARG`) | EP 10075154 B1 p. 20, a list of primers in the description, marked with #26–#33 and its ambiguity codes lost (`CAYACYAARG` → `CAACTAAG`): no longer marked, read as before | Kept |
+| 35 | **The sequence's length from its heading** (`LENGTH:`, `LÄNGE:`, `<211>`) completes a last row without a position number | EP 0 726 274 B1: 31 of 33 sequences as long as their heading says | Kept |
+| 36 | **A page where the claims begin is no listing page**: a claims heading alone, before a colon (`I claim:` read `1 claim: ing a CDRL1 …`), or glued to claim 1 (`Patentansprüche 1. …`); the listing's end is read as text with the claims | EP 95929591 B1 p. 119 keeps claims 1–7 (lost when marked); claim markers back in US 11753450 B2 (0 → 21), US 10392616 B2 (0 → 32), EP 3543697 B1 (11 → 16) | Kept |
+| 37 | **Listing pages give no terms to reference signs** | TW 202014437 A's sheets lose `300 ctccggctcc ggaagcggaa …`, WO 96/05309 A2's `20 gtgcagcttt aattgtgagc` | Kept |
 
 ## Where it stands
 
@@ -72,14 +92,21 @@ and refresh the figures with each minor release.
   Across the copies, the 16,000-nucleotide sequence differs in 2 letters between a and c; b
   has two `a`/`g` substitutions and lost one group of ten `c`.
 - **Regression:** EP 10075154 B1, 72 of 74 rows fit their numbers; EP 0 777 732 B1 p. 69 (the
-  SHOWCASE example) as printed.
+  SHOWCASE example) as printed. Five documents have listing pages; no other page is marked.
+- **The batch of 21 (2026-12-22):** the 16 that print a listing all have it marked (5 print
+  none); 2,877 of 3,314 nucleotide rows fit their position numbers (born-digital AU 2019 202 199
+  B2 365 / 374, scanned EP 3 858 999 A1 717 / 850); EP 0 726 274 B1's older sequences 31 of 33 as
+  long as their headings say.
+- **AU 2025 241 694 A1, image-only:** 1,556 of 1,602 residue groups identical, in order; one
+  group misread (`IIL` → `ITL`), one row of four groups lost.
 - **Open:**
   - TW 202014437 A's listing, its letters set wide: 44 of 72 rows fit; letters are lost inside
     the groups.
   - A row lost whole (copy b) is not noticed: the position numbers would show it.
-  - Older listings are marked only where their residue rows are found; their tag pages
-    (`(A) LENGTH: 23 base pairs`) are not.
-  - Printed ST.26 listings, born-digital listings: untested.
+  - Claims that follow a listing's last row without a heading (`… 192` then `1. An
+    artificial nucleic acid`, US 2026/0335418 A1) are written as listing rows.
+  - The claims module doesn't take `1 claim:` (`I claim:` misread) for a claims heading: US
+    12522651 B2 has no claim markers.
   - The listing's checks (rows, codons, translation) are not reported in the run log.
 
 ## Lessons
@@ -117,3 +144,14 @@ later changes move them).
 | 22 | f7ad6e6 | `src/pipeline/mod.rs:1427` |
 | 24 | 2a42ba1 | `src/pipeline/mod.rs:1476` (`capitals`), `src/pipeline/content/sequences.rs:77` (`capitals`) |
 | 25 | 2a42ba1 | `src/pipeline/mod.rs:1570`, `src/pipeline/content/sequences.rs:147` (`protein_numbers`) |
+| 26 | 7fa1700 | `src/pipeline/content/sequences.rs:44` (`old_heading`), `src/pipeline/content/sequences.rs:480` (`listing_page`) |
+| 27 | 7fa1700 | `src/pipeline/content/sequences.rs:83` (`st26_heading`) |
+| 28 | 7fa1700 | `src/pipeline/content/sequences.rs:112` (`protein_row`) |
+| 29 | 7fa1700 | `src/pipeline/mod.rs:1577` (`sequence_page`) |
+| 30 | 7fa1700 | `src/pipeline/mod.rs:1430` (`sequence_page`) |
+| 31 | 7fa1700 | `src/pipeline/content/sequences.rs:139` (`listing_line`), `src/pipeline/layout/mod.rs:1033` (`running_lines`), `src/pipeline/layout/mod.rs:698` (`rule_margins`) |
+| 33 | 7fa1700 | `src/pipeline/content/sequences.rs:160` (`label_words`), `src/pipeline/mod.rs:1520` |
+| 34 | 7fa1700 | `src/pipeline/content/sequences.rs:503` (`listing_page`), `src/pipeline/mod.rs:1499` |
+| 35 | 7fa1700 | `src/pipeline/content/sequences.rs:73` (`heading_length`), `src/pipeline/mod.rs:1697` |
+| 36 | 7fa1700 | `src/pipeline/patent/claims.rs:480` (`opens_claims`), `src/pipeline/content/sequences.rs:480` (`listing_page`) |
+| 37 | 7fa1700 | `src/pipeline/layout/mod.rs:347` (`describe_drawings`) |
