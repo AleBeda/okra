@@ -1254,3 +1254,21 @@ Supersedes in part ADR-0147's rule for rare options (a flag and a settings entry
 - **Not taken:** PP-OCRv5 mobile (17 MB, about as fast). It is a little weaker on traditional Chinese (TW I938972 B 0.9649, TW 202014437 A 0.9933) and reads the long-vowel mark `ー` as `一`.
 - **Licence:** Apache 2.0, like the other PaddleOCR models. It is bundled (`scripts/bundle.sh`, checksum in `packaging/runtime.sha256`).
 
+
+## ADR-0184 — Traditional Chinese measured against TIPO's XML; reference-sign lists and headers OCR spaces differently (PLAN 36) · Accepted · 2026-12-22
+- **Measure** (`scripts/tw_accuracy.sh`, `scripts/tw_score.py`; a step of `scripts/release_data.sh`, `tw_accuracy.tsv`): each TW scan in the corpus with TIPO's specification XML of the same publication beside it (`tw/<NAME>/<NAME>.pdf` and `<NAME>-grant.xml` or `-publication.xml`). CJK characters only (Latin, digits and punctuation left out: the XML and the print set them differently), the XML's English abstract and title left out, okra's mermaid blocks, drawing-sheet lines and claim labels left out. Character F1 and 4-gram F1 (order), the whole text and the claims (from `[[claim 1]]`), and the claims found.
+- **Found and fixed on TW I938972 B:**
+  - Its list of reference signs (`【符號說明】`, pp. 30–32: numerals in one column, terms in the other, read as separate lines) was taken for drawing sheets and its text lost. `drawings::sign_list`: a page that is no text page, with at least 8 numeral lines (a digit first, at most 6 characters, a colon allowed), 70 % of them with a CJK line to their right on the same row, is put back together row by row and kept as text.
+  - The amendment header `115年07月02日 所提修正` stayed in the text on some pages: OCR spaced it differently from page to page, so its word sets didn't match. `margins::repeated`: two lines with the same characters, however spaced (sorted and joined), are the same line.
+- **Result** (claims all found, 64 of 64):
+
+  | Scan | All, char / 4-gram F1 | Claims, char / 4-gram F1 |
+  |---|---|---|
+  | TW I938972 B | 0.9719 / 0.9593 | 1.0000 / 1.0000 |
+  | TW 202014437 A | 0.9969 / 0.9936 | 1.0000 / 1.0000 |
+  | TW I943514 B | 0.9748 / 0.9711 | 1.0000 / 1.0000 |
+  | TW I946097 B | 0.9791 / 0.9755 | 1.0000 / 1.0000 |
+
+  What the whole text loses is mostly the front page's bibliographic lines and headings, which the XML doesn't have.
+- **Regression** (424 files, against the last commit's binary on the files that changed): 11 change. Running headers OCR spaced differently are now removed in DE, JP, KR, US and TW documents (`EP 13 817 261.4`, `第53 頁(發明說明書)`, `Jun. 30, 2016`); TW I938972 B's list is text. TW M671748 U p. 2, the representative drawing beside its sign list, is now text: the terms kept, the drawing's numerals among them, no `[[FIG. 11]]`. The quick check and the public test are unchanged.
+- **Open:** a few simplified glyphs on traditional pages (about 40 in 60 000 characters: `鳍`, `参`, `内`, `区`); a simplified-to-traditional table for `chi_tra` (OpenCC's, Apache 2.0) would set them right. French: the four EP with their XML are in the corpus, not measured yet.

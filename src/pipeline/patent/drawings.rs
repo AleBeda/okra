@@ -919,6 +919,91 @@ pub fn short_lines(lines: &[Line]) -> bool {
         .is_some_and(|&m| m <= LABEL_WORDS)
 }
 
+/// A list of reference signs (TW `【符號說明】`: `20 ： 基板` a row) that OCR read as two
+/// columns, numerals in one and terms in the other (owner's TW I938972 B, pp. 30–32: taken
+/// for drawing sheets, its 300 characters lost): the rows put back together, top to bottom,
+/// the other lines (a header, the page number) in their places. `None` for any other page.
+pub fn sign_list(lines: &[Line]) -> Option<Vec<Line>> {
+    let colon = |t: &str| !t.is_empty() && t.chars().all(|c| c == ':' || c == '：');
+    // A reference numeral (`20`, `21N`, `24'P`, OCR splitting it: `2 2 T`), maybe a colon.
+    let numeral = |l: &Line| {
+        let t: String = l
+            .words
+            .iter()
+            .map(|w| w.text.as_str())
+            .filter(|t| !colon(t))
+            .collect();
+        let t = t.trim_end_matches([':', '：']);
+        t.starts_with(|c: char| c.is_ascii_digit())
+            && t.chars().count() <= 6
+            && t.chars()
+                .all(|c| c.is_ascii_alphanumeric() || "'’".contains(c))
+    };
+    let cjk = |l: &Line| {
+        l.words
+            .iter()
+            .flat_map(|w| w.text.chars())
+            .any(crate::pipeline::layout::digital::cjk)
+    };
+    let span = |l: &Line| {
+        let y0 = l.words.iter().map(|w| w.y0).fold(f32::MAX, f32::min);
+        let y1 = l.words.iter().map(|w| w.y1).fold(f32::MIN, f32::max);
+        let x0 = l.words.iter().map(|w| w.x0).fold(f32::MAX, f32::min);
+        let x1 = l.words.iter().map(|w| w.x1).fold(f32::MIN, f32::max);
+        (y0, y1, x0, x1)
+    };
+    let lines: Vec<&Line> = lines.iter().filter(|l| !l.words.is_empty()).collect();
+    let nums: Vec<usize> = (0..lines.len()).filter(|&i| numeral(lines[i])).collect();
+    if nums.len() < SIGN_ROWS {
+        return None;
+    }
+    // Each numeral with the CJK line to its right on the same row.
+    let mut partner: Vec<Option<usize>> = vec![None; lines.len()];
+    let mut taken = vec![false; lines.len()];
+    for &n in &nums {
+        let (y0, y1, _, x1) = span(lines[n]);
+        let best = (0..lines.len())
+            .filter(|&t| !taken[t] && !numeral(lines[t]) && cjk(lines[t]))
+            .filter_map(|t| {
+                let (ty0, ty1, tx0, _) = span(lines[t]);
+                let overlap = y1.min(ty1) - y0.max(ty0);
+                (tx0 > x1 && overlap > 0.5 * (y1 - y0).min(ty1 - ty0)).then_some((t, tx0 - x1))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1));
+        if let Some((t, _)) = best {
+            partner[n] = Some(t);
+            taken[t] = true;
+        }
+    }
+    let paired = nums.iter().filter(|&&n| partner[n].is_some()).count();
+    if paired * 10 < nums.len() * 7 {
+        return None;
+    }
+    let mut rows: Vec<Line> = (0..lines.len())
+        .filter(|&i| !taken[i])
+        .map(|i| {
+            let mut words = lines[i].words.clone();
+            if let Some(t) = partner[i] {
+                if !words.iter().any(|w| colon(&w.text)) {
+                    // The colon OCR put with the term (`：基板`) stays there.
+                    words.extend(lines[t].words.iter().cloned());
+                } else {
+                    words.extend(lines[t].words.iter().cloned().map(|mut w| {
+                        w.text = w.text.trim_start_matches([':', '：']).to_string();
+                        w
+                    }));
+                }
+            }
+            Line { words }
+        })
+        .collect();
+    rows.sort_by(|a, b| span(a).0.total_cmp(&span(b).0));
+    Some(rows)
+}
+
+/// How many reference numerals in a column make a list of reference signs.
+const SIGN_ROWS: usize = 8;
+
 /// Whether a line starts a figure caption as papers print them (`Figure 3:`, `Fig. 2.`,
 /// `FIGURE 1.`, `Fig.4`): where a flowchart may be in non-patent literature.
 pub fn has_caption(lines: &[Line]) -> bool {
@@ -1255,5 +1340,52 @@ mod tests {
         let mut l = vec![None, None];
         fill_labels(&mut l);
         assert_eq!(l, [None, None]);
+    }
+
+    #[test]
+    fn a_list_of_reference_signs_in_two_columns_is_put_back_together() {
+        let at = |t: &str, x: f32, y: f32| Word {
+            text: t.into(),
+            x0: x,
+            y0: y,
+            x1: x + 40.0,
+            y1: y + 30.0,
+            style: Default::default(),
+        };
+        let terms = [
+            "基板",
+            "井區",
+            "頂表面",
+            "隔離區",
+            "突出鰭片",
+            "虛設閘極堆疊",
+            "凹部",
+            "介面層",
+            "閘極間隔物",
+        ];
+        let nums = ["20", "21N", "22T", "22", "24'N", "30", "40", "52A", "38"];
+        let mut page: Vec<Line> = vec![Line {
+            words: vec![at("114年08月28日所提修正", 600.0, 10.0)],
+        }];
+        for (k, n) in nums.iter().enumerate() {
+            let y = 100.0 + 60.0 * k as f32;
+            let mut words = vec![at(n, 100.0, y)];
+            if k % 2 == 0 {
+                words.push(at("：", 160.0, y));
+            }
+            page.push(Line { words });
+        }
+        for (k, t) in terms.iter().enumerate() {
+            page.push(Line {
+                words: vec![at(t, 500.0, 102.0 + 60.0 * k as f32)],
+            });
+        }
+        let rows: Vec<String> = sign_list(&page).unwrap().iter().map(Line::text).collect();
+        assert_eq!(rows[0], "114年08月28日所提修正");
+        assert_eq!(rows[1], "20 ： 基板");
+        assert_eq!(rows[2], "21N 井區");
+        assert_eq!(rows.len(), 10);
+        // Running text, or a drawing sheet's few numerals: no list.
+        assert!(sign_list(&page[..5]).is_none());
     }
 }

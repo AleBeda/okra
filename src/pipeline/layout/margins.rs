@@ -104,6 +104,15 @@ pub fn find(
 /// `… *AMENDED* 10→1` and `… CLAIMS (08.05.2026) 2→1/3` are one header.
 const SIMILAR: f32 = 0.5;
 
+/// A candidate's words in order of their text, joined without spaces: OCR spaces CJK
+/// headers differently from page to page (TW `115年07月02日 所提修正` and
+/// `115年07月02日所提修正`), and such lines are the same header.
+fn joined(words: &std::collections::HashSet<String>) -> String {
+    let mut chars: Vec<char> = words.iter().flat_map(|w| w.chars()).collect();
+    chars.sort_unstable();
+    chars.into_iter().collect()
+}
+
 /// For each page's header/footer candidates (texts), whether it is a running header or
 /// footer: digits only (page and column numbers), or similar (`SIMILAR`) to a candidate
 /// on at least `min(3, pages)` pages, its own included. A one-off line (the end of a
@@ -126,7 +135,7 @@ pub fn repeated(candidates: &[Vec<String>]) -> Vec<Vec<bool>> {
     let similar = |a: &std::collections::HashSet<String>, b: &std::collections::HashSet<String>| {
         let shared = a.intersection(b).count() as f32;
         let all = a.union(b).count().max(1) as f32;
-        shared / all >= SIMILAR
+        shared / all >= SIMILAR || joined(a) == joined(b)
     };
     let need = candidates.len().clamp(1, 3);
     candidates
@@ -366,6 +375,18 @@ mod tests {
         }
         lines.extend((0..40).map(|i| line(&[("body", 258.0)], 397.0 + 60.0 * i as f32)));
         assert_eq!(find(&lines, 2480.0, 3508.0, 16.0).0, vec![0]);
+    }
+
+    #[test]
+    fn cjk_headers_match_however_ocr_spaced_them() {
+        let c = |t: &str| vec![t.to_string()];
+        let r = repeated(&[
+            c("115年07月02日所提修正"),
+            c("115年07月02日 所提修正"),
+            c("115年07月02日所提修正"),
+            c("115年07月02日 所提修正"),
+        ]);
+        assert!(r.iter().all(|p| p[0]), "{r:?}");
     }
 
     #[test]

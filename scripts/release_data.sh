@@ -9,6 +9,7 @@
 #                           era (docs/TESTING.md)
 #   accuracy.tsv            word F1 of whole publications OCR'd from image-only copies
 #                           (PERFORMANCE.md, Accuracy on scans of known text)
+#   tw_accuracy.tsv         TW scans against TIPO's XML (scripts/tw_accuracy.sh)
 #   degrade/, accurate/     the artefact series, --preset fast and accurate (PERFORMANCE.md,
 #                           Robustness; charts by scripts/performance_charts.py)
 #   showcase/               okra's text of the SHOWCASE.md pages, to compare with the page
@@ -95,6 +96,10 @@ samples=$(echo "$ACCURACY" | while read -r tag spec; do
 done)
 SAMPLES=$samples ARTEFACT=clean scripts/degrade.sh | tee "$OUT/accuracy.log"
 cp "$(ls -d tests/derived/degrade/2*/ | tail -1)scores.tsv" "$OUT/accuracy.tsv"
+
+# 3b. Real Taiwanese scans against TIPO's XML of the same publications (PLAN 36).
+scripts/tw_accuracy.sh | tee "$OUT/tw_accuracy.log"
+cp "$(ls -d tests/derived/tw/2*/ | tail -1)scores.tsv" "$OUT/tw_accuracy.tsv"
 
 # 4. The artefact series, fast and accurate (the samples of scripts/degrade.sh).
 scripts/degrade.sh | tee "$OUT/degrade.log"

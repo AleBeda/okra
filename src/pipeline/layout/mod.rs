@@ -1380,6 +1380,20 @@ pub fn analyze(page: &PageText) -> PageLayout {
     let lines: Vec<Line> = all_lines().cloned().collect();
     ev.figure_line = drawings::has_figure_line(&lines);
     if !ev.text_page {
+        // A list of reference signs in two columns: text, a row a line (no drawing sheet).
+        if let Some(rows) = drawings::sign_list(&lines) {
+            return PageLayout {
+                body: rows
+                    .into_iter()
+                    .map(|l| Block {
+                        lines: vec![l],
+                        continues: false,
+                        column_label: None,
+                    })
+                    .collect(),
+                ..passthrough(ev)
+            };
+        }
         let drawing = drawings::sheet(&lines);
         let mut out = passthrough(ev);
         // A short page that is no drawing sheet (the last page of the claims, a few lines)

@@ -1,7 +1,7 @@
 # Progress
 
 **Current phase:** 9 — Hardening and non-patent literature (0.7.0 released 2026-11-30). Public since 2026-11-29 (github.com/AleBeda/okra); 0.5.0 released.
-**Next step:** (2026-12-21) 0.18.0 released (tag v0.18.0; add-on attached once the workflow's release is up). Owner reviews LANGUAGE row #20 and the CHANGELOG entry for PLAN 37. PLAN 36 on hold for more TW scans. Candidate next: spaces lost inside OCR'd Korean lines.
+**Next step:** (2026-12-22) PLAN 36 TW part done (ADR-0184); owner reviews its heuristics rows and CHANGELOG line. PLAN 38 (sequence listings) in progress. PLAN 41 parked (owner).
 
 ## Phase checklist
 The status of every PLAN item (done, partly done, open) is in the table at the top of PLAN's Phases (since 2026-12-16; it replaced the checklist kept here).
@@ -392,3 +392,6 @@ The status of every PLAN item (done, partly done, open) is in the table at the t
 - 2026-12-21 (night): **PLAN 43 done** (ADR-0183): `jpn` and `chi_tra` read with PP-OCRv6 small (same accuracy as medium on 4 JP image copies and 4 TW scans against TIPO's XML; 2.5–4× faster; the owner's page 20 30 → 8 s). New corpus pairs from the owner: `tw/TWI943514B/`, `tw/TWI946097B/` (scans + grant XML), so PLAN 36 has four TW scans with XML. The trial's TW scorer (CJK characters against the XML) lived in the job's tmp; PLAN 36 should make it a script. Regression JP/TW re-baselined in `current/` (text differences from the new recogniser). Quick check accepted (jpn 0.9741). CHANGELOG entry local for review.
 
 **Next step:** owner reviews the CHANGELOG line for PLAN 43; PLAN 36 (TW scans, four references now); PLAN 44 (resume half-done files).
+- 2026-12-22: **PLAN 36, traditional Chinese** (owner: start with the four TW scans; ADR-0184). `scripts/tw_accuracy.sh` (+ `tw_score.py`, a step of `release_data.sh`) scores each TW scan against TIPO's XML: claims 64/64 found, claims F1 1.0000 on all four, whole text 0.972–0.997. Two fixes from TW I938972 B: reference-sign lists in two columns kept as text (`drawings::sign_list`; were drawing sheets) and headers OCR spaced differently matched (`margins::repeated`). Regression (424 files) against the last commit's binary: 11 files change, all intended (headers removed in DE, JP, KR, US, TW documents); TW M671748 U p. 2 (drawing beside its sign list) becomes text with the drawing's numerals. Quick check and public test unchanged. Note: the regression's `current/` had stale outputs from earlier runs (`cp -n` never replaces); this run's `current/` is complete. Open: simplified glyphs on TW pages (s2t table, to propose); French.
+
+**Next step:** owner reviews the heuristics rows and CHANGELOG line for PLAN 36 (local); PLAN 38 (sequence listings) in progress; PLAN 41 parked (owner).
