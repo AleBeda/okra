@@ -1,5 +1,5 @@
 //! Content types found inside the text: tables, display formulas, flowcharts (scanned and
-//! vector), footnotes, code blocks, NPL section headings, symbol series.
+//! vector), footnotes, code blocks, NPL section headings, symbol series, sequence listings.
 
 pub mod arrowheads;
 pub mod chem;
@@ -12,6 +12,7 @@ pub mod lines;
 pub mod redline;
 pub mod rules;
 pub mod sections;
+pub mod sequences;
 pub mod series;
 pub mod smiles;
 pub mod tables;

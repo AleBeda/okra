@@ -15,6 +15,8 @@ pub fn render(pages: &[PageContent], source: &str, opts: &Options) -> String {
             // A fenced block, so code is shown as written (`<complexType>` is not HTML).
             Marker::Code => format!("`{}`\n```", m.text()),
             Marker::EndCode => "```".into(),
+            Marker::Sequences => format!("`{}`\n```", m.text()),
+            Marker::EndSequences => "```".into(),
             // A pipe table needs blank lines around it.
             Marker::Table => format!("`{}`\n", m.text()),
             Marker::EndTable => format!("\n`{}`", m.text()),

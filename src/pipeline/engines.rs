@@ -291,6 +291,32 @@ impl Engines {
         Ok(Some(text))
     }
 
+    /// The image read as one line, in a restricted alphabet unless it is empty
+    /// (Tesseract, Latin scripts; `None` for CJK): its words.
+    pub fn line_in(
+        &mut self,
+        lang: Lang,
+        image: &GrayImage,
+        dpi: u32,
+        alphabet: &str,
+    ) -> Result<Option<Vec<crate::pipeline::ocr::Word>>> {
+        if !lang.is_latin() {
+            return Ok(None);
+        }
+        let start = std::time::Instant::now();
+        if !self.tesseract.contains_key(&lang) {
+            let t = Tesseract::new(&self.tessdata, lang.code())?;
+            self.tesseract.insert(lang, t);
+        }
+        let words = self
+            .tesseract
+            .get_mut(&lang)
+            .unwrap()
+            .line_in(image, dpi, alphabet)?;
+        self.ocr_time += start.elapsed();
+        Ok(Some(words))
+    }
+
     /// One glyph read as a digit, with its confidence (Tesseract, Latin scripts; `None`
     /// for CJK or no digit).
     pub fn digit(

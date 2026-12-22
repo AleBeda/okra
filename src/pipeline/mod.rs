@@ -768,6 +768,8 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
     // Subscripts of chemical formulas that OCR garbled (`Ci-Cs` → `C₁-C₆`), read again
     // glyph by glyph (PLAN item 12).
     formula_subscripts(engines, lang, &image, &mut text)?;
+    // A sequence listing's page (PLAN 38): read again line by line.
+    sequence_page(engines, lang, &image, &mut text)?;
     let mut own_labels: Vec<ocr::Word> = Vec::new();
     let (mut layout, overlay) = if kind == PageKind::Overlay {
         // The scan's OCR and the PDF's own text (header, edits), merged line by line.
@@ -1398,6 +1400,156 @@ fn formula_subscripts(
         }
     }
     Ok(changed)
+}
+
+/// A page of a sequence listing (`content::sequences`, PLAN 38) read again line by line:
+/// its printed lines found from the ink, each read as one line, nucleotide lines again in
+/// their alphabet (`gtttttgtce` → `gtttttgtcc`), amino-acid lines in the codes' letters
+/// and each word set to its code (`G?y` → `Gly`; one that is none, under a codon, to the
+/// codon's amino acid), lines of position numbers in digits. Tesseract's own layout splits
+/// the groups of ten into columns and runs a codon line into the amino acids under it.
+/// Whether the page was one.
+fn sequence_page(
+    engines: &mut Engines,
+    lang: Lang,
+    image: &image::GrayImage,
+    text: &mut PageText,
+) -> Result<bool> {
+    use crate::pipeline::content::sequences::{self, AMINO, NUCLEOTIDES};
+    let lines: Vec<ocr::Line> = text
+        .paragraphs
+        .iter()
+        .flat_map(|p| p.lines.iter().cloned())
+        .collect();
+    if !sequences::listing_page(&lines) {
+        return Ok(false);
+    }
+    // Residues and numbers are Latin in any document: a CJK page's rows are read again in
+    // English (its tags keep the page's own reading, below).
+    let lang = if lang.is_latin() { lang } else { Lang::Eng };
+    let profile: Vec<u32> = image
+        .rows()
+        .map(|row| row.filter(|p| p.0[0] < 128).count() as u32)
+        .collect();
+    let codes: String = {
+        let mut c: Vec<char> = AMINO.iter().flat_map(|a| a.chars()).collect();
+        c.sort();
+        c.dedup();
+        c.into_iter().collect::<String>() + " "
+    };
+    let mut out = Vec::new();
+    let mut codons: Option<Vec<String>> = None;
+    let mut last_number: Option<usize> = None;
+    for (top, bottom) in sequences::bands(&profile) {
+        let pad = 4;
+        let y = top.saturating_sub(pad) as u32;
+        let h = ((bottom + pad) as u32).min(image.height()) - y;
+        let crop = image::imageops::crop_imm(image, 0, y, image.width(), h).to_image();
+        // The band (or its part left of `x1`) read as one line.
+        let mut read = |alphabet: &str, x0: u32, x1: u32| -> Result<Vec<ocr::Word>> {
+            let part =
+                image::imageops::crop_imm(&crop, x0, 0, x1.saturating_sub(x0).max(1), h).to_image();
+            let mut words = engines
+                .line_in(lang, &part, DPI, alphabet)?
+                .unwrap_or_default();
+            for w in &mut words {
+                w.x0 += x0 as f32;
+                w.x1 += x0 as f32;
+                w.y0 += y as f32;
+                w.y1 += y as f32;
+            }
+            Ok(words)
+        };
+        let width = image.width();
+        let plain = read("", 0, width)?;
+        let words = if sequences::nucleotide_row(&plain) {
+            // The residues in their alphabet, left of the position number (OCR takes a `g`
+            // for a `9` where digits are allowed); a group of the wrong length read alone.
+            let n = sequences::residue_words(&plain).len();
+            let end = plain
+                .get(n)
+                .map_or(width, |w| (w.x0 as u32).saturating_sub(4));
+            let mut again = read(&format!("{NUCLEOTIDES} "), 0, end)?;
+            let g = sequences::group_size(&plain[..n]);
+            // The position numbers say how many letters the row has: when they make it full,
+            // its last group is whole too.
+            let number: Option<usize> = plain.get(n).and_then(|w| w.text.parse().ok());
+            let full = number
+                .zip(last_number)
+                .is_some_and(|(b, a)| b.checked_sub(a) == Some(again.len() * g));
+            last_number = number.or(last_number);
+            let last = again.len().saturating_sub(if full { 0 } else { 1 });
+            for group in again.iter_mut().take(last) {
+                if group.text.len() != g {
+                    let (x0, x1) = (group.x0 as u32, group.x1 as u32);
+                    if let [alone] =
+                        &read(&format!("{NUCLEOTIDES} "), x0.saturating_sub(6), x1 + 6)?[..]
+                        && alone.text.len() == g
+                    {
+                        group.text = alone.text.clone();
+                    }
+                }
+            }
+            let groups: Vec<String> = again.iter().map(|w| w.text.clone()).collect();
+            let ok = !groups.is_empty() && (sequences::fits(&groups, g, None) || again.len() == n);
+            let mut words = if ok { again } else { plain[..n].to_vec() };
+            codons = (g == 3).then(|| words.iter().map(|w| w.text.clone()).collect());
+            words.extend(plain[n..].iter().cloned());
+            words
+        } else if sequences::amino_row(&plain) {
+            let again = read(&codes, 0, width)?;
+            // The read in the codes' letters if it found as many words, or as many as the
+            // codons above.
+            // More words than codons above: those that stand for no code go.
+            let again: Vec<ocr::Word> = match &codons {
+                Some(c) if again.len() > c.len() => again
+                    .into_iter()
+                    .filter(|w| sequences::amino(&w.text).is_some())
+                    .collect(),
+                _ => again,
+            };
+            let mut words = match &codons {
+                Some(c) if again.len() == c.len() => again,
+                Some(c) if plain.len() == c.len() => plain,
+                _ if again.len() >= plain.len() => again,
+                _ => plain,
+            };
+            for (k, w) in words.iter_mut().enumerate() {
+                let code = sequences::amino(&w.text).or_else(|| {
+                    codons
+                        .as_ref()
+                        .and_then(|c| sequences::translate(c.get(k)?))
+                });
+                if let Some(code) = code {
+                    w.text = code.to_string();
+                }
+            }
+            codons = None;
+            words
+        } else if sequences::number_row(&plain) {
+            let again = read("0123456789 ", 0, width)?;
+            again
+                .into_iter()
+                .filter(|w| !w.text.is_empty() && w.text.chars().all(|c| c.is_ascii_digit()))
+                .collect()
+        } else {
+            // Any other row (tags, headings) as the page's OCR read it: a band of specks or a
+            // stamp it left out gives no line (TW 202014437 A p. 90).
+            let mut words: Vec<ocr::Word> = lines
+                .iter()
+                .flat_map(|l| &l.words)
+                .filter(|w| (top..=bottom).contains(&(((w.y0 + w.y1) / 2.0) as usize)))
+                .cloned()
+                .collect();
+            words.sort_by(|a, b| a.x0.total_cmp(&b.x0));
+            words
+        };
+        if !words.is_empty() {
+            out.push(ocr::Line { words });
+        }
+    }
+    text.paragraphs = vec![ocr::Paragraph { lines: out }];
+    Ok(true)
 }
 
 /// The numbers of a word's small glyph groups, each glyph read alone as a digit at a few

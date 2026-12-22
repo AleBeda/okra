@@ -1,0 +1,442 @@
+//! Sequence listings (PLAN 38): the pages of nucleotide and amino-acid sequences that
+//! biotech publications carry, in WIPO ST.25's layout: numeric tags (`<210> 1`, `<212> DNA`,
+//! `<400> 1`), then the residues, nucleotides in groups of ten with the position of the
+//! row's last one at the right (`cgttcttccg aatagcatcg … 60`), amino acids as three-letter
+//! codes (`Met Ala Thr`), a coding sequence as codons with their amino acids under them.
+//! OCR reads the groups as columns of text and turns `c` into `ce` (`gtttttgtce`): a
+//! listing page is read again as rows, its nucleotide rows by Tesseract restricted to their
+//! alphabet, its amino-acid codes snapped to the nearest code. Pure; geometry from the OCR
+//! words.
+
+use crate::pipeline::ocr::{Line, Word};
+
+/// ST.25's tags (WIPO ST.25, chapter 3: the numeric identifiers).
+const TAGS: &[u32] = &[
+    110, 120, 130, 140, 141, 150, 151, 160, 170, 210, 211, 212, 213, 220, 221, 222, 223, 300, 301,
+    302, 303, 304, 305, 306, 307, 308, 309, 310, 311, 312, 313, 400,
+];
+
+/// Words at most on a tag line: `<223> complement: maize AHAS terminator`; a Korean
+/// description's paragraph numbered `<210>` runs on for a line or more.
+const TAG_WORDS: usize = 12;
+
+/// Rows of residues that make a page part of a listing without any tag on it.
+const RESIDUE_ROWS: usize = 5;
+
+/// The three-letter amino-acid codes of ST.25 (table 3), with `Xaa` and the ambiguous ones.
+pub const AMINO: &[&str] = &[
+    "Ala", "Arg", "Asn", "Asp", "Cys", "Gln", "Glu", "Gly", "His", "Ile", "Leu", "Lys", "Met",
+    "Phe", "Pro", "Ser", "Thr", "Trp", "Tyr", "Val", "Xaa", "Asx", "Glx", "Sec", "Pyl",
+];
+
+/// The nucleotide letters the rows are read again in: ST.25's `acgtun` (table 1 has ten
+/// more for ambiguous bases, `r` `y` `d` …, which a restricted read then takes for `a` and
+/// `g`: `aaagdtgctg`, `ctyg`).
+pub const NUCLEOTIDES: &str = "acgtun";
+
+/// The ST.25 tag a line starts with: `<210>`.
+fn tag(line: &Line) -> Option<u32> {
+    let t = line.words.first()?.text.as_str();
+    let n: u32 = t.strip_prefix('<')?.strip_suffix('>')?.parse().ok()?;
+    TAGS.contains(&n).then_some(n)
+}
+
+/// A row of nucleotides or codons: groups of letters, most of them `acgtun`, maybe a position
+/// number at the end. OCR garbles a group now and then (`€gg9999agcyg`): three in four
+/// groups of letters are enough; on a poor copy it reads many a `c` as `ce`
+/// (`cgceccttacaa`): seven letters in ten `acgtun` are enough.
+pub fn nucleotide_row(words: &[Word]) -> bool {
+    let groups = residue_words(words);
+    if groups.is_empty() || (groups.len() < 2 && groups.len() == words.len()) {
+        return false;
+    }
+    let clean: Vec<&Word> = groups
+        .iter()
+        .filter(|w| {
+            (1..=14).contains(&w.text.len()) && w.text.chars().all(|c| c.is_ascii_alphabetic())
+        })
+        .collect();
+    // Some capitals (`Cctg`, `tcCC`), but no row of amino-acid codes (`Ala Gly`).
+    let lower = groups
+        .iter()
+        .filter(|w| w.text.starts_with(|c: char| c.is_ascii_lowercase()))
+        .count();
+    if lower * 4 < groups.len() * 3 {
+        return false;
+    }
+    let letters: Vec<char> = clean
+        .iter()
+        .flat_map(|w| w.text.chars())
+        .map(|c| c.to_ascii_lowercase())
+        .collect();
+    let ok = letters.iter().filter(|c| "acgtun".contains(**c)).count();
+    clean.len() * 4 >= groups.len() * 3 && !letters.is_empty() && ok * 100 >= letters.len() * 70
+}
+
+/// The residue words of a row: all but a trailing position number.
+pub fn residue_words(words: &[Word]) -> &[Word] {
+    match words.last() {
+        Some(w) if w.text.chars().all(|c| c.is_ascii_digit()) => &words[..words.len() - 1],
+        _ => words,
+    }
+}
+
+/// A row's group size: codons (3) or ten.
+pub fn group_size(residues: &[Word]) -> usize {
+    let short = residues
+        .iter()
+        .filter(|w| w.text.chars().count() <= 4)
+        .count();
+    if short * 2 > residues.len() { 3 } else { 10 }
+}
+
+/// Whether a row's groups read fit the listing: each of `g` letters, the last maybe fewer,
+/// and as many letters in all as the position numbers say when they say (`expected`).
+pub fn fits(groups: &[String], g: usize, expected: Option<usize>) -> bool {
+    let Some((last, rest)) = groups.split_last() else {
+        return false;
+    };
+    rest.iter().all(|t| t.len() == g)
+        && (1..=g).contains(&last.len())
+        && groups
+            .iter()
+            .all(|t| t.chars().all(|c| NUCLEOTIDES.contains(c)))
+        && expected.is_none_or(|n| groups.iter().map(String::len).sum::<usize>() == n)
+}
+
+/// The amino acid a codon codes for (the standard genetic code); `None` for a stop codon
+/// or anything else.
+pub fn translate(codon: &str) -> Option<&'static str> {
+    const BASES: &str = "tcag";
+    const TABLE: &[u8] = b"FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG";
+    let c: Vec<usize> = codon
+        .chars()
+        .map(|b| BASES.find(if b == 'u' { 't' } else { b }))
+        .collect::<Option<_>>()?;
+    let [a, b, c] = c[..] else {
+        return None;
+    };
+    // The one-letter codes in the order of `AMINO`.
+    const ONE: &str = "ARNDCQEGHILKMFPSTWYV";
+    ONE.find(TABLE[16 * a + 4 * b + c] as char)
+        .map(|i| AMINO[i])
+}
+
+/// A row of position numbers (under amino acids): mostly numbers, a few specks OCR made of
+/// the descenders above (`305 310 315 ) 320`).
+pub fn number_row(words: &[Word]) -> bool {
+    let numbers = words
+        .iter()
+        .filter(|w| w.text.chars().all(|c| c.is_ascii_digit()))
+        .count();
+    numbers >= 1 && numbers * 2 > words.len()
+}
+
+/// The printed lines of a page from its ink profile (dark pixels per pixel row): runs of
+/// rows with ink, a run twice a line's height or more parted where it has least ink near
+/// each expected boundary (a codon's descenders touching the amino acids under it). As
+/// (top, bottom) rows.
+pub fn bands(profile: &[u32]) -> Vec<(usize, usize)> {
+    let mut runs = Vec::new();
+    let mut y = 0;
+    while y < profile.len() {
+        if profile[y] > 2 {
+            let top = y;
+            while y < profile.len() && profile[y] > 2 {
+                y += 1;
+            }
+            runs.push((top, y));
+        }
+        y += 1;
+    }
+    let mut heights: Vec<usize> = runs.iter().map(|(a, b)| b - a).collect();
+    heights.sort();
+    let Some(&h) = heights.get(heights.len() / 2) else {
+        return runs;
+    };
+    let mut out = Vec::new();
+    for (a, b) in runs {
+        let k = ((b - a) as f32 / h as f32).round() as usize;
+        if k < 2 || (b - a) * 10 < h * 16 {
+            out.push((a, b));
+            continue;
+        }
+        let mut top = a;
+        for i in 1..k {
+            let at = a + (b - a) * i / k;
+            let reach = (b - a) * 15 / 100 / k.max(1) + 1;
+            let lo = at.saturating_sub(reach).max(top + 1);
+            let hi = (at + reach).min(b - 1);
+            let cut = (lo..=hi)
+                .min_by_key(|&y| (profile[y], y.abs_diff(at)))
+                .unwrap_or(at);
+            out.push((top, cut));
+            top = cut;
+        }
+        out.push((top, b));
+    }
+    out
+}
+
+/// The amino-acid code a word stands for: itself, the one code one letter away (`G?y` →
+/// `Gly`, `Thx` → `Thr` only if no other code is as near), or the one code two letters
+/// start or end (`al` → `Val`).
+pub fn amino(word: &str) -> Option<&'static str> {
+    let word_lower = |t: &str| t.chars().all(|c| c.is_ascii_lowercase());
+    // As read, before the first letter is set upright.
+    let original = word;
+    // OCR sets some in lower case (`ser`, `val`).
+    let mut w: Vec<char> = word.chars().collect();
+    if let Some(c) = w.first_mut() {
+        *c = c.to_ascii_uppercase();
+    }
+    let word: String = w.iter().collect();
+    if let Some(c) = AMINO.iter().find(|c| **c == word) {
+        return Some(c);
+    }
+    // The capital lost (`al`: OCR drops the `V` of `Val`): the end of one code only.
+    if w.len() == 2 && word_lower(original) {
+        let tail = original;
+        let near: Vec<&&str> = AMINO.iter().filter(|c| c.ends_with(tail)).collect();
+        return match near[..] {
+            [c] => Some(c),
+            _ => None,
+        };
+    }
+    // A letter too many (`Sser`): the one code that one letter fewer makes.
+    if w.len() == 4 {
+        let near: Vec<&&str> = AMINO
+            .iter()
+            .filter(|c| {
+                (0..4).any(|k| {
+                    let mut v = w.clone();
+                    v.remove(k);
+                    v.iter().collect::<String>() == ***c
+                })
+            })
+            .collect();
+        return match near[..] {
+            [c] => Some(c),
+            _ => None,
+        };
+    }
+    if w.len() != 3 || !w[0].is_ascii_uppercase() {
+        return None;
+    }
+    let near: Vec<&&str> = AMINO
+        .iter()
+        .filter(|c| c.chars().zip(&w).filter(|(a, b)| a != *b).count() == 1)
+        .collect();
+    match near[..] {
+        [c] => Some(c),
+        _ => None,
+    }
+}
+
+/// A row of amino-acid codes: four or more, nearly all of them codes.
+pub fn amino_row(words: &[Word]) -> bool {
+    let codes = words.iter().filter(|w| amino(&w.text).is_some()).count();
+    codes >= 4 && codes * 100 >= words.len() * 75
+}
+
+/// The page's words in rows, top to bottom, each left to right: OCR reads a listing's
+/// groups of ten as columns.
+pub fn rows(lines: &[Line]) -> Vec<Line> {
+    let view: Vec<Vec<&Word>> = lines.iter().map(|l| l.words.iter().collect()).collect();
+    row_groups(&view)
+        .into_iter()
+        .map(|row| Line {
+            words: row.into_iter().map(|(l, w)| view[l][w].clone()).collect(),
+        })
+        .collect()
+}
+
+/// OCR's lines joined into rows, as (line, word) indices, top to bottom, each row left to
+/// right. Within a column OCR's lines are the rows; across columns a line joins the row
+/// whose first line it overlaps by more than half the smaller height. Lines, not words: a
+/// word with a descender (`Arg`) sits lower than one without (`Met`), and a coding
+/// sequence's codons and the amino acids under them are close.
+pub fn row_groups(lines: &[Vec<&Word>]) -> Vec<Vec<(usize, usize)>> {
+    let span = |l: &[&Word]| {
+        let y0 = l.iter().map(|w| w.y0).fold(f32::MAX, f32::min);
+        let y1 = l.iter().map(|w| w.y1).fold(f32::MIN, f32::max);
+        (y0, y1)
+    };
+    let mut order: Vec<usize> = (0..lines.len()).filter(|&l| !lines[l].is_empty()).collect();
+    let centre = |l: usize| {
+        let (y0, y1) = span(&lines[l]);
+        y0 + y1
+    };
+    order.sort_by(|&a, &b| centre(a).total_cmp(&centre(b)));
+    let mut rows: Vec<((f32, f32), Vec<usize>)> = Vec::new();
+    for l in order {
+        let (y0, y1) = span(&lines[l]);
+        let row = rows
+            .iter_mut()
+            .rev()
+            .take(3)
+            .find(|((r0, r1), _)| y1.min(*r1) - y0.max(*r0) > 0.5 * (y1 - y0).min(*r1 - *r0));
+        match row {
+            Some((_, members)) => members.push(l),
+            None => rows.push(((y0, y1), vec![l])),
+        }
+    }
+    rows.sort_by(|a, b| (a.0.0 + a.0.1).total_cmp(&(b.0.0 + b.0.1)));
+    rows.into_iter()
+        .map(|(_, members)| {
+            let mut words: Vec<(usize, usize)> = members
+                .iter()
+                .flat_map(|&l| (0..lines[l].len()).map(move |w| (l, w)))
+                .collect();
+            words.sort_by(|&(a, i), &(b, j)| lines[a][i].x0.total_cmp(&lines[b][j].x0));
+            words
+        })
+        .collect()
+}
+
+/// Whether the page is part of a sequence listing: ST.25 tag lines with a sequence type
+/// (`<212> DNA`), residues or the listing's header, or rows of residues alone.
+pub fn listing_page(lines: &[Line]) -> bool {
+    let tagged: Vec<(u32, &Line)> = lines
+        .iter()
+        .filter(|l| l.words.len() <= TAG_WORDS)
+        .filter_map(|l| Some((tag(l)?, l)))
+        .collect();
+    let rows = rows(lines);
+    let residues = rows
+        .iter()
+        .filter(|r| nucleotide_row(&r.words) || amino_row(&r.words))
+        .count();
+    let typed = tagged.iter().any(|(t, l)| {
+        *t == 212
+            && l.words
+                .get(1)
+                .is_some_and(|w| ["DNA", "RNA", "PRT"].contains(&w.text.as_str()))
+    });
+    let header = tagged.iter().any(|(t, _)| [160, 170].contains(t));
+    residues >= RESIDUE_ROWS || (tagged.len() >= 3 && (typed || header || residues > 0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pipeline::ocr::Style;
+
+    fn word(text: &str, x0: f32, y0: f32) -> Word {
+        Word {
+            text: text.into(),
+            x0,
+            y0,
+            x1: x0 + 10.0 * text.len() as f32,
+            y1: y0 + 30.0,
+            style: Style::default(),
+        }
+    }
+
+    /// A listing page as OCR reads it: column by column, each group a line of its own.
+    fn columns(rows: &[&str]) -> Vec<Line> {
+        let cells: Vec<Vec<&str>> = rows.iter().map(|r| r.split(' ').collect()).collect();
+        (0..cells[0].len())
+            .flat_map(|c| {
+                cells.iter().enumerate().filter_map(move |(r, row)| {
+                    Some(Line {
+                        words: vec![word(
+                            row.get(c)?,
+                            120.0 * c as f32,
+                            50.0 * r as f32 + c as f32,
+                        )],
+                    })
+                })
+            })
+            .collect()
+    }
+
+    #[test]
+    fn nucleotide_columns_are_put_back_into_rows() {
+        let page = columns(&[
+            "cgttcttccg aatagcatcg gtaacatgag caaagtctgc cgccttacaa cggctctccc 60",
+            "gctgacgccg tcccggactg atgggctgcc tgtatcgagt ggtgattttg tgccgagctg 120",
+            "ccggtcgggg agctgttggc tggctggtgg caggatatat tgtggtgtaa acaaattgac 180",
+            "gcttagacaa cttaataaca cattgcggac gtttttaatg tactgaattg actagtggcg 240",
+            "cgccaagctt gcatgcctgce aggtcgactc tagaggatcc ccatcgaatt cctgcagtgc 300",
+        ]);
+        assert!(listing_page(&page));
+        let rows = rows(&page);
+        assert_eq!(rows.len(), 5);
+        assert_eq!(
+            rows[4].text(),
+            "cgccaagctt gcatgcctgce aggtcgactc tagaggatcc ccatcgaatt cctgcagtgc 300"
+        );
+        assert!(rows.iter().all(|r| nucleotide_row(&r.words)));
+    }
+
+    #[test]
+    fn tags_with_a_sequence_type_make_a_listing_page_and_long_numbered_paragraphs_do_not() {
+        let line = |t: &str, y: f32| Line {
+            words: t
+                .split(' ')
+                .enumerate()
+                .map(|(i, w)| word(w, 100.0 * i as f32, y))
+                .collect(),
+        };
+        let page = vec![
+            line("<210> 3", 0.0),
+            line("<211> 638", 50.0),
+            line("<212> PRT", 100.0),
+            line("<213> Zea mays", 150.0),
+        ];
+        assert!(listing_page(&page));
+        // A Korean description numbers its paragraphs <210>, <211> …: long lines of prose.
+        let prose = "또한, 본 발명에 따른 이동 단말기에서는, 도 7b의 (a)에 도시된 것과 같이, 임의의 기능이 실행되고 있던 중";
+        let page: Vec<Line> = (210..214)
+            .map(|n| line(&format!("<{n}> {prose}"), (n - 210) as f32 * 50.0))
+            .collect();
+        assert!(!listing_page(&page));
+    }
+
+    #[test]
+    fn rows_of_groups_fit_the_listing_when_their_letters_add_up() {
+        let groups: Vec<String> = ["acgtacgtac", "ggggcccctt", "acgt"]
+            .map(String::from)
+            .into();
+        assert!(fits(&groups, 10, Some(24)));
+        assert!(!fits(&groups, 10, Some(30)));
+        let short: Vec<String> = ["acgtacgta", "ggggcccctt"].map(String::from).into();
+        assert!(!fits(&short, 10, None));
+        let codons: Vec<String> = ["atg", "gcc", "acc"].map(String::from).into();
+        assert!(fits(&codons, 3, Some(9)));
+        assert_eq!(translate("atg"), Some("Met"));
+        assert_eq!(translate("tga"), None);
+        assert_eq!(translate("gtg"), Some("Val"));
+    }
+
+    #[test]
+    fn printed_lines_are_found_and_touching_ones_parted() {
+        // Lines of ink 30 high, the last two touching (60 high together).
+        let mut profile = vec![0u32; 300];
+        for y in (20..50).chain(80..110).chain(140..170).chain(200..260) {
+            profile[y] = 100;
+        }
+        profile[230] = 10;
+        assert_eq!(
+            bands(&profile),
+            vec![(20, 50), (80, 110), (140, 170), (200, 230), (230, 260)]
+        );
+    }
+
+    #[test]
+    fn amino_acid_codes_are_snapped_only_when_one_is_nearest() {
+        assert_eq!(amino("Gly"), Some("Gly"));
+        assert_eq!(amino("G?y"), Some("Gly"));
+        assert_eq!(amino("Mct"), Some("Met"));
+        assert_eq!(amino("ser"), Some("Ser"));
+        assert_eq!(amino("GIn"), Some("Gln"));
+        assert_eq!(amino("al"), Some("Val"));
+        assert_eq!(amino("Sser"), Some("Ser"));
+        assert_eq!(amino("Gl"), None);
+        // `Gln` and `Glu` are both one letter from `Glx`… and `Glx` is a code itself.
+        assert_eq!(amino("Glx"), Some("Glx"));
+        assert_eq!(amino("Gl?"), None);
+        assert_eq!(amino("the"), None);
+    }
+}

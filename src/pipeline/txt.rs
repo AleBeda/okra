@@ -136,6 +136,13 @@ pub fn declaration(source: &str, paragraphs: &[Paragraph], markdown: bool) -> St
              line breaks and indentation as printed.",
         );
     }
+    if used(|m| matches!(m, Marker::Sequences)) {
+        say(
+            "[[sequence listing]] … [[end sequence listing]] enclose a page of a sequence \
+             listing (WIPO ST.25), a row a line as printed: its nucleotides read again in \
+             their alphabet and its amino-acid codes set right where OCR misread a letter.",
+        );
+    }
     if used(|m| matches!(m, Marker::Footnote)) {
         say(
             "[[footnote]] marks a footnote, moved out of the text it interrupted to after \
@@ -195,6 +202,10 @@ pub enum Marker {
     /// A chemical structure drawn on the page, with its printed label (`content::chem`) and,
     /// with `--smiles`, its SMILES as read (`content::smiles`).
     Structure(Option<String>, Option<String>),
+    /// A page of a sequence listing, a row a line, between these two
+    /// (`content::sequences`, PLAN 38).
+    Sequences,
+    EndSequences,
     /// A ruled table as a pipe table, between these two (`pipeline::tables`).
     Table,
     EndTable,
@@ -257,6 +268,8 @@ impl Marker {
             Marker::Footnote => "[[footnote]]".into(),
             Marker::Code => "[[code]]".into(),
             Marker::EndCode => "[[end code]]".into(),
+            Marker::Sequences => "[[sequence listing]]".into(),
+            Marker::EndSequences => "[[end sequence listing]]".into(),
             Marker::Table => "[[table]]".into(),
             Marker::EndTable => "[[end table]]".into(),
         }
@@ -291,8 +304,9 @@ impl Paragraph {
             return self.text.clone();
         }
         // Code and tables are written as they are: no escaping.
-        let verbatim =
-            self.markers.contains(&Marker::Code) || self.markers.contains(&Marker::Table);
+        let verbatim = self.markers.contains(&Marker::Code)
+            || self.markers.contains(&Marker::Table)
+            || self.markers.contains(&Marker::Sequences);
         let mut out = String::new();
         let mut markers = self.markers.iter();
         for (i, line) in self.text.split('\n').enumerate() {
@@ -680,6 +694,24 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                     };
                     out.extend(chart_paragraphs(own, chart));
                 }
+            }
+            PageContent::Layout(layout) if layout.evidence.sequence_listing => {
+                flush(&mut cur, &mut markers, &mut out);
+                let rows: Vec<String> = layout
+                    .body
+                    .iter()
+                    .flat_map(|b| &b.lines)
+                    .map(|l| sanitize(&l.text()))
+                    .collect();
+                pending.push(Marker::Sequences);
+                let mut markers = std::mem::take(&mut pending);
+                markers.push(Marker::EndSequences);
+                out.push(Paragraph {
+                    text: format!("{}\n{}\n{MARK}", marks(markers.len() - 1), rows.join("\n")),
+                    markers,
+                    raw: false,
+                    office: false,
+                });
             }
             PageContent::Layout(layout) => {
                 let blocks: Vec<&[crate::pipeline::ocr::Line]> =

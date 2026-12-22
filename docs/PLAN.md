@@ -94,13 +94,13 @@ tests/ examples/ docs/ build.rs
 | 35 | Quick accuracy check on scans | Done 2026-12-21 (ADR-0180) |
 | 36 | Accuracy references for French and traditional Chinese | Traditional Chinese done 2026-12-22 (ADR-0184: four TW scans against TIPO's XML, `scripts/tw_accuracy.sh`); French open (four EP with XML in hand) |
 | 37 | Korean word joins at line ends | Done 2026-12-21 (ADR-0181); spaces lost inside OCR'd lines left |
-| 38 | Sequence listings: marked and decoded | Open |
+| 38 | Sequence listings: marked and decoded | ST.25 done 2026-12-22 (ADR-0185); open: wide-set scans, older and ST.26 listings, checks in the log |
 | 39 | A file wrapper read as one document | Open |
 | 40 | Runs on the Linux and Windows machines, results back on the Mac | Open |
-| 41 | LaTeX for simple formulas | Open |
+| 41 | LaTeX for simple formulas | Parked (owner 2026-12-22): measured, too few formulas right on real documents for a 232 MB add-on |
 | 42 | Counting users, with their consent | Open: the server waits for the owner |
 | 43 | A lighter recogniser for Japanese and traditional Chinese | Done (ADR-0183) |
-| 44 | Resume a half-done file after a quit | Open |
+| 44 | Resume a half-done file after a quit | Open; low priority (owner 2026-12-22: if budget is left at the end of the week) |
 - **0. Scaffold [Sonnet]** — *Done.* cargo init (0.1.0), build.rs build timestamp, .gitignore, MIT LICENSE (provisional), README, a project-level CLAUDE.md (how to resume work, conventions), and docs/{PLAN, PROGRESS, DECISIONS, ARCHITECTURE, LAYOUTS}.md, CHANGELOG.md. Git init, push to the existing private repo, and add a GitHub Actions CI matrix for macOS and Windows (fmt, clippy, test). *Done 2026-11-25.*
 - **1. Corpus and benchmark [Opus]** — *Done.* catalogue the sample layouts in LAYOUTS.md, write ground-truth .txt for about 10–20 pages, and build an evaluation harness (CER, paragraph-number accuracy, column-order check, line-number leakage). Benchmark Tesseract against PaddleOCR (EN first, then DE/FR/CJK) and record the result as an ADR. Final license audit.
 - **2. Core pipeline v1 [Opus design, Sonnet impl]** — *Done.* raster → preprocess → OCR → text-layer PDF writer → txt, for single-column English. CLI `okra process FILE`.
@@ -166,13 +166,15 @@ tests/ examples/ docs/ build.rs
 
 - **37. Korean word joins at line ends [Opus]** — *Done 2026-12-21 (ADR-0181).* (from PLAN 4; owner, 2026-12-21: fairly soon.) A Korean line that breaks between two words is joined without a space (`순서도` + `도 6은` → `순서도도 6은`): the join rule must tell a break inside a word from one between words.
 
-- **38. Sequence listings: marked and decoded [Opus]** — *Open.* (owner, 2026-12-21.) Biotech publications carry pages of nucleotide and amino-acid sequences (ST.25 tables, ST.26 listings), which OCR reads as runs of junk. Mark them (`[[sequence listing]]`) and decode them into clean sequences: a tiny alphabet (`acgtun`, the three-letter amino-acid codes) and a regular layout (groups of ten, position numbers), so OCR can be checked and repaired against it.
+- **38. Sequence listings: marked and decoded [Opus]** — *ST.25 done (ADR-0185); the rest open.* (owner, 2026-12-21.) Biotech publications carry pages of nucleotide and amino-acid sequences (ST.25 tables, ST.26 listings), which OCR reads as runs of junk. Mark them (`[[sequence listing]]`) and decode them into clean sequences: a tiny alphabet (`acgtun`, the three-letter amino-acid codes) and a regular layout (groups of ten, position numbers), so OCR can be checked and repaired against it.
 
 - **39. A file wrapper read as one document [Opus]** — *Open.* (owner, 2026-12-21.) One Markdown per case: its documents in date order under a short contents list (filing, search opinion, amended claims with their marks, text for grant), for a reader or an LLM that would otherwise take them one by one. The order cannot come from the Register's `toc.xml` alone: other offices' databases have none, so it is derived from the documents themselves, their file names (date, document code, title, as the Register's and others' downloads name them) and the dates printed on them.
 
 - **40. Runs on the Linux and Windows machines, results back on the Mac [Sonnet]** — *Open.* (owner, 2026-12-21.) The owner sets up Linux (in a Docker container) and Windows on another computer; the repo is cloned there and the corpus copied. Scripts that another session (or the owner) launches there: build, tests, the regression and the release data, writing their results in one folder named by platform, version and date, brought back to the Mac and consolidated there (the Mac stays the development platform). With it, the pieces a user other than the owner needs: a check for a newer release, a way to send a crash report with the log, a first-run sample showing the outputs.
 
-- **41. LaTeX for simple formulas [Opus]** — *Open.* (owner, 2026-12-21.) Simple display formulas (fractions, sub- and superscripts, Greek, sums) written as LaTeX in the Markdown output instead of the OCR'd line.
+- **41. LaTeX for simple formulas [Opus]** — *Parked (owner, 2026-12-22).* (owner, 2026-12-21.) Simple display formulas (fractions, sub- and superscripts, Greek, sums) written as LaTeX in the Markdown output instead of the OCR'd line.
+  - *Measured* (2026-12-22): PP-FormulaNet+ S (232 MB, Apache 2.0; oar-ocr reads it, the 102 MB LaTeX-OCR it doesn't), 0.1–0.8 s a formula. Sixty formulas rendered from known LaTeX, clean and scan-like: about half right alone. Kept only when the LaTeX is well formed, a second view (scaled 1.3, a wider margin) reads the same, and its letters, digits, `=` and `+` agree with Tesseract's reading of the line: 31 of 120 accepted, 29 right. On real documents (EP 90309597 B1, a scan; the paper XP 32897173): 1 of 48 of okra's formula regions accepted (a region holds two formulas, the equation number or neighbouring words); line by line, 13 of 72 lines, on the paper mostly fragments (OCR splits a fraction into lines).
+  - *What it would take:* crops of exactly one formula without its number (a fraction's pieces together, neighbouring text out), new layout work of a few days with coverage unknown (on scans perhaps one formula in four). The probe and its scripts are not in the repository.
 
 - **42. Counting users, with their consent [Opus]** — *Open: the server waits for the owner.* (owner, 2026-12-21.) How many people use okra each month: one question, asked once, never on the first start.
   - **When.** At the 4th start or 14 days after the first, whichever comes first; in the TUI a dialog, in the CLI a prompt, and only when a person is there (a terminal on stdin, not a script, a service or a pipe; then nothing is asked and nothing is sent).

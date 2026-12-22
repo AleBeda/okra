@@ -115,6 +115,25 @@ impl Tesseract {
         }))
     }
 
+    /// The image read as one line, in a restricted alphabet (and spaces) unless `alphabet`
+    /// is empty: a printed line of a sequence listing, in which OCR's full alphabet turns
+    /// `c` into `ce` (PLAN 38). Its words, left to right, boxes in the image's pixels.
+    pub fn line_in(&mut self, image: &GrayImage, dpi: u32, alphabet: &str) -> Result<Vec<Word>> {
+        self.api
+            .set_page_seg_mode(TessPageSegMode::PSM_SINGLE_LINE)?;
+        self.api.set_variable("tessedit_char_whitelist", alphabet)?;
+        let tsv = self.tsv(image, dpi);
+        self.api.set_variable("tessedit_char_whitelist", "")?;
+        self.api.set_page_seg_mode(TessPageSegMode::PSM_AUTO)?;
+        let text = parse_tsv(&tsv?, image.width(), image.height());
+        Ok(text
+            .paragraphs
+            .into_iter()
+            .flat_map(|p| p.lines)
+            .flat_map(|l| l.words)
+            .collect())
+    }
+
     fn recognize_as(
         &mut self,
         image: &GrayImage,

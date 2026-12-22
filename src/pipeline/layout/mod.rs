@@ -37,6 +37,8 @@ pub struct Block {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Evidence {
     pub text_page: bool,
+    /// A page of a sequence listing (`content::sequences`): its words in rows, a block.
+    pub sequence_listing: bool,
     /// Laid out from the PDF's own text (born-digital), not from OCR.
     pub born_digital: bool,
     /// Most lines lie within one half of the page (two columns).
@@ -463,7 +465,8 @@ fn join_unnumbered(pages: &mut [Option<&mut PageLayout>]) -> usize {
     let born_digital = pages
         .iter()
         .flatten()
-        .filter(|l| l.drawing.is_none() && l.evidence.text_page)
+        // A sequence listing's page is often a scan in a born-digital publication (PLAN 38).
+        .filter(|l| l.drawing.is_none() && l.evidence.text_page && !l.evidence.sequence_listing)
         .all(|l| l.evidence.born_digital);
     let lines_as_blocks = born_digital
         && (sizes.get(sizes.len() / 2).is_some_and(|&m| m <= 1)
@@ -1378,6 +1381,24 @@ pub fn analyze(page: &PageText) -> PageLayout {
         structures: Vec::new(),
     };
     let lines: Vec<Line> = all_lines().cloned().collect();
+    // A sequence listing's page: its rows, not the columns OCR makes of its groups of ten.
+    if crate::pipeline::content::sequences::listing_page(&lines) {
+        ev.sequence_listing = true;
+        // A block a row, as a page of short lines is elsewhere: document-wide counts of
+        // blocks (`join_unnumbered`) see the page as before.
+        let rows = crate::pipeline::content::sequences::rows(&lines);
+        return PageLayout {
+            body: rows
+                .into_iter()
+                .map(|l| Block {
+                    lines: vec![l],
+                    continues: false,
+                    column_label: None,
+                })
+                .collect(),
+            ..passthrough(ev)
+        };
+    }
     ev.figure_line = drawings::has_figure_line(&lines);
     if !ev.text_page {
         // A list of reference signs in two columns: text, a row a line (no drawing sheet).
