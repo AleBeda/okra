@@ -1284,7 +1284,7 @@ fn line_bottom(l: &Line) -> f32 {
     l.words.iter().map(|w| w.y1).fold(f32::MIN, f32::max)
 }
 
-fn median(mut v: Vec<f32>) -> Option<f32> {
+pub(crate) fn median(mut v: Vec<f32>) -> Option<f32> {
     v.sort_by(f32::total_cmp);
     v.get(v.len() / 2).copied()
 }

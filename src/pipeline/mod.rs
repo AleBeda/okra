@@ -143,6 +143,15 @@ pub struct Plan {
     pub marked_up: bool,
 }
 
+impl Plan {
+    /// Whether struck and underlined words are looked for: in a marked-up document (deleted
+    /// and inserted text), and in an office or party document (an examiner's emphasis, a
+    /// feature struck out: written as formatting, `txt::finish_marks`; owner, 2026-12-22).
+    pub fn reads_marks(&self) -> bool {
+        self.marked_up || self.kind == kind::Kind::Office
+    }
+}
+
 /// A scan with a text overlay (ADR-0037, ADR-0040). Its own text is redrawn as images and
 /// the text layer carries the whole merged text, so edits are selected in reading order.
 #[derive(Debug)]
@@ -296,7 +305,7 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
             let mut rules = render.rules(path, index)?;
             // A marked-up document: its struck and underlined words, from the vector lines
             // (the scanned pages' are found in the image, `page_ocr`).
-            if plan.marked_up {
+            if plan.reads_marks() {
                 let marked = content::redline::vector_rules(&rules);
                 let marks = {
                     let words: Vec<&ocr::Word> = layout
@@ -305,6 +314,12 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
                         .flat_map(|b| &b.lines)
                         .flat_map(|l| &l.words)
                         .collect();
+                    // An office or party document: only lines ending with their words.
+                    let marked = if plan.marked_up {
+                        marked
+                    } else {
+                        content::redline::fitted(&marked, &words)
+                    };
                     content::redline::marks(&marked, &words)
                 };
                 for (w, m) in layout
@@ -451,10 +466,32 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
     let mut image = image;
     // A marked-up document: its strike-throughs and underlines found, and erased in the copy
     // OCR reads (PLAN phase 16); the PDF shows the scan as it is.
-    let marked = plan
-        .marked_up
+    let mut marked = plan
+        .reads_marks()
         .then(|| content::redline::rules(&image))
         .filter(|r| !r.is_empty());
+    // An office or party document: the page read with every line erased first (struck
+    // words are unreadable under their line); only lines that end with the words they mark
+    // are kept (a form's field lines and a table's rules run on). When some are not, the page
+    // is read again with only those erased, or as it is: a form reads as before.
+    let mut first = None;
+    if !plan.marked_up
+        && let Some(rules) = &marked
+    {
+        let t = engines.recognize(lang, &content::redline::erased(&image, rules), DPI)?;
+        let words: Vec<&ocr::Word> = t
+            .paragraphs
+            .iter()
+            .flat_map(|p| &p.lines)
+            .flat_map(|l| &l.words)
+            .collect();
+        let kept = content::redline::fitted(rules, &words);
+        if kept.len() == rules.len() {
+            first = Some(t);
+        } else {
+            marked = (!kept.is_empty()).then_some(kept);
+        }
+    }
     let erased = marked
         .as_ref()
         .map(|rules| content::redline::erased(&image, rules));
@@ -471,9 +508,10 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
             text = Some(own);
         }
     }
-    let mut text = match text {
-        Some(t) => t,
-        None => engines.recognize(lang, read_image, DPI)?,
+    let mut text = match (text, first) {
+        (Some(t), _) => t,
+        (None, Some(t)) => t,
+        (None, None) => engines.recognize(lang, read_image, DPI)?,
     };
     // A Latin-script scan Tesseract read with low confidence (dust, noise, low resolution)
     // is read again by PaddleOCR in the accurate preset; the more plausible reading is kept

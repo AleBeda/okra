@@ -157,32 +157,123 @@ pub fn vector_rules(boxes: &[[f32; 4]]) -> Vec<Rule> {
         .collect()
 }
 
+/// The rules that end where the words they mark end, within a letter's height: an
+/// underline or a strike-through. A form's field lines and a table's rules run past their
+/// words (`European application ______`); an office or party document keeps only these
+/// (owner, 2026-12-22).
+pub fn fitted(rules: &[Rule], words: &[&Word]) -> Vec<Rule> {
+    rules
+        .iter()
+        .filter(|r| {
+            let y = r.y as f32;
+            let covered: Vec<&&Word> = words
+                .iter()
+                .filter(|w| {
+                    let (h, width) = (w.y1 - w.y0, w.x1 - w.x0);
+                    let overlap = (r.x1 as f32).min(w.x1) - (r.x0 as f32).max(w.x0);
+                    h > 0.0
+                        && width > 0.0
+                        && w.text.chars().any(char::is_alphanumeric)
+                        && overlap >= 0.5 * width
+                        && y > w.y0 + 0.3 * h
+                        && y <= w.y1 + 0.35 * h
+                })
+                .collect();
+            // At least a short word: a logo or a stamp OCR reads as `b)` or `W` is none.
+            let letters: usize = covered
+                .iter()
+                .map(|w| w.text.chars().filter(|c| c.is_alphabetic()).count())
+                .sum();
+            if letters < 3 {
+                return false;
+            }
+            let Some(h) =
+                crate::pipeline::layout::median(covered.iter().map(|w| w.y1 - w.y0).collect())
+            else {
+                return false;
+            };
+            let x0 = covered.iter().map(|w| w.x0).fold(f32::INFINITY, f32::min);
+            let x1 = covered
+                .iter()
+                .map(|w| w.x1)
+                .fold(f32::NEG_INFINITY, f32::max);
+            // A box's edge has a twin of the same length above or below it (a form's boxed
+            // code, `MKEY`).
+            let boxed = rules.iter().any(|o| {
+                o != *r
+                    && (o.x0 as f32 - r.x0 as f32).abs() <= h
+                    && (o.x1 as f32 - r.x1 as f32).abs() <= h
+                    && (o.y as f32 - y).abs() <= 2.5 * h
+            });
+            !boxed && (r.x0 as f32 - x0).abs() <= h && (r.x1 as f32 - x1).abs() <= h
+        })
+        .copied()
+        .collect()
+}
+
 /// Each word's mark: a line under at least half its width, from a little above the box's
 /// bottom (the baseline; a descender's box reaches lower) to a third of its height below,
-/// underlines it; one through its middle strikes it through.
+/// underlines it; one through its middle strikes it through. A line under several words is
+/// one mark for all of them, decided by most of them: a word with a descender (`may`,
+/// `pressure`), whose box puts the underline near its middle, follows its neighbours.
 pub fn marks(rules: &[Rule], words: &[&Word]) -> Vec<Mark> {
+    let alnum = |w: &Word| w.y1 > w.y0 && w.x1 > w.x0 && w.text.chars().any(char::is_alphanumeric);
+    let covers = |r: &Rule, w: &Word| {
+        let overlap = (r.x1 as f32).min(w.x1) - (r.x0 as f32).max(w.x0);
+        overlap >= 0.5 * (w.x1 - w.x0)
+    };
+    // The mark a rule makes on one word by its height alone.
+    let by_height = |r: &Rule, w: &Word| {
+        let (h, y) = (w.y1 - w.y0, r.y as f32);
+        if !covers(r, w) {
+            Mark::Plain
+        } else if y >= w.y1 - 0.2 * h && y <= w.y1 + 0.35 * h {
+            Mark::Underlined
+        } else if y > w.y0 + 0.3 * h && y < w.y1 - 0.2 * h {
+            Mark::Struck
+        } else {
+            Mark::Plain
+        }
+    };
+    // Each rule's mark: the one most of its words see (a tie: an underline).
+    let roles: Vec<Mark> = rules
+        .iter()
+        .map(|r| {
+            let seen = words.iter().filter(|w| alnum(w)).map(|w| by_height(r, w));
+            let (mut under, mut struck) = (0, 0);
+            for m in seen {
+                match m {
+                    Mark::Underlined => under += 1,
+                    Mark::Struck => struck += 1,
+                    Mark::Plain => {}
+                }
+            }
+            if struck > under {
+                Mark::Struck
+            } else {
+                Mark::Underlined
+            }
+        })
+        .collect();
     words
         .iter()
         .map(|w| {
-            let h = w.y1 - w.y0;
-            let width = w.x1 - w.x0;
-            if h <= 0.0 || width <= 0.0 || !w.text.chars().any(char::is_alphanumeric) {
+            if !alnum(w) {
                 return Mark::Plain;
             }
-            let under = |r: &Rule| {
-                let overlap = (r.x1 as f32).min(w.x1) - (r.x0 as f32).max(w.x0);
-                overlap >= 0.5 * width
-            };
-            let y = |r: &Rule| r.y as f32;
-            if rules
+            let seen: Vec<(Mark, Mark)> = rules
                 .iter()
-                .any(|r| under(r) && y(r) >= w.y1 - 0.2 * h && y(r) <= w.y1 + 0.35 * h)
+                .zip(&roles)
+                .map(|(r, role)| (by_height(r, w), *role))
+                .filter(|(m, _)| *m != Mark::Plain)
+                .collect();
+            // An underline first, as before; a rule's own mark where the word alone is unsure.
+            if seen
+                .iter()
+                .any(|(m, role)| *m == Mark::Underlined || *role == Mark::Underlined)
             {
                 Mark::Underlined
-            } else if rules
-                .iter()
-                .any(|r| under(r) && y(r) > w.y0 + 0.3 * h && y(r) < w.y1 - 0.2 * h)
-            {
+            } else if !seen.is_empty() {
                 Mark::Struck
             } else {
                 Mark::Plain
@@ -214,6 +305,82 @@ mod tests {
             marks(&rules, &[&old, &new, &cell]),
             [Mark::Struck, Mark::Underlined, Mark::Plain]
         );
+    }
+
+    #[test]
+    fn only_lines_ending_with_their_words_are_marks() {
+        let label = word(100.0, 115.0, 300.0, 140.0);
+        // An underline under the label; a field line running on past it.
+        let under = Rule {
+            x0: 98,
+            x1: 303,
+            y: 141,
+            thick: 2,
+        };
+        let field = Rule {
+            x0: 98,
+            x1: 900,
+            y: 141,
+            thick: 2,
+        };
+        assert_eq!(fitted(&[under, field], &[&label]), [under]);
+        // The bottom edge of a box around the label.
+        let top = Rule {
+            x0: 98,
+            x1: 303,
+            y: 110,
+            thick: 2,
+        };
+        assert!(fitted(&[under, top], &[&label]).is_empty());
+        // A line under a logo OCR read as `b)`.
+        let mut logo = word(100.0, 115.0, 130.0, 140.0);
+        logo.text = "b)".into();
+        assert!(
+            fitted(
+                &[Rule {
+                    x0: 100,
+                    x1: 131,
+                    y: 141,
+                    thick: 2
+                }],
+                &[&logo]
+            )
+            .is_empty()
+        );
+        // A rule under no word.
+        assert!(
+            fitted(
+                &[Rule {
+                    x0: 1000,
+                    x1: 1200,
+                    y: 141,
+                    thick: 2
+                }],
+                &[&label]
+            )
+            .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_word_with_a_descender_follows_its_neighbours() {
+        // `Four effects may` underlined by one line at the baseline (y 140); `may`'s box
+        // reaches lower (its `y`), so the line is near its middle.
+        let rule = Rule {
+            x0: 100,
+            x1: 400,
+            y: 140,
+            thick: 2,
+        };
+        let four = word(100.0, 115.0, 160.0, 140.0);
+        let effects = word(170.0, 115.0, 300.0, 140.0);
+        let may = word(310.0, 115.0, 380.0, 152.0);
+        assert_eq!(
+            marks(&[rule], &[&four, &effects, &may]),
+            [Mark::Underlined; 3]
+        );
+        // Alone, it is struck as before.
+        assert_eq!(marks(&[rule], &[&may]), [Mark::Struck]);
     }
 
     fn word(x0: f32, y0: f32, x1: f32, y1: f32) -> Word {

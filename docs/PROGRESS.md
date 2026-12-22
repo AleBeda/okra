@@ -404,3 +404,9 @@ The status of every PLAN item (done, partly done, open) is in the table at the t
 - 2026-12-22: **PLAN 38: a listing's last page split where the claims begin** (owner: do the two open items; ADR-0187). Rows above the claims written as the listing, the rest as text; a first claim without heading ends the listing too. US 12522651 B2: 20 claims (none), US 2026/0335418 A1: 57 claims (none); regression documents: only EP 95929591 B1 p. 119 changes.
 
 **Next step:** owner reviews SEQUENCE_HEURISTICS row 38, MARKERS note 13 and the CHANGELOG line (ADR-0187). Then PLAN 38's remaining open items (wide-set scans, checks in the log) or the next PLAN item.
+
+- 2026-12-22: **Two of the owner's reports from 0.18.0.** (1) Adding `.` as a watched directory listed it twice, as `.` and as its absolute path: entries made absolute at start (`--dir .`, a `.` in the settings file) and compared absolute when one is added (dc550b2; the settings file keeps its entries as written). (2) Struck and underlined words in office communications were not read, CriticMarkup on or off (the owner's example: an annex to a communication of EP 21798680). The owner chose formatting (ADR-0188): office and party documents read their lines like marked-up ones, keeping only lines that end with their words (`redline::fitted`: no form field lines, table rules, box edges, lines under logos); written `~~…~~` and `<u>…</u>`; a line takes one role by majority (`redline::marks`). A first version underlined 140 office documents' forms; after the checks, 21 documents gain marks, each checked against its page, 115 unchanged. Verified: tests, public test, quick check, regression (see the entry's commit).
+
+PLAN 45 added (owner): folders reached through aliases, shortcuts and links in a watched directory are added to the list (not saved), on by default.
+
+**Next step:** PLAN 45 (aliases, shortcuts and links to folders). Then PLAN 38's remaining open items (wide-set scans, checks in the log).

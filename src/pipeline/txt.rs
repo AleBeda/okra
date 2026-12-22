@@ -415,15 +415,18 @@ fn marked_line(l: &crate::pipeline::ocr::Line) -> String {
 
 /// The output with the stand-ins of struck and inserted text written out, a run broken by a
 /// line or paragraph join joined again (`~~a~~ ~~b~~` → `~~a b~~`): `~~…~~` and
-/// `<ins>…</ins>`, or CriticMarkup's `{--…--}` and `{++…++}` (`critic`).
-pub(crate) fn finish_marks(text: String, critic: bool) -> String {
+/// `<ins>…</ins>`, or CriticMarkup's `{--…--}` and `{++…++}` (`critic`). In an office or party
+/// document they are formatting, not amendments (`kind`): `~~…~~` and `<u>…</u>`.
+pub(crate) fn finish_marks(text: String, critic: bool, kind: Kind) -> String {
     if !text.contains([DEL_OPEN, INS_OPEN]) {
         return text;
     }
     let text = text
         .replace(&format!("{DEL_CLOSE} {DEL_OPEN}"), " ")
         .replace(&format!("{INS_CLOSE} {INS_OPEN}"), " ");
-    let [del_open, del_close, ins_open, ins_close] = if critic {
+    let [del_open, del_close, ins_open, ins_close] = if kind == Kind::Office {
+        ["~~", "~~", "<u>", "</u>"]
+    } else if critic {
         ["{--", "--}", "{++", "++}"]
     } else {
         ["~~", "~~", "<ins>", "</ins>"]
@@ -2258,7 +2261,7 @@ pub fn render(pages: &[PageContent], source: &str, opts: &Options) -> String {
         out += &p.render(|t, _| t.to_string(), Marker::text);
         out += "\n\n";
     }
-    finish_marks(out, opts.critic_markup)
+    finish_marks(out, opts.critic_markup, opts.kind)
 }
 
 #[cfg(test)]
@@ -2383,13 +2386,20 @@ pub(crate) mod tests {
         let text = marked_line(&line);
         assert_eq!(visible_text(&text), "view and vice or the display");
         assert_eq!(
-            finish_marks(text.clone(), false),
+            finish_marks(text.clone(), false, Kind::Patent),
             "view ~~and vice~~ <ins>or the</ins> display"
         );
         assert_eq!(
-            finish_marks(text, true),
+            finish_marks(text.clone(), true, Kind::Patent),
             "view {--and vice--} {++or the++} display"
         );
+        // An examiner's emphasis and a feature struck out: formatting, whatever the setting.
+        for critic in [false, true] {
+            assert_eq!(
+                finish_marks(text.clone(), critic, Kind::Office),
+                "view ~~and vice~~ <u>or the</u> display"
+            );
+        }
     }
 
     #[test]

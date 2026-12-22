@@ -24,7 +24,7 @@ pub fn render(pages: &[PageContent], source: &str, opts: &Options) -> String {
         });
         out += "\n\n";
     }
-    crate::pipeline::txt::finish_marks(out, opts.critic_markup)
+    crate::pipeline::txt::finish_marks(out, opts.critic_markup, opts.kind)
 }
 
 /// `X.md`, `X.md.txt` or `X_md.txt` (for tools that refuse `.md` uploads).

@@ -48,6 +48,7 @@ The first line of every text file repeats, briefly, the meaning of the markers i
 | **▸ MARKED-UP DOCUMENTS** | | | | |
 | `~~text~~` | Struck through: deleted by the amendment | Marked-up claims and descriptions ¹¹ | As seen in the scan (lines), the PDF's drawn lines, or Word's tracked changes | — |
 | `<ins>text</ins>` | Underlined: inserted by the amendment | As above ¹¹ | As above | — |
+| `~~text~~`, `<u>text</u>` | Struck through, underlined: as formatting (an examiner's struck features, quoted passages, headings) | Office and party documents | As seen in the scan (lines), or the PDF's drawn lines | — |
 | **▸ ARTICLES, BOOKS, STANDARDS** | | | | |
 | `[[section N]]` | The heading of section N, as numbered (`[[section]]` if unnumbered) | Numbered or styled headings | As printed | — |
 | `[[abstract]]`, `[[keywords]]` | The abstract, the keywords | Where headed so | As printed | — |
