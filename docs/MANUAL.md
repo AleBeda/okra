@@ -109,7 +109,7 @@ Moving a folder up or down (`K`, `J`) re-ranks its queued files at once.
 | Text outputs | txt (`t`), md (`m`), md name (`n`), charts (`c`) |
 | Per-file log | log (`g`): off, summary, detail |
 | Where the files go | PDF (`P`), originals (`O`), txt (`T`), md (`M`), logs (`G`) |
-| Advanced (rarely needed) | smiles (`S`), figure charts (`f`), critic markup (`K`), follow links (`L`) |
+| Advanced (rarely needed) | smiles (`S`), figure charts (`f`), critic markup (`K`), follow links (`L`), stitch by recipes (`A`), set aside stitched (`E`) |
 
 The main screen keeps only actions (adding folders, pausing, clearing, quitting), so a stray key never changes a setting.
 
@@ -225,6 +225,7 @@ okra process FILE.pdf ...             OCR files in place (X.pdf + ORIGINALS/X.OR
 okra process FILE.pdf -o OUT.pdf      one file to OUT.pdf (no backup, no state database)
 okra watch DIR ...                    watch folders without the UI, until Ctrl-C
 okra stitch FILES... -o all.md.txt    several text files in one collection
+okra stitch --recipes FOLDER          a case's collections, by recipes
 okra forget FILE ...                  forget these files (processed again when seen)
 okra forget --all                     forget every processed, failed and dismissed file
 okra compare OKRA.txt OTHER           compare okra's text with another text of the document
@@ -254,7 +255,32 @@ The options match the UI's settings, for that run only (the settings file keeps 
 
 Options can come before or after the command: `okra --text md process X.pdf`. `process` and `watch` show progress bars in the terminal (`--no-progress` keeps only the messages). `watch` follows the same priority rules as the UI: the first folder first.
 
-`okra stitch` puts text files into one collection for upload limits: it starts with a note that it is a composite and an index of its documents, and each document stands between its own BEGIN and END lines. A folder gives its text files; `--max-size 2MB` splits the collection into parts, each complete in itself.
+`okra stitch` puts text files into one collection for upload limits: it starts with a note that it is a composite and an index of its documents, and each document stands between its own BEGIN and END lines. A folder gives its text files; `--max-size 2MB` splits the collection into parts, each complete in itself. `--files-from LIST` adds the files LIST names, one per line (`-`: standard input), for scripts that choose them; `okra stitch --list COLLECTION` prints the documents a collection holds, in order.
+
+**Stitch recipes.** The collections you make again and again for each case (the cited documents, the application as filed, the search opinion, each reply with its amended claims) can be written once as recipes; `okra stitch --recipes FOLDER` then writes them in the folder, from the texts okra made of its documents. A recipe names its output and the documents that go into it by patterns of their names (`*` any characters, `?` one, `{US,EP}` either); okra matches names and the dates in them, it does not work out what a document is. Two kinds:
+
+- *a set*: `files` (each pattern must match, or nothing is written), `also` (taken if present), `unless` (another output that, written, rules this one out);
+- *rounds*: `each` names a document that starts a round (a reply, a communication), `with` the documents that go with it: each joins the round whose first document is nearest in date, within `days` (10 by default), and only one, so a second reply's claims never mix with the first's. Every round is written, numbered by date (`exre-1.md`, `exre-2.md`), or only the first or the last (`rounds = "first"`, `"last"`).
+
+```toml
+dates = ["%Y-%m-%d"]          # how dates are written in your file names
+days = 10
+
+[[stitch]]
+output = "exre.md"
+each = "*-EXRE3-*.md"
+with = ["*-CLMS-*.md", "*-DESC-*.md"]
+
+[[stitch]]
+output = "pa.md"
+also = ["(D*) {US,EP,JP,KR,CN}_*.md", "{US,EP,JP,KR,CN}_*.md"]
+```
+
+The files one pattern matches come in natural order (`D2` before `D10`); a pattern ending in `.md` takes okra's Markdown however it is named (`.md`, `.md.txt`, `_md.txt`), and the collection gets the sources' suffix. Recipes are read from `stitch.toml` in okra's preferences folder, then from `okra-stitch.toml` in the case folder and the folders above it: an entry for the same output replaces yours whole, `off = ["eesr.md"]` turns one off, for a case that needs it. `--recipe-file FILE` uses FILE instead of the preferences' one. `okra stitch --recipes --explain FOLDER` writes nothing and shows each collection with its documents and their dates, and why anything was left out (no file matches, a document a few days too far from every round, no date in its name). An example with the European Patent Register's names is in `docs/stitch-recipes-example.toml`.
+
+When two documents that start rounds were filed within `days` of each other (a reply filed again a few days later, usually to correct it), the later one replaces the earlier: its round is left out, with a warning naming both.
+
+**Stitching as documents arrive.** With `A` in the settings (Advanced), `auto_stitch = true` in the settings file or `--auto-stitch`, okra stitches a folder by its recipes once its documents are converted: when no file of the folder is left in the queue, so a batch downloaded together is stitched once, and again when more documents arrive (a reply's claims filed later join its round). Only collections whose content changed are rewritten; each one written is in the log as `stitched`. With `E` (`set_aside_stitched`, `--set-aside-stitched`) the texts that went into a collection are moved to the folder's `STITCHED` subfolder, so a folder of a hundred documents shows its collections and what is left; okra keeps reading them there, so the collections stay up to date, and the PDFs are not converted again.
 
 ## Comparing okra with another text (experimental)
 
@@ -354,6 +380,8 @@ For advanced use. Every entry is also in the settings screen (`s`) or on the com
 | `npl_figure_charts` | `false` | with `mermaid`, figures that are pictures in born-digital literature read by OCR to find charts (slow) | `f`, `--npl-figure-charts` |
 | `critic_markup` | `false` | struck and inserted text of marked-up documents as CriticMarkup (`{--…--}`, `{++…++}`) instead of `~~…~~` and `<ins>…</ins>` | `K`, `--critic-markup` |
 | `follow_links` | `true` | folders that aliases, shortcuts and links in a watched folder lead to are watched too (not saved as entries) | `L`, `--no-follow-links` |
+| `auto_stitch` | `false` | a folder's collections are stitched by its recipes once its documents are converted | `A`, `--auto-stitch` |
+| `set_aside_stitched` | `false` | with `auto_stitch`, the texts that went into a collection are moved to the folder's `STITCHED` | `E`, `--set-aside-stitched` |
 | `smiles` | `false` | chemical structures on scanned pages of patents also read as SMILES, after their marker; needs the chemistry model add-on in `models/molscribe/` | `S`, `--smiles` |
 | `log` | `"off"` | per-file log: `off`, `summary`, `detail` | `g`, `--log` |
 | `pdf_dir`, `orig_dir`, `txt_dir`, `md_dir`, `log_dir` | `""`, `"ORIGINALS"`, `""`, `""`, `"LOGS"` | where the files go; `""` = next to `X.pdf`, a relative folder is relative to it | `P` `O` `T` `M` `G`, `--pdf-dir` … |

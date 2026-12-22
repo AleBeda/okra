@@ -1837,6 +1837,13 @@ fn settings_key(key: KeyEvent, sel: usize, v: &mut View) -> Option<Prompt> {
 fn draw_settings(f: &mut Frame, v: &View, sel: usize) {
     let flash = flash_on(v);
     let mut lines: Vec<Line> = Vec::new();
+    // The values line up after the longest label.
+    let width = ROWS
+        .iter()
+        .map(|r| r.label().chars().count())
+        .max()
+        .unwrap_or(0)
+        + 1;
     for (i, row) in ROWS.iter().enumerate() {
         if let Some(h) = row.heading() {
             if !lines.is_empty() {
@@ -1857,7 +1864,7 @@ fn draw_settings(f: &mut Frame, v: &View, sel: usize) {
         let mut line = Line::from(vec![
             Span::raw(mark),
             Span::styled(format!("{:<4}", row.key()), key_style()),
-            Span::raw(format!("{:<14}", row.label())),
+            Span::raw(format!("{:<width$}", row.label())),
             Span::styled(row.value(v), value_style),
         ]);
         if i == sel {
