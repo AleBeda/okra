@@ -19,6 +19,7 @@ of document, and for whoever changes these rules next.
 | [Chemistry](CHEMISTRY_HEURISTICS.md) | Chemical names, formulas, the labels of Markush structures (`R¹`, `Q²`), and structures drawn on text pages | About 365 labels repaired in three documents, those checked on the page images all right; structures found on 67 of about 71 pages in four samples, no false alarm on 137 control pages; read as SMILES on three US grants, 132 of 141 exactly a molecule the USPTO published, 8 of the other 9 right on the drawing (one not checked) |
 | [Flowcharts and block diagrams](FLOWCHART_HEURISTICS.md) | Reading charts on drawing sheets as Mermaid diagrams | On 22 reference charts: boxes 93.2 % precision, 92.5 % recall; lines 97.1 %, 86.5 % |
 | [Struck and underlined text](REDLINE_HEURISTICS.md) | Amendments marked up with deletions struck through and insertions underlined; Word's tracked changes | Words of seven annotated sets matched: 12,739 → 15,221 (+19 %) |
+| [Sequence listings](SEQUENCE_HEURISTICS.md) | Marking the pages of a sequence listing and reading its rows again: nucleotides, amino-acid codes, position numbers | On three scanned copies of one listing: 305–306 of 307 rows fit their position numbers; the protein agrees with the translation of its coding sequence in 638, 622 and 638 of 638 places (2026-12-22, not yet a release) |
 
 The figures are those of the last minor release; each page dates its own.
 
