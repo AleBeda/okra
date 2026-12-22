@@ -277,6 +277,201 @@ pub fn translate(codon: &str) -> Option<&'static str> {
         .map(|i| AMINO[i])
 }
 
+/// The listing's own checks on the text written (PLAN 38): nucleotide rows against the
+/// position number that ends them, amino-acid rows against the numbers printed under them,
+/// codons against the amino acid under each. `None` when all agree (or there is nothing to
+/// check), else what does not: `sequence listing: 28 of 72 rows don't add up to their
+/// position numbers`, reported with the numbering check.
+pub fn check(text: &str) -> Option<String> {
+    let (mut rows, mut bad_rows) = (0, 0);
+    let (mut codons, mut bad_codons) = (0, 0);
+    let mut unknown = 0;
+    // Nucleotides so far in the current sequence (`None` until a row gives the count: a
+    // page may begin inside a sequence); the amino acids so far, every count the numbers
+    // allow (none known yet: empty); the last nucleotide row's codons; the last amino-acid
+    // row (the counts before it, its length) waiting for its numbers.
+    let mut nt: Option<usize> = None;
+    let mut aa: Vec<usize> = Vec::new();
+    let mut last_codons: Option<Vec<String>> = None;
+    let mut pending: Option<(Vec<usize>, usize)> = None;
+    let mut inside = false;
+    for line in text.lines() {
+        if line.contains("[[end sequence listing]]") {
+            inside = false;
+            continue;
+        }
+        inside |= line.contains("[[sequence listing]]");
+        if !inside {
+            continue;
+        }
+        let line = line.rsplit("]] ").next().unwrap_or(line);
+        // A new sequence: ST.25's `<400> 1`, the older `SEQUENCE DESCRIPTION: SEQ ID NO:1:`.
+        if line.starts_with("<400>")
+            || [
+                "SEQUENCE DESCRIPTION",
+                "SEQUENZBESCHREIBUNG",
+                "DESCRIPTION DE LA S",
+            ]
+            .iter()
+            .any(|h| line.contains(h))
+        {
+            (nt, aa, last_codons, pending) = (Some(0), vec![0], None, None);
+            continue;
+        }
+        // A stop's `*` and specks (`.`, `~`) are no residues.
+        let w: Vec<&str> = line
+            .split_whitespace()
+            .filter(|x| x.chars().any(char::is_alphanumeric))
+            .collect();
+        let all_numbers: Option<Vec<usize>> = w.iter().map(|x| x.parse().ok()).collect();
+        if let (Some((before, len)), Some(all)) = (pending.take(), &all_numbers) {
+            // Every fifth amino acid is numbered, and the first; other digits are specks.
+            let numbers: Vec<usize> = all
+                .iter()
+                .enumerate()
+                .filter(|&(k, &n)| {
+                    n % 5 == 0 || (n == 1 && k == 0 && matches!(all.get(1), None | Some(&5)))
+                })
+                .map(|(_, &n)| n)
+                .collect();
+            // The numbers' digits in order, however OCR spaced them (`1 5` read `15`).
+            let digits: String = w.concat();
+            let fits = |b: usize| {
+                let expected = (b + 1..=b + len).filter(|&i| i == 1 || i % 5 == 0);
+                expected.clone().eq(numbers.iter().copied())
+                    || expected.map(|i| i.to_string()).collect::<String>() == digits
+            };
+            let all_fits: Vec<usize> = numbers
+                .last()
+                .map(|&n| (n.saturating_sub(len)..n).filter(|&b| fits(b)).collect())
+                .unwrap_or_default();
+            let known: Vec<usize> = before.iter().copied().filter(|&b| fits(b)).collect();
+            if !before.is_empty() {
+                rows += 1;
+                if known.is_empty() {
+                    bad_rows += 1;
+                }
+            }
+            let now = if known.is_empty() { all_fits } else { known };
+            aa = now.iter().map(|b| b + len).collect();
+            continue;
+        }
+        let Some((last, groups)) = w.split_last() else {
+            continue;
+        };
+        let nucleotides = |g: &&str| g.chars().all(|c| "acgtunACGTUN".contains(c));
+        if let Ok(n) = last.parse::<usize>()
+            && groups.len() >= 2
+            && groups.iter().all(nucleotides)
+        {
+            let len: usize = groups.iter().map(|g| g.len()).sum();
+            if let Some(before) = nt {
+                rows += 1;
+                if n != before + len {
+                    bad_rows += 1;
+                }
+            }
+            nt = Some(n);
+            last_codons = groups
+                .iter()
+                .all(|g| g.len() == 3)
+                .then(|| groups.iter().map(|g| g.to_lowercase()).collect());
+            continue;
+        }
+        if w.len() >= 2 && w.iter().all(|x| AMINO.contains(x)) {
+            if let Some(c) = last_codons.take() {
+                // A codon without an amino acid under it (before the start codon, a stop
+                // codon): the rows line up from the left or from the right, whichever agrees.
+                let wrong = |shift: usize| {
+                    let (c, w) = if c.len() > w.len() {
+                        (&c[shift..], &w[..])
+                    } else {
+                        (&c[..], &w[shift..])
+                    };
+                    c.iter()
+                        .zip(w)
+                        .filter(|(codon, a)| translate(codon) != Some(**a))
+                        .count()
+                };
+                let n = c.len().min(w.len());
+                codons += n;
+                bad_codons += wrong(0).min(wrong(c.len().abs_diff(w.len())));
+            }
+            pending = Some((std::mem::take(&mut aa), w.len()));
+            continue;
+        }
+        // A row of amino acids with codes OCR misread (`Ggg`, `sSg`): counted, not checked.
+        if w.len() >= 4 && w.iter().filter(|x| AMINO.contains(x)).count() * 2 >= w.len() {
+            unknown += 1;
+            (nt, aa, last_codons) = (None, Vec::new(), None);
+            continue;
+        }
+        // A line of the sequence not read as a row: the counts are taken again from the
+        // next numbers, so a row misread is counted once (headings `<2nn>`, `(i)` aside).
+        if !line.starts_with(['<', '(']) {
+            (nt, aa, last_codons) = (None, Vec::new(), None);
+        }
+    }
+    let mut parts = Vec::new();
+    if bad_rows > 0 {
+        parts.push(format!(
+            "{bad_rows} of {rows} rows don't add up to their position numbers"
+        ));
+    }
+    if bad_codons > 0 {
+        parts.push(format!(
+            "{bad_codons} of {codons} codons don't code for the amino acid under them"
+        ));
+    }
+    if unknown > 0 {
+        parts.push(format!("{unknown} rows with amino-acid codes misread"));
+    }
+    (!parts.is_empty()).then(|| format!("sequence listing: {}", parts.join("; ")))
+}
+
+/// The letters' pitch in a row set in fixed-width letters: its groups of `g` start `g + 1`
+/// letters apart (a space between), evenly. `None` when the starts do not say so (fewer than
+/// three groups, or uneven).
+pub fn pitch(starts: &[f32], g: usize) -> Option<f32> {
+    let steps: Vec<f32> = starts.windows(2).map(|w| w[1] - w[0]).collect();
+    if steps.len() < 2 || g == 0 {
+        return None;
+    }
+    let mut sorted = steps.clone();
+    sorted.sort_by(f32::total_cmp);
+    let step = sorted[sorted.len() / 2];
+    // Most steps within a twentieth of the median: the groups are evenly set.
+    let even = steps
+        .iter()
+        .filter(|s| (*s - step).abs() <= step / 20.0)
+        .count();
+    (step > 0.0 && even * 3 >= steps.len() * 2).then(|| step / (g + 1) as f32)
+}
+
+/// A group of `size` letters from `x0` in a fixed-width row, cut into its letters' cells and
+/// set a cell apart on white, so OCR cannot run two alike into one.
+pub fn spaced_cells(row: &image::GrayImage, x0: f32, pitch: f32, size: usize) -> image::GrayImage {
+    let h = row.height();
+    let cell = pitch.round().max(1.0) as u32;
+    let mut out = image::GrayImage::from_pixel(cell * (2 * size as u32 + 1), h, image::Luma([255]));
+    // The letters' ink begins a little after the cell's left edge: start a tenth of a pitch
+    // before the group's first ink.
+    let left = (x0 - pitch / 10.0).max(0.0);
+    for k in 0..size {
+        let from = (left + k as f32 * pitch).round() as u32;
+        for dx in 0..cell {
+            let x = from + dx;
+            if x >= row.width() {
+                break;
+            }
+            for y in 0..h {
+                out.put_pixel(cell * (2 * k as u32 + 1) + dx, y, *row.get_pixel(x, y));
+            }
+        }
+    }
+    out
+}
+
 /// A row of position numbers (under amino acids): mostly numbers, a few specks OCR made of
 /// the descenders above (`305 310 315 ) 320`).
 pub fn number_row(words: &[Word]) -> bool {
@@ -747,6 +942,50 @@ mod tests {
             line("1. An artificial nucleic acid comprising", 60.0),
         ];
         assert_eq!(claims_cut(&prose), None);
+    }
+
+    #[test]
+    fn the_listing_checks_its_rows_numbers_and_codons() {
+        let listing = |rows: &str| {
+            format!("[[page 9]] [[sequence listing]]\n{rows}\n[[end sequence listing]]\n")
+        };
+        // Two good nucleotide rows; codons under their amino acids (one before the start
+        // codon); a protein numbered every fifth residue; a stop's `*`.
+        let good = listing(
+            "<400> 1\nacgtacgtac gtacgtacgt 20\nacgtacgtac gt 32\n<400> 2\n\
+             CAT ATG TGC TGG 12\nMet Cys Trp\n1\n<400> 3\n\
+             Met Cys Trp Arg Pro Leu Cys Arg Phe Leu Trp Leu Trp Ser Tyr Leu\n1 5 10 15\n\
+             Ser Tyr Val Gln Ala *\n20",
+        );
+        assert_eq!(check(&good), None);
+        // A row that lost letters, a codon misread, a residue lost, a code misread.
+        let bad = listing(
+            "<400> 1\nacgtacgtac gtacgtacgt 20\nacgtacgtac g 32\n<400> 2\n\
+             ATG TGC TGA 9\nMet Cys Trp\n1\n<400> 3\n\
+             Met Cys Trp Arg Pro Leu Cys Arg Phe Leu Trp Leu Trp Ser\n1 5 10 15\n\
+             Ser Tyr Vsl Gln Ala Leu",
+        );
+        assert_eq!(
+            check(&bad).as_deref(),
+            Some(
+                "sequence listing: 2 of 5 rows don't add up to their position numbers; \
+                 1 of 3 codons don't code for the amino acid under them; \
+                 1 rows with amino-acid codes misread"
+            )
+        );
+        // A page that begins inside a sequence takes its count from the first numbers.
+        assert_eq!(
+            check(&listing("ggggaaaaat tttcccc 317\nacgtacgtac 327")),
+            None
+        );
+    }
+
+    #[test]
+    fn a_fixed_width_row_gives_its_pitch() {
+        // Groups of ten, 22 pixels a letter: starts 242 apart.
+        assert_eq!(pitch(&[0.0, 242.0, 484.0, 727.0, 968.0], 10), Some(22.0));
+        assert_eq!(pitch(&[0.0, 242.0], 10), None);
+        assert_eq!(pitch(&[0.0, 200.0, 484.0, 600.0], 10), None);
     }
 
     #[test]

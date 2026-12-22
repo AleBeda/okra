@@ -1515,7 +1515,17 @@ fn sequence_page(
         let h = ((bottom + pad) as u32).min(image.height()) - y;
         let crop = image::imageops::crop_imm(image, 0, y, image.width(), h).to_image();
         // The band (or its part left of `x1`) read as one line.
+        // `x1 == 0`: the cells `spaced` holds instead, read as they are.
+        let spaced: std::cell::RefCell<Option<image::GrayImage>> = Default::default();
         let mut read = |alphabet: &str, x0: u32, x1: u32| -> Result<Vec<ocr::Word>> {
+            if x1 == 0 {
+                let Some(cells) = spaced.borrow_mut().take() else {
+                    return Ok(Vec::new());
+                };
+                return Ok(engines
+                    .line_in(lang, &cells, DPI, alphabet)?
+                    .unwrap_or_default());
+            }
             let part =
                 image::imageops::crop_imm(&crop, x0, 0, x1.saturating_sub(x0).max(1), h).to_image();
             let mut words = engines
@@ -1591,6 +1601,10 @@ fn sequence_page(
                 (None, Some(len)) if k > 0 && (k - 1) * g < len && len <= k * g => Some(len),
                 _ => None,
             };
+            // The letters' pitch where the row is set in fixed-width letters: group starts
+            // a group and a space apart (`a t g g t g t c a t   c c g c …`).
+            let starts: Vec<f32> = again.iter().map(|w| w.x0).collect();
+            let pitch = sequences::pitch(&starts, g);
             for (i, group) in again.iter_mut().enumerate() {
                 let size = if i + 1 < k || full {
                     Some(g)
@@ -1605,6 +1619,21 @@ fn sequence_page(
                         && alone.text.len() == size
                     {
                         group.text = alone.text.clone();
+                    } else if let Some(p) = pitch
+                        && group.text.len() < size
+                    {
+                        // Letters set wide (OCR runs two alike into one: `cc` → `c`): the
+                        // group cut into its letters' cells, set apart, read again.
+                        *spaced.borrow_mut() =
+                            Some(sequences::spaced_cells(&crop, group.x0, p, size));
+                        let letters: String = read(0, 0)?
+                            .iter()
+                            .flat_map(|w| w.text.chars())
+                            .collect::<String>()
+                            .to_ascii_lowercase();
+                        if letters.len() == size {
+                            group.text = letters;
+                        }
                     }
                 }
             }

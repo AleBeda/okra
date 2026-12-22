@@ -122,6 +122,8 @@ pub fn check(text: &str) -> Vec<String> {
             out.push(format!("{which}: {s}"));
         }
     }
+    // A sequence listing's rows, numbers and codons (PLAN 38).
+    out.extend(crate::pipeline::content::sequences::check(text));
     out
 }
 

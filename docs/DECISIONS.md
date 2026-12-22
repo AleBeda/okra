@@ -1330,3 +1330,25 @@ Extends ADR-0151 and ADR-0153 (marked-up documents) to a second kind of document
 - **Links** (`crate::links`): symbolic links and junctions (the file system resolves them); Finder aliases (bookmark files, recognised by their 16-byte header, resolved by `NSURL URLByResolvingAliasFileAtURL` without UI and without mounting: an alias to an unplugged disk is skipped; `objc2-foundation`'s `NSURL` and `NSError` features, MIT, no new crate); Windows shortcuts (`.lnk`, the target read from the file's LinkInfo, local or network path, [MS-SHLLINK]; our own code). Links to files are ignored: where their outputs should go is open. Hidden links (`.name`) are skipped.
 - **Option**: `follow_links`, on by default; `--no-follow-links` (UI and `okra watch`); `L` in the settings' Advanced group (ADR-0171).
 - **Checked**: unit tests (a symbolic-link loop, a Finder alias made with the bookmark API, a shell link's bytes); the UI in a pseudo-terminal: an alias in `ep1` to `ep2`, `ep2`'s PDF converted in `ep2`, the settings file unchanged; `L` off removes the added entry. Windows shortcuts are checked on bytes only so far: to be tried on the Windows machine.
+
+## ADR-0190 — Listings: wide-set groups read letter by letter; the listing's checks reported (PLAN 38) · Accepted · 2026-12-22
+Closes PLAN 38's open items (ADR-0185 to ADR-0187).
+- **Wide-set rows** (`sequences::pitch`, `spaced_cells`, in `pipeline::sequence_page`): where a row's group starts are evenly a group and a space apart (fixed-width letters), a group still shorter than it should be after the re-read alone (#13) is cut into its letters' cells at that pitch, set a cell apart on white, and read again in the alphabet; taken when it has the group's length. Short groups only: rows mixing codons and groups of ten had their groups of ten cut to three.
+- **Checks** (`sequences::check`, with `patent::numbering::check`: `check the text: sequence listing: …` after the file and in the log): nucleotide rows against their position numbers; amino-acid rows against the numbers under them (every fifth and the first, specks dropped, digits run together accepted); codons against the amino acid under them, lined up from the left or the right; rows of misread codes counted. The count is taken again after a line not read as a row, and where a page begins inside a sequence, from the next numbers, keeping every count they allow until the next row decides; a new sequence at `<400>` and the older headings in English, German and French. Silent when all agree.
+- **Measured:** TW 202014437 A, rows not adding up 28 → 12 of 284; the batch of 21 listings, 2,877 → 2,964 of 3,314 nucleotide rows fit, none lost; the regression changed only TW 202014437 A. The reports on the 21 and the corpus's five listings were checked against the pages: rows lost whole, letters lost, codes and number rows misread.
+- **Open:** a protein against the translation of its coding sequence is not checked; a row lost whole is reported, not restored.
+
+## ADR-0191 — French measured on whole publications against the EPO's XML (PLAN 36) · Accepted · 2026-12-22
+Completes ADR-0184 for French.
+- **Measure** (`scripts/fr_accuracy.sh`, `scripts/fr_score.py`; a step of `scripts/release_data.sh`, `fr_accuracy.tsv`): each born-digital French EP publication in the corpus with the EPO's XML beside it (`fr/<NAME>/<NAME>.pdf` and `.xml`, or `fr/<NAME>.pdf` and `.xml`) is turned into an image-only copy (every page at 300 dpi, grey) and OCR'd. Words (lower case, accents kept, NFKC: the XML's `µ` is OCR's `μ`; sub- and superscripts joined to their word, `m<sup>2</sup>` = `m2`) as word F1 and word 4-gram F1: the XML's abstract, description and claims against okra's whole text less drawing sheets, charts, claim trees and markers; the French claims against okra's first claim set (to the next set or the drawings).
+- **Result** (claims all found, 49 of 49):
+
+  | Publication | Pages | All, word / 4-gram F1 | Claims, word / 4-gram F1 |
+  |---|---|---|---|
+  | EP 18163462 B1 | 14 | 0.9595 / 0.9081 | 0.9878 / 0.9386 |
+  | EP 18785617 B1 | 9 | 0.9345 / 0.8495 | 0.9757 / 0.8805 |
+  | EP 19725172 B1 | 20 | 0.9624 / 0.9077 | 0.9900 / 0.9373 |
+  | EP 4 024 803 A1 | 34 | 0.9498 / 0.8813 | 0.9914 / 0.9741 |
+
+  What the claims lose: superscripts (`m³` read `m o`), Greek in formulas (`ΔF` read `af`, `αW`), a few words run together (`comprenantles`); the whole text also the front page's bibliographic lines, which the XML holds as codes.
+- **Open:** INPI's XML of French national publications (scans) against the FR A1 PDFs, by licence (PLAN 36's other source), not obtained.
