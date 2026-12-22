@@ -32,6 +32,8 @@ pub struct Block {
     pub continues: bool,
     /// Printed column number of the column this block starts (US grants, EP).
     pub column_label: Option<u32>,
+    /// A row of a sequence listing (`content::sequences`), written verbatim.
+    pub listing: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -101,6 +103,12 @@ pub struct PageLayout {
 }
 
 impl PageLayout {
+    /// The blocks of text, not a sequence listing's rows: on a listing's last page where
+    /// the claims begin (`sequences::claims_cut`), those after its rows.
+    pub fn text_blocks(&self) -> impl Iterator<Item = &Block> {
+        self.body.iter().filter(|b| !b.listing)
+    }
+
     /// The page's text for the PDF layer: the body in reading order, then the running lines
     /// and, with `line_numbers`, the printed line numbers (without: not text at all, so no
     /// viewer selects them with a passage, ADR-0107).
@@ -346,8 +354,8 @@ fn describe_drawings(pages: &mut [Option<&mut PageLayout>]) {
         .flatten()
         // Nor a listing's page: a row's residues before its number are no term
         // (`gtgcagcttt aattgtgagc 20`).
-        .filter(|l| l.drawing.is_none() && !l.evidence.sequence_listing)
-        .flat_map(|l| l.body.iter())
+        .filter(|l| l.drawing.is_none())
+        .flat_map(|l| l.text_blocks())
         .map(|b| b.lines.iter().map(Line::text).collect::<Vec<_>>().join(" "))
         .collect();
     let signs = drawings::reference_signs(&texts);
@@ -1218,6 +1226,7 @@ fn confirm_margins(pages: &mut [Option<&mut PageLayout>]) -> Vec<String> {
                 (false, h) => {
                     restored.push(line.text());
                     let block = Block {
+                        listing: false,
                         lines: vec![line],
                         continues: false,
                         column_label: None,
@@ -1382,6 +1391,7 @@ pub fn analyze(page: &PageText) -> PageLayout {
             .paragraphs
             .iter()
             .map(|p| Block {
+                listing: false,
                 lines: p.lines.clone(),
                 continues: false,
                 column_label: None,
@@ -1398,6 +1408,33 @@ pub fn analyze(page: &PageText) -> PageLayout {
         structures: Vec::new(),
     };
     let lines: Vec<Line> = all_lines().cloned().collect();
+    // A listing's last page where the claims begin: the listing's rows above them, the rest
+    // laid out as any page (EP 95929591 B1 p. 119, US 12522651 B2 p. 38).
+    if let Some(cut) = crate::pipeline::content::sequences::claims_cut(&lines) {
+        let above = |l: &Line| {
+            let n = l.words.len().max(1) as f32;
+            l.words.iter().map(|w| (w.y0 + w.y1) / 2.0).sum::<f32>() / n < cut
+        };
+        let listing: Vec<Line> = lines.iter().filter(|l| above(l)).cloned().collect();
+        let mut rest = page.clone();
+        for p in &mut rest.paragraphs {
+            p.lines.retain(|l| !above(l));
+        }
+        rest.paragraphs.retain(|p| !p.lines.is_empty());
+        let mut layout = analyze(&rest);
+        let rows: Vec<Block> = crate::pipeline::content::sequences::rows(&listing)
+            .into_iter()
+            .map(|l| Block {
+                listing: true,
+                lines: vec![l],
+                continues: false,
+                column_label: None,
+            })
+            .collect();
+        layout.evidence.sequence_listing = true;
+        layout.body.splice(0..0, rows);
+        return layout;
+    }
     // A sequence listing's page: its rows, not the columns OCR makes of its groups of ten.
     if crate::pipeline::content::sequences::listing_page(&lines) {
         ev.sequence_listing = true;
@@ -1408,6 +1445,7 @@ pub fn analyze(page: &PageText) -> PageLayout {
             body: rows
                 .into_iter()
                 .map(|l| Block {
+                    listing: true,
                     lines: vec![l],
                     continues: false,
                     column_label: None,
@@ -1424,6 +1462,7 @@ pub fn analyze(page: &PageText) -> PageLayout {
                 body: rows
                     .into_iter()
                     .map(|l| Block {
+                        listing: false,
                         lines: vec![l],
                         continues: false,
                         column_label: None,
@@ -1457,6 +1496,7 @@ pub fn analyze(page: &PageText) -> PageLayout {
             out.body = blocks
                 .into_iter()
                 .map(|lines| Block {
+                    listing: false,
                     lines,
                     continues: false,
                     column_label: None,
@@ -1603,6 +1643,7 @@ pub fn analyze(page: &PageText) -> PageLayout {
         .into_iter()
         .zip(continues)
         .map(|(lines, continues)| Block {
+            listing: false,
             lines,
             continues,
             column_label: None,
@@ -1672,6 +1713,7 @@ mod tests {
         // Claim 11 ends page 3; page 4's claim 12 had continued the running header above
         // it, removed since (`1312.`: 13 struck, 12 inserted, read as one number).
         let mut p3 = page(vec![Block {
+            listing: false,
             lines: vec![
                 line(
                     "11. The display module according to claim 1, wherein the",
@@ -1683,6 +1725,7 @@ mod tests {
             column_label: None,
         }]);
         let mut p4 = page(vec![Block {
+            listing: false,
             lines: vec![line(
                 "1312. The display module according to claim 1,",
                 300.0,
@@ -1697,6 +1740,7 @@ mod tests {
     #[test]
     fn a_block_drawn_late_goes_up() {
         let block = |y: f32, x: f32| Block {
+            listing: false,
             lines: vec![Line {
                 words: vec![Word {
                     text: "w".into(),

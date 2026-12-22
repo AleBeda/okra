@@ -94,7 +94,7 @@ tests/ examples/ docs/ build.rs
 | 35 | Quick accuracy check on scans | Done 2026-12-21 (ADR-0180) |
 | 36 | Accuracy references for French and traditional Chinese | Traditional Chinese done 2026-12-22 (ADR-0184: four TW scans against TIPO's XML, `scripts/tw_accuracy.sh`); French open (four EP with XML in hand) |
 | 37 | Korean word joins at line ends | Done 2026-12-21 (ADR-0181); spaces lost inside OCR'd lines left |
-| 38 | Sequence listings: marked and decoded | ST.25 done 2026-12-22 (ADR-0185); older and ST.26 listings, one-letter protein rows 2026-12-22 (ADR-0186); open: wide-set scans, claims glued to a listing, checks in the log |
+| 38 | Sequence listings: marked and decoded | ST.25 done 2026-12-22 (ADR-0185); older and ST.26 listings, one-letter protein rows, claims after a listing 2026-12-22 (ADR-0186, ADR-0187); open: wide-set scans, checks in the log |
 | 39 | A file wrapper read as one document | Open |
 | 40 | Runs on the Linux and Windows machines, results back on the Mac | Open |
 | 41 | LaTeX for simple formulas | Parked (owner 2026-12-22): measured, too few formulas right on real documents for a 232 MB add-on |
@@ -166,7 +166,7 @@ tests/ examples/ docs/ build.rs
 
 - **37. Korean word joins at line ends [Opus]** — *Done 2026-12-21 (ADR-0181).* (from PLAN 4; owner, 2026-12-21: fairly soon.) A Korean line that breaks between two words is joined without a space (`순서도` + `도 6은` → `순서도도 6은`): the join rule must tell a break inside a word from one between words.
 
-- **38. Sequence listings: marked and decoded [Opus]** — *ST.25 done (ADR-0185); older and ST.26 listings, one-letter protein rows done (ADR-0186); the rest open.* (owner, 2026-12-21.) Biotech publications carry pages of nucleotide and amino-acid sequences (ST.25 tables, ST.26 listings), which OCR reads as runs of junk. Mark them (`[[sequence listing]]`) and decode them into clean sequences: a tiny alphabet (`acgtun`, the three-letter amino-acid codes) and a regular layout (groups of ten, position numbers), so OCR can be checked and repaired against it.
+- **38. Sequence listings: marked and decoded [Opus]** — *ST.25 done (ADR-0185); older and ST.26 listings, one-letter protein rows done (ADR-0186); a listing ends where the claims begin (ADR-0187); the rest open.* (owner, 2026-12-21.) Biotech publications carry pages of nucleotide and amino-acid sequences (ST.25 tables, ST.26 listings), which OCR reads as runs of junk. Mark them (`[[sequence listing]]`) and decode them into clean sequences: a tiny alphabet (`acgtun`, the three-letter amino-acid codes) and a regular layout (groups of ten, position numbers), so OCR can be checked and repaired against it.
 
 - **39. A file wrapper read as one document [Opus]** — *Open.* (owner, 2026-12-21.) One Markdown per case: its documents in date order under a short contents list (filing, search opinion, amended claims with their marks, text for grant), for a reader or an LLM that would otherwise take them one by one. The order cannot come from the Register's `toc.xml` alone: other offices' databases have none, so it is derived from the documents themselves, their file names (date, document code, title, as the Register's and others' downloads name them) and the dates printed on them.
 

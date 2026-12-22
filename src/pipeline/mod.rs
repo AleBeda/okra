@@ -1421,9 +1421,16 @@ fn sequence_page(
         .iter()
         .flat_map(|p| p.lines.iter().cloned())
         .collect();
-    if !sequences::listing_page(&lines) {
+    // Where the claims begin on the listing's last page: only the rows above are read again,
+    // the lines below kept as the page's OCR read them (laid out as text).
+    let cut = sequences::claims_cut(&lines);
+    if cut.is_none() && !sequences::listing_page(&lines) {
         return Ok(false);
     }
+    let below = |l: &ocr::Line| {
+        let n = l.words.len().max(1) as f32;
+        cut.is_some_and(|c| l.words.iter().map(|w| (w.y0 + w.y1) / 2.0).sum::<f32>() / n >= c)
+    };
     // Residues and numbers are Latin in any document: a CJK page's rows are read again in
     // English (its tags keep the page's own reading, below).
     let lang = if lang.is_latin() { lang } else { Lang::Eng };
@@ -1446,7 +1453,10 @@ fn sequence_page(
     }
     let image = &clean;
     let profile: Vec<u32> = (0..h)
-        .map(|y| (0..w).filter(|&x| image.get_pixel(x, y).0[0] < 128).count() as u32)
+        .map(|y| match cut {
+            Some(c) if y as f32 >= c - 2.0 => 0,
+            _ => (0..w).filter(|&x| image.get_pixel(x, y).0[0] < 128).count() as u32,
+        })
         .collect();
     let codes: String = {
         let mut c: Vec<char> = AMINO.iter().flat_map(|a| a.chars()).collect();
@@ -1707,7 +1717,12 @@ fn sequence_page(
             out.push(ocr::Line { words });
         }
     }
-    text.paragraphs = vec![ocr::Paragraph { lines: out }];
+    let mut paragraphs = vec![ocr::Paragraph { lines: out }];
+    paragraphs.extend(text.paragraphs.iter().filter_map(|p| {
+        let lines: Vec<ocr::Line> = p.lines.iter().filter(|l| below(l)).cloned().collect();
+        (!lines.is_empty()).then_some(ocr::Paragraph { lines })
+    }));
+    text.paragraphs = paragraphs;
     Ok(true)
 }
 

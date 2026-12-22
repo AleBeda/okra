@@ -41,6 +41,7 @@ fn load(path: &Path) -> PageLayout {
                     lines: p.lines,
                     continues: false,
                     column_label: None,
+                    listing: false,
                 })
                 .collect(),
             removed: vec![],

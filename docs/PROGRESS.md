@@ -1,7 +1,7 @@
 # Progress
 
 **Current phase:** 9 — Hardening and non-patent literature (0.7.0 released 2026-11-30). Public since 2026-11-29 (github.com/AleBeda/okra); 0.5.0 released.
-**Next step:** (2026-12-22) PLAN 38: older and ST.26 listings done (ADR-0186); owner reviews SEQUENCE_HEURISTICS rows 26–35, MARKERS and the CHANGELOG line. PLAN 41 parked, PLAN 44 low priority (owner).
+**Next step:** (2026-12-22) PLAN 38: a listing's last page split where the claims begin (ADR-0187); owner reviews SEQUENCE_HEURISTICS row 38, MARKERS and the CHANGELOG line. PLAN 41 parked, PLAN 44 low priority (owner).
 
 ## Phase checklist
 The status of every PLAN item (done, partly done, open) is in the table at the top of PLAN's Phases (since 2026-12-16; it replaced the checklist kept here).
@@ -401,4 +401,6 @@ The status of every PLAN item (done, partly done, open) is in the table at the t
 - 2026-12-22: **A file forgotten with `okra forget` in another terminal taken again at once** (owner's report; 7735b3b, CHANGELOG reviewed): the running okra reads new `forget` log entries at each poll and hands their files again (all for `--all`). Checked with `okra watch` and with the UI in a pseudo-terminal; the last commit's binary did nothing. A file carrying okra's text layer stays skipped, as designed.
 - 2026-12-22: **PLAN 38, older and ST.26 listings, one-letter protein rows** (owner: fix the missed German listing and the ST.26 protein rows; ADR-0186). The owner's batch of 21 publications with listings moved to `tests/corpus/extended/` (outputs in `tests/derived/sequences/`). Older headings (English, German, French) and ST.26 items mark a page; one-letter protein rows recognised and read again, checked against the position numbers; an ST.26 printout's rules whitened; a listing's own lines kept from header removal; a page where the claims begin is no listing page; listing pages give no terms to reference signs. EP 0 726 274 B1: 14 pages marked (none), 31 of 33 sequences as long as their headings say; AU 2025 241 694 A1: 16 pages (4), an image-only copy 1,556 of 1,602 groups identical; claim markers back in US 11753450 B2, US 10392616 B2, EP 3543697 B1. Regression: only the five listing documents change (EP 95929591 B1 6 → 50 listing pages, WO 96/05309 A2 14 → 52), claims unchanged. Open: claims glued to a listing's last row without a heading (US 2026/0335418 A1); `1 claim:` not a claims heading for the claims module (US 12522651 B2).
 
-**Next step:** owner reviews SEQUENCE_HEURISTICS rows 26–35, the MARKERS row and note 13, the CHANGELOG line (PLAN 38 older and ST.26 listings). Then PLAN 38's open items or the next PLAN item.
+- 2026-12-22: **PLAN 38: a listing's last page split where the claims begin** (owner: do the two open items; ADR-0187). Rows above the claims written as the listing, the rest as text; a first claim without heading ends the listing too. US 12522651 B2: 20 claims (none), US 2026/0335418 A1: 57 claims (none); regression documents: only EP 95929591 B1 p. 119 changes.
+
+**Next step:** owner reviews SEQUENCE_HEURISTICS row 38, MARKERS note 13 and the CHANGELOG line (ADR-0187). Then PLAN 38's remaining open items (wide-set scans, checks in the log) or the next PLAN item.

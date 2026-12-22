@@ -50,6 +50,28 @@ impl PageContent<'_> {
 /// markers it uses, and only those (a paper gets no claim notes, a patent no reference
 /// notes), as an HTML comment (hidden when Markdown is rendered). `source` is the PDF's
 /// file name.
+/// A sequence listing's rows as one verbatim paragraph between its markers, after the
+/// markers waiting (`pending`, the page's).
+fn listing_paragraph(
+    blocks: &[crate::pipeline::layout::Block],
+    pending: &mut Vec<Marker>,
+) -> Paragraph {
+    let rows: Vec<String> = blocks
+        .iter()
+        .flat_map(|b| &b.lines)
+        .map(|l| sanitize(&l.text()))
+        .collect();
+    pending.push(Marker::Sequences);
+    let mut markers = std::mem::take(pending);
+    markers.push(Marker::EndSequences);
+    Paragraph {
+        text: format!("{}\n{}\n{MARK}", marks(markers.len() - 1), rows.join("\n")),
+        markers,
+        raw: false,
+        office: false,
+    }
+}
+
 pub fn declaration(source: &str, paragraphs: &[Paragraph], markdown: bool) -> String {
     let used = |f: fn(&Marker) -> bool| paragraphs.iter().any(|p| p.markers.iter().any(f));
     let mut out = format!(
@@ -670,6 +692,26 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
         if opts.paged {
             pending.push(Marker::Page(page.marker(i + 1)));
         }
+        // A listing's last page where the claims begin: its rows, then the rest as text.
+        let rest;
+        let text_part;
+        let page = match page {
+            PageContent::Layout(layout)
+                if layout.evidence.sequence_listing && layout.text_blocks().next().is_some() =>
+            {
+                let rows: Vec<crate::pipeline::layout::Block> =
+                    layout.body.iter().filter(|b| b.listing).cloned().collect();
+                flush(&mut cur, &mut markers, &mut out);
+                out.push(listing_paragraph(&rows, &mut pending));
+                let mut part = (*layout).clone();
+                part.body = layout.text_blocks().cloned().collect();
+                part.evidence.sequence_listing = false;
+                rest = part;
+                text_part = PageContent::Layout(&rest);
+                &text_part
+            }
+            _ => page,
+        };
         match page {
             PageContent::Layout(layout) if layout.drawing.is_some() => {
                 flush(&mut cur, &mut markers, &mut out);
@@ -697,21 +739,7 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
             }
             PageContent::Layout(layout) if layout.evidence.sequence_listing => {
                 flush(&mut cur, &mut markers, &mut out);
-                let rows: Vec<String> = layout
-                    .body
-                    .iter()
-                    .flat_map(|b| &b.lines)
-                    .map(|l| sanitize(&l.text()))
-                    .collect();
-                pending.push(Marker::Sequences);
-                let mut markers = std::mem::take(&mut pending);
-                markers.push(Marker::EndSequences);
-                out.push(Paragraph {
-                    text: format!("{}\n{}\n{MARK}", marks(markers.len() - 1), rows.join("\n")),
-                    markers,
-                    raw: false,
-                    office: false,
-                });
+                out.push(listing_paragraph(&layout.body, &mut pending));
             }
             PageContent::Layout(layout) => {
                 let blocks: Vec<&[crate::pipeline::ocr::Line]> =
@@ -2423,6 +2451,7 @@ pub(crate) mod tests {
 
     pub fn block(lines: Vec<Line>, continues: bool, column_label: Option<u32>) -> Block {
         Block {
+            listing: false,
             lines,
             continues,
             column_label,

@@ -385,6 +385,7 @@ pub fn page(paras: &[Para]) -> PageLayout {
                 })
                 .collect();
             (!words.is_empty()).then(|| Block {
+                listing: false,
                 lines: vec![Line { words }],
                 continues: false,
                 column_label: None,

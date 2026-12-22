@@ -477,9 +477,37 @@ pub fn row_groups(lines: &[Vec<&Word>]) -> Vec<Vec<(usize, usize)>> {
 
 /// Whether the page is part of a sequence listing: ST.25 tag lines with a sequence type
 /// (`<212> DNA`), residues or the listing's header, or rows of residues alone.
+/// Where the claims begin on a listing's last page (`claims_cut`): the top of the line that
+/// opens them, when the lines above it make a listing page. A claims heading (`Claims`,
+/// `I claim:`), or a first claim right after the listing's rows without one (`1. An
+/// artificial nucleic acid …`, US 2026/0335418 A1).
+pub fn claims_cut(lines: &[Line]) -> Option<f32> {
+    let top = |l: &Line| l.words.iter().map(|w| w.y0).fold(f32::INFINITY, f32::min);
+    let mid = |l: &Line| {
+        l.words.iter().map(|w| (w.y0 + w.y1) / 2.0).sum::<f32>() / l.words.len().max(1) as f32
+    };
+    let first_claim = |l: &Line| {
+        let mut w = l.words.iter().map(|w| w.text.as_str());
+        l.words.len() >= 5
+            && w.next() == Some("1.")
+            && w.next()
+                .is_some_and(|t| t.starts_with(|c: char| c.is_uppercase()))
+    };
+    lines
+        .iter()
+        .filter(|l| crate::pipeline::patent::claims::opens_claims(&l.text()) || first_claim(l))
+        .map(top)
+        .filter(|&cut| {
+            let above: Vec<Line> = lines.iter().filter(|l| mid(l) < cut).cloned().collect();
+            listing_page(&above)
+        })
+        .min_by(f32::total_cmp)
+}
+
 pub fn listing_page(lines: &[Line]) -> bool {
-    // A page where the claims begin is read as text, the listing's end with it: claims
-    // read as a listing would lose their numbers (EP 95929591 B1, p. 119).
+    // A page where the claims begin is no listing's page, only the part above them is
+    // (`claims_cut`): claims read as a listing would lose their numbers (EP 95929591 B1,
+    // p. 119).
     if lines
         .iter()
         .any(|l| crate::pipeline::patent::claims::opens_claims(&l.text()))
@@ -686,6 +714,39 @@ mod tests {
         page.pop();
         page.push(line("1 claim: ing a CDRL1 region", 360.0));
         assert!(!listing_page(&page));
+    }
+
+    #[test]
+    fn a_listing_ends_where_the_claims_begin() {
+        let listing: Vec<Line> = [
+            "(2) INFORMATION FOR SEQ ID NO:99:",
+            "(i) SEQUENCE CHARACTERISTICS:",
+            "(A) LENGTH: 20 amino acids",
+            "(D) TOPOLOGY: linear",
+            "(ii) MOLECULE TYPE: peptide",
+            "(xi) SEQUENCE DESCRIPTION: SEQ ID NO:99:",
+        ]
+        .iter()
+        .enumerate()
+        .map(|(i, t)| line(t, 60.0 * i as f32))
+        .collect();
+        assert_eq!(claims_cut(&listing), None);
+        for opening in [
+            "Claims",
+            "1 claim: ing a CDRL1 region",
+            "1. An artificial nucleic acid comprising",
+        ] {
+            let mut page = listing.clone();
+            page.push(line(opening, 360.0));
+            page.push(line("2. The acid of claim 1, wherein", 420.0));
+            assert_eq!(claims_cut(&page), Some(360.0), "{opening}");
+        }
+        // Claims on a page with no listing above them: no cut.
+        let prose = vec![
+            line("Claims", 0.0),
+            line("1. An artificial nucleic acid comprising", 60.0),
+        ];
+        assert_eq!(claims_cut(&prose), None);
     }
 
     #[test]
