@@ -191,6 +191,7 @@ pub fn run(
         fsops::clean_temps(d, STALE_TEMP);
     }
     let mut watcher = Watcher::new(resolved.clone(), watch::SETTLE);
+    let mut stitching = crate::recipes::AutoStitch::default();
     // `forget` log entries from now on hand their files again (`okra forget` elsewhere).
     let mut forgotten = sched.last_log_id();
     let dir_counts = counts(&resolved, session.dirs.len());
@@ -295,12 +296,24 @@ pub fn run(
                 }
             }
             while let Ok(e) = events.try_recv() {
-                if let Event::PageDone { .. } = e {
-                    view.pages_done += 1;
-                    redraw = true;
+                match &e {
+                    Event::PageDone { .. } => {
+                        view.pages_done += 1;
+                        redraw = true;
+                    }
+                    Event::Finished { path, outcome, .. } if view.settings.auto_stitch => {
+                        stitching.note(path, outcome.texts());
+                    }
+                    _ => {}
                 }
             }
             let status = sched.status();
+            if view.settings.auto_stitch {
+                let busy: Vec<&Path> = status.files.iter().map(|f| f.path.as_path()).collect();
+                for dir in stitching.due(&busy) {
+                    stitch_folder(sched, &dir, view.settings.set_aside_stitched);
+                }
+            }
             if !status.files.is_empty() {
                 last_activity = Instant::now();
             }
@@ -513,6 +526,12 @@ fn carry(before: &Settings, after: &Settings, mut saved: Settings) -> Settings {
     }
     if before.follow_links != after.follow_links {
         saved.follow_links = after.follow_links;
+    }
+    if before.auto_stitch != after.auto_stitch {
+        saved.auto_stitch = after.auto_stitch;
+    }
+    if before.set_aside_stitched != after.set_aside_stitched {
+        saved.set_aside_stitched = after.set_aside_stitched;
     }
     if before.log != after.log {
         saved.log = after.log;
@@ -1585,9 +1604,11 @@ enum Row {
     FigureCharts,
     Critic,
     Links,
+    Stitch,
+    SetAside,
 }
 
-const ROWS: [Row; 20] = [
+const ROWS: [Row; 22] = [
     Row::Cores,
     Row::Preset,
     Row::Deskew,
@@ -1608,6 +1629,8 @@ const ROWS: [Row; 20] = [
     Row::FigureCharts,
     Row::Critic,
     Row::Links,
+    Row::Stitch,
+    Row::SetAside,
 ];
 
 impl Row {
@@ -1645,6 +1668,8 @@ impl Row {
             Row::FigureCharts => "f",
             Row::Critic => "K",
             Row::Links => "L",
+            Row::Stitch => "A",
+            Row::SetAside => "E",
         }
     }
 
@@ -1670,6 +1695,8 @@ impl Row {
             Row::FigureCharts => "figure charts",
             Row::Critic => "critic markup",
             Row::Links => "follow links",
+            Row::Stitch => "stitch by recipes",
+            Row::SetAside => "set aside stitched",
         }
     }
 
@@ -1701,6 +1728,8 @@ impl Row {
             Row::FigureCharts => on(s.npl_figure_charts),
             Row::Critic => on(s.critic_markup),
             Row::Links => on(s.follow_links),
+            Row::Stitch => on(s.auto_stitch),
+            Row::SetAside => on(s.set_aside_stitched),
         }
     }
 
@@ -1750,6 +1779,8 @@ impl Row {
             Row::FigureCharts => s.npl_figure_charts = !s.npl_figure_charts,
             Row::Critic => s.critic_markup = !s.critic_markup,
             Row::Links => s.follow_links = !s.follow_links,
+            Row::Stitch => s.auto_stitch = !s.auto_stitch,
+            Row::SetAside => s.set_aside_stitched = !s.set_aside_stitched,
             Row::Log => {
                 use crate::job::LogLevel::{Detail, Off, Summary};
                 s.log = match (s.log, forward) {
@@ -1958,6 +1989,8 @@ fn changed_setting(before: &Settings, after: &Settings) -> Option<&'static str> 
         (before.npl_figure_charts != after.npl_figure_charts, "f"),
         (before.critic_markup != after.critic_markup, "K"),
         (before.follow_links != after.follow_links, "L"),
+        (before.auto_stitch != after.auto_stitch, "A"),
+        (before.set_aside_stitched != after.set_aside_stitched, "E"),
     ]
     .into_iter()
     .find_map(|(changed, key)| changed.then_some(key))
@@ -2163,6 +2196,34 @@ fn follow_selection(v: &mut View) {
     } else {
         v.queue_sel = v.queue_sel.min(files.len().saturating_sub(1));
         v.queue_sel_id = files.get(v.queue_sel).map(|f| f.id);
+    }
+}
+
+/// Stitches a folder by its recipes once its documents are converted (`auto_stitch`), into
+/// the log: each collection written, warnings in red.
+fn stitch_folder(sched: &Scheduler, dir: &Path, set_aside: bool) {
+    let prefs = config::config_file(crate::recipes::FILE);
+    match crate::recipes::stitch_folder(dir, prefs.as_deref(), None, set_aside) {
+        Err(e) => sched.warn(&format!("stitching {}: {e}", dir.display())),
+        Ok(r) => {
+            for (p, n) in &r.written {
+                sched.note(
+                    Some(&p.display().to_string()),
+                    "stitched",
+                    &format!("{n} document(s)"),
+                );
+            }
+            for w in &r.warnings {
+                sched.warn(&format!("stitching {}: {w}", dir.display()));
+            }
+            if r.moved > 0 {
+                sched.note(
+                    Some(&dir.join(crate::recipes::SET_ASIDE).display().to_string()),
+                    "stitched",
+                    &format!("{} text(s) set aside here", r.moved),
+                );
+            }
+        }
     }
 }
 

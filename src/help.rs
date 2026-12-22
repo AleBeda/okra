@@ -343,6 +343,14 @@ pub const KEYS: &[(Option<&str>, &str)] = &[
         Some("L"),
         "advanced: folders that aliases, shortcuts and links in a watched directory lead to also watched on / off",
     ),
+    (
+        Some("A"),
+        "advanced: a folder's collections stitched by its recipes once its documents are converted on / off",
+    ),
+    (
+        Some("E"),
+        "advanced: with A, the texts stitched moved to the folder's STITCHED on / off",
+    ),
     (None, "Directory field (a, ^O, e)"),
     (
         Some("← → Home End"),

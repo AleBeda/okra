@@ -436,6 +436,11 @@ impl Scheduler {
         &self.shared.models
     }
 
+    /// An entry of okra's own in the log (`stitched`, PLAN 39).
+    pub fn note(&self, path: Option<&str>, event: &str, detail: &str) {
+        let _ = self.shared.state().log(path, event, detail);
+    }
+
     /// A warning in the log, shown red in the terminal UI.
     pub fn warn(&self, detail: &str) {
         let _ = self.shared.state().log(None, "warning", detail);

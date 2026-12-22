@@ -288,8 +288,12 @@ fn main() -> anyhow::Result<()> {
         ("help", help),
         ("settings", settings),
     ];
-    for (name, view) in screens {
-        let mut t = Terminal::new(TestBackend::new(COLS, ROWS))?;
+    for (name, mut view) in screens {
+        // The settings list is longer than the other screens are tall: its screen is
+        // taller, so every row shows.
+        let rows = if name == "settings" { ROWS + 4 } else { ROWS };
+        view.rows = rows;
+        let mut t = Terminal::new(TestBackend::new(COLS, rows))?;
         t.draw(|f| tui::draw(f, &view))?;
         let path = format!("{out}/{name}.svg");
         std::fs::write(&path, svg(t.backend().buffer()))?;

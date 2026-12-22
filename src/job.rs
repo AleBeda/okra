@@ -226,6 +226,18 @@ pub enum Outcome {
     },
 }
 
+impl Outcome {
+    /// The text files written (none when skipped or failed).
+    pub fn texts(&self) -> &[PathBuf] {
+        match self {
+            Outcome::Replaced { texts, .. }
+            | Outcome::SavedAside { texts, .. }
+            | Outcome::TextOnly { texts, .. } => texts,
+            _ => &[],
+        }
+    }
+}
+
 /// Result of the dedup check.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Check {

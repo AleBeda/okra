@@ -53,6 +53,12 @@ pub struct Settings {
     /// shortcuts, symbolic links, junctions) watched too, as entries of their own, not saved
     /// (PLAN 45). On by default; advanced (ADR-0171): key `L` in the settings.
     pub follow_links: bool,
+    /// A folder's collections stitched by its recipes once its documents are converted
+    /// (PLAN 39). Off by default; advanced (ADR-0171): key `A` in the settings.
+    pub auto_stitch: bool,
+    /// With `auto_stitch`: the texts that went into a collection moved to `STITCHED`, to
+    /// keep crowded folders tidy. Off by default; advanced: key `E` in the settings.
+    pub set_aside_stitched: bool,
     /// The per-file log (owner): `off`, `summary` or `detail`; written to `log_dir`.
     pub log: crate::job::LogLevel,
     /// Where the per-file logs go (`LOGS` inside the input file's folder by default).
@@ -92,6 +98,8 @@ impl Default for Settings {
             smiles: false,
             critic_markup: false,
             follow_links: true,
+            auto_stitch: false,
+            set_aside_stitched: false,
             log: crate::job::LogLevel::Off,
             log_dir: crate::job::LOGS.into(),
             window_cols: 0,
@@ -193,6 +201,8 @@ mod tests {
             smiles: true,
             critic_markup: true,
             follow_links: false,
+            auto_stitch: true,
+            set_aside_stitched: true,
             log: crate::job::LogLevel::Detail,
             log_dir: "logs".into(),
             window_cols: 120,

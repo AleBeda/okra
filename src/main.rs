@@ -93,6 +93,14 @@ struct Cli {
     /// to (by default they are watched too).
     #[arg(long, help_heading = "Terminal UI options")]
     no_follow_links: bool,
+    /// Stitch a folder's collections by its recipes once its documents are converted
+    /// (stitch.toml in okra's preferences, okra-stitch.toml in the folder or above it).
+    #[arg(long, help_heading = "Terminal UI options")]
+    auto_stitch: bool,
+    /// With --auto-stitch: move the texts that went into a collection to the folder's
+    /// STITCHED subfolder.
+    #[arg(long, help_heading = "Terminal UI options")]
+    set_aside_stitched: bool,
     /// Directory for the OCR'd PDF [default: the input file's folder]; relative paths are
     /// relative to each input file's folder (as for the next three).
     #[arg(long, value_name = "DIR", help_heading = "Terminal UI options")]
@@ -295,6 +303,14 @@ enum Command {
         /// lead to (by default they are watched too).
         #[arg(long)]
         no_follow_links: bool,
+        /// Stitch a folder's collections by its recipes once its documents are converted
+        /// (stitch.toml in okra's preferences, okra-stitch.toml in the folder or above it).
+        #[arg(long)]
+        auto_stitch: bool,
+        /// With --auto-stitch: move the texts that went into a collection to the folder's
+        /// STITCHED subfolder.
+        #[arg(long)]
+        set_aside_stitched: bool,
         /// Directory for the OCR'd PDF [default: the input file's folder]; relative paths are
         /// relative to each input file's folder (as for the next three).
         #[arg(long, value_name = "DIR")]
@@ -546,6 +562,12 @@ fn main() -> Result<()> {
             }
             if cli.no_follow_links {
                 session.follow_links = false;
+            }
+            if cli.auto_stitch {
+                session.auto_stitch = true;
+            }
+            if cli.set_aside_stitched {
+                session.set_aside_stitched = true;
             }
             if let Some(l) = cli.log {
                 session.log = l;
@@ -916,6 +938,8 @@ fn main() -> Result<()> {
             smiles,
             critic_markup,
             no_follow_links,
+            auto_stitch,
+            set_aside_stitched,
             pdf_dir,
             originals_dir,
             txt_dir,
@@ -983,6 +1007,9 @@ fn main() -> Result<()> {
             }
             let mut names = HashMap::new();
             let mut last_resolve = Instant::now();
+            let auto_stitch = auto_stitch || cli.auto_stitch;
+            let set_aside = set_aside_stitched || cli.set_aside_stitched;
+            let mut stitching = okra::recipes::AutoStitch::default();
             loop {
                 // Patterns pick up directories created since (ADR-0039).
                 if last_resolve.elapsed() >= watch::RESCAN {
@@ -1013,7 +1040,19 @@ fn main() -> Result<()> {
                     sched.enqueue(rank, &path);
                 }
                 while let Ok(e) = events.try_recv() {
+                    if auto_stitch && let Event::Finished { path, outcome, .. } = &e {
+                        stitching.note(path, outcome.texts());
+                    }
                     print_event(&e, &mut names, &sched, &mut bars);
+                }
+                if auto_stitch {
+                    let status = sched.status();
+                    let busy: Vec<&Path> = status.files.iter().map(|f| f.path.as_path()).collect();
+                    for dir in stitching.due(&busy) {
+                        for line in stitched(&dir, set_aside) {
+                            bars.println(&line);
+                        }
+                    }
                 }
                 std::thread::sleep(Duration::from_millis(500));
             }
@@ -1024,6 +1063,30 @@ fn main() -> Result<()> {
 
 /// `okra stitch` (ADR-0070): the documents read, skipped if they are collections already,
 /// stitched into one collection or into parts.
+/// Stitches a watched folder by its recipes (`--auto-stitch`): what it did, for the log.
+fn stitched(dir: &Path, set_aside: bool) -> Vec<String> {
+    let prefs = okra::config::config_file(okra::recipes::FILE);
+    match okra::recipes::stitch_folder(dir, prefs.as_deref(), None, set_aside) {
+        Err(e) => vec![format!("stitch   {}: {e}", dir.display())],
+        Ok(r) => {
+            let mut out: Vec<String> = r
+                .written
+                .iter()
+                .map(|(p, n)| format!("stitched {} ({n} document(s))", p.display()))
+                .collect();
+            out.extend(r.warnings.iter().map(|w| format!("  warning: {w}")));
+            if r.moved > 0 {
+                out.push(format!(
+                    "  {} text(s) moved to {}",
+                    r.moved,
+                    dir.join(okra::recipes::SET_ASIDE).display()
+                ));
+            }
+            out
+        }
+    }
+}
+
 /// `okra stitch --recipes`: each folder's collections by its recipes (PLAN 39).
 fn stitch_by_recipes(
     folders: &[PathBuf],
@@ -1060,42 +1123,54 @@ fn stitch_by_recipes(
                 recipes::FOLDER_FILE
             );
         }
-        let sources = recipes::sources(folder, &r.dates);
-        let plan = recipes::plan(&sources, &r);
-        if explain {
-            println!("{}", folder.display());
-            for (p, _) in &layers {
-                println!("  recipes: {}", p.display());
+        if !explain {
+            let max = match max_size {
+                Some(s) => Some(
+                    okra::stitch::parse_size(s).with_context(|| format!("bad --max-size {s}"))?,
+                ),
+                None => None,
+            };
+            let r = recipes::stitch_folder(folder, prefs.as_deref(), max, false)
+                .map_err(anyhow::Error::msg)?;
+            for (p, n) in &r.written {
+                println!("{}: {n} document(s)", p.display());
             }
-            println!("  dates: {}; days: {}", r.dates.join(", "), r.days);
+            for p in &r.unchanged {
+                println!("{}: unchanged", p.display());
+            }
+            for (o, why) in &r.skipped {
+                println!("{}: not written ({why})", folder.join(o).display());
+            }
+            for w in &r.warnings {
+                eprintln!("warning: {w}");
+            }
+            continue;
         }
-        for o in &plan {
-            if explain {
-                match &o.skipped {
-                    Some(why) => println!("  {}: not written ({why})", o.recipe),
-                    None => {
-                        println!("  {}", o.output);
-                        for &i in &o.files {
-                            let s = &sources[i];
-                            let date = s
-                                .date
-                                .map_or_else(|| "          ".into(), |d| d.to_string());
-                            println!("    {date}  {}", s.name);
-                        }
+        let sources = recipes::sources(folder, &r.dates);
+        println!("{}", folder.display());
+        for (p, _) in &layers {
+            println!("  recipes: {}", p.display());
+        }
+        println!("  dates: {}; days: {}", r.dates.join(", "), r.days);
+        for o in &recipes::plan(&sources, &r) {
+            match &o.skipped {
+                Some(why) => println!("  {}: not written ({why})", o.recipe),
+                None => {
+                    println!("  {}", o.output);
+                    for &i in &o.files {
+                        let s = &sources[i];
+                        let date = s
+                            .date
+                            .map_or_else(|| "          ".into(), |d| d.to_string());
+                        println!("    {date}  {}", s.name);
                     }
                 }
-                for n in &o.notes {
-                    println!("    left out: {n}");
-                }
-                continue;
             }
-            match &o.skipped {
-                Some(why) => println!("{}: not written ({why})", folder.join(&o.recipe).display()),
-                None => {
-                    let paths: Vec<PathBuf> =
-                        o.files.iter().map(|&i| sources[i].path.clone()).collect();
-                    stitch(&paths, &folder.join(&o.output), max_size)?;
-                }
+            for n in &o.notes {
+                println!("    left out: {n}");
+            }
+            for w in &o.warnings {
+                println!("    warning: {w}");
             }
         }
     }
@@ -1103,62 +1178,35 @@ fn stitch_by_recipes(
 }
 
 fn stitch(inputs: &[PathBuf], output: &Path, max_size: Option<&str>) -> Result<()> {
-    use okra::stitch::{self, Doc};
+    use okra::stitch;
     let max = match max_size {
         Some(s) => Some(stitch::parse_size(s).with_context(|| format!("bad --max-size {s}"))?),
         None => None,
     };
-    let mut paths = Vec::new();
-    let mut texts = Vec::new();
-    for p in stitch::expand(inputs) {
-        let bytes = std::fs::read(&p).with_context(|| format!("cannot read {}", p.display()))?;
-        let text = String::from_utf8_lossy(&bytes).into_owned();
-        if text.starts_with(stitch::MARK) {
-            eprintln!("skipped  {} (a collection already)", p.display());
-            continue;
-        }
-        paths.push(p);
-        texts.push(text);
+    let paths = stitch::expand(inputs);
+    let date = chrono::Local::now().format("%Y-%m-%d").to_string();
+    let (parts, skipped) = stitch::build(&paths, output, max, &date)
+        .with_context(|| "cannot read the files to stitch")?;
+    for p in &skipped {
+        eprintln!("skipped  {} (a collection already)", p.display());
     }
-    if paths.is_empty() {
+    if parts.is_empty() {
         bail!("no files to stitch");
     }
-    let docs: Vec<Doc> = stitch::names(&paths)
-        .into_iter()
-        .zip(texts)
-        .map(|(name, text)| Doc { name, text })
-        .collect();
-    let parts = stitch::parts(&docs, max);
-    let date = chrono::Local::now().format("%Y-%m-%d").to_string();
-    let m = parts.len();
-    for (k, part) in parts.iter().enumerate() {
-        let target = if m == 1 {
-            output.to_path_buf()
-        } else {
-            stitch::part_path(output, k + 1)
-        };
-        if paths.iter().any(|p| p == &target) {
+    for (target, _, _) in &parts {
+        if paths.iter().any(|p| p == target) {
             bail!("{} is one of the files to stitch", target.display());
         }
-        let elsewhere: Vec<String> = parts
-            .iter()
-            .enumerate()
-            .filter(|(j, _)| *j != k)
-            .flat_map(|(j, p)| {
-                p.iter()
-                    .map(move |d| format!("{} (part {})", d.name, j + 1))
-            })
-            .collect();
-        let text = stitch::collection(part, (m > 1).then_some((k + 1, m)), &elsewhere, &date);
+    }
+    for (target, text, n) in parts {
         if let Some(dir) = target.parent().filter(|d| !d.as_os_str().is_empty()) {
             std::fs::create_dir_all(dir)?;
         }
         std::fs::write(&target, &text)
             .with_context(|| format!("cannot write {}", target.display()))?;
         println!(
-            "{}: {} document(s), {:.1} KB",
+            "{}: {n} document(s), {:.1} KB",
             target.display(),
-            part.len(),
             text.len() as f64 / 1000.0
         );
         if max.is_some_and(|x| text.len() > x) {

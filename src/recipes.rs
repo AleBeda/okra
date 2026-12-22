@@ -294,6 +294,8 @@ pub struct Outcome {
     /// Files left out that came close (a few days too far, two anchors equally near, no
     /// date in the name).
     pub notes: Vec<String>,
+    /// What the user should know even when not asking (a round overridden by a later one).
+    pub warnings: Vec<String>,
 }
 
 /// The collections the recipes make of `sources`, in the recipes' order (one outcome per
@@ -330,6 +332,7 @@ pub fn plan(sources: &[Source], recipes: &Recipes) -> Vec<Outcome> {
         files: Vec::new(),
         skipped: Some(why),
         notes: Vec::new(),
+        warnings: Vec::new(),
     };
     let mut out: Vec<Outcome> = Vec::new();
     for r in &recipes.list {
@@ -365,6 +368,7 @@ pub fn plan(sources: &[Source], recipes: &Recipes) -> Vec<Outcome> {
                     files,
                     skipped: None,
                     notes: Vec::new(),
+                    warnings: Vec::new(),
                 },
             });
             continue;
@@ -430,23 +434,58 @@ pub fn plan(sources: &[Source], recipes: &Recipes) -> Vec<Outcome> {
                 rounds[near[0]].push(i);
             }
         }
+        // An anchor followed within `days` by another (a reply filed again, usually to
+        // correct it) is overridden by the later one: its round is left out, with a warning.
+        let mut warnings: Vec<Vec<String>> = vec![Vec::new(); anchors.len()];
+        let live: Vec<usize> = (0..anchors.len())
+            .filter(|&k| {
+                let Some(next) = anchors.get(k + 1) else {
+                    return true;
+                };
+                let gap = (next.1 - anchors[k].1).num_days();
+                if gap > days {
+                    return true;
+                }
+                let others: Vec<&str> = rounds[k][1..]
+                    .iter()
+                    .map(|&i| sources[i].name.as_str())
+                    .collect();
+                // Shown with the round that overrides it (passed on along a chain).
+                let w = std::mem::take(&mut warnings[k]);
+                warnings[k + 1].extend(w);
+                warnings[k + 1].push(format!(
+                    "{} is overridden by {}, filed {gap} days later{}",
+                    sources[anchors[k].0].name,
+                    sources[next.0].name,
+                    if others.is_empty() {
+                        String::new()
+                    } else {
+                        format!("; left out with it: {}", others.join(", "))
+                    }
+                ));
+                false
+            })
+            .collect();
         let keep: Vec<usize> = match r.rounds {
-            Rounds::All => (0..rounds.len()).collect(),
-            Rounds::First => vec![0],
-            Rounds::Last => vec![rounds.len() - 1],
+            Rounds::All => live.clone(),
+            Rounds::First => vec![live[0]],
+            Rounds::Last => vec![live[live.len() - 1]],
         };
         for (n, &k) in keep.iter().enumerate() {
-            let number = (r.rounds == Rounds::All).then_some(k + 1);
+            let number = (r.rounds == Rounds::All)
+                .then(|| live.iter().position(|&x| x == k).unwrap_or(0) + 1);
+            let first = n == 0;
             out.push(Outcome {
                 recipe: r.output.clone(),
                 output: named(&r.output, number, &rounds[k]),
                 files: rounds[k].clone(),
                 skipped: None,
-                notes: if n == 0 {
+                notes: if first {
                     std::mem::take(&mut notes)
                 } else {
                     Vec::new()
                 },
+                warnings: std::mem::take(&mut warnings[k]),
             });
         }
     }
@@ -469,6 +508,7 @@ pub fn plan(sources: &[Source], recipes: &Recipes) -> Vec<Outcome> {
             *o = Outcome {
                 skipped: Some(format!("`{u}` is written")),
                 notes: Vec::new(),
+                warnings: Vec::new(),
                 files: Vec::new(),
                 output: String::new(),
                 recipe: o.recipe.clone(),
@@ -556,6 +596,121 @@ pub fn layers_for(
         out.push((p, f));
     }
     Ok(out)
+}
+
+/// What stitching a folder did.
+#[derive(Debug, Default, PartialEq)]
+pub struct Report {
+    /// Collections written: (file, documents).
+    pub written: Vec<(PathBuf, usize)>,
+    /// Collections already up to date.
+    pub unchanged: Vec<PathBuf>,
+    /// Recipes that wrote nothing, and why: (output, reason).
+    pub skipped: Vec<(String, String)>,
+    pub warnings: Vec<String>,
+    /// Sources moved to `STITCHED`.
+    pub moved: usize,
+}
+
+/// Stitches `folder` by its recipes (`prefs`, then the folders' `okra-stitch.toml`):
+/// writes each collection whose content changed, and with `set_aside` moves the sources
+/// that went into a collection to `STITCHED`. No recipes: nothing done.
+pub fn stitch_folder(
+    folder: &Path,
+    prefs: Option<&Path>,
+    max: Option<usize>,
+    set_aside: bool,
+) -> Result<Report, String> {
+    let layers = layers_for(folder, prefs)?;
+    let r = Recipes::layered(layers.iter().map(|(_, f)| f));
+    let mut report = Report::default();
+    if r.list.is_empty() {
+        return Ok(report);
+    }
+    let sources = sources(folder, &r.dates);
+    let date = chrono::Local::now().format("%Y-%m-%d").to_string();
+    let mut used: Vec<usize> = Vec::new();
+    for o in plan(&sources, &r) {
+        report
+            .warnings
+            .extend(o.warnings.iter().map(|w| format!("{}: {w}", o.output)));
+        if let Some(why) = o.skipped {
+            report.skipped.push((o.recipe, why));
+            continue;
+        }
+        let paths: Vec<PathBuf> = o.files.iter().map(|&i| sources[i].path.clone()).collect();
+        let (parts, _) = crate::stitch::build(&paths, &folder.join(&o.output), max, &date)
+            .map_err(|e| format!("{}: {e}", folder.display()))?;
+        for (target, text, n) in parts {
+            let old = std::fs::read_to_string(&target).unwrap_or_default();
+            if crate::stitch::same_collection(&old, &text) {
+                report.unchanged.push(target);
+            } else {
+                std::fs::write(&target, &text)
+                    .map_err(|e| format!("cannot write {}: {e}", target.display()))?;
+                report.written.push((target, n));
+            }
+        }
+        used.extend(o.files);
+    }
+    if set_aside {
+        let aside = folder.join(SET_ASIDE);
+        used.sort_unstable();
+        used.dedup();
+        for i in used {
+            let from = &sources[i].path;
+            if from.parent() != Some(folder) {
+                continue;
+            }
+            std::fs::create_dir_all(&aside)
+                .map_err(|e| format!("cannot create {}: {e}", aside.display()))?;
+            let to = aside.join(&sources[i].name);
+            // A newer text of the same document (converted again) replaces the one there.
+            if to.exists() {
+                let _ = std::fs::remove_file(&to);
+            }
+            std::fs::rename(from, &to).map_err(|e| {
+                format!("cannot move {} to {}: {e}", from.display(), aside.display())
+            })?;
+            report.moved += 1;
+        }
+    }
+    Ok(report)
+}
+
+/// The folders waiting to be stitched as their documents are converted (PLAN 39, second
+/// step): a folder is due once no file of the folder its documents come from is queued or
+/// in work, so a batch arriving together is stitched once.
+#[derive(Debug, Default)]
+pub struct AutoStitch {
+    /// (folder of the texts, folder of the documents).
+    pending: Vec<(PathBuf, PathBuf)>,
+}
+
+impl AutoStitch {
+    /// A document converted: `source` the document, `texts` its text files.
+    pub fn note(&mut self, source: &Path, texts: &[PathBuf]) {
+        let Some(from) = source.parent() else {
+            return;
+        };
+        for t in texts {
+            if let Some(dir) = t.parent()
+                && !self.pending.iter().any(|(d, _)| d == dir)
+            {
+                self.pending.push((dir.to_path_buf(), from.to_path_buf()));
+            }
+        }
+    }
+
+    /// The folders to stitch now, given the files queued or in work.
+    pub fn due(&mut self, busy: &[&Path]) -> Vec<PathBuf> {
+        let (ready, wait): (Vec<_>, Vec<_>) = self
+            .pending
+            .drain(..)
+            .partition(|(_, from)| !busy.iter().any(|b| b.parent() == Some(from.as_path())));
+        self.pending = wait;
+        ready.into_iter().map(|(d, _)| d).collect()
+    }
 }
 
 /// The documents a collection holds, in order, from its index.
@@ -688,6 +843,34 @@ mod tests {
     }
 
     #[test]
+    fn a_reply_filed_again_within_days_overrides_the_first() {
+        let s = [
+            src("1-2008-07-04-EXRE3-Reply.md"),
+            src("1-2008-07-04-CLMS-Claims.md"),
+            src("1-2008-07-07-EXRE3-Reply.md"),
+            src("1-2008-07-07-CLMS-Claims.md"),
+            src("1-2009-01-09-EXRE3-Reply.md"),
+        ];
+        let r = recipes(
+            "[[stitch]]\noutput = \"exre.md\"\neach = \"*-EXRE3-*.md\"\nwith = [\"*-CLMS-*.md\"]\n",
+        );
+        let p = plan(&s, &r);
+        assert_eq!(p.len(), 2);
+        assert_eq!(p[0].output, "exre-1.md");
+        assert_eq!(
+            names(&s, &p[0]),
+            ["1-2008-07-07-EXRE3-Reply.md", "1-2008-07-07-CLMS-Claims.md"]
+        );
+        assert_eq!(p[1].output, "exre-2.md");
+        assert_eq!(
+            p[0].warnings,
+            [
+                "1-2008-07-04-EXRE3-Reply.md is overridden by 1-2008-07-07-EXRE3-Reply.md, filed 3 days later; left out with it: 1-2008-07-04-CLMS-Claims.md"
+            ]
+        );
+    }
+
+    #[test]
     fn sets_unless_and_suffix_of_the_sources() {
         let s = [
             src("(D2) EP_1.md.txt"),
@@ -753,6 +936,43 @@ mod tests {
         let text = include_str!("../docs/stitch-recipes-example.toml");
         let f = RecipeFile::parse(text).unwrap();
         assert!(f.stitch.len() >= 7);
+    }
+
+    #[test]
+    fn a_folder_is_stitched_once_its_batch_is_done_and_sources_set_aside() {
+        let dir = std::env::temp_dir().join(format!("okra-recipes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let w = |n: &str, t: &str| std::fs::write(dir.join(n), t).unwrap();
+        w("1-2025-08-05-EXRE3-Reply.md", "reply");
+        w("1-2025-08-05-CLMS-Claims.md", "claims");
+        w(
+            FOLDER_FILE,
+            "[[stitch]]\noutput = \"exre.md\"\neach = \"*-EXRE3-*.md\"\nwith = [\"*-CLMS-*.md\"]\n",
+        );
+        let pdf = dir.join("1-2025-08-05-CLMS-Claims.pdf");
+        let mut auto = AutoStitch::default();
+        auto.note(&pdf, &[dir.join("1-2025-08-05-CLMS-Claims.md")]);
+        let other = dir.join("1-2025-08-05-EXRE3-Reply.pdf");
+        assert!(auto.due(&[other.as_path()]).is_empty());
+        assert_eq!(auto.due(&[]), std::slice::from_ref(&dir));
+        assert!(auto.due(&[]).is_empty());
+        let none = Path::new("/nonexistent/stitch.toml");
+        let r = stitch_folder(&dir, Some(none), None, false).unwrap();
+        assert_eq!(r.written, [(dir.join("exre-1.md"), 2)]);
+        // Again: the same content, nothing written.
+        let r = stitch_folder(&dir, Some(none), None, true).unwrap();
+        assert_eq!(r.unchanged, [dir.join("exre-1.md")]);
+        assert_eq!(r.moved, 2);
+        assert!(
+            dir.join(SET_ASIDE)
+                .join("1-2025-08-05-CLMS-Claims.md")
+                .is_file()
+        );
+        // The sources set aside still make the collection.
+        let r = stitch_folder(&dir, Some(none), None, true).unwrap();
+        assert_eq!(r.unchanged, [dir.join("exre-1.md")]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

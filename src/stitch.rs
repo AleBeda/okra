@@ -194,6 +194,67 @@ pub fn collection(
     out
 }
 
+/// One file of a collection to write: where, its text, how many documents.
+pub type Part = (PathBuf, String, usize);
+
+/// A collection of `paths` (or its parts, with `max`), to write: each file and its text.
+/// Inputs that are collections already are left out (returned second).
+pub fn build(
+    paths: &[PathBuf],
+    output: &Path,
+    max: Option<usize>,
+    date: &str,
+) -> std::io::Result<(Vec<Part>, Vec<PathBuf>)> {
+    let mut kept = Vec::new();
+    let mut texts = Vec::new();
+    let mut skipped = Vec::new();
+    for p in paths {
+        let text = String::from_utf8_lossy(&std::fs::read(p)?).into_owned();
+        if text.starts_with(MARK) {
+            skipped.push(p.clone());
+            continue;
+        }
+        kept.push(p.clone());
+        texts.push(text);
+    }
+    if kept.is_empty() {
+        return Ok((Vec::new(), skipped));
+    }
+    let docs: Vec<Doc> = names(&kept)
+        .into_iter()
+        .zip(texts)
+        .map(|(name, text)| Doc { name, text })
+        .collect();
+    let parts = parts(&docs, max);
+    let m = parts.len();
+    let mut out = Vec::new();
+    for (k, part) in parts.iter().enumerate() {
+        let target = if m == 1 {
+            output.to_path_buf()
+        } else {
+            part_path(output, k + 1)
+        };
+        let elsewhere: Vec<String> = parts
+            .iter()
+            .enumerate()
+            .filter(|(j, _)| *j != k)
+            .flat_map(|(j, p)| {
+                p.iter()
+                    .map(move |d| format!("{} (part {})", d.name, j + 1))
+            })
+            .collect();
+        let text = collection(part, (m > 1).then_some((k + 1, m)), &elsewhere, date);
+        out.push((target, text, part.len()));
+    }
+    Ok((out, skipped))
+}
+
+/// Whether two collections hold the same, whatever the day each was stitched (first line).
+pub fn same_collection(a: &str, b: &str) -> bool {
+    let body = |s: &str| s.split_once('\n').map_or("", |(_, rest)| rest).to_string();
+    body(a) == body(b)
+}
+
 /// The name of part `k` of `output`: the number goes before the extension, which may be
 /// compound (`collection.md.txt` → `collection-2.md.txt`, `c_md.txt` → `c-2_md.txt`).
 pub fn part_path(output: &Path, k: usize) -> PathBuf {
