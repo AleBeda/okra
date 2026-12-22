@@ -3,7 +3,7 @@
 A record of every heuristic tried for reading the pages of a sequence listing (nucleotide and
 amino-acid sequences printed at the end of biotech publications), in the order tried, with its
 measured effect and whether it was kept (owner, 2026-12-22). Compiled from the decision record
-(ADR-0185 to ADR-0187) and PROGRESS. Keep it up to date: add a row for every heuristic tried, kept or not,
+(ADR-0185 to ADR-0187, ADR-0190) and PROGRESS. Keep it up to date: add a row for every heuristic tried, kept or not,
 and refresh the figures with each minor release.
 
 ## Scope and how effects were measured
@@ -79,6 +79,8 @@ and refresh the figures with each minor release.
 | 36 | **A page where the claims begin is no listing page**: a claims heading alone, before a colon (`I claim:` read `1 claim: ing a CDRL1 …`), or glued to claim 1 (`Patentansprüche 1. …`); the listing's end is read as text with the claims | EP 95929591 B1 p. 119 keeps claims 1–7 (lost when marked); claim markers back in US 11753450 B2 (0 → 21), US 10392616 B2 (0 → 32), EP 3543697 B1 (11 → 16) | Replaced by #38 |
 | 37 | **Listing pages give no terms to reference signs** | TW 202014437 A's sheets lose `300 ctccggctcc ggaagcggaa …`, WO 96/05309 A2's `20 gtgcagcttt aattgtgagc` | Kept |
 | 38 | **A listing's last page split where the claims begin**: the rows above written as the listing, the rest laid out as text; the claims begin at a heading (#36) or, without one, at a line `1.` and a capital right after the rows; the row blocks carry a mark, since page-level steps remove and join blocks | #36's text ran the listing's end and claim 1 into one paragraph (US 12522651 B2 p. 38); claims after the last row without a heading stayed listing rows. US 12522651 B2: 20 claims marked (none); US 2026/0335418 A1: 57 (none); EP 95929591 B1 p. 119's listing part marked, its claims kept | Kept |
+| 39 | **A group still short read letter by letter where the row is set in fixed-width letters**: the pitch from the group starts (a group and a space apart, evenly), the group cut into that many cells, set a cell apart on white, read again; taken when it has the group's length; only for groups short of letters (OCR runs two alike into one: `cc` → `c`) | TW 202014437 A: rows not adding up to their numbers 28 → 12 of 284; the batch of 21: 2,877 → 2,964 of 3,314 nucleotide rows fit, none lost (EP 3 858 999 A1 717 → 762, US 2026/0335418 A1 859 → 891). Also on longer groups: rows mixing codons and groups of ten had their groups of ten cut to three (WO 96/05309 A2), so only short ones | Kept |
+| 40 | **The listing's own checks reported with the numbering check**: nucleotide rows against their position numbers, amino-acid rows against the numbers under them (every fifth, the first), codons against the amino acid under them (lined up from the left or the right: a codon before the start codon has none), rows of misread codes counted; the count taken again after a line not read as a row, from the next numbers where a page begins inside a sequence; numbers OCR ran together (`1 5` read `15`) accepted when their digits are right | `check the text: sequence listing: 12 of 284 rows don't add up to their position numbers` (TW 202014437 A); EP 16702586 B1 and 9 of the batch with nothing to report; what is reported was checked against the pages (rows lost whole, letters lost, codes misread) | Kept |
 
 ## Where it stands
 
@@ -92,21 +94,23 @@ and refresh the figures with each minor release.
 
   Across the copies, the 16,000-nucleotide sequence differs in 2 letters between a and c; b
   has two `a`/`g` substitutions and lost one group of ten `c`.
-- **Regression:** EP 10075154 B1, 72 of 74 rows fit their numbers; EP 0 777 732 B1 p. 69 (the
+- **Regression:** TW 202014437 A, 272 of 284 rows add up to their numbers (#39, #40);
+  EP 10075154 B1, 72 of 74 rows fit their numbers; EP 0 777 732 B1 p. 69 (the
   SHOWCASE example) as printed. Five documents have listing pages; no other page is marked.
 - **The batch of 21 (2026-12-22):** the 16 that print a listing all have it marked (5 print
-  none); 2,877 of 3,314 nucleotide rows fit their position numbers (born-digital AU 2019 202 199
-  B2 365 / 374, scanned EP 3 858 999 A1 717 / 850); EP 0 726 274 B1's older sequences 31 of 33 as
+  none); 2,964 of 3,314 nucleotide rows fit their position numbers (2,877 before #39;
+  born-digital AU 2019 202 199 B2 365 / 374, scanned EP 3 858 999 A1 762 / 850); EP 0 726 274 B1's older sequences 31 of 33 as
   long as their headings say.
 - **AU 2025 241 694 A1, image-only:** 1,556 of 1,602 residue groups identical, in order; one
   group misread (`IIL` → `ITL`), one row of four groups lost.
 - **Open:**
-  - TW 202014437 A's listing, its letters set wide: 44 of 72 rows fit; letters are lost inside
-    the groups.
-  - A row lost whole (copy b) is not noticed: the position numbers would show it.
+  - TW 202014437 A's listing, its letters set wide: 12 of 284 rows still short of letters,
+    where the groups' boxes are off and the cells miss their letters.
+  - A row lost whole is reported (#40), not restored.
   - OCR may read a claims heading and the next column's words as one line (`1 claim: ing a
     CDRL1 …`, US 12522651 B2): those words stay on the heading's line.
-  - The listing's checks (rows, codons, translation) are not reported in the run log.
+  - The check compares rows with their numbers and codons with the amino acid under them;
+    a protein against the translation of its coding sequence is not checked.
 
 ## Lessons
 
@@ -155,3 +159,5 @@ later changes move them).
 | 36 | 7fa1700 | `src/pipeline/patent/claims.rs:480` (`opens_claims`), `src/pipeline/content/sequences.rs:480` (`listing_page`) |
 | 37 | 7fa1700 | `src/pipeline/layout/mod.rs:347` (`describe_drawings`) |
 | 38 | 2a65edb | `src/pipeline/content/sequences.rs:484` (`claims_cut`), `src/pipeline/layout/mod.rs:1411` (`analyze`), `src/pipeline/txt.rs:55` (`listing_paragraph`), `src/pipeline/mod.rs:1426` (`sequence_page`) |
+| 39 | 05111dc | `src/pipeline/content/sequences.rs:435` (`pitch`), `src/pipeline/content/sequences.rs:453` (`spaced_cells`), `src/pipeline/mod.rs:1628` |
+| 40 | 05111dc | `src/pipeline/content/sequences.rs:285` (`check`), `src/pipeline/patent/numbering.rs:126` |
