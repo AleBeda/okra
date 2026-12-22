@@ -1440,6 +1440,8 @@ fn sequence_page(
     let mut out = Vec::new();
     let mut codons: Option<Vec<String>> = None;
     let mut last_number: Option<usize> = None;
+    // The row before was one of amino acids (its numbers follow).
+    let mut after_amino = false;
     for (top, bottom) in sequences::bands(&profile) {
         let pad = 4;
         let y = top.saturating_sub(pad) as u32;
@@ -1462,14 +1464,39 @@ fn sequence_page(
         };
         let width = image.width();
         let plain = read("", 0, width)?;
-        let words = if sequences::nucleotide_row(&plain) {
+        // Older listings print nucleotides in capitals (`ATG TGC`): read and checked as lower
+        // case, written as printed.
+        let lowered: Vec<ocr::Word> = plain
+            .iter()
+            .map(|w| ocr::Word {
+                text: w.text.to_ascii_lowercase(),
+                ..w.clone()
+            })
+            .collect();
+        let capitals = !sequences::nucleotide_row(&plain)
+            && sequences::nucleotide_row(&lowered)
+            && sequences::capitals(sequences::residue_words(&plain));
+        let words = if capitals || sequences::nucleotide_row(&plain) {
+            let plain = if capitals { &lowered } else { &plain };
+            let alphabet = if capitals {
+                format!("{} ", NUCLEOTIDES.to_ascii_uppercase())
+            } else {
+                format!("{NUCLEOTIDES} ")
+            };
+            let mut read = |x0: u32, x1: u32| -> Result<Vec<ocr::Word>> {
+                let mut words = read(&alphabet, x0, x1)?;
+                for w in &mut words {
+                    w.text.make_ascii_lowercase();
+                }
+                Ok(words)
+            };
             // The residues in their alphabet, left of the position number (OCR takes a `g`
             // for a `9` where digits are allowed); a group of the wrong length read alone.
-            let n = sequences::residue_words(&plain).len();
+            let n = sequences::residue_words(plain).len();
             let end = plain
                 .get(n)
                 .map_or(width, |w| (w.x0 as u32).saturating_sub(4));
-            let mut again = read(&format!("{NUCLEOTIDES} "), 0, end)?;
+            let mut again = read(0, end)?;
             let g = sequences::group_size(&plain[..n]);
             // The position numbers say how many letters the row has: when they make it full,
             // its last group is whole too.
@@ -1482,8 +1509,7 @@ fn sequence_page(
             for group in again.iter_mut().take(last) {
                 if group.text.len() != g {
                     let (x0, x1) = (group.x0 as u32, group.x1 as u32);
-                    if let [alone] =
-                        &read(&format!("{NUCLEOTIDES} "), x0.saturating_sub(6), x1 + 6)?[..]
+                    if let [alone] = &read(x0.saturating_sub(6), x1 + 6)?[..]
                         && alone.text.len() == g
                     {
                         group.text = alone.text.clone();
@@ -1495,6 +1521,11 @@ fn sequence_page(
             let mut words = if ok { again } else { plain[..n].to_vec() };
             codons = (g == 3).then(|| words.iter().map(|w| w.text.clone()).collect());
             words.extend(plain[n..].iter().cloned());
+            if capitals {
+                for w in &mut words {
+                    w.text.make_ascii_uppercase();
+                }
+            }
             words
         } else if sequences::amino_row(&plain) {
             let again = read(&codes, 0, width)?;
@@ -1528,22 +1559,40 @@ fn sequence_page(
             words
         } else if sequences::number_row(&plain) {
             let again = read("0123456789 ", 0, width)?;
-            again
+            let mut numbers: Vec<ocr::Word> = again
                 .into_iter()
                 .filter(|w| !w.text.is_empty() && w.text.chars().all(|c| c.is_ascii_digit()))
-                .collect()
+                .collect();
+            // Under amino acids, evenly spaced (none lost): they run in fives.
+            let gaps: Vec<f32> = numbers.windows(2).map(|p| p[1].x0 - p[0].x0).collect();
+            let even = gaps.iter().copied().fold(f32::MAX, f32::min) * 1.5
+                >= gaps.iter().copied().fold(0.0, f32::max);
+            if after_amino && even && numbers.len() >= 2 {
+                let values: Vec<usize> =
+                    numbers.iter().filter_map(|w| w.text.parse().ok()).collect();
+                if values.len() == numbers.len()
+                    && let Some(fixed) = sequences::protein_numbers(&values)
+                {
+                    for (w, v) in numbers.iter_mut().zip(fixed) {
+                        w.text = v.to_string();
+                    }
+                }
+            }
+            numbers
         } else {
-            // Any other row (tags, headings) as the page's OCR read it: a band of specks or a
-            // stamp it left out gives no line (TW 202014437 A p. 90).
-            let mut words: Vec<ocr::Word> = lines
+            // Any other row (tags, headings) as the page's OCR read it: its running header
+            // read right (removed later), a band of specks or a stamp no line (TW 202014437 A
+            // p. 90).
+            let mut ocr: Vec<ocr::Word> = lines
                 .iter()
                 .flat_map(|l| &l.words)
                 .filter(|w| (top..=bottom).contains(&(((w.y0 + w.y1) / 2.0) as usize)))
                 .cloned()
                 .collect();
-            words.sort_by(|a, b| a.x0.total_cmp(&b.x0));
-            words
+            ocr.sort_by(|a, b| a.x0.total_cmp(&b.x0));
+            ocr
         };
+        after_amino = sequences::amino_row(&words);
         if !words.is_empty() {
             out.push(ocr::Line { words });
         }

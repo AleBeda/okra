@@ -73,6 +73,15 @@ pub fn nucleotide_row(words: &[Word]) -> bool {
     clean.len() * 4 >= groups.len() * 3 && !letters.is_empty() && ok * 100 >= letters.len() * 70
 }
 
+/// Residues printed in capitals: three words in four start with one.
+pub fn capitals(words: &[Word]) -> bool {
+    let upper = words
+        .iter()
+        .filter(|w| w.text.starts_with(|c: char| c.is_ascii_uppercase()))
+        .count();
+    !words.is_empty() && upper * 4 >= words.len() * 3
+}
+
 /// The residue words of a row: all but a trailing position number.
 pub fn residue_words(words: &[Word]) -> &[Word] {
     match words.last() {
@@ -130,6 +139,32 @@ pub fn number_row(words: &[Word]) -> bool {
         .filter(|w| w.text.chars().all(|c| c.is_ascii_digit()))
         .count();
     numbers >= 1 && numbers * 2 > words.len()
+}
+
+/// The numbers under a row of amino acids run in fives (`1 5 10 15`, `50 55 60`): a row of
+/// them that doesn't, set right from the numbers that agree most (`0 58 60` → `50 55 60`;
+/// a tie goes to the later one). `None` when the row is right or nothing can be trusted.
+pub fn protein_numbers(numbers: &[usize]) -> Option<Vec<usize>> {
+    let series = |base: usize| -> Vec<usize> {
+        (0..numbers.len())
+            .map(|i| if i == 0 && base == 0 { 1 } else { base + 5 * i })
+            .collect()
+    };
+    // Each number names the series it would belong to.
+    let bases: Vec<usize> = numbers
+        .iter()
+        .enumerate()
+        .filter_map(|(i, &v)| match v {
+            1 if i == 0 => Some(0),
+            v if v > 0 && v % 5 == 0 => v.checked_sub(5 * i),
+            _ => None,
+        })
+        .collect();
+    let votes = |b: usize| bases.iter().filter(|&&x| x == b).count();
+    // `max_by_key` keeps the last of equals: the later number.
+    let base = bases.iter().copied().max_by_key(|&b| votes(b))?;
+    let fixed = series(base);
+    (fixed != numbers).then_some(fixed)
 }
 
 /// The printed lines of a page from its ink profile (dark pixels per pixel row): runs of
@@ -422,6 +457,16 @@ mod tests {
             bands(&profile),
             vec![(20, 50), (80, 110), (140, 170), (200, 230), (230, 260)]
         );
+    }
+
+    #[test]
+    fn numbers_under_amino_acids_are_set_right_from_those_that_agree() {
+        assert_eq!(protein_numbers(&[0, 58, 60]), Some(vec![50, 55, 60]));
+        assert_eq!(protein_numbers(&[1, 5, 10, 18]), Some(vec![1, 5, 10, 15]));
+        assert_eq!(protein_numbers(&[20, 25, 30]), None);
+        assert_eq!(protein_numbers(&[1, 5, 10, 15]), None);
+        assert_eq!(protein_numbers(&[3, 7]), None);
+        assert_eq!(protein_numbers(&[5, 12, 20]), Some(vec![10, 15, 20]));
     }
 
     #[test]
