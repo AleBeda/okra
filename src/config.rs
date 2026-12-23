@@ -89,7 +89,7 @@ impl Default for Settings {
             cores: 0,
             language: "auto".into(),
             txt: true,
-            md: false,
+            md: true,
             md_name: MdName::Md,
             split: 40.0,
             log_height: 8,

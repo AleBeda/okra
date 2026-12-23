@@ -49,6 +49,17 @@ fn process_writes_text_layer_txt_and_md() {
     let page = *doc.get_pages().get(&1).unwrap();
     let content = String::from_utf8_lossy(&doc.get_page_content(page)).into_owned();
     assert!(content.contains("3 Tr"), "no invisible text layer");
+
+    // Without --text: both text files, the Markdown as X.md (PLAN 50).
+    let plain = out.join("plain.pdf");
+    let status = Command::new(exe)
+        .args(["process", "tests/data/sample.pdf", "-o"])
+        .arg(&plain)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    assert!(plain.with_extension("txt").exists(), "no X.txt by default");
+    assert!(plain.with_extension("md").exists(), "no X.md by default");
     std::fs::remove_dir_all(&out).unwrap();
 }
 

@@ -134,7 +134,7 @@ Validated by the packaging spike (`spikes/packaging`, CI workflow `spike-packagi
 
 ## ADR-0024 — Text outputs: `.txt` and/or Markdown, user-selectable · Accepted · 2026-11-26 (owner)
 The owner doesn't yet know which text format will be most useful, so both are offered, both rendered from the same in-memory page text:
-- **Setting "text outputs"**: any of `txt`, `md`, or none (PDF only). Default `txt`. CLI: `--text txt,md` / `--text none`.
+- **Setting "text outputs"**: any of `txt`, `md`, or none (PDF only). Default `txt` (*superseded by ADR-0198: default `txt` and `md`*). CLI: `--text txt,md` / `--text none`.
 - **Setting "Markdown file name"**: `X.md` (default), `X.md.txt` or `X_md.txt`; the last two exist because some LLM upload forms reject `.md`. CLI: `--md-name md|md.txt|_md.txt`. All three differ from `X.txt`, so both files can coexist.
 - **Markdown format**: each page under a `## Page N` heading (instead of form feed + `[page N]`); paragraphs as in the `.txt` (one line each, `[0012]` first, dehyphenated) separated by blank lines; characters Markdown would read as markup are backslash-escaped (`\ * _ ` < |`, and line starts `#`, `>`, `-`, `+`, `=`, `1.`). Born-digital pages keep their extracted lines.
 - The heading style is fixed for now; a heading/comment toggle can be added if needed. Richer structure (titles, claims, tables) comes with the layout engine.
@@ -1391,4 +1391,11 @@ Extends ADR-0182 (a quit drops the pages being read).
 - **Removed:** when the file is written, skipped or given up (`finished`), and when it is dismissed (`Q`, `x`); kept on a quit and while held. Files not seen again (deleted half-done): their folders go at start after 30 days (`resume::prune`).
 - **Not for `okra process`**, which reads one file after the other in the foreground (`job::run`).
 - **Measured** (AU 2014203034 B2, 43 scanned pages, two cores): about 54 KB of JSON and 178 KB of PNG a page; saving about 5 ms a page, loading about 2 ms (against about a second of OCR); quit after 22 pages, the restart took 18 s instead of 37 and wrote the same text as an uninterrupted run. Tested: `tests/scheduler.rs` (quit after the first page, resumed, same text, pages gone once written), `resume` unit test (a page with its image, a missing image).
+
+## ADR-0198 — Markdown on by default, next to the PDF (PLAN 50) · Accepted · 2026-12-23
+Supersedes ADR-0024's default (`txt` only); the choice of outputs and the Markdown file names stay.
+- **Why** (owner, 2026-12-23): much of what okra has added since ADR-0024 shows only in the Markdown (tables, headings, code blocks, Mermaid charts), and the Markdown is what AI tools read best; with it off by default a new user never saw it.
+- **Decision:** `md = true` in the settings' defaults, and `okra process`/`watch` without `--text` write `txt,md`. The name stays `X.md` (`md_name = "md"`), the folder next to `X.pdf` like `X.txt` (`md_dir = ""`): the two text files are the same text in two forms, and the subfolders by default (`ORIGINALS`, `LOGS`, `STITCHED`) hold what is kept just in case, not results opened every day. A subfolder (the owner's choice of name, should one be wanted: `MARKDOWN`) remains a setting (`M`, `md_dir`).
+- **Kept:** `X.txt` on as well: the Markdown escapes characters (`\|`, `\*`, markers in backticks), which gets in the way of copying and exact search.
+- **Consequences:** two copies of the text per PDF (folder clutter, desktop search finds both, a whole folder dragged into an AI tool sends both); `.md` may have no program to open it on Windows. Existing installations keep their saved `md = false` (the settings file records every entry once anything is changed); files already converted get no `.md` afterwards. Scripts calling `okra process` without `--text` now get `X.md` too.
 

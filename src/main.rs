@@ -168,7 +168,7 @@ enum Command {
         /// [default: $OKRA_MODELS, else `models` next to the executable].
         #[arg(long)]
         models: Option<PathBuf>,
-        /// Text outputs, comma-separated; `none` writes only the PDF [default: txt].
+        /// Text outputs, comma-separated; `none` writes only the PDF [default: txt,md].
         #[arg(long, value_delimiter = ',')]
         text: Option<Vec<TextFormat>>,
         /// File name of the Markdown output [default: md].
@@ -261,7 +261,7 @@ enum Command {
         /// Directory with the PaddleOCR models.
         #[arg(long)]
         models: Option<PathBuf>,
-        /// Text outputs, comma-separated; `none` writes only the PDF [default: txt].
+        /// Text outputs, comma-separated; `none` writes only the PDF [default: txt,md].
         #[arg(long, value_delimiter = ',')]
         text: Option<Vec<TextFormat>>,
         /// File name of the Markdown output [default: md].
@@ -526,7 +526,7 @@ fn main() -> Result<()> {
     let text_outputs = move |text: Option<Vec<TextFormat>>, md_name: Option<MdName>| {
         let text = text
             .or_else(|| top_text.clone())
-            .unwrap_or(vec![TextFormat::Txt]);
+            .unwrap_or(vec![TextFormat::Txt, TextFormat::Md]);
         let md_name = md_name.or(top_md_name).unwrap_or(MdName::Md);
         (
             text.contains(&TextFormat::Txt),
