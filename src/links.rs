@@ -4,7 +4,6 @@
 //! unplugged disk: no volume is mounted, no dialog shown) gives none.
 
 use std::fs;
-use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
 /// The links to folders in `dir` (hidden ones left out): each link's path and its target's
@@ -80,7 +79,9 @@ fn alias_target(_path: &Path) -> Option<PathBuf> {
     None
 }
 
+#[cfg(target_os = "macos")]
 fn starts_with(path: &Path, magic: &[u8]) -> bool {
+    use std::io::Read as _;
     let mut head = vec![0u8; magic.len()];
     fs::File::open(path)
         .and_then(|mut f| f.read_exact(&mut head))
