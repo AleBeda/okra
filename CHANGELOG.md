@@ -4,9 +4,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 ### Changed
+- The chemistry model add-on has a number of its own and its own release page: `okra-chem-models-2.zip` from https://github.com/AleBeda/okra/releases/tag/chem-models-2. It changes only when its models do, so a newer okra usually takes the add-on you already have (unzip it into the new okra's `models` folder). The add-ons of okra 0.18 and 0.19 count as number 2; if okra needs another number, `--smiles` says which and where to get it.
 - The Markdown file (`X.md`) is written by default, next to `X.txt` in the PDF's folder: tables, headings and charts show there. `m` in the settings turns it off; for `okra process` and `okra watch`, `--text txt` writes only `X.txt`. Settings saved before keep their choice: if Markdown was off, `m` turns it on.
 
 ### Added
+- okra puts the chemistry model add-on in place itself: when chemistry is switched on and the add-on is missing, it offers to install a copy you downloaded (the zip or the unzipped folder, next to okra or in your Downloads folder), or to download the add-on with the number it needs from GitHub. Asked once per session in the terminal UI; on the command line only in a terminal, never in scripts.
 - A file quit half-way goes on from where it stopped at the next start: the pages already read are kept (in `pages/` beside the state database) instead of being read again; a 184-page scan no longer starts over.
 
 ## [0.19.0] — 2026-12-23

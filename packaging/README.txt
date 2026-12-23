@@ -34,8 +34,9 @@ which collection: okra stitch --recipes FOLDER, or --auto-stitch (A in the UI's
 settings) as documents are converted; see the manual.
 Chemical structures drawn on scanned patent pages are marked [[chemical structure]];
 with --smiles (S in the UI's settings) they are also read as SMILES. That needs
-the chemistry model add-on, okra-chem-models-@VERSION@.zip from the releases
-page, unzipped into models/.
+the chemistry model add-on, okra-chem-models-@CHEM@.zip from its release page
+(github.com/AleBeda/okra/releases/tag/chem-models-@CHEM@), unzipped into models/.
+It has a number of its own: a newer okra usually takes the same add-on.
 
 First start
 -----------
