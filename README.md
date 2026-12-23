@@ -1,6 +1,6 @@
 <h1><img src="docs/logo/okra-logo.svg" alt="okra" height="72"></h1>
 
-Automatic batch OCR for PDF files (mainly patent publications) that appear in monitored directories. Each processed `X.pdf` becomes a searchable PDF with the same name. A metadata-identical backup `X.ORIG.pdf` goes to an `ORIGINALS` folder next to it (configurable), and the text is written next to it, as plain text `X.txt` and/or Markdown `X.md` (reading order, paragraph numbers kept, line numbers removed; the Markdown suits AI tools best).
+Automatic batch OCR for PDF files (mainly patent publications) that appear in monitored directories. Each processed `X.pdf` becomes a searchable PDF with the same name. A metadata-identical backup `X.ORIG.pdf` goes to an `ORIGINALS` folder next to it (configurable), and the text is written next to it, as plain text `X.txt` and Markdown `X.md` (reading order, paragraph numbers kept, line numbers removed; the Markdown suits AI tools best).
 
 okra marks the structure of a patent in its text: printed pages, claims and their dependencies, embodiments, drawing sheets with their figures and reference signs, tables and formulas, so that a reader or an AI tool can rely on it instead of guessing. Every marker is described in [docs/MARKERS.md](docs/MARKERS.md).
 
@@ -42,8 +42,8 @@ macOS (Windows: same steps in Git Bash with Visual Studio Build Tools):
 brew install cmake                # tesseract-rs builds Tesseract + Leptonica from source
 scripts/fetch-runtime.sh          # pdfium library + tessdata next to target/{debug,release}
 cargo build --release
-target/release/okra process input.pdf -o output.pdf   # also writes output.txt
-target/release/okra process input.pdf --text txt,md   # in place, + input.md
+target/release/okra process input.pdf -o output.pdf   # also writes output.txt and output.md
+target/release/okra process input.pdf --text txt      # in place, + input.txt only
 scripts/bundle.sh                 # portable bundle in dist/ (needs cargo-about)
 ```
 

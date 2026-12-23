@@ -18,9 +18,9 @@ Start
   Help:                                             okra --help, or ? in the UI
 
 What it does: X.pdf gets an invisible, searchable text layer (the original is kept
-as X.ORIG.pdf), and X.txt (and/or X.md) with the text in reading order is written
-next to it. Languages: English, German, French (Tesseract); Chinese, Japanese,
-Korean (PaddleOCR). The language is detected automatically.
+as X.ORIG.pdf), and X.txt and X.md (Markdown) with the text in reading order are
+written next to it. Languages: English, German, French (Tesseract); Chinese,
+Japanese, Korean (PaddleOCR). The language is detected automatically.
 Word files (X.docx, such as amended claims with tracked changes) are taken too:
 okra reads their text directly and writes X.txt and X.md; the file stays as it
 is. Struck and underlined text of marked-up documents, and Word's tracked

@@ -3,6 +3,9 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Changed
+- The Markdown file (`X.md`) is written by default, next to `X.txt` in the PDF's folder: tables, headings and charts show there. `m` in the settings turns it off; for `okra process` and `okra watch`, `--text txt` writes only `X.txt`. Settings saved before keep their choice: if Markdown was off, `m` turns it on.
+
 ### Added
 - A file quit half-way goes on from where it stopped at the next start: the pages already read are kept (in `pages/` beside the state database) instead of being read again; a 184-page scan no longer starts over.
 

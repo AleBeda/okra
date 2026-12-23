@@ -9,7 +9,7 @@ Contents: [Why okra](#why-okra) · [Installation](#installation) · [First run](
 Patent work runs on PDFs that are hard to use as they come: scans without text, scans with a poor old text layer, born-digital files whose text is fine but laid out for print. okra deals with them in bulk:
 
 - **Searchable PDFs.** Each scanned `X.pdf` gets an invisible text layer, so you can search and copy from it in any PDF reader. The pages look as before; skewed scans are straightened. The original is kept, unchanged, as `ORIGINALS/X.ORIG.pdf`.
-- **Clean text for reading, citing and AI tools.** `X.txt` (and/or `X.md`) holds the text in reading order: columns in sequence, paragraphs joined across lines and pages, line numbers and running headers removed, with markers where printed pages and columns begin (`[[page 5]]`, `[[col. 9]]`) so a passage can still be cited. Claims are tagged (`[[claim 3]]`) with a claim tree, and numbered embodiments where the description explains them in detail (`[[embodiment 2]]`); drawing sheets get a line naming their figures and reference signs; tables, formulas and code are marked. Flowcharts can be redrawn as Mermaid charts. See the [showcase](SHOWCASE.md) for real examples.
+- **Clean text for reading, citing and AI tools.** `X.txt` and `X.md` hold the text in reading order: columns in sequence, paragraphs joined across lines and pages, line numbers and running headers removed, with markers where printed pages and columns begin (`[[page 5]]`, `[[col. 9]]`) so a passage can still be cited. Claims are tagged (`[[claim 3]]`) with a claim tree, and numbered embodiments where the description explains them in detail (`[[embodiment 2]]`); drawing sheets get a line naming their figures and reference signs; tables, formulas and code are marked. Flowcharts can be redrawn as Mermaid charts. See the [showcase](SHOWCASE.md) for real examples.
 - **Hands-off.** Drop files into a watched folder (or have a download tool do it) and okra picks them up, processes them in the order you set, and remembers what it has done.
 - **Many languages.** English, German, French (Tesseract); Chinese, Japanese, Korean (PaddleOCR). The language is detected per document and checked per page.
 - **Private.** Everything runs on your computer; no file leaves it.
@@ -156,7 +156,7 @@ The pane shows how many folders an entry stands for (`→ 14 dirs`). New folders
 
 ## Text outputs (.txt and .md)
 
-Two text files can be written for each PDF; in the settings, `t` and `m` switch them on and off:
+Two text files are written for each PDF, both by default; in the settings, `t` and `m` switch them on and off:
 
 - **`X.txt`**: plain text in reading order, with `[[markers]]` for printed pages and columns, claims, embodiments, drawing sheets, tables and formulas. The first line says what the file is and how to read its markers. Every marker, what it means and how far it can be trusted: [the marker reference](MARKERS.md).
 - **`X.md`**: the same as Markdown: headings, tables and code formatted, the markers in backticks. Easier to read in an editor and well suited to AI tools.
@@ -378,7 +378,7 @@ For advanced use. Every entry is also in the settings screen (`s`) or on the com
 | `cores` | `0` | worker threads; `0` = all cores | `+` `-`, `--cores` |
 | `language` | `"auto"` | `auto`, `eng`, `deu`, `fra`, `jpn`, `kor`, `chi_sim`, `chi_tra` | `l`, `--lang` |
 | `txt` | `true` | write `X.txt` | `t`, `--text` |
-| `md` | `false` | write the Markdown file | `m`, `--text` |
+| `md` | `true` | write the Markdown file | `m`, `--text` |
 | `md_name` | `"md"` | `md`, `md.txt`, `_md.txt` | `n`, `--md-name` |
 | `mermaid` | `false` | Mermaid charts in the text files | `c`, `--mermaid` |
 | `deskew` | `true` | straighten and clean scanned pages | `d`, `--no-deskew` |
