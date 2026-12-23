@@ -101,6 +101,9 @@ struct Cli {
     /// STITCHED subfolder.
     #[arg(long, help_heading = "Terminal UI options")]
     set_aside_stitched: bool,
+    /// Check once a day for a newer release of okra (asks api.github.com; off by default).
+    #[arg(long, help_heading = "Terminal UI options")]
+    check_updates: bool,
     /// Directory for the OCR'd PDF [default: the input file's folder]; relative paths are
     /// relative to each input file's folder (as for the next three).
     #[arg(long, value_name = "DIR", help_heading = "Terminal UI options")]
@@ -311,6 +314,9 @@ enum Command {
         /// STITCHED subfolder.
         #[arg(long)]
         set_aside_stitched: bool,
+        /// Check once a day for a newer release of okra (asks api.github.com).
+        #[arg(long)]
+        check_updates: bool,
         /// Directory for the OCR'd PDF [default: the input file's folder]; relative paths are
         /// relative to each input file's folder (as for the next three).
         #[arg(long, value_name = "DIR")]
@@ -437,6 +443,31 @@ enum Command {
         #[arg(long)]
         drawings: bool,
     },
+    /// Try okra on two sample patents: copies them into a folder, converts them and opens it.
+    ///
+    /// The samples are two patents of okra's author, cleared for publication: a scanned US
+    /// grant and a born-digital German patent. Each gets an invisible text layer (the
+    /// original kept in ORIGINALS), a .txt and a .md file.
+    Demo {
+        /// The folder for the samples [default: okra-demo in the home folder].
+        #[arg(value_name = "DIR")]
+        dir: Option<PathBuf>,
+    },
+    /// Show the newest crash report and a link to send it as a GitHub issue.
+    ///
+    /// When okra hits an internal error it writes a report (the error, the backtrace,
+    /// okra's version, the OS, the last log entries without file names) in crash-reports/
+    /// beside the state database. Nothing is sent: open the link, read the report in the
+    /// issue form, and submit it if you agree.
+    CrashReport {
+        /// Open the link in the browser.
+        #[arg(long)]
+        open: bool,
+        /// State database [default: $OKRA_STATE, else okra/state.sqlite in the user's
+        /// local data directory]; the reports are beside it.
+        #[arg(long)]
+        state: Option<PathBuf>,
+    },
     /// Forget files in the state database, so failed and dismissed ones are retried.
     ///
     /// FILE... forgets those files (as originals or as okra's output); --all forgets every
@@ -510,6 +541,9 @@ fn main() -> Result<()> {
                 .unwrap_or("auto"),
         )
     };
+    if let Ok(p) = state_path(cli.state.clone()) {
+        okra::crash::install(p);
+    }
     match cli.command {
         None => {
             let progress = okra::startup::Progress::start(okra::version::VERSION);
@@ -568,6 +602,9 @@ fn main() -> Result<()> {
             }
             if cli.set_aside_stitched {
                 session.set_aside_stitched = true;
+            }
+            if cli.check_updates {
+                session.check_updates = true;
             }
             if let Some(l) = cli.log {
                 session.log = l;
@@ -878,6 +915,53 @@ fn main() -> Result<()> {
                 stitch(&inputs, &output, max_size.as_deref())?
             }
         }
+        Some(Command::Demo { dir }) => {
+            let dir = match dir {
+                Some(d) => d,
+                None => okra::demo::folder().context("no home folder")?,
+            };
+            let files = okra::demo::prepare(&dir).map_err(anyhow::Error::msg)?;
+            println!(
+                "samples in {}; converting them (about a minute)…",
+                dir.display()
+            );
+            let status = std::process::Command::new(std::env::current_exe()?)
+                .arg("process")
+                .args(&files)
+                .args(["--text", "txt,md"])
+                .status()?;
+            if !status.success() {
+                bail!("okra process failed on the samples");
+            }
+            println!(
+                "\nDone. In {}: each PDF now has an invisible text layer (searchable, \
+                 the original kept in ORIGINALS), and X.txt and X.md hold its text in reading \
+                 order, the Markdown with markers for pages, claims and drawings.",
+                dir.display()
+            );
+            if okra::demo::open(&dir).is_err() {
+                println!("(open {} to look at them)", dir.display());
+            }
+        }
+        Some(Command::CrashReport { open, state }) => {
+            let dir = okra::crash::dir(&state_path(state.or(cli.state))?);
+            let Some(p) = okra::crash::newest(&dir) else {
+                println!("no crash report in {}", dir.display());
+                return Ok(());
+            };
+            let text = std::fs::read_to_string(&p)
+                .with_context(|| format!("cannot read {}", p.display()))?;
+            println!("{}\n", p.display());
+            print!("{text}");
+            let link = okra::crash::issue_link(&text);
+            println!(
+                "\nTo send it: open this link, read the report in the form, and submit it if \
+                 you agree (a GitHub account is needed; nothing is sent until you do):\n{link}"
+            );
+            if open {
+                okra::demo::open_link(&link)?;
+            }
+        }
         Some(Command::Forget { files, all, state }) => {
             let state = State::open(&state_path(state.or(cli.state))?)?;
             if all {
@@ -940,6 +1024,7 @@ fn main() -> Result<()> {
             no_follow_links,
             auto_stitch,
             set_aside_stitched,
+            check_updates,
             pdf_dir,
             originals_dir,
             txt_dir,
@@ -1010,6 +1095,9 @@ fn main() -> Result<()> {
             let auto_stitch = auto_stitch || cli.auto_stitch;
             let set_aside = set_aside_stitched || cli.set_aside_stitched;
             let mut stitching = okra::recipes::AutoStitch::default();
+            let check_updates = check_updates || cli.check_updates;
+            let mut update = check_updates.then(okra::update::check);
+            let mut last_check = Instant::now();
             loop {
                 // Patterns pick up directories created since (ADR-0039).
                 if last_resolve.elapsed() >= watch::RESCAN {
@@ -1044,6 +1132,16 @@ fn main() -> Result<()> {
                         stitching.note(path, outcome.texts());
                     }
                     print_event(&e, &mut names, &sched, &mut bars);
+                }
+                if let Some(rx) = &update
+                    && let Ok(v) = rx.try_recv()
+                {
+                    bars.println(&okra::update::notice(&v));
+                    update = None;
+                }
+                if check_updates && last_check.elapsed() >= okra::update::EVERY {
+                    last_check = Instant::now();
+                    update = Some(okra::update::check());
                 }
                 if auto_stitch {
                     let status = sched.status();

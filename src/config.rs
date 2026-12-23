@@ -59,6 +59,10 @@ pub struct Settings {
     /// With `auto_stitch`: the texts that went into a collection moved to `STITCHED`, to
     /// keep crowded folders tidy. Off by default; advanced: key `E` in the settings.
     pub set_aside_stitched: bool,
+    /// Once a day, ask GitHub for the latest release and say when a newer one is out
+    /// (PLAN 46). Off by default: no network activity unless the user turns it on;
+    /// advanced: key `U` in the settings.
+    pub check_updates: bool,
     /// The per-file log (owner): `off`, `summary` or `detail`; written to `log_dir`.
     pub log: crate::job::LogLevel,
     /// Where the per-file logs go (`LOGS` inside the input file's folder by default).
@@ -100,6 +104,7 @@ impl Default for Settings {
             follow_links: true,
             auto_stitch: false,
             set_aside_stitched: false,
+            check_updates: false,
             log: crate::job::LogLevel::Off,
             log_dir: crate::job::LOGS.into(),
             window_cols: 0,
@@ -203,6 +208,7 @@ mod tests {
             follow_links: false,
             auto_stitch: true,
             set_aside_stitched: true,
+            check_updates: true,
             log: crate::job::LogLevel::Detail,
             log_dir: "logs".into(),
             window_cols: 120,

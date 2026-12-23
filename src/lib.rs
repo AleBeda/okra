@@ -5,6 +5,8 @@
 pub mod browse;
 pub mod compare;
 pub mod config;
+pub mod crash;
+pub mod demo;
 pub mod dirspec;
 pub mod eval;
 pub mod fsops;
@@ -21,5 +23,6 @@ pub mod startup;
 pub mod state;
 pub mod stitch;
 pub mod tui;
+pub mod update;
 pub mod version;
 pub mod watch;

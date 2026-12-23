@@ -88,6 +88,8 @@ pub struct View {
     pub linked: Vec<dirspec::Linked>,
     /// The chemistry model add-on is installed: the settings say so beside `smiles`.
     pub smiles_addon: bool,
+    /// A newer release, when the check is on and found one (PLAN 46).
+    pub update: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -192,6 +194,11 @@ pub fn run(
     }
     let mut watcher = Watcher::new(resolved.clone(), watch::SETTLE);
     let mut stitching = crate::recipes::AutoStitch::default();
+    // The check for a newer release (PLAN 46): when turned on (at start or in the
+    // settings), then once a day.
+    let mut update: Option<std::sync::mpsc::Receiver<String>> = None;
+    let mut asked = false;
+    let mut last_check = Instant::now();
     // `forget` log entries from now on hand their files again (`okra forget` elsewhere).
     let mut forgotten = sched.last_log_id();
     let dir_counts = counts(&resolved, session.dirs.len());
@@ -210,6 +217,7 @@ pub fn run(
         focus: Focus::Dirs,
         selected: 0,
         pages_done: 0,
+        update: None,
         prompt: None,
         message: String::new(),
         recheck: false,
@@ -306,6 +314,27 @@ pub fn run(
                     }
                     _ => {}
                 }
+            }
+            if let Some(rx) = &update
+                && let Ok(v) = rx.try_recv()
+            {
+                sched.note(None, "update", &crate::update::notice(&v));
+                view.update = Some(v);
+                update = None;
+                redraw = true;
+            }
+            if view.settings.check_updates
+                && (!asked || last_check.elapsed() >= crate::update::EVERY)
+            {
+                asked = true;
+                last_check = Instant::now();
+                update = Some(crate::update::check());
+            }
+            for p in crate::crash::take() {
+                sched.warn(&format!(
+                    "internal error: a report is in {} (`okra crash-report` to send it)",
+                    p.display()
+                ));
             }
             let status = sched.status();
             if view.settings.auto_stitch {
@@ -532,6 +561,9 @@ fn carry(before: &Settings, after: &Settings, mut saved: Settings) -> Settings {
     }
     if before.set_aside_stitched != after.set_aside_stitched {
         saved.set_aside_stitched = after.set_aside_stitched;
+    }
+    if before.check_updates != after.check_updates {
+        saved.check_updates = after.check_updates;
     }
     if before.log != after.log {
         saved.log = after.log;
@@ -995,6 +1027,22 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
         KeyCode::Char('Q') => v.prompt = Some(Prompt::Confirm(Action::ClearQueue)),
         KeyCode::Char('L') => v.prompt = Some(Prompt::Confirm(Action::ClearLog)),
         KeyCode::Char('D') => v.prompt = Some(Prompt::Confirm(Action::ClearDirs)),
+        // The samples (PLAN 48), offered while no directory is watched.
+        KeyCode::Char('T') if v.settings.dirs.is_empty() => {
+            match crate::demo::folder()
+                .ok_or_else(|| "no home folder".to_string())
+                .and_then(|d| crate::demo::prepare(&d).map(|_| d))
+            {
+                Ok(d) => {
+                    add_picked(vec![d.clone()], None, v);
+                    v.message = format!(
+                        "two sample patents in {}: watch them being converted, then look at the folder",
+                        d.display()
+                    );
+                }
+                Err(e) => v.message = e,
+            }
+        }
         KeyCode::Char('F') => v.prompt = Some(Prompt::Confirm(Action::ForgetFiles)),
         KeyCode::Char('R') => v.prompt = Some(Prompt::Resize),
         KeyCode::Char('a') => {
@@ -1338,6 +1386,13 @@ pub fn draw(f: &mut Frame, v: &View) {
                 v.status.cap,
                 clock(v.status.eta)
             )),
+            Span::styled(
+                v.update
+                    .as_ref()
+                    .map(|u| format!(" · {u} available"))
+                    .unwrap_or_default(),
+                Style::new().fg(Color::Green),
+            ),
         ]))
         .style(Style::new().add_modifier(Modifier::BOLD)),
         header,
@@ -1384,8 +1439,17 @@ pub fn draw(f: &mut Frame, v: &View) {
             ))
         }))
         .collect();
+    let dirs = if v.settings.dirs.is_empty() && dirs.is_empty() {
+        vec![
+            ListItem::new("  No directory watched yet."),
+            ListItem::new("  a: add one (^O: choose it in a window)."),
+            ListItem::new("  T: try okra on two sample patents."),
+        ]
+    } else {
+        dirs
+    };
     let mut list_state =
-        ListState::default().with_selected((!dirs.is_empty()).then_some(v.selected));
+        ListState::default().with_selected((!v.settings.dirs.is_empty()).then_some(v.selected));
     f.render_stateful_widget(
         List::new(dirs)
             .block(
@@ -1606,9 +1670,10 @@ enum Row {
     Links,
     Stitch,
     SetAside,
+    Updates,
 }
 
-const ROWS: [Row; 22] = [
+const ROWS: [Row; 23] = [
     Row::Cores,
     Row::Preset,
     Row::Deskew,
@@ -1631,6 +1696,7 @@ const ROWS: [Row; 22] = [
     Row::Links,
     Row::Stitch,
     Row::SetAside,
+    Row::Updates,
 ];
 
 impl Row {
@@ -1670,6 +1736,7 @@ impl Row {
             Row::Links => "L",
             Row::Stitch => "A",
             Row::SetAside => "E",
+            Row::Updates => "U",
         }
     }
 
@@ -1697,6 +1764,7 @@ impl Row {
             Row::Links => "follow links",
             Row::Stitch => "stitch by recipes",
             Row::SetAside => "set aside stitched",
+            Row::Updates => "check for updates",
         }
     }
 
@@ -1730,6 +1798,7 @@ impl Row {
             Row::Links => on(s.follow_links),
             Row::Stitch => on(s.auto_stitch),
             Row::SetAside => on(s.set_aside_stitched),
+            Row::Updates => on(s.check_updates),
         }
     }
 
@@ -1781,6 +1850,7 @@ impl Row {
             Row::Links => s.follow_links = !s.follow_links,
             Row::Stitch => s.auto_stitch = !s.auto_stitch,
             Row::SetAside => s.set_aside_stitched = !s.set_aside_stitched,
+            Row::Updates => s.check_updates = !s.check_updates,
             Row::Log => {
                 use crate::job::LogLevel::{Detail, Off, Summary};
                 s.log = match (s.log, forward) {
@@ -1998,6 +2068,7 @@ fn changed_setting(before: &Settings, after: &Settings) -> Option<&'static str> 
         (before.follow_links != after.follow_links, "L"),
         (before.auto_stitch != after.auto_stitch, "A"),
         (before.set_aside_stitched != after.set_aside_stitched, "E"),
+        (before.check_updates != after.check_updates, "U"),
     ]
     .into_iter()
     .find_map(|(changed, key)| changed.then_some(key))
@@ -2389,6 +2460,7 @@ mod tests {
             focus: Focus::Dirs,
             selected: 0,
             pages_done: 6,
+            update: None,
             prompt: None,
             message: String::new(),
             recheck: false,

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Assembles the portable bundle (ADR-0023, ADR-0035) from a release build:
 #   okra[.exe], the pdfium library, tessdata/ (eng, deu, fra, osd), models/ (PaddleOCR),
-#   on Windows the Visual C++ runtime DLLs, README.txt, LICENSE, THIRD-PARTY-NOTICES.txt;
+#   on Windows the Visual C++ runtime DLLs, samples/ (okra demo, PLAN 48), README.txt,
+#   LICENSE, THIRD-PARTY-NOTICES.txt;
 # then archives it as dist/okra-<version>-<platform>.zip (Linux: .tar.gz, which keeps the
 # executable bit). Downloads are checked against
 # packaging/runtime.sha256. Needs: a `cargo build --release` first, curl, cargo-about.
@@ -52,6 +53,9 @@ fi
 
 sed "s/@VERSION@/$version/" packaging/README.txt > "$b/README.txt"
 cp LICENSE "$b/LICENSE.txt"
+# The samples of `okra demo`: two of the author's patents, cleared for publication.
+mkdir -p "$b/samples"
+cp tests/public/US5937170.pdf tests/public/DE10313645B4.pdf "$b/samples/"
 
 # Third-party notices (ADR-0022): Rust crates via cargo-about, then the native parts.
 {

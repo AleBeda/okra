@@ -216,6 +216,8 @@ macro_rules! help_commands {
                                        upload limits (.md or .md.txt; --max-size)
   okra stitch --recipes FOLDER...      a case's collections by recipes (stitch.toml,
                                        okra-stitch.toml); --explain shows the plan
+  okra demo [DIR]                      try okra on two sample patents
+  okra crash-report                    the newest crash report, and how to send it
   okra forget FILE...                  forget these files: checked again when seen
   okra forget --all                    forget every processed, failed and dismissed
                                        file (files okra converted stay skipped: to
@@ -277,6 +279,10 @@ pub const KEYS: &[(Option<&str>, &str)] = &[
     (Some("x"), "remove the selected directory"),
     (Some("K J"), "move it up / down (priority)"),
     (Some("D"), "clear all directories"),
+    (
+        Some("T"),
+        "with no directory yet: try okra on two sample patents (okra-demo in your home folder)",
+    ),
     (None, "Queue pane"),
     (
         Some("h"),
@@ -350,6 +356,10 @@ pub const KEYS: &[(Option<&str>, &str)] = &[
     (
         Some("E"),
         "advanced: with A, the texts stitched moved to the folder's STITCHED on / off",
+    ),
+    (
+        Some("U"),
+        "advanced: once a day, ask GitHub whether a newer okra is out (shown at the top) on / off",
     ),
     (None, "Directory field (a, ^O, e)"),
     (
