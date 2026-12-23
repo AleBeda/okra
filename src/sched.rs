@@ -443,7 +443,7 @@ impl Scheduler {
         *self.shared.opts.lock().unwrap_or_else(|e| e.into_inner()) = opts;
     }
 
-    /// The models directory (the chemistry add-on's place, `smiles::problem`).
+    /// The models directory (the add-ons' place, `Addon::problem`).
     pub fn models(&self) -> &std::path::Path {
         &self.shared.models
     }
@@ -841,6 +841,7 @@ fn prepare(shared: &Shared, item: Item, engines: &mut Engines) {
             p.turn_sheets = shared.opts().turn_sheets;
             p.npl_figure_charts = shared.opts().npl_figure_charts;
             p.smiles = shared.opts().smiles;
+            p.latex = shared.opts().latex;
             p.critic_markup = shared.opts().critic_markup;
             Arc::new(p)
         }

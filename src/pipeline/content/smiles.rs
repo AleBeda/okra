@@ -51,124 +51,35 @@ const HIDDEN: usize = 256;
 /// the add-on again (`scripts/molscribe/package.sh`), only when the models change.
 pub const VERSION: u32 = 2;
 
+/// The chemistry add-on (`addon`). Add-ons from before the number (okra 0.16.0 to 0.19.0)
+/// have no `VERSION` file: those with the bond predictor are 2 (0.18.0 and 0.19.0: the same
+/// models), those without it 1.
+pub static ADDON: crate::addon::Addon = crate::addon::Addon {
+    name: "chemistry",
+    option: "--smiles",
+    dir: DIR,
+    files: &FILES,
+    version: VERSION,
+    stem: "chem-models",
+    size: "73 MB",
+    done: "chemical structures are now read as SMILES",
+    legacy: |has| Some(if has(EDGES) { 2 } else { 1 }),
+};
+
 /// The add-on's archive.
 pub fn archive() -> String {
-    format!("okra-chem-models-{VERSION}.zip")
-}
-
-/// The release page it is downloaded from.
-pub fn url() -> String {
-    format!("https://github.com/AleBeda/okra/releases/tag/chem-models-{VERSION}")
-}
-
-/// The archive's download address on its release (PLAN 51).
-pub fn download_url() -> String {
-    format!(
-        "https://github.com/AleBeda/okra/releases/download/chem-models-{VERSION}/{}",
-        archive()
-    )
-}
-
-/// The number of the add-on in `dir` (a `molscribe` folder), None when files are missing.
-/// Add-ons from before the number (okra 0.16.0 to 0.19.0) have no `VERSION` file: those with
-/// the bond predictor are 2 (0.18.0 and 0.19.0: the same models), those without it 1.
-pub(crate) fn number(dir: &Path) -> Option<u32> {
-    if !FILES.iter().all(|f| dir.join(f).is_file()) {
-        return None;
-    }
-    match std::fs::read_to_string(dir.join("VERSION")) {
-        Ok(s) => s.trim().parse().ok(),
-        Err(_) => Some(if dir.join(EDGES).is_file() { 2 } else { 1 }),
-    }
+    ADDON.archive()
 }
 
 /// Whether the add-on is in `models`: all its files, and the number this okra reads with.
 pub fn available(models: &Path) -> bool {
-    number(&models.join(DIR)) == Some(VERSION)
+    ADDON.available(models)
 }
 
-/// Why `--smiles` cannot read structures with `models`, told so the user can fix it, one line
-/// each: what to download and where to unzip it, the folder that must hold its files, which
-/// are missing there, and a copy found where a download or an unzip often leaves it (the okra
-/// folder, a folder inside `models`, the downloads folder; the archive itself not unzipped).
-/// None when the add-on is in place.
+/// Why `--smiles` cannot read structures with `models` (`Addon::problem`); None when the
+/// add-on is in place.
 pub fn problem(models: &Path) -> Option<Vec<String>> {
-    if available(models) {
-        return None;
-    }
-    let want = models.join(DIR);
-    let first = match number(&want) {
-        Some(n) => format!(
-            "--smiles needs chemistry model add-on {VERSION}; the one in {} is add-on {n}.",
-            want.display()
-        ),
-        None => "--smiles needs the chemistry model add-on, which is not installed.".to_string(),
-    };
-    let mut lines = vec![
-        first,
-        format!(
-            "Download {} from {} and unzip it into okra's models folder, {}",
-            archive(),
-            url(),
-            models.display()
-        ),
-        format!("so that {} holds {}.", want.display(), FILES.join(", ")),
-    ];
-    let missing: Vec<&str> = FILES
-        .iter()
-        .filter(|f| !want.join(f).is_file())
-        .copied()
-        .collect();
-    if want.is_dir() && !missing.is_empty() {
-        lines.push(format!(
-            "That folder lacks {}: unzip the archive into {} again.",
-            missing.join(", "),
-            models.display()
-        ));
-    }
-    let okra_dir = models.parent().map(Path::to_path_buf);
-    let downloads = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
-        .map(|h| PathBuf::from(h).join("Downloads"));
-    // Folders that may hold the add-on's `molscribe` folder.
-    let mut places: Vec<PathBuf> = Vec::new();
-    for dir in [
-        Some(models.to_path_buf()),
-        okra_dir.clone(),
-        downloads.clone(),
-    ]
-    .into_iter()
-    .flatten()
-    {
-        places.push(dir.join(DIR));
-        if let Ok(entries) = std::fs::read_dir(&dir) {
-            places.extend(entries.flatten().map(|e| e.path().join(DIR)));
-        }
-    }
-    let complete = |d: &Path| number(d) == Some(VERSION);
-    if let Some(found) = places.iter().find(|d| **d != want && complete(d)) {
-        lines.push(format!(
-            "A copy is in {}: move that `{DIR}` folder into {}.",
-            found.display(),
-            models.display()
-        ));
-    } else if let Some(zip) = downloads
-        .iter()
-        .chain(okra_dir.iter())
-        .filter_map(|d| std::fs::read_dir(d).ok())
-        .flat_map(|e| e.flatten().map(|e| e.path()))
-        .find(|p| {
-            p.file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|n| n.starts_with("okra-chem-models") && n.ends_with(".zip"))
-        })
-    {
-        lines.push(format!(
-            "{} is downloaded but not unzipped: unzip it into {}.",
-            zip.display(),
-            models.display()
-        ));
-    }
-    Some(lines)
+    ADDON.problem(models)
 }
 
 /// The SMILES of the structure drawn in `img` (a structure's box cropped from the page), or
@@ -1069,12 +980,12 @@ mod tests {
             p.contains(&format!("needs chemistry model add-on {VERSION}")),
             "{p}"
         );
-        assert!(p.contains(&url()) && p.contains(&archive()), "{p}");
+        assert!(p.contains(&ADDON.url()) && p.contains(&archive()), "{p}");
         // From before the number (0.16.0 to 0.19.0): 2 with the bond predictor, 1 without.
         std::fs::remove_file(installed.join("VERSION")).unwrap();
-        assert_eq!(number(&installed), Some(1));
+        assert_eq!(ADDON.number(&installed), Some(1));
         std::fs::write(installed.join(EDGES), "").unwrap();
-        assert_eq!(number(&installed), Some(2));
+        assert_eq!(ADDON.number(&installed), Some(2));
         let _ = std::fs::remove_dir_all(&root);
     }
 

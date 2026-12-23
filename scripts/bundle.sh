@@ -53,7 +53,8 @@ fi
 
 # The chemistry add-on's own number (PLAN 49).
 chem=$(awk '/^pub const VERSION: u32 = /{gsub(";", "", $NF); print $NF; exit}' src/pipeline/content/smiles.rs)
-sed -e "s/@VERSION@/$version/" -e "s/@CHEM@/$chem/g" packaging/README.txt > "$b/README.txt"
+formula=$(awk '/^pub const VERSION: u32 = /{gsub(";", "", $NF); print $NF; exit}' src/pipeline/content/latex.rs)
+sed -e "s/@VERSION@/$version/" -e "s/@CHEM@/$chem/g" -e "s/@FORMULA@/$formula/g" packaging/README.txt > "$b/README.txt"
 cp LICENSE "$b/LICENSE.txt"
 # The samples of `okra demo`: two of the author's patents, cleared for publication.
 mkdir -p "$b/samples"

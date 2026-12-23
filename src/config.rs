@@ -45,6 +45,10 @@ pub struct Settings {
     /// the chemistry model add-on in the models directory: about 0.2 s a structure, the model
     /// in memory once loaded. Advanced, rarely needed (ADR-0171): key `S` in the settings.
     pub smiles: bool,
+    /// Lone display formulas on scanned pages read as LaTeX (PLAN 41, ADR-0203), with the
+    /// formula model add-on in the models directory: about 3 s a formula, the model in
+    /// memory once loaded. Advanced, rarely needed (ADR-0171): key `X` in the settings.
+    pub latex: bool,
     /// Struck and inserted text of marked-up documents as CriticMarkup (`{--…--}`,
     /// `{++…++}`) instead of `~~…~~` and `<ins>…</ins>` (ADR-0139). Advanced, rarely needed
     /// (ADR-0171): key `K` in the settings.
@@ -100,6 +104,7 @@ impl Default for Settings {
             turn_sheets: false,
             npl_figure_charts: false,
             smiles: false,
+            latex: false,
             critic_markup: false,
             follow_links: true,
             auto_stitch: false,
@@ -204,6 +209,7 @@ mod tests {
             turn_sheets: true,
             npl_figure_charts: true,
             smiles: true,
+            latex: true,
             critic_markup: true,
             follow_links: false,
             auto_stitch: true,

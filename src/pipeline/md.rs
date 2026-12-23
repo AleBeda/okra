@@ -20,6 +20,11 @@ pub fn render(pages: &[PageContent], source: &str, opts: &Options) -> String {
             // A pipe table needs blank lines around it.
             Marker::Table => format!("`{}`\n", m.text()),
             Marker::EndTable => format!("\n`{}`", m.text()),
+            // LaTeX read (`--latex`): a display formula Markdown viewers typeset.
+            Marker::Formula(n, Some(latex)) => format!(
+                "`{}`\n\n$$\n{latex}\n$$",
+                Marker::Formula(n.clone(), None).text()
+            ),
             _ => format!("`{}`", m.text()),
         });
         out += "\n\n";

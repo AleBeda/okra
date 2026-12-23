@@ -85,6 +85,10 @@ struct Cli {
     /// chemistry model add-on in the models directory; about 0.2 s a structure).
     #[arg(long, help_heading = "Terminal UI options")]
     smiles: bool,
+    /// Read lone display formulas on scanned pages as LaTeX (needs the formula model
+    /// add-on in the models directory; about 3 s a formula).
+    #[arg(long, help_heading = "Terminal UI options")]
+    latex: bool,
     /// Struck and inserted text of marked-up documents as CriticMarkup ({--…--}, {++…++})
     /// instead of ~~…~~ and <ins>…</ins>.
     #[arg(long, help_heading = "Terminal UI options")]
@@ -207,6 +211,10 @@ enum Command {
         /// the chemistry model add-on in the models directory; about 0.2 s a structure).
         #[arg(long)]
         smiles: bool,
+        /// Read lone display formulas on scanned pages as LaTeX (needs the formula model
+        /// add-on in the models directory; about 3 s a formula).
+        #[arg(long)]
+        latex: bool,
         /// Struck and inserted text of marked-up documents as CriticMarkup ({--…--},
         /// {++…++}) instead of ~~…~~ and <ins>…</ins>.
         #[arg(long)]
@@ -298,6 +306,10 @@ enum Command {
         /// the chemistry model add-on in the models directory; about 0.2 s a structure).
         #[arg(long)]
         smiles: bool,
+        /// Read lone display formulas on scanned pages as LaTeX (needs the formula model
+        /// add-on in the models directory; about 3 s a formula).
+        #[arg(long)]
+        latex: bool,
         /// Struck and inserted text of marked-up documents as CriticMarkup ({--…--},
         /// {++…++}) instead of ~~…~~ and <ins>…</ins>.
         #[arg(long)]
@@ -591,6 +603,9 @@ fn main() -> Result<()> {
             if cli.smiles {
                 session.smiles = true;
             }
+            if cli.latex {
+                session.latex = true;
+            }
             if cli.critic_markup {
                 session.critic_markup = true;
             }
@@ -658,6 +673,7 @@ fn main() -> Result<()> {
             turn_sheets,
             npl_figure_charts,
             smiles,
+            latex,
             critic_markup,
             pdf_dir,
             originals_dir,
@@ -689,7 +705,17 @@ fn main() -> Result<()> {
             let turn_sheets = turn_sheets || cli.turn_sheets;
             let npl_figure_charts = npl_figure_charts || cli.npl_figure_charts;
             let smiles = smiles || cli.smiles;
-            check_smiles(smiles, models.clone())?;
+            check_addon(
+                &okra::pipeline::content::smiles::ADDON,
+                smiles,
+                models.clone(),
+            )?;
+            let latex = latex || cli.latex;
+            check_addon(
+                &okra::pipeline::content::latex::ADDON,
+                latex,
+                models.clone(),
+            )?;
             let critic_markup = critic_markup || cli.critic_markup;
             let render = Render::start()?;
             match output {
@@ -715,6 +741,7 @@ fn main() -> Result<()> {
                         turn_sheets,
                         npl_figure_charts,
                         smiles,
+                        latex,
                         critic_markup,
                         (log, &outputs),
                         !no_progress,
@@ -733,6 +760,7 @@ fn main() -> Result<()> {
                         turn_sheets,
                         npl_figure_charts,
                         smiles,
+                        latex,
                         critic_markup,
                         log,
                         dirs: outputs,
@@ -1020,6 +1048,7 @@ fn main() -> Result<()> {
             turn_sheets,
             npl_figure_charts,
             smiles,
+            latex,
             critic_markup,
             no_follow_links,
             auto_stitch,
@@ -1054,7 +1083,17 @@ fn main() -> Result<()> {
             let turn_sheets = turn_sheets || cli.turn_sheets;
             let npl_figure_charts = npl_figure_charts || cli.npl_figure_charts;
             let smiles = smiles || cli.smiles;
-            check_smiles(smiles, models.clone())?;
+            check_addon(
+                &okra::pipeline::content::smiles::ADDON,
+                smiles,
+                models.clone(),
+            )?;
+            let latex = latex || cli.latex;
+            check_addon(
+                &okra::pipeline::content::latex::ADDON,
+                latex,
+                models.clone(),
+            )?;
             let critic_markup = critic_markup || cli.critic_markup;
             let opts = job::Options {
                 language: lang_of(lang)?,
@@ -1068,6 +1107,7 @@ fn main() -> Result<()> {
                 turn_sheets,
                 npl_figure_charts,
                 smiles,
+                latex,
                 critic_markup,
                 log,
                 dirs: outputs,
@@ -1471,18 +1511,23 @@ fn beside_exe(name: &str) -> Result<PathBuf> {
         .join(name))
 }
 
-/// `--smiles` asked for on the command line without the chemistry model add-on in place: in a
-/// terminal, okra offers to install a copy it finds or to download it (PLAN 51); otherwise,
-/// or when declined or failed, an error before any file, saying where it belongs
-/// (`smiles::problem`). The terminal UI instead logs it as a warning and asks there (`tui`).
-fn check_smiles(smiles: bool, models: Option<PathBuf>) -> Result<()> {
+/// An option asked for on the command line (`--smiles`, `--latex`) without its model add-on
+/// in place: in a terminal, okra offers to install a copy it finds or to download it (PLAN
+/// 51); otherwise, or when declined or failed, an error before any file, saying where it
+/// belongs (`Addon::problem`). The terminal UI instead logs it as a warning and asks there
+/// (`tui`).
+fn check_addon(
+    addon: &'static okra::addon::Addon,
+    wanted: bool,
+    models: Option<PathBuf>,
+) -> Result<()> {
     use std::io::IsTerminal as _;
     let models = models_dir(models)?;
-    if !smiles || okra::pipeline::content::smiles::available(&models) {
+    if !wanted || addon.available(&models) {
         return Ok(());
     }
     if std::io::stdin().is_terminal() && std::io::stderr().is_terminal() {
-        let offer = okra::addon::offer(&models);
+        let offer = okra::addon::offer(addon, &models);
         eprint!("{} [y/N] ", offer.question(&models));
         let mut answer = String::new();
         let _ = std::io::stdin().read_line(&mut answer);
@@ -1490,7 +1535,7 @@ fn check_smiles(smiles: bool, models: Option<PathBuf>) -> Result<()> {
             if offer.source.is_none() {
                 eprintln!("downloading …");
             }
-            match okra::addon::install(&models, offer.source.as_ref()) {
+            match okra::addon::install(addon, &models, offer.source.as_ref()) {
                 Ok(msg) => {
                     eprintln!("{msg}.");
                     return Ok(());
@@ -1499,8 +1544,8 @@ fn check_smiles(smiles: bool, models: Option<PathBuf>) -> Result<()> {
             }
         }
     }
-    if let Some(p) = okra::pipeline::content::smiles::problem(&models) {
-        bail!("{}\n  Or run without --smiles.", p.join("\n  "));
+    if let Some(p) = addon.problem(&models) {
+        bail!("{}\n  Or run without {}.", p.join("\n  "), addon.option);
     }
     Ok(())
 }
@@ -1619,6 +1664,7 @@ fn process_to(
     turn_sheets: bool,
     npl_figure_charts: bool,
     smiles: bool,
+    latex: bool,
     critic_markup: bool,
     log: (job::LogLevel, &job::Dirs),
     show_progress: bool,
@@ -1647,6 +1693,7 @@ fn process_to(
     plan.turn_sheets = turn_sheets;
     plan.npl_figure_charts = npl_figure_charts;
     plan.smiles = smiles;
+    plan.latex = latex;
     plan.critic_markup = critic_markup;
     let planned = start.elapsed();
     let total = plan.info.pages();

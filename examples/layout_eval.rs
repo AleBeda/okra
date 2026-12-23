@@ -53,6 +53,7 @@ fn load(path: &Path) -> PageLayout {
             flowcharts: Vec::new(),
             tables: Vec::new(),
             structures: Vec::new(),
+            formulas: Vec::new(),
         }
     } else {
         layout::analyze(&page)

@@ -135,6 +135,9 @@ pub struct Plan {
     /// Chemical structures read as SMILES (`content::smiles`, ADR-0170), when the model
     /// add-on is in the models directory; the caller sets it.
     pub smiles: bool,
+    /// Lone display formulas on scanned pages read as LaTeX (`content::latex`, ADR-0203),
+    /// when the model add-on is in the models directory; the caller sets it.
+    pub latex: bool,
     /// Struck and inserted text written as CriticMarkup (`{--…--}`, `{++…++}`), not `~~…~~`
     /// and `<ins>…</ins>` (ADR-0139); the caller sets it.
     pub critic_markup: bool,
@@ -233,6 +236,7 @@ pub fn plan(
         turn_sheets: false,
         npl_figure_charts: false,
         smiles: false,
+        latex: false,
         critic_markup: false,
         marked_up,
     })
@@ -1053,6 +1057,12 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
                 }
             }
         }
+    }
+    // Lone display formulas read as LaTeX (`--latex`, PLAN 41): not on drawing sheets or in
+    // office documents, whose `=` lines are no formulas (`txt` marks none there).
+    if plan.latex && plan.kind != kind::Kind::Office && layout.drawing.is_none() {
+        let blocks: Vec<&[ocr::Line]> = layout.body.iter().map(|b| &b.lines[..]).collect();
+        layout.formulas = content::latex::page(&engines.models, &image, &blocks);
     }
     layout.evidence.dithered = dithered;
     // The form number, also printed sideways in a margin (`EPO FORM P0459` up the left edge

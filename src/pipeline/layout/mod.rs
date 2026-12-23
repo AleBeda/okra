@@ -100,6 +100,10 @@ pub struct PageLayout {
     /// Chemical structures drawn on a scanned page (`content::chem`, PLAN 12): written as a
     /// `[[chemical structure]]` marker in place of their OCR'd words.
     pub structures: Vec<crate::pipeline::content::chem::Structure>,
+    /// Lone display formulas of a scanned page read as LaTeX (`--latex`, `content::latex`):
+    /// each region's box and its reading, matched to the formula marker by the writer.
+    #[serde(default)]
+    pub formulas: Vec<crate::pipeline::content::latex::Read>,
 }
 
 impl PageLayout {
@@ -1449,6 +1453,7 @@ pub fn analyze(page: &PageText) -> PageLayout {
         flowcharts: Vec::new(),
         tables: Vec::new(),
         structures: Vec::new(),
+        formulas: Vec::new(),
     };
     let lines: Vec<Line> = all_lines().cloned().collect();
     // A listing's last page where the claims begin: the listing's rows above them, the rest
@@ -1730,6 +1735,7 @@ pub fn analyze(page: &PageText) -> PageLayout {
         flowcharts: Vec::new(),
         tables: Vec::new(),
         structures: Vec::new(),
+        formulas: Vec::new(),
     }
 }
 
@@ -1770,6 +1776,7 @@ mod tests {
             flowcharts: Vec::new(),
             tables: Vec::new(),
             structures: Vec::new(),
+            formulas: Vec::new(),
         };
         // Claim 11 ends page 3; page 4's claim 12 had continued the running header above
         // it, removed since (`1312.`: 13 struck, 12 inserted, read as one number).
@@ -1836,6 +1843,7 @@ mod tests {
             flowcharts: Vec::new(),
             tables: Vec::new(),
             structures: Vec::new(),
+            formulas: Vec::new(),
         };
         reconcile(&mut [Some(&mut p)]);
         assert!(p.drawing.is_none());

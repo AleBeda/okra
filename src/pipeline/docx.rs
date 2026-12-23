@@ -409,6 +409,7 @@ pub fn page(paras: &[Para]) -> PageLayout {
         flowcharts: Vec::new(),
         tables: Vec::new(),
         structures: Vec::new(),
+        formulas: Vec::new(),
     }
 }
 

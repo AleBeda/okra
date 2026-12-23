@@ -49,6 +49,8 @@ pub struct Options {
     pub npl_figure_charts: bool,
     /// Chemical structures read as SMILES (ADR-0170).
     pub smiles: bool,
+    /// Lone formulas read as LaTeX (ADR-0203).
+    pub latex: bool,
     /// Struck and inserted text as CriticMarkup (ADR-0139).
     pub critic_markup: bool,
     /// Where the outputs go (ADR-0069).
@@ -961,6 +963,7 @@ pub fn run(
             plan.turn_sheets = opts.turn_sheets;
             plan.npl_figure_charts = opts.npl_figure_charts;
             plan.smiles = opts.smiles;
+            plan.latex = opts.latex;
             plan.critic_markup = opts.critic_markup;
             let total = plan.info.pages();
             let mut pages = Vec::with_capacity(total);

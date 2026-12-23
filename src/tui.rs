@@ -8,6 +8,7 @@ use crate::fsops;
 use crate::help;
 use crate::job;
 use crate::lineedit::{LineEdit, Move, unescape_path};
+use crate::pipeline::content::{latex, smiles};
 use crate::pipeline::lang::Lang;
 use crate::pipeline::md::MdName;
 use crate::sched::{Event, Scheduler, Status};
@@ -88,19 +89,24 @@ pub struct View {
     pub linked: Vec<dirspec::Linked>,
     /// The chemistry model add-on is installed: the settings say so beside `smiles`.
     pub smiles_addon: bool,
+    /// The formula model add-on is installed: the settings say so beside `latex`.
+    pub latex_addon: bool,
     /// A newer release, when the check is on and found one (PLAN 46).
     pub update: Option<String>,
-    /// Installing the chemistry add-on (PLAN 51): asked once a session, done in the background.
+    /// Installing a model add-on (PLAN 51): each asked once a session, done in the background.
     pub addon: AddonState,
 }
 
-/// The chemistry add-on's installation (PLAN 51).
+/// The model add-ons' installation (PLAN 51).
 #[derive(Default)]
 pub struct AddonState {
-    /// Offered this session (whatever the answer): not offered again.
-    pub asked: bool,
-    /// The installation running, its message or error when done.
-    pub job: Option<std::sync::mpsc::Receiver<Result<String, String>>>,
+    /// The add-ons offered this session (whatever the answer): not offered again.
+    pub asked: Vec<&'static str>,
+    /// The installation running, of which add-on, its message or error when done.
+    pub job: Option<(
+        &'static crate::addon::Addon,
+        std::sync::mpsc::Receiver<Result<String, String>>,
+    )>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -123,7 +129,7 @@ pub enum Prompt {
     },
     /// The settings overlay (owner: settings behind `s`), with its selected row.
     Settings(usize),
-    /// Installing or downloading the chemistry add-on (PLAN 51), with the question asked.
+    /// Installing or downloading a model add-on (PLAN 51), with the question asked.
     Addon {
         offer: crate::addon::Offer,
         question: String,
@@ -219,11 +225,15 @@ pub fn run(
     let mut forgotten = sched.last_log_id();
     let dir_counts = counts(&resolved, session.dirs.len());
     if session.smiles {
-        smiles_warning(sched);
+        addon_warning(sched, &smiles::ADDON);
+    }
+    if session.latex {
+        addon_warning(sched, &latex::ADDON);
     }
     let log = sched.log(LOG_ENTRIES);
     let mut view = View {
-        smiles_addon: crate::pipeline::content::smiles::available(sched.models()),
+        smiles_addon: smiles::available(sched.models()),
+        latex_addon: latex::available(sched.models()),
         addon: Default::default(),
         dozing: false,
         flash: None,
@@ -340,27 +350,36 @@ pub fn run(
                 update = None;
                 redraw = true;
             }
-            // The chemistry add-on (PLAN 51): offered once chemistry is on and it is missing.
-            if view.settings.smiles
-                && !view.smiles_addon
-                && !view.addon.asked
-                && view.prompt.is_none()
-            {
-                view.addon.asked = true;
-                let offer = crate::addon::offer(sched.models());
-                let question = offer.question(sched.models());
-                view.prompt = Some(Prompt::Addon { offer, question });
-                redraw = true;
+            // A model add-on (PLAN 51): offered once its option is on and it is missing.
+            for (addon, wanted, have) in [
+                (&smiles::ADDON, view.settings.smiles, view.smiles_addon),
+                (&latex::ADDON, view.settings.latex, view.latex_addon),
+            ] {
+                if wanted
+                    && !have
+                    && !view.addon.asked.contains(&addon.name)
+                    && view.prompt.is_none()
+                    && view.addon.job.is_none()
+                {
+                    view.addon.asked.push(addon.name);
+                    let offer = crate::addon::offer(addon, sched.models());
+                    let question = offer.question(sched.models());
+                    view.prompt = Some(Prompt::Addon { offer, question });
+                    redraw = true;
+                }
             }
-            if let Some(rx) = &view.addon.job
+            if let Some((addon, rx)) = &view.addon.job
                 && let Ok(r) = rx.try_recv()
             {
                 match r {
                     Ok(msg) => sched.note(None, "add-on", &msg),
-                    Err(e) => sched.warn(&format!("the chemistry add-on was not installed: {e}")),
+                    Err(e) => {
+                        sched.warn(&format!("the {} add-on was not installed: {e}", addon.name))
+                    }
                 }
                 view.addon.job = None;
-                view.smiles_addon = crate::pipeline::content::smiles::available(sched.models());
+                view.smiles_addon = smiles::available(sched.models());
+                view.latex_addon = latex::available(sched.models());
                 redraw = true;
             }
             if view.settings.check_updates
@@ -587,6 +606,9 @@ fn carry(before: &Settings, after: &Settings, mut saved: Settings) -> Settings {
     if before.smiles != after.smiles {
         saved.smiles = after.smiles;
     }
+    if before.latex != after.latex {
+        saved.latex = after.latex;
+    }
     if before.npl_figure_charts != after.npl_figure_charts {
         saved.npl_figure_charts = after.npl_figure_charts;
     }
@@ -628,6 +650,7 @@ pub fn options(s: &Settings) -> job::Options {
         turn_sheets: s.turn_sheets,
         npl_figure_charts: s.npl_figure_charts,
         smiles: s.smiles,
+        latex: s.latex,
         critic_markup: s.critic_markup,
         log: s.log,
         dirs: job::Dirs {
@@ -682,17 +705,26 @@ fn apply(
         sched.set_cap(after.effective_cores());
     }
     if after.smiles && !before.smiles {
-        smiles_warning(sched);
+        addon_warning(sched, &smiles::ADDON);
+    }
+    if after.latex && !before.latex {
+        addon_warning(sched, &latex::ADDON);
     }
     sched.set_options(options(after));
     resolved
 }
 
-/// `smiles` on without the chemistry model add-on in place: a warning in the log saying
-/// where it belongs (`smiles::problem`); okra goes on, the structures marked alone.
-fn smiles_warning(sched: &Scheduler) {
-    if let Some(p) = crate::pipeline::content::smiles::problem(sched.models()) {
-        sched.warn(&format!("{} Structures are marked alone.", p.join(" ")));
+/// `smiles` or `latex` on without its model add-on in place: a warning in the log saying
+/// where it belongs (`Addon::problem`); okra goes on, structures marked alone, formulas with
+/// their OCR text.
+fn addon_warning(sched: &Scheduler, addon: &crate::addon::Addon) {
+    if let Some(p) = addon.problem(sched.models()) {
+        let then = if addon.dir == smiles::DIR {
+            "Structures are marked alone."
+        } else {
+            "Formulas keep their OCR text."
+        };
+        sched.warn(&format!("{} {then}", p.join(" ")));
     }
 }
 
@@ -1024,8 +1056,16 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
                 } else {
                     "installing"
                 };
-                sched.note(None, "add-on", &format!("{what} the chemistry add-on …"));
-                v.addon.job = Some(crate::addon::start(sched.models().to_path_buf(), offer));
+                let addon = offer.addon;
+                sched.note(
+                    None,
+                    "add-on",
+                    &format!("{what} the {} add-on …", addon.name),
+                );
+                v.addon.job = Some((
+                    addon,
+                    crate::addon::start(sched.models().to_path_buf(), offer),
+                ));
             }
             return true;
         }
@@ -1590,7 +1630,7 @@ pub fn draw(f: &mut Frame, v: &View) {
         }
         Some(Prompt::Resize) => ("resize: ←/→ vertical divider · ↑/↓ horizontal divider · Esc done".into(), false),
         Some(Prompt::Confirm(a)) => (format!("{} · Y confirms, any other key cancels", confirm_text(*a)), false),
-        Some(Prompt::Addon { question, .. }) => (format!("--smiles: {question} · y yes, any other key no"), false),
+        Some(Prompt::Addon { offer, question }) => (format!("{}: {question} · y yes, any other key no", offer.addon.option), false),
         Some(Prompt::Help(_)) => ("Esc close · ↑↓/PgUp/PgDn/Home/End scroll".into(), true),
         Some(Prompt::Settings(_)) => ("↑↓ select · Space/Enter/→ change · ← back · letter jumps and changes · Esc close".into(), true),
         Some(Prompt::Dest { .. }) => ("Enter ok (empty: the input file's folder; a relative path is relative to it) · Esc cancel · Tab complete · ^O browse".into(), true),
@@ -1718,6 +1758,7 @@ enum Row {
     Log,
     Dest(Dest),
     Smiles,
+    Latex,
     FigureCharts,
     Critic,
     Links,
@@ -1726,7 +1767,7 @@ enum Row {
     Updates,
 }
 
-const ROWS: [Row; 23] = [
+const ROWS: [Row; 24] = [
     Row::Cores,
     Row::Preset,
     Row::Deskew,
@@ -1744,6 +1785,7 @@ const ROWS: [Row; 23] = [
     Row::Dest(Dest::Md),
     Row::Dest(Dest::Log),
     Row::Smiles,
+    Row::Latex,
     Row::FigureCharts,
     Row::Critic,
     Row::Links,
@@ -1784,6 +1826,7 @@ impl Row {
             Row::Dest(Dest::Md) => "M",
             Row::Dest(Dest::Log) => "G",
             Row::Smiles => "S",
+            Row::Latex => "X",
             Row::FigureCharts => "f",
             Row::Critic => "K",
             Row::Links => "L",
@@ -1812,6 +1855,7 @@ impl Row {
             Row::Dest(Dest::Md) => "md to",
             Row::Dest(Dest::Log) => "logs to",
             Row::Smiles => "smiles",
+            Row::Latex => "latex",
             Row::FigureCharts => "figure charts",
             Row::Critic => "critic markup",
             Row::Links => "follow links",
@@ -1846,6 +1890,8 @@ impl Row {
             Row::Dest(d) => dir(d.get(s)),
             Row::Smiles if !v.smiles_addon => format!("{} (add-on not installed)", on(s.smiles)),
             Row::Smiles => on(s.smiles),
+            Row::Latex if !v.latex_addon => format!("{} (add-on not installed)", on(s.latex)),
+            Row::Latex => on(s.latex),
             Row::FigureCharts => on(s.npl_figure_charts),
             Row::Critic => on(s.critic_markup),
             Row::Links => on(s.follow_links),
@@ -1898,6 +1944,7 @@ impl Row {
             }
             Row::Charts => s.mermaid = !s.mermaid,
             Row::Smiles => s.smiles = !s.smiles,
+            Row::Latex => s.latex = !s.latex,
             Row::FigureCharts => s.npl_figure_charts = !s.npl_figure_charts,
             Row::Critic => s.critic_markup = !s.critic_markup,
             Row::Links => s.follow_links = !s.follow_links,
@@ -2049,6 +2096,9 @@ fn status_line(v: &View) -> Line<'static> {
     if s.smiles {
         items.push("smiles".into());
     }
+    if s.latex {
+        items.push("latex".into());
+    }
     if s.npl_figure_charts {
         items.push("figure charts".into());
     }
@@ -2116,6 +2166,7 @@ fn changed_setting(before: &Settings, after: &Settings) -> Option<&'static str> 
         (before.md_dir != after.md_dir, "M"),
         (before.log_dir != after.log_dir, "G"),
         (before.smiles != after.smiles, "S"),
+        (before.latex != after.latex, "X"),
         (before.npl_figure_charts != after.npl_figure_charts, "f"),
         (before.critic_markup != after.critic_markup, "K"),
         (before.follow_links != after.follow_links, "L"),
@@ -2528,6 +2579,7 @@ mod tests {
             dir_counts: vec![1, 1],
             linked: Vec::new(),
             smiles_addon: false,
+            latex_addon: false,
             addon: Default::default(),
         }
     }
@@ -2781,18 +2833,19 @@ mod tests {
             })
         ));
         assert_eq!(settings_key(key(KeyCode::Esc), 3, &mut v), None);
-        // Advanced: SMILES, figure charts, CriticMarkup (ADR-0171), saved like the others.
+        // Advanced: SMILES, LaTeX, figure charts, CriticMarkup (ADR-0171), saved like the
+        // others.
         let before = v.settings.clone();
-        for (c, row) in [('S', 16), ('f', 17), ('K', 18)] {
+        for (c, row) in [('S', 16), ('X', 17), ('f', 18), ('K', 19)] {
             assert_eq!(
                 settings_key(key(KeyCode::Char(c)), 0, &mut v),
                 Some(Prompt::Settings(row))
             );
         }
         let s = &v.settings;
-        assert!(s.smiles && s.npl_figure_charts && s.critic_markup);
+        assert!(s.smiles && s.latex && s.npl_figure_charts && s.critic_markup);
         let saved = carry(&before, s, before.clone());
-        assert!(saved.smiles && saved.npl_figure_charts && saved.critic_markup);
+        assert!(saved.smiles && saved.latex && saved.npl_figure_charts && saved.critic_markup);
         v.prompt = Some(Prompt::Settings(16));
         let all = screen(&v, 110, 34).join("\n");
         assert!(all.contains("Advanced (rarely needed)"), "{all}");

@@ -172,11 +172,18 @@ pub fn declaration(source: &str, paragraphs: &[Paragraph], markdown: bool) -> St
              that paragraph.",
         );
     }
-    if used(|m| matches!(m, Marker::Formula(_))) {
+    if used(|m| matches!(m, Marker::Formula(..))) {
         say(
             "[[formula (N)]] marks a display formula (numbered N if printed): its line(s) are \
              as read, so symbols, sub- and superscripts, fractions and roots may be missing or \
              wrong; check the PDF.",
+        );
+    }
+    if used(|m| matches!(m, Marker::Formula(_, Some(_)))) {
+        say(
+            "[[formula (N)]] followed by LaTeX on its line: a formula set apart on a scanned \
+             page, read by the formula model in place of its OCR'd lines; check it against \
+             the PDF.",
         );
     }
     if used(|m| matches!(m, Marker::Structure(..))) {
@@ -215,8 +222,9 @@ pub enum Marker {
     Embodiment(u32),
     /// A front page's bibliographic field and its INID code (`patent::inid`, PLAN 18).
     Inid(u32),
-    /// A display formula, with its printed number (`pipeline::formulas`).
-    Formula(Option<String>),
+    /// A display formula, with its printed number (`pipeline::formulas`) and, with
+    /// `--latex`, its LaTeX as read (`content::latex`).
+    Formula(Option<String>, Option<String>),
     /// A footnote moved after the paragraph it interrupted (`pipeline::footnotes`).
     Footnote,
     /// Program code, verbatim, between these two (`pipeline::code`).
@@ -264,8 +272,14 @@ impl Marker {
             Marker::ClaimTree => "[[claim tree]]".into(),
             Marker::Embodiment(n) => format!("[[embodiment {n}]]"),
             Marker::Inid(n) => format!("[[INID {n:02}]]"),
-            Marker::Formula(Some(n)) => format!("[[formula ({n})]]"),
-            Marker::Formula(None) => "[[formula]]".into(),
+            Marker::Formula(number, latex) => {
+                let number = number
+                    .as_ref()
+                    .map(|n| format!(" ({n})"))
+                    .unwrap_or_default();
+                let latex = latex.as_ref().map(|l| format!(" {l}")).unwrap_or_default();
+                format!("[[formula{number}]]{latex}")
+            }
             Marker::Structure(label, smiles) => {
                 // `(I)` is kept without its brackets, `f(1)` with them.
                 let label = label
@@ -758,6 +772,18 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                 sizes.sort_by(f32::total_cmp);
                 let body = sizes.get(sizes.len() / 2).copied().unwrap_or(0.0);
                 let regions = formulas::regions(&blocks);
+                // Each region's LaTeX, when read (`--latex`; nothing to do without).
+                let latex: Vec<Option<String>> = if layout.formulas.is_empty() {
+                    Vec::new()
+                } else {
+                    crate::pipeline::content::latex::boxes(&blocks, &regions)
+                        .iter()
+                        .map(|b| {
+                            crate::pipeline::content::latex::lookup(&layout.formulas, b)
+                                .map(str::to_string)
+                        })
+                        .collect()
+                };
                 // Code regions, and each code line's text indented over its whole region.
                 // None in an office or party document: a search opinion quotes the prior art
                 // in Courier, which is no program code (owner), and an OCR'd letterhead's
@@ -813,6 +839,8 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                 let mut written = vec![false; page_tables.len()];
                 // The formula region last written, and its paragraph (index into `out`).
                 let mut open_formula: Option<(usize, usize)> = None;
+                // Formula regions written as LaTeX: their other blocks are not written.
+                let mut latex_written: Vec<usize> = Vec::new();
                 // Lines of the page's chemical structures (atom labels, bonds read as
                 // letters) and their labels: each structure written once, as a marker.
                 let mut held: std::collections::HashMap<(usize, usize), usize> = Default::default();
@@ -992,7 +1020,8 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                             && opts.kind != Kind::Office
                         {
                             let number = regions.numbers[r].clone();
-                            found.push((first, l, Marker::Formula(number), Some(r)));
+                            let read = latex.get(r).cloned().flatten();
+                            found.push((first, l, Marker::Formula(number, read), Some(r)));
                         }
                         l += 1;
                     }
@@ -1185,6 +1214,13 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                                 start = last + 1;
                                 continue;
                             }
+                            if let (Some(r), Marker::Formula(_, Some(_))) = (region, &marker) {
+                                if latex_written.contains(&r) {
+                                    start = last + 1;
+                                    continue;
+                                }
+                                latex_written.push(r);
+                            }
                             // The same formula continued from the previous block: its lines
                             // join the formula paragraph just written.
                             if let (Some(r), Some((open, at))) = (region, open_formula)
@@ -1192,20 +1228,32 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                                 && at + 1 == out.len()
                                 && pending.is_empty()
                             {
-                                out[at].text = format!("{}\n{}", out[at].text, text.join("\n"));
+                                // Read as LaTeX: the marker holds the whole formula.
+                                if !matches!(
+                                    out[at].markers.last(),
+                                    Some(Marker::Formula(_, Some(_)))
+                                ) {
+                                    out[at].text = format!("{}\n{}", out[at].text, text.join("\n"));
+                                }
                                 start = last + 1;
                                 continue;
                             }
                             open_formula = region.map(|r| (r, out.len()));
                             // A formula keeps its lines; a heading is one line.
-                            let sep = if matches!(marker, Marker::Formula(_)) {
+                            let sep = if matches!(marker, Marker::Formula(..)) {
                                 "\n"
                             } else {
                                 " "
                             };
+                            // A formula read as LaTeX: its marker alone, without its OCR'd lines.
+                            let read = matches!(marker, Marker::Formula(_, Some(_)));
                             pending.push(marker);
                             out.push(Paragraph {
-                                text: format!("{} {}", marks(pending.len()), text.join(sep)),
+                                text: if read {
+                                    marks(pending.len())
+                                } else {
+                                    format!("{} {}", marks(pending.len()), text.join(sep))
+                                },
                                 markers: std::mem::take(&mut pending),
                                 raw: false,
                                 office: false,
@@ -2563,6 +2611,7 @@ pub(crate) mod tests {
             flowcharts: Vec::new(),
             tables: Vec::new(),
             structures: Vec::new(),
+            formulas: Vec::new(),
         }
     }
 

@@ -338,6 +338,10 @@ pub const KEYS: &[(Option<&str>, &str)] = &[
         "advanced: chemical structures also as SMILES on / off (needs the chemistry model add-on)",
     ),
     (
+        Some("X"),
+        "advanced: lone formulas on scanned pages also as LaTeX on / off (needs the formula model add-on)",
+    ),
+    (
         Some("f"),
         "advanced: with charts, literature figures that are pictures read by OCR for charts on / off (slow)",
     ),

@@ -34,7 +34,7 @@ impl Entry {
         // switches and language (`Plan`'s `Debug` holds them all, the page kinds too).
         let key = blake3::hash(
             format!(
-                "{}\n{:?} {:?} {} {:?} {} {} {} {} {} {}",
+                "{}\n{:?} {:?} {} {:?} {} {} {} {} {} {} {}",
                 crate::version::LONG_VERSION,
                 plan.language.lang,
                 plan.info.kinds,
@@ -45,6 +45,7 @@ impl Entry {
                 plan.turn_sheets,
                 plan.npl_figure_charts,
                 plan.smiles,
+                plan.latex,
                 plan.critic_markup,
             )
             .as_bytes(),
@@ -144,6 +145,7 @@ mod tests {
             flowcharts: vec!["flowchart TD".into()],
             tables: Vec::new(),
             structures: Vec::new(),
+            formulas: Vec::new(),
         };
         let image = image::GrayImage::from_fn(20, 10, |x, y| image::Luma([(x * 10 + y) as u8]));
         let page = Page::Ocr(
