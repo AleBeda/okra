@@ -37,6 +37,10 @@ with --smiles (S in the UI's settings) they are also read as SMILES. That needs
 the chemistry model add-on, okra-chem-models-@CHEM@.zip from its release page
 (github.com/AleBeda/okra/releases/tag/chem-models-@CHEM@), unzipped into models/.
 It has a number of its own: a newer okra usually takes the same add-on.
+Display formulas are marked [[formula (N)]]; with --latex (X in the UI's settings)
+a formula set apart on a scanned page is read as LaTeX in place of its OCR'd
+lines. That needs the formula model add-on, okra-formula-models-@FORMULA@.zip
+(github.com/AleBeda/okra/releases/tag/formula-models-@FORMULA@), unzipped into models/.
 
 First start
 -----------

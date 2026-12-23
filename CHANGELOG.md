@@ -9,6 +9,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ### Added
 - okra puts the chemistry model add-on in place itself: when chemistry is switched on and the add-on is missing, it offers to install a copy you downloaded (the zip or the unzipped folder, next to okra or in your Downloads folder), or to download the add-on with the number it needs from GitHub. Asked once per session in the terminal UI; on the command line only in a terminal, never in scripts.
+- Formulas as LaTeX, off by default: with `--latex` (or `X` in the settings, under Advanced), a display formula set apart by white space on a scanned page is read by a formula model and written as LaTeX after its marker, in place of its OCR'd lines (`[[formula (3)]] E(n)=X(2n)`; in `X.md` between `$$`, so it is typeset). It is written only when the model reads the formula the same twice. This needs the formula model add-on, `okra-formula-models-1.zip` (670 MB) from https://github.com/AleBeda/okra/releases/tag/formula-models-1, which okra offers to install or download as for the chemistry add-on. About 3 s a formula.
 - A file quit half-way goes on from where it stopped at the next start: the pages already read are kept (in `pages/` beside the state database) instead of being read again; a 184-page scan no longer starts over.
 
 ### Fixed
