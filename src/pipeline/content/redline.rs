@@ -11,7 +11,7 @@ use crate::pipeline::ocr::Word;
 use image::{GrayImage, Luma};
 
 /// How a word is marked.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Mark {
     #[default]
     Plain,

@@ -56,6 +56,7 @@ fn start(dir: &Path, runtime: &Path, cap: usize) -> (Scheduler, std::sync::mpsc:
         },
         tessdata: runtime.join("tessdata"),
         models: runtime.join("models"),
+        pages: Some(dir.join("pages")),
     };
     let state = State::open(&dir.join("state.sqlite")).unwrap();
     // Paths differ per file but contents are equal: dedup would skip all but the first, so
@@ -194,6 +195,82 @@ fn holding_moving_and_removing_one_file() {
         matches!(done[0].1, Outcome::Replaced { .. }),
         "{:?}",
         done[0].1
+    );
+    drop(sched);
+    let _ = fs::remove_dir_all(&d);
+}
+
+/// PLAN 44: a file quit after its first page resumes from the saved pages at the next start,
+/// writes the text an uninterrupted run writes, and its saved pages go once it is written.
+#[test]
+fn a_quit_file_resumes_from_its_saved_pages() {
+    let Some(rt) = runtime() else {
+        eprintln!("skipped: runtime files missing");
+        return;
+    };
+    let (d, _) = setup("resume", &[]);
+    let files: Vec<PathBuf> = ["whole.pdf", "quit.pdf"]
+        .iter()
+        .map(|n| {
+            let p = d.join(n);
+            fs::copy("tests/data/sample3.pdf", &p).unwrap();
+            p
+        })
+        .collect();
+    make_unique(&files);
+    let hash = okra::state::hash_file(&files[1]).unwrap();
+    let saved = d.join("pages").join(&hash);
+
+    // Uninterrupted, for the text to compare with.
+    let (sched, events) = start(&d, &rt, 1);
+    sched.enqueue(0, &files[0]);
+    assert!(matches!(
+        finished(&events, 1)[0].1,
+        Outcome::Replaced { .. }
+    ));
+    drop(sched);
+
+    // Quit once the first page is done.
+    let (sched, events) = start(&d, &rt, 1);
+    sched.enqueue(0, &files[1]);
+    loop {
+        match events
+            .recv_timeout(Duration::from_secs(120))
+            .expect("stalled")
+        {
+            Event::PageDone { .. } => break,
+            Event::Finished { outcome, .. } => panic!("finished before the quit: {outcome:?}"),
+            _ => {}
+        }
+    }
+    sched.quit();
+    drop(sched);
+    assert!(saved.exists(), "no page saved");
+
+    // The next start takes the saved pages.
+    let (sched, events) = start(&d, &rt, 1);
+    sched.enqueue(0, &files[1]);
+    let mut resumed = 0;
+    let outcome = loop {
+        match events
+            .recv_timeout(Duration::from_secs(120))
+            .expect("stalled")
+        {
+            Event::Prepared { resumed: r, .. } => resumed = r,
+            Event::Finished { outcome, .. } => break *outcome,
+            _ => {}
+        }
+    };
+    assert!(matches!(outcome, Outcome::Replaced { .. }), "{outcome:?}");
+    assert!(resumed >= 1, "nothing resumed");
+    let text = |p: &Path| {
+        let t = fs::read_to_string(p.with_extension("txt")).unwrap();
+        t.lines().skip(1).collect::<Vec<_>>().join("\n")
+    };
+    assert_eq!(text(&files[1]), text(&files[0]));
+    assert!(
+        !saved.exists(),
+        "saved pages kept after the file was written"
     );
     drop(sched);
     let _ = fs::remove_dir_all(&d);

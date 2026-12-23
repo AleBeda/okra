@@ -28,7 +28,7 @@ const TOL: i32 = 5;
 
 /// A structure found: its box in the page image's pixels, its rings (six- and
 /// five-membered) and, with `--smiles`, its SMILES as read (`content::smiles`).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
 pub struct Structure {
     pub bbox: [f32; 4],
     pub rings: (usize, usize),

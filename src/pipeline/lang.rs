@@ -10,7 +10,7 @@
 use std::fmt;
 
 /// Languages with an OCR model (ADR-0004).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Lang {
     Eng,
     Deu,

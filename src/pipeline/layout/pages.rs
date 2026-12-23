@@ -14,7 +14,7 @@ use std::collections::HashMap;
 const MIN_SUPPORT: usize = 3;
 
 /// A page's number for the page marker.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
 pub enum PageNumber {
     /// Printed on the page (or filled from the document's numbering).
     Printed(String),

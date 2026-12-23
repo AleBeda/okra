@@ -1323,12 +1323,14 @@ fn scheduler(
     render: Render,
 ) -> Result<(Scheduler, Receiver<Event>)> {
     let engines = engines(tessdata, models)?;
-    let state = State::open(&state_path(state)?)?;
+    let state_file = state_path(state)?;
+    let state = State::open(&state_file)?;
     let config = Config {
         cap: cores,
         opts,
         tessdata: engines.tessdata,
         models: engines.models,
+        pages: Some(okra::resume::dir(&state_file)),
     };
     Ok(Scheduler::start(config, state, render))
 }
@@ -1356,10 +1358,16 @@ fn print_event(
             id,
             pages,
             ocr_pages,
+            resumed,
         } => {
             bars.started(*pages);
+            let resumed = if *resumed > 0 {
+                format!("; {resumed} read before, kept")
+            } else {
+                String::new()
+            };
             bars.println(&format!(
-                "started  {} ({pages} pages, {ocr_pages} to OCR)",
+                "started  {} ({pages} pages, {ocr_pages} to OCR{resumed})",
                 name(id, names)
             ));
         }

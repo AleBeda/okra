@@ -154,7 +154,7 @@ impl Plan {
 
 /// A scan with a text overlay (ADR-0037, ADR-0040). Its own text is redrawn as images and
 /// the text layer carries the whole merged text, so edits are selected in reading order.
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub struct Overlay {
     /// Edit marks drawn as text (`raster::mark_boxes`): redrawn as lines.
     pub marks: Vec<[f32; 4]>,
@@ -164,14 +164,16 @@ pub struct Overlay {
 
 /// A scanned page straightened, cleaned and laid out on a sheet (`deskew`): the image the
 /// output PDF shows instead of the scan, and the sheet's size in points.
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub struct Normalized {
+    /// Saved apart, as a PNG (`resume`).
+    #[serde(skip)]
     pub image: image::GrayImage,
     pub size: (f32, f32),
 }
 
 /// One page's result.
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub enum Page {
     /// OCR'd page (gets a text layer), with the language it was read in, what is special
     /// about a scan with a text overlay (ADR-0037), and the page image that replaces the

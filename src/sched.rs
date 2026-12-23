@@ -12,6 +12,7 @@ use crate::pipeline::engines::{Engines, PaddlePool};
 use crate::pipeline::imaging::raster::PageKind;
 use crate::pipeline::imaging::render::Render;
 use crate::pipeline::{self, Page, Plan};
+use crate::resume;
 use crate::state::State;
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
@@ -35,6 +36,8 @@ pub enum Event {
         id: FileId,
         pages: usize,
         ocr_pages: usize,
+        /// Pages read before a quit and taken as saved (PLAN 44).
+        resumed: usize,
     },
     PageDone {
         id: FileId,
@@ -203,6 +206,8 @@ struct Shared {
     models: PathBuf,
     /// PaddleOCR engines, shared by the workers (ADR-0065).
     paddle: Arc<PaddlePool>,
+    /// Pages read before a quit (`resume`).
+    pages: Option<PathBuf>,
     events: Sender<Event>,
 }
 
@@ -235,6 +240,8 @@ pub struct Config {
     pub opts: job::Options,
     pub tessdata: PathBuf,
     pub models: PathBuf,
+    /// Where pages read before a quit are kept (`resume`, PLAN 44); `None`: not kept.
+    pub pages: Option<PathBuf>,
 }
 
 impl Scheduler {
@@ -260,8 +267,12 @@ impl Scheduler {
             tessdata: config.tessdata,
             paddle: PaddlePool::for_workers(config.models.clone(), config.cap),
             models: config.models,
+            pages: config.pages,
             events: tx,
         });
+        if let Some(root) = &shared.pages {
+            resume::prune(root);
+        }
         let s = Scheduler {
             shared,
             handles: Mutex::new(Vec::new()),
@@ -392,6 +403,7 @@ impl Scheduler {
                 let shown = p.display().to_string();
                 let _ = state.dismiss(&shown, &hash);
                 let _ = state.log(Some(&shown), "dismissed", "queue cleared");
+                self.forget_pages(&hash);
             }
         }
         dropped
@@ -581,8 +593,16 @@ impl Scheduler {
             let shown = path.display().to_string();
             let _ = state.dismiss(&shown, &hash);
             let _ = state.log(Some(&shown), "dismissed", "removed from the queue");
+            self.forget_pages(&hash);
         }
         Some(path)
+    }
+
+    /// A dismissed file's saved pages go (PLAN 44).
+    fn forget_pages(&self, hash: &str) {
+        if let Some(root) = &self.shared.pages {
+            resume::remove(root, hash);
+        }
     }
 
     /// Drops queued files that are no longer there (deleted or moved away).
@@ -839,6 +859,15 @@ fn prepare(shared: &Shared, item: Item, engines: &mut Engines) {
         .collect();
     let total = classes.len();
     let ocr_pages = classes.iter().filter(|c| **c != Class::Digital).count();
+    // Pages read before a quit (PLAN 44): taken as they are, the others queued.
+    let saved = shared
+        .pages
+        .as_ref()
+        .map(|root| resume::Entry::new(root, &hash, &plan));
+    let pages: Vec<Option<Page>> = (0..total)
+        .map(|i| saved.as_ref().and_then(|s| s.load(i)))
+        .collect();
+    let resumed = pages.iter().filter(|p| p.is_some()).count();
     let mut inner = shared.lock();
     let Some(e) = inner.files.get_mut(&item.file) else {
         return;
@@ -849,15 +878,30 @@ fn prepare(shared: &Shared, item: Item, engines: &mut Engines) {
     e.hash = Some(hash);
     e.plan = Some(plan);
     e.started.get_or_insert(started);
-    e.pages = (0..total).map(|_| None).collect();
-    e.done = 0;
-    e.classes = classes;
+    e.classes = classes
+        .into_iter()
+        .zip(&pages)
+        .filter(|(_, p)| p.is_none())
+        .map(|(c, _)| c)
+        .collect();
+    let missing: Vec<usize> = (0..total).filter(|&i| pages[i].is_none()).collect();
+    e.pages = pages;
+    e.done = resumed;
     let (rank, arrival) = (e.rank, e.arrival);
-    for i in 0..total {
+    for &i in &missing {
         inner.queue.push(Reverse(Item {
             rank,
             arrival,
             stage: Stage::Page(i),
+            file: item.file,
+            generation: item.generation,
+        }));
+    }
+    if missing.is_empty() {
+        inner.queue.push(Reverse(Item {
+            rank,
+            arrival,
+            stage: Stage::Finish,
             file: item.file,
             generation: item.generation,
         }));
@@ -874,10 +918,18 @@ fn prepare(shared: &Shared, item: Item, engines: &mut Engines) {
         started.elapsed().as_secs_f64().min(60.0),
     );
     drop(inner);
+    if resumed > 0 {
+        let _ = shared.state().log(
+            Some(&path.display().to_string()),
+            "resumed",
+            &format!("{resumed} of {total} pages read before the last quit, kept"),
+        );
+    }
     shared.send(Event::Prepared {
         id: item.file,
         pages: total,
         ocr_pages,
+        resumed,
     });
 }
 
@@ -895,6 +947,9 @@ fn page(shared: &Shared, item: Item, index: usize, engines: &mut Engines) {
             return failed(shared, item, &path, &hash.unwrap_or_default(), e);
         }
     };
+    if let (Some(root), Some(hash)) = (&shared.pages, &hash) {
+        resume::Entry::new(root, hash, &plan).save(index, &page);
+    }
     let class = match &page {
         Page::Ocr(_, lang, ..) if lang.is_latin() => Class::LatinOcr,
         Page::Ocr(..) => Class::CjkOcr,
@@ -1050,7 +1105,11 @@ fn retry(shared: &Shared, file: FileId, error: String) {
 
 fn finished(shared: &Shared, file: FileId, path: &Path, outcome: Outcome) {
     let times = times(shared, file);
-    shared.lock().files.remove(&file);
+    let entry = shared.lock().files.remove(&file);
+    // Written, skipped or given up: its saved pages go (PLAN 44).
+    if let (Some(root), Some(hash)) = (&shared.pages, entry.and_then(|e| e.hash)) {
+        resume::remove(root, &hash);
+    }
     shared.send(Event::Finished {
         id: file,
         path: path.to_path_buf(),

@@ -24,7 +24,7 @@ use std::collections::HashMap;
 pub(crate) const TEXT_LINES: usize = 8;
 pub(crate) const TEXT_LINE_CHARS: usize = 20;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
 pub struct Block {
     pub lines: Vec<Line>,
     /// Continues the previous block (a paragraph broken by a column change), or, on a
@@ -36,7 +36,7 @@ pub struct Block {
     pub listing: bool,
 }
 
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq)]
 pub struct Evidence {
     pub text_page: bool,
     /// A page of a sequence listing (`content::sequences`): its words in rows, a block.
@@ -74,7 +74,7 @@ pub struct Evidence {
     pub hrules: Vec<f32>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
 pub struct PageLayout {
     pub width: u32,
     pub height: u32,

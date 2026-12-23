@@ -13,7 +13,7 @@ const MAX_VALUE: u32 = 100;
 /// Allowed deviation of each step's pitch from the median pitch.
 const PITCH_TOLERANCE: f32 = 0.15;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
 pub struct Band {
     /// Extent of the numbers.
     pub x0: f32,

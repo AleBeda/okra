@@ -7,7 +7,7 @@ use crate::pipeline::ocr::{Line, Word};
 
 /// A table: its box (x0, y0, x1, y1 in the page image's pixels) and its cells' text, row by
 /// row.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
 pub struct Table {
     pub bbox: [f32; 4],
     pub rows: Vec<Vec<String>>,

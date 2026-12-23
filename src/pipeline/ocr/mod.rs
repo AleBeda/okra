@@ -7,7 +7,7 @@ pub mod tesseract;
 use image::GrayImage;
 
 /// A recognized word. Coordinates are image pixels, origin top-left.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
 pub struct Word {
     pub text: String,
     pub x0: f32,
@@ -19,7 +19,7 @@ pub struct Word {
 }
 
 /// The font of born-digital text, from the PDF (NPL headings, footnotes, code).
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, Default, PartialEq)]
 pub struct Style {
     /// Font size in points; 0 if unknown.
     pub size: f32,
@@ -71,7 +71,7 @@ impl Style {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq)]
 pub struct Line {
     pub words: Vec<Word>,
 }

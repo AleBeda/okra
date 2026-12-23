@@ -18,6 +18,7 @@ pub mod links;
 pub mod pipeline;
 pub mod priority;
 pub mod recipes;
+pub mod resume;
 pub mod sched;
 pub mod startup;
 pub mod state;

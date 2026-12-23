@@ -389,7 +389,7 @@ pub fn mark_boxes(page: &PdfPage) -> Vec<[f32; 4]> {
 /// A page's visible text drawn as a 1-bit stencil (ADR-0040): okra replaces an overlay
 /// page's own text with these, so it stays visible but is no longer text, and the text
 /// layer carries it in reading order.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
 pub struct TextMask {
     /// Box (left, bottom, right, top) in PDF points.
     pub bbox: [f32; 4],

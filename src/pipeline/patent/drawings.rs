@@ -8,7 +8,7 @@ use crate::pipeline::ocr::Line;
 use std::collections::HashMap;
 
 /// What the text files say about a drawing sheet.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq)]
 pub struct Sheet {
     /// Sheet number and count (`3/7`), as printed or filled from the sequence.
     pub label: Option<(u32, u32)>,
@@ -26,7 +26,7 @@ pub struct Sheet {
 }
 
 /// One figure of a sheet with several.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq)]
 pub struct Part {
     pub figure: String,
     pub numerals: Vec<String>,
