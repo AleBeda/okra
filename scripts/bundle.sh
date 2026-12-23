@@ -51,7 +51,9 @@ if [[ $platform == windows-x64 ]]; then
   cp "$crt"/vcruntime140*.dll "$crt"/msvcp140*.dll "$b/"
 fi
 
-sed "s/@VERSION@/$version/" packaging/README.txt > "$b/README.txt"
+# The chemistry add-on's own number (PLAN 49).
+chem=$(awk '/^pub const VERSION: u32 = /{gsub(";", "", $NF); print $NF; exit}' src/pipeline/content/smiles.rs)
+sed -e "s/@VERSION@/$version/" -e "s/@CHEM@/$chem/g" packaging/README.txt > "$b/README.txt"
 cp LICENSE "$b/LICENSE.txt"
 # The samples of `okra demo`: two of the author's patents, cleared for publication.
 mkdir -p "$b/samples"

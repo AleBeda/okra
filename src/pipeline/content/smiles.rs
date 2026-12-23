@@ -8,7 +8,8 @@
 //!
 //! The model is an add-on unpacked into the models directory (`molscribe/`, 136 MB), loaded on
 //! the first structure and shared by the workers; without it, structures keep their marker
-//! alone.
+//! alone. The add-on has a number of its own (`VERSION`, PLAN 49, ADR-0199), published on a
+//! release of its own and again only when the models change.
 
 use anyhow::{Context, Result};
 use image::{GrayImage, Luma, imageops};
@@ -45,9 +46,37 @@ const EDGES: &str = "edges.onnx";
 /// The decoder's hidden width.
 const HIDDEN: usize = 256;
 
-/// Whether the add-on is in `models` (all its files).
+/// The add-on this okra reads with (PLAN 49): `okra-chem-models-<VERSION>.zip`, on the release
+/// tagged `chem-models-<VERSION>`; its number is in `molscribe/VERSION`. Raise it, and publish
+/// the add-on again (`scripts/molscribe/package.sh`), only when the models change.
+pub const VERSION: u32 = 2;
+
+/// The add-on's archive.
+pub fn archive() -> String {
+    format!("okra-chem-models-{VERSION}.zip")
+}
+
+/// The release page it is downloaded from.
+pub fn url() -> String {
+    format!("https://github.com/AleBeda/okra/releases/tag/chem-models-{VERSION}")
+}
+
+/// The number of the add-on in `dir` (a `molscribe` folder), None when files are missing.
+/// Add-ons from before the number (okra 0.16.0 to 0.19.0) have no `VERSION` file: those with
+/// the bond predictor are 2 (0.18.0 and 0.19.0: the same models), those without it 1.
+fn number(dir: &Path) -> Option<u32> {
+    if !FILES.iter().all(|f| dir.join(f).is_file()) {
+        return None;
+    }
+    match std::fs::read_to_string(dir.join("VERSION")) {
+        Ok(s) => s.trim().parse().ok(),
+        Err(_) => Some(if dir.join(EDGES).is_file() { 2 } else { 1 }),
+    }
+}
+
+/// Whether the add-on is in `models`: all its files, and the number this okra reads with.
 pub fn available(models: &Path) -> bool {
-    FILES.iter().all(|f| models.join(DIR).join(f).is_file())
+    number(&models.join(DIR)) == Some(VERSION)
 }
 
 /// Why `--smiles` cannot read structures with `models`, told so the user can fix it, one line
@@ -60,12 +89,19 @@ pub fn problem(models: &Path) -> Option<Vec<String>> {
         return None;
     }
     let want = models.join(DIR);
+    let first = match number(&want) {
+        Some(n) => format!(
+            "--smiles needs chemistry model add-on {VERSION}; the one in {} is add-on {n}.",
+            want.display()
+        ),
+        None => "--smiles needs the chemistry model add-on, which is not installed.".to_string(),
+    };
     let mut lines = vec![
-        "--smiles needs the chemistry model add-on, which is not installed.".to_string(),
+        first,
         format!(
-            "Download okra-chem-models-{}.zip from https://github.com/AleBeda/okra/releases \
-             and unzip it into okra's models folder, {}",
-            env!("CARGO_PKG_VERSION"),
+            "Download {} from {} and unzip it into okra's models folder, {}",
+            archive(),
+            url(),
             models.display()
         ),
         format!("so that {} holds {}.", want.display(), FILES.join(", ")),
@@ -75,7 +111,7 @@ pub fn problem(models: &Path) -> Option<Vec<String>> {
         .filter(|f| !want.join(f).is_file())
         .copied()
         .collect();
-    if want.is_dir() {
+    if want.is_dir() && !missing.is_empty() {
         lines.push(format!(
             "That folder lacks {}: unzip the archive into {} again.",
             missing.join(", "),
@@ -100,7 +136,7 @@ pub fn problem(models: &Path) -> Option<Vec<String>> {
             places.extend(entries.flatten().map(|e| e.path().join(DIR)));
         }
     }
-    let complete = |d: &Path| FILES.iter().all(|f| d.join(f).is_file());
+    let complete = |d: &Path| number(d) == Some(VERSION);
     if let Some(found) = places.iter().find(|d| **d != want && complete(d)) {
         lines.push(format!(
             "A copy is in {}: move that `{DIR}` folder into {}.",
@@ -994,14 +1030,29 @@ mod tests {
         for f in FILES {
             std::fs::write(stray.join(f), "").unwrap();
         }
+        std::fs::write(stray.join("VERSION"), format!("{VERSION}\n")).unwrap();
         let p = problem(&models).unwrap().join("\n");
         assert!(
             p.contains(&format!("A copy is in {}", stray.display())),
             "{p}"
         );
         // In place: no problem.
-        std::fs::rename(&stray, models.join(DIR)).unwrap();
+        let installed = models.join(DIR);
+        std::fs::rename(&stray, &installed).unwrap();
         assert_eq!(problem(&models), None);
+        // Another number: refused, and which one to get.
+        std::fs::write(installed.join("VERSION"), "1").unwrap();
+        let p = problem(&models).unwrap().join("\n");
+        assert!(
+            p.contains(&format!("needs chemistry model add-on {VERSION}")),
+            "{p}"
+        );
+        assert!(p.contains(&url()) && p.contains(&archive()), "{p}");
+        // From before the number (0.16.0 to 0.19.0): 2 with the bond predictor, 1 without.
+        std::fs::remove_file(installed.join("VERSION")).unwrap();
+        assert_eq!(number(&installed), Some(1));
+        std::fs::write(installed.join(EDGES), "").unwrap();
+        assert_eq!(number(&installed), Some(2));
         let _ = std::fs::remove_dir_all(&root);
     }
 
