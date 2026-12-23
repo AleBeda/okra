@@ -2,6 +2,7 @@
 //!
 //! See `docs/ARCHITECTURE.md` for the planned module layout.
 
+pub mod addon;
 pub mod browse;
 pub mod compare;
 pub mod config;

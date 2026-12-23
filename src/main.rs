@@ -1471,11 +1471,35 @@ fn beside_exe(name: &str) -> Result<PathBuf> {
         .join(name))
 }
 
-/// `--smiles` asked for on the command line without the chemistry model add-on in place: an
-/// error before any file, saying where it belongs (`smiles::problem`). The terminal UI
-/// instead logs it as a warning and goes on, the structures marked alone (`tui`).
+/// `--smiles` asked for on the command line without the chemistry model add-on in place: in a
+/// terminal, okra offers to install a copy it finds or to download it (PLAN 51); otherwise,
+/// or when declined or failed, an error before any file, saying where it belongs
+/// (`smiles::problem`). The terminal UI instead logs it as a warning and asks there (`tui`).
 fn check_smiles(smiles: bool, models: Option<PathBuf>) -> Result<()> {
-    if smiles && let Some(p) = okra::pipeline::content::smiles::problem(&models_dir(models)?) {
+    use std::io::IsTerminal as _;
+    let models = models_dir(models)?;
+    if !smiles || okra::pipeline::content::smiles::available(&models) {
+        return Ok(());
+    }
+    if std::io::stdin().is_terminal() && std::io::stderr().is_terminal() {
+        let offer = okra::addon::offer(&models);
+        eprint!("{} [y/N] ", offer.question(&models));
+        let mut answer = String::new();
+        let _ = std::io::stdin().read_line(&mut answer);
+        if answer.trim().eq_ignore_ascii_case("y") {
+            if offer.source.is_none() {
+                eprintln!("downloading …");
+            }
+            match okra::addon::install(&models, offer.source.as_ref()) {
+                Ok(msg) => {
+                    eprintln!("{msg}.");
+                    return Ok(());
+                }
+                Err(e) => eprintln!("could not install the add-on: {e:#}"),
+            }
+        }
+    }
+    if let Some(p) = okra::pipeline::content::smiles::problem(&models) {
         bail!("{}\n  Or run without --smiles.", p.join("\n  "));
     }
     Ok(())

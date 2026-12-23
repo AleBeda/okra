@@ -21,7 +21,7 @@ use std::sync::{Mutex, OnceLock};
 /// The add-on's directory inside the models directory.
 pub const DIR: &str = "molscribe";
 /// Its files (8-bit matrix products).
-const FILES: [&str; 4] = [
+pub(crate) const FILES: [&str; 4] = [
     "encoder.int8.onnx",
     "context.int8.onnx",
     "step.int8.onnx",
@@ -42,7 +42,7 @@ const HEADS: usize = 8;
 const HEAD_DIM: usize = 32;
 
 /// MolScribe's bond predictor (wedges for stereo), optional: an older add-on lacks it.
-const EDGES: &str = "edges.onnx";
+pub(crate) const EDGES: &str = "edges.onnx";
 /// The decoder's hidden width.
 const HIDDEN: usize = 256;
 
@@ -61,10 +61,18 @@ pub fn url() -> String {
     format!("https://github.com/AleBeda/okra/releases/tag/chem-models-{VERSION}")
 }
 
+/// The archive's download address on its release (PLAN 51).
+pub fn download_url() -> String {
+    format!(
+        "https://github.com/AleBeda/okra/releases/download/chem-models-{VERSION}/{}",
+        archive()
+    )
+}
+
 /// The number of the add-on in `dir` (a `molscribe` folder), None when files are missing.
 /// Add-ons from before the number (okra 0.16.0 to 0.19.0) have no `VERSION` file: those with
 /// the bond predictor are 2 (0.18.0 and 0.19.0: the same models), those without it 1.
-fn number(dir: &Path) -> Option<u32> {
+pub(crate) fn number(dir: &Path) -> Option<u32> {
     if !FILES.iter().all(|f| dir.join(f).is_file()) {
         return None;
     }
@@ -165,16 +173,30 @@ pub fn problem(models: &Path) -> Option<Vec<String>> {
 
 /// The SMILES of the structure drawn in `img` (a structure's box cropped from the page), or
 /// None: no add-on, or a reading that is no well-formed SMILES. The model is loaded on the
-/// first call and shared; calls wait for each other.
+/// first call and shared; calls wait for each other. Without the add-on, it is looked for
+/// again at the next structure, so one installed while okra runs is taken (PLAN 51); an
+/// add-on that fails to load is not tried again.
 pub fn read(models: &Path, img: &GrayImage) -> Option<String> {
-    static READER: OnceLock<Option<Mutex<Reader>>> = OnceLock::new();
-    let reader = READER.get_or_init(|| {
-        available(models)
-            .then(|| Reader::load(&models.join(DIR)).ok())
-            .flatten()
-            .map(Mutex::new)
-    });
-    let mut reader = reader.as_ref()?.lock().ok()?;
+    static READER: OnceLock<Mutex<Reader>> = OnceLock::new();
+    static LOADING: Mutex<bool> = Mutex::new(false);
+    if READER.get().is_none() {
+        let mut failed = LOADING.lock().ok()?;
+        if READER.get().is_none() {
+            if *failed || !available(models) {
+                return None;
+            }
+            match Reader::load(&models.join(DIR)) {
+                Ok(r) => {
+                    let _ = READER.set(Mutex::new(r));
+                }
+                Err(_) => {
+                    *failed = true;
+                    return None;
+                }
+            }
+        }
+    }
+    let mut reader = READER.get()?.lock().ok()?;
     reader.read(img).ok().flatten()
 }
 

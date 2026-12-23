@@ -90,6 +90,17 @@ pub struct View {
     pub smiles_addon: bool,
     /// A newer release, when the check is on and found one (PLAN 46).
     pub update: Option<String>,
+    /// Installing the chemistry add-on (PLAN 51): asked once a session, done in the background.
+    pub addon: AddonState,
+}
+
+/// The chemistry add-on's installation (PLAN 51).
+#[derive(Default)]
+pub struct AddonState {
+    /// Offered this session (whatever the answer): not offered again.
+    pub asked: bool,
+    /// The installation running, its message or error when done.
+    pub job: Option<std::sync::mpsc::Receiver<Result<String, String>>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -112,6 +123,11 @@ pub enum Prompt {
     },
     /// The settings overlay (owner: settings behind `s`), with its selected row.
     Settings(usize),
+    /// Installing or downloading the chemistry add-on (PLAN 51), with the question asked.
+    Addon {
+        offer: crate::addon::Offer,
+        question: String,
+    },
 }
 
 /// The output directories (ADR-0069), set with P, O, T, M.
@@ -208,6 +224,7 @@ pub fn run(
     let log = sched.log(LOG_ENTRIES);
     let mut view = View {
         smiles_addon: crate::pipeline::content::smiles::available(sched.models()),
+        addon: Default::default(),
         dozing: false,
         flash: None,
         settings: session,
@@ -321,6 +338,29 @@ pub fn run(
                 sched.note(None, "update", &crate::update::notice(&v));
                 view.update = Some(v);
                 update = None;
+                redraw = true;
+            }
+            // The chemistry add-on (PLAN 51): offered once chemistry is on and it is missing.
+            if view.settings.smiles
+                && !view.smiles_addon
+                && !view.addon.asked
+                && view.prompt.is_none()
+            {
+                view.addon.asked = true;
+                let offer = crate::addon::offer(sched.models());
+                let question = offer.question(sched.models());
+                view.prompt = Some(Prompt::Addon { offer, question });
+                redraw = true;
+            }
+            if let Some(rx) = &view.addon.job
+                && let Ok(r) = rx.try_recv()
+            {
+                match r {
+                    Ok(msg) => sched.note(None, "add-on", &msg),
+                    Err(e) => sched.warn(&format!("the chemistry add-on was not installed: {e}")),
+                }
+                view.addon.job = None;
+                view.smiles_addon = crate::pipeline::content::smiles::available(sched.models());
                 redraw = true;
             }
             if view.settings.check_updates
@@ -977,6 +1017,18 @@ pub fn handle(key: KeyEvent, v: &mut View, sched: &Scheduler) -> bool {
             }
             return true;
         }
+        Some(Prompt::Addon { offer, .. }) => {
+            if matches!(key.code, KeyCode::Char('y' | 'Y')) {
+                let what = if offer.source.is_none() {
+                    "downloading"
+                } else {
+                    "installing"
+                };
+                sched.note(None, "add-on", &format!("{what} the chemistry add-on …"));
+                v.addon.job = Some(crate::addon::start(sched.models().to_path_buf(), offer));
+            }
+            return true;
+        }
         Some(Prompt::Confirm(action)) => {
             // Destructive: only an upper-case Y confirms (owner), any other key cancels.
             if key.code == KeyCode::Char('Y') {
@@ -1538,6 +1590,7 @@ pub fn draw(f: &mut Frame, v: &View) {
         }
         Some(Prompt::Resize) => ("resize: ←/→ vertical divider · ↑/↓ horizontal divider · Esc done".into(), false),
         Some(Prompt::Confirm(a)) => (format!("{} · Y confirms, any other key cancels", confirm_text(*a)), false),
+        Some(Prompt::Addon { question, .. }) => (format!("--smiles: {question} · y yes, any other key no"), false),
         Some(Prompt::Help(_)) => ("Esc close · ↑↓/PgUp/PgDn/Home/End scroll".into(), true),
         Some(Prompt::Settings(_)) => ("↑↓ select · Space/Enter/→ change · ← back · letter jumps and changes · Esc close".into(), true),
         Some(Prompt::Dest { .. }) => ("Enter ok (empty: the input file's folder; a relative path is relative to it) · Esc cancel · Tab complete · ^O browse".into(), true),
@@ -2475,6 +2528,7 @@ mod tests {
             dir_counts: vec![1, 1],
             linked: Vec::new(),
             smiles_addon: false,
+            addon: Default::default(),
         }
     }
 

@@ -233,6 +233,7 @@ fn busy() -> View {
         dir_counts: vec![1, 14],
         linked: Vec::new(),
         smiles_addon: true,
+        addon: Default::default(),
     }
 }
 
@@ -256,6 +257,7 @@ fn first() -> View {
         dir_counts: Vec::new(),
         linked: Vec::new(),
         smiles_addon: true,
+        addon: Default::default(),
         ..busy()
     }
 }
