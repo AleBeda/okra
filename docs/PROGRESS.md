@@ -1,7 +1,7 @@
 # Progress
 
 **Current phase:** 9 — Hardening and non-patent literature (0.7.0 released 2026-11-30). Public since 2026-11-29 (github.com/AleBeda/okra); 0.5.0 released.
-**Next step:** (2026-12-22) PLAN 38: a listing's last page split where the claims begin (ADR-0187); owner reviews SEQUENCE_HEURISTICS row 38, MARKERS and the CHANGELOG line. PLAN 41 parked, PLAN 44 low priority (owner).
+**Next step:** (2026-12-23) waiting on the owner: PLAN 42's server (options given 2026-12-23), the stitch file codes, PLAN 40 when the mini-PC is ready. Unreleased since 0.19.0: PLAN 44 (resume after a quit), 49 (add-on numbered on its own), 50 (Markdown on by default), 51 (okra installs the add-on).
 
 ## Phase checklist
 The status of every PLAN item (done, partly done, open) is in the table at the top of PLAN's Phases (since 2026-12-16; it replaced the checklist kept here).
@@ -430,4 +430,4 @@ PLAN 45 added (owner): folders reached through aliases, shortcuts and links in a
 
 - 2026-12-23: **PLAN 51 done** (owner; ADR-0200): okra offers to install a downloaded chemistry add-on (folder moved or copied, zip unzipped) or to download the one with its number, when chemistry is wanted; CLI only on a terminal, TUI once a session in the background; `smiles::read` takes an add-on installed while okra runs. `src/addon.rs` with 3 tests; checked by hand (CLI zip, no terminal, TUI). MANUAL and CHANGELOG reviewed by the owner and committed; release `chem-models-2` published (not latest) and the download checked: unzipped, archive removed, structures read.
 
-**Next step:** owner reviews MANUAL (quitting, pages of unfinished files), CHANGELOG and the help line. PLAN 42's server: the owner's choice among the options given 2026-12-23. PLAN 40 when the mini-PC is ready.
+**Next step:** waiting on the owner: PLAN 42's server (options given 2026-12-23), the stitch file codes, PLAN 40 when the mini-PC is ready. Unreleased since 0.19.0: PLAN 44 (resume after a quit), 49 (add-on numbered on its own), 50 (Markdown on by default), 51 (okra installs the add-on).
