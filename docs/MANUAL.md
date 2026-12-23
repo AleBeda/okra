@@ -26,6 +26,10 @@ Patent work runs on PDFs that are hard to use as they come: scans without text, 
 
 To update, unzip the new version and use it instead; your settings and okra's memory of processed files stay where they are (see [Settings, state and log files](#settings-state-and-log-files)).
 
+**Knowing when there is a new version.** okra doesn't go on the network unless you ask it to. With `U` in the settings (Advanced), `check_updates = true` in the settings file or `--check-updates`, it asks GitHub once a day, at start and then every 24 hours while it runs, for the latest release, and shows `0.19.0 available` in green in the header (in `okra watch`, a line; in both, an entry in the log). The address asked is `https://api.github.com/repos/AleBeda/okra/releases/latest`, through `curl` (part of macOS, Windows 10 and later, and most Linux systems); GitHub learns your computer's network address, as for any web page, and nothing else is sent. The address stays with GitHub: it doesn't reach okra's developer. The answer is remembered for a day in `update-check.txt` beside the settings file. Downloads: [the releases page](https://github.com/AleBeda/okra/releases/latest). Without a network, or behind a firewall that blocks it, nothing is shown and nothing else happens.
+
+**Trying it first.** `okra demo` copies two sample patents into `okra-demo` in your home folder (or the folder you name), converts them and opens the folder: a scanned US grant and a born-digital German patent, two of the author's own, so you can see what okra makes of a document before giving it yours. In the terminal UI, `T` does the same while no folder is watched yet: the folder is added to the Directories, and you watch the two files being converted.
+
 ## First run: the terminal UI
 
 Started without a command, okra opens its terminal UI:
@@ -46,7 +50,7 @@ From top to bottom:
 
 ![The help overlay over the terminal UI, listing what okra does and every key](manual/help.svg)
 
-Every key is also listed there; `q` quits. Keys that clear something (`Q`, `L`, `D`, `F`) ask first, and only an upper-case `Y` confirms.
+Every key is also listed there; `q` quits. While no folder is watched, the Directories pane says how to add one, and `T` adds a folder of two sample patents to try okra on (see [Installation](#installation)). Keys that clear something (`Q`, `L`, `D`, `F`) ask first, and only an upper-case `Y` confirms.
 
 ## Watching folders
 
@@ -109,7 +113,7 @@ Moving a folder up or down (`K`, `J`) re-ranks its queued files at once.
 | Text outputs | txt (`t`), md (`m`), md name (`n`), charts (`c`) |
 | Per-file log | log (`g`): off, summary, detail |
 | Where the files go | PDF (`P`), originals (`O`), txt (`T`), md (`M`), logs (`G`) |
-| Advanced (rarely needed) | smiles (`S`), figure charts (`f`), critic markup (`K`), follow links (`L`), stitch by recipes (`A`), set aside stitched (`E`) |
+| Advanced (rarely needed) | smiles (`S`), figure charts (`f`), critic markup (`K`), follow links (`L`), stitch by recipes (`A`), set aside stitched (`E`), check for updates (`U`) |
 
 The main screen keeps only actions (adding folders, pausing, clearing, quitting), so a stray key never changes a setting.
 
@@ -226,6 +230,8 @@ okra process FILE.pdf -o OUT.pdf      one file to OUT.pdf (no backup, no state d
 okra watch DIR ...                    watch folders without the UI, until Ctrl-C
 okra stitch FILES... -o all.md.txt    several text files in one collection
 okra stitch --recipes FOLDER          a case's collections, by recipes
+okra demo [DIR]                       try okra on two sample patents
+okra crash-report                     the newest crash report, and a link to send it
 okra forget FILE ...                  forget these files (processed again when seen)
 okra forget --all                     forget every processed, failed and dismissed file
 okra compare OKRA.txt OTHER           compare okra's text with another text of the document
@@ -352,6 +358,7 @@ All plain files you can look at:
 
 - **Settings** are written by the UI when you change something. You can edit the file with any text editor while okra is not running; a missing entry takes its default. Every entry is listed in the [appendix](#appendix-the-settings-file). `--settings FILE` uses another file.
 - **The state database** remembers each file by its content (and okra's outputs by theirs), with failures and dismissals. It is an SQLite file; `okra forget` is the safe way to change it. Deleting it makes okra forget everything (files okra converted are still skipped, by their marker). `--state FILE` or the `OKRA_STATE` variable uses another one.
+- **Crash reports.** If okra hits an internal error (a bug), it writes a report in `crash-reports/` next to the state database and says so (in the UI, a red line in the log): the error and where in okra's code, okra's version, the system, and the last log entries with file names left out; never a document's text. `okra crash-report` shows the newest report and a link to a new issue on GitHub with the report filled in: open it, read what it says, and submit it if you agree (`--open` opens the link in your browser). Nothing is sent by okra itself.
 - **`okra.log`** records per file: the folder it was found in, when it was detected, started and finished, the pages OCR'd or born-digital, dithering, the language and the files written. Beyond 5 MB it is renamed `okra.log.1` and a new one begun.
 
 ## Feedback
@@ -382,6 +389,7 @@ For advanced use. Every entry is also in the settings screen (`s`) or on the com
 | `follow_links` | `true` | folders that aliases, shortcuts and links in a watched folder lead to are watched too (not saved as entries) | `L`, `--no-follow-links` |
 | `auto_stitch` | `false` | a folder's collections are stitched by its recipes once its documents are converted | `A`, `--auto-stitch` |
 | `set_aside_stitched` | `false` | with `auto_stitch`, the texts that went into a collection are moved to the folder's `STITCHED` | `E`, `--set-aside-stitched` |
+| `check_updates` | `false` | once a day, ask GitHub (`api.github.com`) for the latest release and show a newer one in the header | `U`, `--check-updates` |
 | `smiles` | `false` | chemical structures on scanned pages of patents also read as SMILES, after their marker; needs the chemistry model add-on in `models/molscribe/` | `S`, `--smiles` |
 | `log` | `"off"` | per-file log: `off`, `summary`, `detail` | `g`, `--log` |
 | `pdf_dir`, `orig_dir`, `txt_dir`, `md_dir`, `log_dir` | `""`, `"ORIGINALS"`, `""`, `""`, `"LOGS"` | where the files go; `""` = next to `X.pdf`, a relative folder is relative to it | `P` `O` `T` `M` `G`, `--pdf-dir` … |

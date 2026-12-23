@@ -118,7 +118,7 @@ the figures above.
 
 ## Where it stands
 
-On the 22 references (flowcharts and block diagrams; 2026-12-21, release 0.18.0, `scripts/flowchart_score.py`; the same as at 0.14.0 to 0.17.0):
+On the 22 references (flowcharts and block diagrams; 2026-12-23, release 0.19.0, `scripts/flowchart_score.py`; the same as at 0.14.0 to 0.18.0):
 
 | Element | Precision | Recall |
 |---|---|---|
@@ -180,9 +180,9 @@ appendix; later changes move them).
 | 9 | c60ff1b | `src/pipeline/content/flowchart.rs:522` |
 | 10 | 513b183 | `src/pipeline/content/vflow.rs:208` |
 | 11 | 968cc08 | `src/pipeline/content/flowchart.rs:699` |
-| 13 | bae7e64 | `src/pipeline/mod.rs:2083` |
+| 13 | bae7e64 | `src/pipeline/mod.rs:2476` |
 | 14 | 9162044 | `src/pipeline/content/flowchart.rs:618` |
-| 15 | 513b183 | `src/pipeline/mod.rs:569` |
+| 15 | 513b183 | `src/pipeline/mod.rs:607` |
 | 16 | bd3c11e | `src/pipeline/content/flowchart.rs:236` |
 | 17 | bd3c11e | `src/pipeline/content/flowchart.rs:644` |
 | 18 | 8c634a4 | `src/pipeline/repair/vocabulary.rs:375` |
@@ -200,7 +200,7 @@ appendix; later changes move them).
 | 32 | 691cd00 | `src/pipeline/content/flowchart.rs:1099` |
 | 33 | 691cd00 | `src/pipeline/content/flowchart.rs:558` |
 | 34 | 691cd00 | `src/pipeline/content/flowchart.rs:35` |
-| 36 | 610d00a | `src/pipeline/mod.rs:2031` |
+| 36 | 610d00a | `src/pipeline/mod.rs:2424` |
 | 38 | 610d00a | `src/pipeline/content/arrowheads.rs:573` |
 | 42 | 691cd00 | `src/pipeline/content/flowchart.rs:659` |
 | 43 | 691cd00 | `src/pipeline/content/flowchart.rs:946` |
@@ -215,14 +215,14 @@ appendix; later changes move them).
 | 54 | 9e6b112 | `src/pipeline/content/flowchart.rs:1493` |
 | 55 | 9e6b112 | `src/pipeline/content/flowchart.rs:1603` |
 | 56 | 3de15fc | `src/pipeline/imaging/raster.rs:343` |
-| 57 | 3de15fc | `src/pipeline/mod.rs:796` |
+| 57 | 3de15fc | `src/pipeline/mod.rs:836` |
 | 58 | 3de15fc | `src/pipeline/patent/drawings.rs:488` |
-| 59 | 3de15fc | `src/pipeline/mod.rs:442` |
-| 60 | 3de15fc | `src/pipeline/mod.rs:1841` |
-| 61 | fb819de | `src/pipeline/txt.rs:469` |
+| 59 | 3de15fc | `src/pipeline/mod.rs:457` |
+| 60 | 3de15fc | `src/pipeline/mod.rs:2234` |
+| 61 | fb819de | `src/pipeline/txt.rs:508` |
 | 62 | fb819de | `src/pipeline/content/flowchart.rs:380` |
 | 63 | fb819de | `src/pipeline/content/flowchart.rs:1881` |
-| 64 | fb819de | `src/pipeline/mod.rs:1866` |
+| 64 | fb819de | `src/pipeline/mod.rs:2259` |
 | 65 | fb819de | `src/pipeline/content/flowchart.rs:603` |
 | 66 | fb819de | `src/pipeline/content/flowchart.rs:1379` |
-| 67 | 10620ec | `src/pipeline/mod.rs:1033` |
+| 67 | 10620ec | `src/pipeline/mod.rs:1073` |

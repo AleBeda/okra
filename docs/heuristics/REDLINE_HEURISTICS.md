@@ -3,7 +3,7 @@
 A record of every heuristic tried for reading marked-up documents (an amended claim set or
 description with its deletions struck through and its insertions underlined), in the order
 tried, with its measured effect and whether it was kept (owner, 2026-12-14). Compiled from the
-decision records (ADR-0139, ADR-0151) and PROGRESS. Keep it up to date: add a row for every
+decision records (ADR-0139, ADR-0151, ADR-0188) and PROGRESS. Keep it up to date: add a row for every
 heuristic tried, kept or not, and refresh the figures with each minor release.
 
 ## Scope and how effects were measured
@@ -45,6 +45,8 @@ heuristic tried, kept or not, and refresh the figures with each minor release.
 | 11 | **No thickening of dithered pages in marked-up documents**: the grey print of the Register's annotated copies passes the dithered-scan test (ADR-0038), and closing its pinholes merged the letters (`A control apparatus` → `A eontrol apparatus`, `according` → `awordmg`) | Matched words 14,087 → 15,221, stray words 1,677 → 235; EP 17830981's annotated description 758 → 1,783 words matched | Kept |
 | 12 | **Born-digital pages: the PDF's own lines**: in a marked-up document, the page's thin horizontal vector paths are its strikes and underlines (none meeting a vertical rule at an end: a table's grid); words marked as on scans | Test file (drawn strikes and underlines in Courier claims): every mark right, CriticMarkup too, nothing marked under another name; no real file yet | Kept |
 | 13 | **Word files read directly**: `w:del` / `w:ins` (and moves) exact, Word's list numbers rebuilt from `numbering.xml`, a wholly deleted or inserted paragraph's number marked with it; a word changed in part written as the old word struck and the new one inserted | Test file (claims in a Word list, a word replaced, a claim deleted, one inserted): numbers, marks, claims and claim tree right; no real file yet | Kept |
+| 14 | **Office and party documents too, as formatting** (ADR-0188): an examiner's communication strikes the features a citation lacks and underlines the passages it relies on, a reply underlines its headings. Their lines are found as in #4, but kept only when they end where the words they mark end, within a letter's height (a form's field lines and a table's rules run on past their words), and not under fewer than three letters; written `~~struck~~` and `<u>underlined</u>`, whatever the CriticMarkup setting | Of the 140 office and party documents of the regression, 115 read as before and 21 gained marks, each checked on its page (headings, links, quoted passages underlined; features struck in two search opinions and an annex). Open: a letter under a strike reads less well (`head` → `hoad`), an erased underline may change one (`immersive` → `immersiye`) | Kept |
+| 15 | **One role per line, by majority**: a line marks all its words the same way, struck or underlined, as most of them see it (in any document) | An underline under `may` is no longer a strike where the descender lifts the box; the marked-up description that changed lost a wrong strike (`is`, underlined on the page) | Kept |
 
 ## Where it stands
 
@@ -92,10 +94,12 @@ later changes move them).
 |---|---|---|
 | 1 | 594fc9a | `src/pipeline/kind.rs:101` (`marked_up`), `src/pipeline/mod.rs` (`Plan::marked_up`) |
 | 4 | 594fc9a | `src/pipeline/content/redline.rs:50` (`rules`) |
-| 5 | 594fc9a | `src/pipeline/content/redline.rs:163` (`marks`), `src/pipeline/mod.rs` (OCR of the erased copy) |
+| 5 | 594fc9a | `src/pipeline/content/redline.rs:219` (`marks`), `src/pipeline/mod.rs` (OCR of the erased copy) |
 | 7 | 594fc9a | `src/pipeline/content/redline.rs:39` (`MIN_RUN`) |
 | 8 | 594fc9a | `src/pipeline/content/redline.rs:116` (`erased`) |
-| 9 | 594fc9a | `src/pipeline/txt.rs:346` (`marked_line`), `src/pipeline/txt.rs:383` (`finish_marks`), `src/pipeline/txt.rs:338` (`visible_text`) |
-| 11 | 594fc9a | `src/pipeline/mod.rs:435` (`dithered`, not for `plan.marked_up`) |
-| 12 | 55c69ed | `src/pipeline/content/redline.rs:139` (`vector_rules`), `src/pipeline/mod.rs:297` |
-| 13 | 55c69ed | `src/pipeline/docx.rs:185` (`parse`), `src/pipeline/docx.rs:61` (`lists`), `src/pipeline/docx.rs:315` (`words`), `src/pipeline/mod.rs:2163` (`docx_text`) |
+| 9 | 594fc9a | `src/pipeline/txt.rs:382` (`marked_line`), `src/pipeline/txt.rs:420` (`finish_marks`), `src/pipeline/txt.rs:374` (`visible_text`) |
+| 11 | 594fc9a | `src/pipeline/mod.rs:450` (`dithered`, not for `plan.marked_up`) |
+| 12 | 55c69ed | `src/pipeline/content/redline.rs:139` (`vector_rules`), `src/pipeline/mod.rs:306` |
+| 13 | 55c69ed | `src/pipeline/docx.rs:185` (`parse`), `src/pipeline/docx.rs:61` (`lists`), `src/pipeline/docx.rs:315` (`words`), `src/pipeline/mod.rs:2556` (`docx_text`) |
+| 14 | 73b50cc | `src/pipeline/content/redline.rs:164` (`fitted`), `src/pipeline/mod.rs:150` (`Plan::reads_marks`) |
+| 15 | 73b50cc | `src/pipeline/content/redline.rs:219` (`marks`) |

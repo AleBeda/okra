@@ -46,11 +46,11 @@ date. Languages are as okra detected them per document.
 
 ### Regression (`scripts/regress.sh`, before every commit)
 
-417 documents, 11,026 pages: 7,954 pages scanned (OCR'd), 3,072 born-digital (text taken from the PDF). 344 documents entirely scanned, 21 entirely born-digital, 52 mixed.
+424 documents, 11,307 pages: 8,199 pages scanned (OCR'd), 3,108 born-digital (text taken from the PDF). 348 documents entirely scanned, 22 entirely born-digital, 54 mixed.
 
 | Office | Documents | Pages |
 |---|---|---|
-| EP | 284 | 4,999 |
+| EP | 287 | 5,042 |
 | Non-patent literature | 27 | 1,601 |
 | US | 25 | 801 |
 | WO | 12 | 1,247 |
@@ -59,38 +59,38 @@ date. Languages are as okra detected them per document.
 | DE | 10 | 405 |
 | FR | 10 | 205 |
 | JP | 10 | 447 |
+| TW | 10 | 552 |
 | CN | 7 | 146 |
-| TW | 6 | 314 |
 | GB | 2 | 47 |
 | HK | 2 | 78 |
-| **Total** | **417** | **11,026** |
+| **Total** | **424** | **11,307** |
 
 | Kind | Documents | Pages |
 |---|---|---|
 | register document | 252 | 3,423 |
-| patent publication | 138 | 6,002 |
+| patent publication | 145 | 6,283 |
 | non-patent literature | 27 | 1,601 |
-| **Total** | **417** | **11,026** |
+| **Total** | **424** | **11,307** |
 
 | Language (as okra detected it) | Documents | Pages |
 |---|---|---|
 | English | 317 | 7,967 |
-| Chinese | 26 | 888 |
+| Chinese | 30 | 1,126 |
 | German | 24 | 565 |
-| French | 20 | 355 |
+| French | 23 | 398 |
 | Korean | 18 | 715 |
 | Japanese | 12 | 536 |
-| **Total** | **417** | **11,026** |
+| **Total** | **424** | **11,307** |
 
 | Era (year published; a register document's date) | Documents | Pages |
 |---|---|---|
 | before 1980 | 8 | 219 |
 | 1980–1999 | 24 | 1,376 |
 | 2000–2010 | 21 | 978 |
-| 2011 and later | 329 | 6,696 |
+| 2011 and later | 336 | 6,977 |
 | unknown | 8 | 156 |
 | – | 27 | 1,601 |
-| **Total** | **417** | **11,026** |
+| **Total** | **424** | **11,307** |
 
 ### Extended regression (`scripts/regress_ext.sh`, for key decisions)
 
@@ -135,4 +135,4 @@ date. Languages are as okra detected them per document.
 | unknown | 19 | 506 |
 | **Total** | **1443** | **15,071** |
 
-Figures of 21 December 2026.
+Figures of 23 December 2026.

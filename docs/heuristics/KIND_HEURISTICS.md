@@ -45,6 +45,7 @@ Keep it up to date: add a row for every heuristic tried, kept or not.
 | 22 | #20 **across a page break**: a listing opening a page joins the listing just written when nothing but the page marker came between, unless that one closed (`}`, `]` or `};` at the margin); the page marker goes after the listing | EP 21798680's description: 50 listings became 41; two standards' XML schemas joined likewise; each join checked a true continuation (a closing tag after an open element, the next member of an object) | Kept |
 | 23 | **A sideways halftone sheet turned by its reference numerals**: on a mostly mid-grey page tried for a turn, each way is also read in sparse mode; with no turn chosen otherwise, the way with three sure numerals or more (two to four digits, confidence 90 or more), twice the upright page's and the other way's, is taken, its numerals merged in | WO 2016/001908 sheet 3/7, a photograph set sideways: a drawing sheet with `320`, `330`, `340`, was two lines of noise. Smoothing the turned page for its figure label was tried first: Tesseract's reading changed with the stated resolution, upside down at 300 dpi | Kept |
 | 24 | #21 and #23 **with numerals in brackets**: `(310)`, as printed beside a photograph, is the numeral, also with one bracket lost (`310)`) | WO 2016/001908 sheet 3/7: `310` found beside `320`, `330`, `340` | Kept |
+| 25 | **A lone sheet given back as text is split at its numbers**: a page taken for a drawing sheet with neither a sheet label nor a figure label and no sheet beside it is text after all (an inserted page of a register file); it is now split at its paragraph numbers and headings, as a short page that is no sheet already was | JP 2010-192104 A: two pages of formula coefficients between numbered paragraphs (pp. 102 and 120) had run their paragraphs together since the lighter Japanese recogniser; its numbering check now misses no number (before: 484–489, 577–580, 588–591, 612, 713–714). Two headings in a Japanese PCT pamphlet and a TW utility model stand apart from the paragraph after them. Nothing else changed in the regression | Kept |
 | 25 | **A list of reference signs in two columns is text, not a drawing sheet**: on a page that is no text page, 8 or more numeral lines (a digit first, at most 6 characters, a colon allowed), 70 % of them with a CJK line to their right on the same row, put back together row by row (`20 ：基板`) | TW I938972 B pp. 30–32 (`【符號說明】`, 300 characters) were drawing sheets 1–3, their text lost; now text, sheets numbered x/24. TW M671748 U p. 2, the representative drawing beside its sign list, becomes text: the terms kept, the drawing's numerals among them, no `[[FIG. 11]]` | Kept |
 
 ## Where it stands
@@ -64,24 +65,25 @@ changes move them).
 | # | Commit | Where |
 |---|---|---|
 | 2 | c1d3500 | `src/pipeline/kind.rs:141`, `src/pipeline/kind.rs:16` |
-| 3 | c1d3500 | `src/pipeline/txt.rs:1219` |
-| 4 | 888adca | `src/pipeline/patent/forms.rs:14`, `src/pipeline/txt.rs:1231` |
-| 5 | 888adca | `src/pipeline/mod.rs:243` |
+| 3 | c1d3500 | `src/pipeline/txt.rs:1282` |
+| 4 | 888adca | `src/pipeline/patent/forms.rs:14`, `src/pipeline/txt.rs:1294` |
+| 5 | 888adca | `src/pipeline/mod.rs:252` |
 | 7 | 77c7f5f | `src/pipeline/patent/drawings.rs:56` |
-| 8 | 77c7f5f | `src/pipeline/mod.rs:591` |
+| 8 | 77c7f5f | `src/pipeline/mod.rs:629` |
 | 9 | d9bea2f | `src/pipeline/patent/forms.rs:98` |
 | 10 | d9bea2f | `src/pipeline/kind.rs:143` |
 | 11 | d9bea2f | `src/pipeline/kind.rs:186` (the wrapper type decides before #10) |
 | 12 | 496bb71 | `src/pipeline/kind.rs:47` |
 | 13 | 496bb71 | `src/pipeline/kind.rs:274` |
-| 14 | 11ba8b6 | `src/pipeline/txt.rs:701` |
-| 15 | 32f4ef3 | `src/pipeline/kind.rs:66`, `src/pipeline/mod.rs:874` |
+| 14 | 11ba8b6 | `src/pipeline/txt.rs:764` |
+| 15 | 32f4ef3 | `src/pipeline/kind.rs:66`, `src/pipeline/mod.rs:914` |
 | 16 | 32f4ef3 | `src/pipeline/patent/drawings.rs:279` |
-| 18 | 55c69ed | `src/pipeline/lang.rs:157`, `src/pipeline/lang.rs:171`, `src/pipeline/kind.rs:251` |
+| 18 | 55c69ed | `src/pipeline/lang.rs:157`, `src/pipeline/lang.rs:172`, `src/pipeline/kind.rs:251` |
 | 19 | 55c69ed | `src/pipeline/patent/drawings.rs:38`, `src/pipeline/patent/drawings.rs:56` |
 | 20 | 6c3a2cc | `src/pipeline/content/code.rs:91` (`data`), `src/pipeline/content/code.rs:159` (`regions`) |
-| 21 | 6c3a2cc | `src/pipeline/mod.rs:822`, `src/pipeline/mod.rs:1664` (`halftone`), `src/pipeline/mod.rs:1697` (`numerals_only`) |
-| 22 | 55732f1 | `src/pipeline/txt.rs:403` (`code_closed`), `src/pipeline/txt.rs:1091` |
-| 23 | 55732f1 | `src/pipeline/mod.rs:622`, `src/pipeline/mod.rs:1683` (`sure_numerals`) |
-| 24 | 10620ec | `src/pipeline/mod.rs:1697` (`numerals_only`) |
-| 25 | 65dce6f | `src/pipeline/patent/drawings.rs:926` (`sign_list`), `src/pipeline/layout/mod.rs:1399` |
+| 21 | 6c3a2cc | `src/pipeline/mod.rs:862`, `src/pipeline/mod.rs:2057` (`halftone`), `src/pipeline/mod.rs:2090` (`numerals_only`) |
+| 22 | 55732f1 | `src/pipeline/txt.rs:442` (`code_closed`), `src/pipeline/txt.rs:1154` |
+| 23 | 55732f1 | `src/pipeline/mod.rs:660`, `src/pipeline/mod.rs:2076` (`sure_numerals`) |
+| 24 | 10620ec | `src/pipeline/mod.rs:2090` (`numerals_only`) |
+| 25 | 42d5b5f | `src/pipeline/layout/mod.rs:347` (`reconcile`) |
+| 25 | 65dce6f | `src/pipeline/patent/drawings.rs:926` (`sign_list`), `src/pipeline/layout/mod.rs:1474` |

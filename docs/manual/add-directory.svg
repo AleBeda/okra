@@ -1,15 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1023.99994" height="628" viewBox="0 0 1023.99994 628" font-family="SF Mono, Menlo, Consolas, 'DejaVu Sans Mono', monospace" font-size="14">
 <rect width="100%" height="100%" rx="6" fill="#1e2127"/>
-<text x="8.0" y="21.5" fill="#d7dae0" font-weight="bold" textLength="1008.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> okra 0.18.0 (built 2026-12-21 21:30:52 UTC) · running · cores 12 · ETA 0:00:00                                         </text>
+<text x="8.0" y="21.5" fill="#d7dae0" font-weight="bold" textLength="1008.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> okra 0.19.0 (built 2026-12-23 04:23:16 UTC) · running · cores 12 · ETA 0:00:00                                         </text>
 <text x="8.0" y="39.5" fill="#56b6c2" textLength="403.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┌ Directories (priority) ──────────────────────┐</text>
 <text x="411.2" y="39.5" fill="#d7dae0" textLength="604.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┌ Queue (0) ───────────────────────────────────────────────────────────┐</text>
 <text x="8.0" y="57.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="16.4" y="57.5" fill="#d7dae0" textLength="386.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  No directory watched yet.                   </text>
 <text x="402.8" y="57.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="411.2" y="57.5" fill="#d7dae0" textLength="604.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│                                                                      │</text>
 <text x="8.0" y="75.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="16.4" y="75.5" fill="#d7dae0" textLength="386.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  a: add one (^O: choose it in a window).     </text>
 <text x="402.8" y="75.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="411.2" y="75.5" fill="#d7dae0" textLength="604.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│                                                                      │</text>
 <text x="8.0" y="93.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="16.4" y="93.5" fill="#d7dae0" textLength="386.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  T: try okra on two sample patents.          </text>
 <text x="402.8" y="93.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="411.2" y="93.5" fill="#d7dae0" textLength="604.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│                                                                      │</text>
 <text x="8.0" y="111.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>

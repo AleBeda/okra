@@ -131,7 +131,7 @@ marked (US 12 304 903 B2 p. 4). Rows #54–#55 (2026-12-20) raised it: on the th
 ## How well structures are read as SMILES
 
 Against the structure files the USPTO publishes with each grant (MOL and CDX, with an image
-of each drawing; `scripts/smiles_eval.py`, 2026-12-21, release 0.18.0). Stereochemistry is ignored (it is measured apart: #61) and a
+of each drawing; `scripts/smiles_eval.py`, 2026-12-23, release 0.19.0, as at 0.18.0). Stereochemistry is ignored (it is measured apart: #61) and a
 variable group (R, X, LG) counts as `*`; a reading is right when its largest molecule is
 exactly the published one.
 
@@ -256,5 +256,5 @@ appendix; later changes move them).
 | 62 | 7732e3b | `src/pipeline/content/smiles.rs` (`Reader::bonds`, `graph`, `restereo`), `scripts/molscribe/package.sh` |
 | 63 | 87513b2 | `src/pipeline/content/chem.rs` (`beside`, `before`), `src/pipeline/txt.rs` (structures without a line) |
 | 64 | 1fc6bce | `src/pipeline/content/smiles.rs` (`ABBREVIATIONS`) |
-| 65 | 10620ec | `src/pipeline/content/chem.rs:934` (`junk_in`), `src/pipeline/txt.rs:797` |
-| 66 | e7b97e1 | `src/pipeline/txt.rs:806` |
+| 65 | 10620ec | `src/pipeline/content/chem.rs:934` (`junk_in`), `src/pipeline/txt.rs:860` |
+| 66 | e7b97e1 | `src/pipeline/txt.rs:869` |

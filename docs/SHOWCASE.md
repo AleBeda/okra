@@ -2,7 +2,7 @@
 
 okra turns patent PDFs — scanned or born-digital — into searchable PDFs and clean text. The Markdown version keeps what matters for reading and citing a patent: where pages and columns begin, the claims and how they depend on each other, what is on each drawing sheet, and even flowcharts, redrawn as Mermaid charts.
 
-Here is what that looks like on real documents: each example shows a piece of the original page, then the Markdown okra wrote for it (okra 0.18.0, `okra --text md --mermaid`).
+Here is what that looks like on real documents: each example shows a piece of the original page, then the Markdown okra wrote for it (okra 0.19.0, `okra --text md --mermaid`).
 
 ## Pages and columns
 

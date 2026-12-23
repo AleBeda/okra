@@ -98,10 +98,10 @@
 <text class="s" x="722.7" y="256" text-anchor="middle">4×</text>
 <text class="s" x="790.0" y="256" text-anchor="middle">16×</text>
 <path class="f0" d="M588.0,71.4 L655.3,101.5 L722.7,142.9 L790.0,238.5"/>
-<path class="l0" d="M588.0,71.4 L655.3,95.1 L722.7,89.6 L790.0,238.5"/>
+<path class="l0" d="M588.0,71.4 L655.3,95.1 L722.7,89.5 L790.0,238.5"/>
 <g><circle class="m0" cx="588.0" cy="71.4" r="4.5"/><title>English, Noise, 150 dpi: F1 0.992</title></g>
 <g><circle class="m0" cx="655.3" cy="95.1" r="4.5"/><title>English, Noise, 150 dpi: F1 0.853</title></g>
-<g><circle class="m0" cx="722.7" cy="89.6" r="4.5"/><title>English, Noise, 150 dpi: F1 0.885</title></g>
+<g><circle class="m0" cx="722.7" cy="89.5" r="4.5"/><title>English, Noise, 150 dpi: F1 0.885</title></g>
 <g><circle class="m0" cx="790.0" cy="238.5" r="4.5"/><title>English, Noise, 150 dpi: F1 0.009</title></g>
 <path class="f1" d="M588.0,70.6 L655.3,124.0 L722.7,177.9 L790.0,237.7"/>
 <path class="l1" d="M588.0,70.5 L655.3,119.3 L722.7,126.3 L790.0,209.9"/>
@@ -110,9 +110,9 @@
 <g><rect class="m1" x="718.2" y="121.8" width="9.0" height="9.0" rx="1"/><title>German, Noise, 150 dpi: F1 0.669</title></g>
 <g><rect class="m1" x="785.5" y="205.4" width="9.0" height="9.0" rx="1"/><title>German, Noise, 150 dpi: F1 0.177</title></g>
 <path class="f2" d="M588.0,72.1 L655.3,101.8 L722.7,144.0 L790.0,238.1"/>
-<path class="l2" d="M588.0,72.1 L655.3,98.0 L722.7,102.4 L790.0,238.1"/>
+<path class="l2" d="M588.0,72.1 L655.3,97.9 L722.7,102.4 L790.0,238.1"/>
 <g><circle class="m2 o" cx="588.0" cy="72.1" r="4.5"/><title>French, Noise, 150 dpi: F1 0.988</title></g>
-<g><circle class="m2 o" cx="655.3" cy="98.0" r="4.5"/><title>French, Noise, 150 dpi: F1 0.835</title></g>
+<g><circle class="m2 o" cx="655.3" cy="97.9" r="4.5"/><title>French, Noise, 150 dpi: F1 0.836</title></g>
 <g><circle class="m2 o" cx="722.7" cy="102.4" r="4.5"/><title>French, Noise, 150 dpi: F1 0.810</title></g>
 <g><circle class="m2 o" cx="790.0" cy="238.1" r="4.5"/><title>French, Noise, 150 dpi: F1 0.011</title></g>
 <text class="t" x="46" y="296">Noise, 120 dpi</text>

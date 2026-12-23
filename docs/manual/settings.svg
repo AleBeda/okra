@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1023.99994" height="700" viewBox="0 0 1023.99994 700" font-family="SF Mono, Menlo, Consolas, 'DejaVu Sans Mono', monospace" font-size="14">
 <rect width="100%" height="100%" rx="6" fill="#1e2127"/>
-<text x="8.0" y="21.5" fill="#d7dae0" font-weight="bold" textLength="1008.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> okra 0.18.0 (built 2026-12-22 23:37:47 UTC) · running · cores 12 · ETA 0:04:20                                         </text>
+<text x="8.0" y="21.5" fill="#d7dae0" font-weight="bold" textLength="1008.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> okra 0.19.0 (built 2026-12-23 04:23:16 UTC) · running · cores 12 · ETA 0:04:20                                         </text>
 <text x="8.0" y="39.5" fill="#56b6c2" textLength="403.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┌ Directories (priority) ──────────────────────┐</text>
 <text x="411.2" y="39.5" fill="#d7dae0" textLength="604.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┌ Queue (4) ───────────────────────────────────────────────────────────┐</text>
 <text x="8.0" y="57.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
@@ -217,10 +217,16 @@
 <text x="755.6" y="615.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="764.0" y="615.5" fill="#d7dae0" textLength="252.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">                             │</text>
 <text x="8.0" y="633.5" fill="#d7dae0" textLength="252.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">└─────────────────────────────</text>
-<text x="260.0" y="633.5" fill="#56b6c2" textLength="504.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">└──────────────────────────────────────────────────────────┘</text>
+<text x="260.0" y="633.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
+<text x="293.6" y="633.5" fill="#56b6c2" font-weight="bold" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">U   </text>
+<text x="327.2" y="633.5" fill="#d7dae0" textLength="159.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">check for updates  </text>
+<text x="486.8" y="633.5" fill="#d7dae0" font-weight="bold" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">off</text>
+<text x="755.6" y="633.5" fill="#56b6c2" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="764.0" y="633.5" fill="#d7dae0" textLength="252.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">─────────────────────────────┘</text>
-<rect x="8.0" y="638.0" width="1008.0" height="18" fill="#7f848e"/>
-<text x="8.0" y="651.5" fill="#dcdfe4" textLength="1008.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> auto · txt · md (X.md) · deskew · fast                                                                                 </text>
+<rect x="8.0" y="638.0" width="252.0" height="18" fill="#7f848e"/>
+<text x="8.0" y="651.5" fill="#dcdfe4" textLength="252.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> auto · txt · md (X.md) · desk</text>
+<text x="260.0" y="651.5" fill="#56b6c2" textLength="504.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">└──────────────────────────────────────────────────────────┘</text>
+<rect x="764.0" y="638.0" width="252.0" height="18" fill="#7f848e"/>
 <text x="8.0" y="669.5" fill="#56b6c2" font-weight="bold" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">↑↓</text>
 <text x="24.8" y="669.5" fill="#d7dae0" textLength="84.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> select · </text>
 <text x="108.8" y="669.5" fill="#56b6c2" font-weight="bold" textLength="109.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Space/Enter/→</text>

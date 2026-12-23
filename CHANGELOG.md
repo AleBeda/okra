@@ -3,10 +3,15 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.19.0] — 2026-12-23
 ### Added
 - Folders reached through a Finder alias, a Windows shortcut, a symbolic link or a junction in a watched folder are watched too, as entries of their own shown below the watched folders (the folders reached this way are not saved): a related case kept in another, linked folder is converted where it is, without copying its files. On by default; `L` in the settings (Advanced), `follow_links`, `--no-follow-links`.
 - In the Queue pane, the selected file can be held (`h`, also across restarts; `h` again releases it), moved behind the other files of its folder (`l`) or removed (`x`), so a long file no longer holds up the others.
 - A green `▶` marks the folders whose files are in work.
+- `okra demo` converts two sample patents in a folder of their own and opens it; in the terminal UI, `T` adds that folder while no folder is watched yet.
+- A check for a newer release, off by default: with `U` in the settings (Advanced) or `--check-updates`, okra asks GitHub once a day and shows a newer version in the header; the address asked is in the manual.
+- Crash reports: an internal error writes a report beside the state database (no document text, no file names); `okra crash-report` shows it with a link to send it as a GitHub issue, which you read before submitting.
 - Stitch recipes: `okra stitch --recipes FOLDER` writes a case's usual collections (the cited documents, the application as filed, the search opinion, each reply with the claims filed with it) from recipes that name them by patterns of file names and the dates in them, in okra's preferences or in the case folder; `--explain` shows what each would take, and why not the rest. A reply filed again within a few days replaces the earlier one, with a warning. With `A` in the settings (Advanced, `--auto-stitch`), a watched folder is stitched by its recipes once its documents are converted, and again as more arrive; with `E` (`--set-aside-stitched`) the texts that went into a collection are moved to the folder's `STITCHED`. `okra stitch --list` prints a collection's documents; `--files-from` takes the files to stitch from a list.
 - Struck and underlined words in office and party documents (an examiner's struck features and quoted passages, a reply's headings) are kept, as `~~struck~~` and `<u>underlined</u>`; before, only amended claims and descriptions were read this way.
 - Pages of a sequence listing (WIPO ST.25 and ST.26, and the older form with `INFORMATION FOR SEQ ID NO`, in English, German or French) are marked `[[sequence listing]]` … `[[end sequence listing]]` and written a row a line as printed; on scans each row is read again in its own alphabet (nucleotides, amino-acid codes, one-letter protein codes, position numbers), so the sequences come out nearly letter for letter. Where the claims begin on a listing's last page, with or without a heading, the listing ends there and the claims are read as text, so they keep their numbers. Rows set in wide, fixed-width letters lose fewer letters. The listing is checked like the paragraph numbers: rows that don't add up to their position numbers, codons that don't code for the amino acid under them, and misread codes are reported after the file and in the log.
@@ -25,6 +30,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - Page headers that OCR reads with different spacing from page to page (an amendment date, a publication number) are removed like the others.
 - Taiwanese publications whose file names put the office's letter before the number (`TWI938972B`, `TWM670463U`) are read as traditional Chinese; one was read as Japanese.
 - Claims of older Taiwanese publications, numbered `【第1項】`, are found, with their claim tree.
+- A page of short lines with few full ones (formula coefficients between numbered paragraphs, in a Japanese scan) taken for a drawing sheet and then given back as text keeps its paragraphs apart; before, they ran together.
 
 ## [0.18.0] — 2026-12-21
 ### Changed

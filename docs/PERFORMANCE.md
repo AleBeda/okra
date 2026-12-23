@@ -1,6 +1,6 @@
 # okra — measured performance
 
-Results of okra 0.18.0, measured on 21 December 2026. This page reports what was measured, not how okra works; the method of each measurement is described in one line so the numbers can be read correctly.
+Results of okra 0.19.0, measured on 23 December 2026. This page reports what was measured, not how okra works; the method of each measurement is described in one line so the numbers can be read correctly.
 
 ## Accuracy on scans of known text
 
@@ -12,10 +12,19 @@ Results of okra 0.18.0, measured on 21 December 2026. This page reports what was
 | English (EP B1 with German and French claims) | EP1058924B1, EP1725046B1 | 178 | 0.979, 0.948 |
 | German (EP B1) | EP4290319B1 | 22 | 0.989 |
 | Chinese, simplified (HK publications) | HK40068085A, HK40075306B | 78 | 0.995, 0.984 |
-| Japanese | JP2025502847A, JP7605548B1, JP7698797B2 | 78 | 0.963, 0.930, 0.969 |
+| Japanese | JP2025502847A, JP7605548B1, JP7698797B2 | 78 | 0.974, 0.931, 0.974 |
 | Korean | KR20240162524A, KR20250043401A, KR20250078468A | 117 | 0.989, 0.993, 0.991 |
 
 Whole publications, including front pages, tables, formulas and drawing sheets; formulas and tables lower the scores of the EP B1 and Japanese publications.
+
+Against the office's own text instead of the PDF's (the publication's full text as the office publishes it in XML):
+
+| Language | Publications | Pages | Word F1, whole text | Word F1, claims | Claims found |
+|---|---|---|---|---|---|
+| French (EP, image-only copies as above) | EP3382266B1, EP3695068B1, EP3802472B1, EP4024803A1 | 77 | 0.960, 0.935, 0.962, 0.950 | 0.988, 0.976, 0.990, 0.991 | 49 of 49 |
+| Chinese, traditional (TW, real scans) | TW202014437A, TWI938972B, TWI943514B, TWI946097B | 238 | 0.997, 0.972, 0.975, 0.979 | 1.000 in all four | 64 of 64 |
+
+For traditional Chinese the score is per character (Chinese is written without spaces between words), counting the Chinese characters only. The whole-text scores leave out okra's drawing sheets; okra's front page keeps bibliographic lines the XML holds only as codes, which costs some precision.
 
 ## Robustness to scan artefacts
 
@@ -50,41 +59,41 @@ Whole publications, including front pages, tables, formulas and drawing sheets; 
 
 | Artefact | Level | English | German | French | Chinese (simpl.) | Japanese | Korean |
 |---|---|---|---|---|---|---|---|
-| clean |  | 0.992 | 0.997 | 0.988 | 0.999 | 0.969 | 0.995 |
-| Skew | 1° | 0.992 | 0.996 | 0.987 | 0.999 | 0.970 | 0.995 |
-| Skew | 2° | 0.993 | 0.997 | 0.988 | 0.999 | 0.970 | 0.995 |
-| Skew | 4° | 0.992 | 0.997 | 0.988 | 0.999 | 0.969 | 0.994 |
-| Resolution | 200 | 0.993 | 0.996 | 0.987 | 0.998 | 0.959 | 0.995 |
-| Resolution | 150 | 0.992 | 0.996 | 0.987 | 0.997 | 0.940 | 0.993 |
-| Resolution | 120 | 0.992 | 0.997 | 0.988 | 0.998 | 0.936 | 0.993 |
-| Resolution | 75 | 0.893 | 0.832 | 0.814 | 0.996 | 0.942 | 0.972 |
-| Noise, 300 dpi | 1× | 0.987 | 0.947 | 0.978 | 0.999 | 0.968 | 0.993 |
-| Noise, 300 dpi | 4× | 0.964 | 0.801 | 0.958 | 0.999 | 0.965 | 0.990 |
-| Noise, 300 dpi | 16× | 0.851 | 0.583 | 0.813 | 0.998 | 0.948 | 0.977 |
-| Noise, 150 dpi | 1× | 0.815 | 0.682 | 0.813 | 0.997 | 0.943 | 0.985 |
-| Noise, 150 dpi | 4× | 0.571 | 0.365 | 0.565 | 0.996 | 0.937 | 0.967 |
-| Noise, 150 dpi | 16× | 0.009 | 0.014 | 0.011 | 0.989 | 0.939 | 0.892 |
-| Noise, 120 dpi | 1× | 0.737 | 0.621 | 0.731 | 0.996 | 0.937 | 0.972 |
-| Noise, 120 dpi | 4× | 0.501 | 0.287 | 0.429 | 0.992 | 0.917 | 0.939 |
-| Noise, 120 dpi | 16× | 0.009 | 0.014 | 0.011 | 0.957 | 0.936 | 0.019 |
-| Dust and scratches, 300 dpi | light | 0.983 | 0.986 | 0.978 | 0.999 | 0.971 | 0.994 |
-| Dust and scratches, 300 dpi | medium | 0.891 | 0.859 | 0.892 | 0.994 | 0.963 | 0.988 |
-| Dust and scratches, 300 dpi | heavy | 0.670 | 0.632 | 0.701 | 0.989 | 0.957 | 0.975 |
-| Dust and scratches, 150 dpi | light | 0.983 | 0.984 | 0.981 | 0.999 | 0.950 | 0.992 |
-| Dust and scratches, 150 dpi | medium | 0.850 | 0.825 | 0.867 | 0.994 | 0.940 | 0.987 |
-| Dust and scratches, 150 dpi | heavy | 0.659 | 0.587 | 0.656 | 0.988 | 0.934 | 0.976 |
-| Distortion | mild | 0.992 | 0.996 | 0.988 | 0.999 | 0.976 | 0.995 |
-| Distortion | strong | 0.948 | 0.988 | 0.925 | 0.999 | 0.686 | 0.625 |
-| JPEG quality | 30 | 0.993 | 0.997 | 0.988 | 0.999 | 0.966 | 0.993 |
-| JPEG quality | 15 | 0.992 | 0.997 | 0.988 | 0.998 | 0.966 | 0.993 |
-| Fax (1-bit, 200 dpi) | fax | 0.992 | 0.995 | 0.984 | 0.999 | 0.953 | 0.991 |
+| clean |  | 0.992 | 0.997 | 0.988 | 0.999 | 0.974 | 0.995 |
+| Skew | 1° | 0.992 | 0.996 | 0.987 | 0.999 | 0.974 | 0.995 |
+| Skew | 2° | 0.993 | 0.997 | 0.988 | 0.999 | 0.973 | 0.995 |
+| Skew | 4° | 0.992 | 0.997 | 0.988 | 0.999 | 0.973 | 0.994 |
+| Resolution | 200 | 0.993 | 0.996 | 0.987 | 0.998 | 0.965 | 0.995 |
+| Resolution | 150 | 0.992 | 0.996 | 0.987 | 0.997 | 0.942 | 0.993 |
+| Resolution | 120 | 0.992 | 0.997 | 0.988 | 0.998 | 0.931 | 0.994 |
+| Resolution | 75 | 0.893 | 0.832 | 0.814 | 0.996 | 0.937 | 0.972 |
+| Noise, 300 dpi | 1× | 0.987 | 0.947 | 0.978 | 0.999 | 0.969 | 0.993 |
+| Noise, 300 dpi | 4× | 0.964 | 0.801 | 0.958 | 0.999 | 0.960 | 0.990 |
+| Noise, 300 dpi | 16× | 0.851 | 0.583 | 0.813 | 0.998 | 0.937 | 0.977 |
+| Noise, 150 dpi | 1× | 0.815 | 0.682 | 0.813 | 0.997 | 0.945 | 0.985 |
+| Noise, 150 dpi | 4× | 0.571 | 0.365 | 0.565 | 0.996 | 0.939 | 0.967 |
+| Noise, 150 dpi | 16× | 0.009 | 0.014 | 0.011 | 0.989 | 0.929 | 0.892 |
+| Noise, 120 dpi | 1× | 0.737 | 0.621 | 0.731 | 0.996 | 0.939 | 0.972 |
+| Noise, 120 dpi | 4× | 0.501 | 0.287 | 0.429 | 0.992 | 0.934 | 0.939 |
+| Noise, 120 dpi | 16× | 0.009 | 0.014 | 0.011 | 0.957 | 0.924 | 0.019 |
+| Dust and scratches, 300 dpi | light | 0.983 | 0.986 | 0.978 | 0.999 | 0.975 | 0.994 |
+| Dust and scratches, 300 dpi | medium | 0.891 | 0.860 | 0.892 | 0.994 | 0.968 | 0.988 |
+| Dust and scratches, 300 dpi | heavy | 0.670 | 0.632 | 0.701 | 0.989 | 0.956 | 0.975 |
+| Dust and scratches, 150 dpi | light | 0.983 | 0.984 | 0.981 | 0.999 | 0.952 | 0.992 |
+| Dust and scratches, 150 dpi | medium | 0.850 | 0.825 | 0.867 | 0.994 | 0.941 | 0.987 |
+| Dust and scratches, 150 dpi | heavy | 0.659 | 0.587 | 0.656 | 0.988 | 0.937 | 0.976 |
+| Distortion | mild | 0.992 | 0.996 | 0.988 | 0.999 | 0.977 | 0.995 |
+| Distortion | strong | 0.948 | 0.988 | 0.925 | 0.999 | 0.690 | 0.625 |
+| JPEG quality | 30 | 0.993 | 0.997 | 0.988 | 0.999 | 0.960 | 0.993 |
+| JPEG quality | 15 | 0.992 | 0.997 | 0.988 | 0.998 | 0.957 | 0.993 |
+| Fax (1-bit, 200 dpi) | fax | 0.992 | 0.995 | 0.984 | 0.999 | 0.954 | 0.992 |
 
-**Summary.** Skew up to 4°, resolution down to 120 dpi, JPEG compression and fax-like black-and-white scans leave accuracy unchanged (Japanese loses about 3 points below 200 dpi). Specks matter only on low-resolution scans of Latin-script text (English, German, French): at 150 dpi and one speck per five characters, 6–12 points are lost; Chinese, Japanese and Korean are unaffected. Strongly curled pages cost Japanese and Korean about a third of the text; other languages keep 92–100%.
+**Summary.** Skew up to 4°, resolution down to 120 dpi, JPEG compression and fax-like black-and-white scans leave accuracy unchanged (Japanese loses about 4 points below 200 dpi). Specks matter only on low-resolution scans of Latin-script text (English, German, French): at 150 dpi and one speck per five characters, 6–12 points are lost; Chinese, Japanese and Korean are unaffected. Strongly curled pages cost Japanese and Korean about a third of the text; other languages keep 92–100%.
 
 
 ## Damaged scans with `--preset accurate`
 
-**Method.** The English, German and French samples above, with the artefacts that cost most, read with `--preset accurate` (okra 0.18.0, 21 December 2026) and compared with the default `--preset fast`. In `accurate`, pages read with low confidence are read a second time with another recogniser; clean pages are read as in `fast`.
+**Method.** The English, German and French samples above, with the artefacts that cost most, read with `--preset accurate` (okra 0.19.0, 23 December 2026) and compared with the default `--preset fast`. In `accurate`, pages read with low confidence are read a second time with another recogniser; clean pages are read as in `fast`.
 
 ![Word F1 with --preset accurate (solid) and --preset fast (dashed) on damaged scans](perf/accurate.svg)
 
@@ -97,14 +106,14 @@ Whole publications, including front pages, tables, formulas and drawing sheets; 
 | Noise, 300 dpi | 1× | 0.987 | 0.947 → **0.948** | 0.978 |
 | Noise, 300 dpi | 4× | 0.964 → **0.983** | 0.801 → **0.990** | 0.958 |
 | Noise, 300 dpi | 16× | 0.851 → **0.987** | 0.583 → **0.987** | 0.813 → **0.978** |
-| Noise, 150 dpi | 1× | 0.815 → **0.853** | 0.682 → **0.710** | 0.813 → **0.835** |
+| Noise, 150 dpi | 1× | 0.815 → **0.853** | 0.682 → **0.710** | 0.813 → **0.836** |
 | Noise, 150 dpi | 4× | 0.571 → **0.885** | 0.365 → **0.669** | 0.565 → **0.810** |
 | Noise, 150 dpi | 16× | 0.009 | 0.014 → **0.177** | 0.011 |
 | Noise, 120 dpi | 1× | 0.737 → **0.810** | 0.621 → **0.662** | 0.731 → **0.740** |
 | Noise, 120 dpi | 4× | 0.501 → **0.807** | 0.287 → **0.701** | 0.429 → **0.760** |
 | Noise, 120 dpi | 16× | 0.009 | 0.014 | 0.011 |
 | Dust and scratches, 300 dpi | light | 0.983 → **0.984** | 0.986 → **0.987** | 0.978 |
-| Dust and scratches, 300 dpi | medium | 0.891 → **0.943** | 0.859 → **0.937** | 0.892 → **0.906** |
+| Dust and scratches, 300 dpi | medium | 0.891 → **0.943** | 0.860 → **0.937** | 0.892 → **0.906** |
 | Dust and scratches, 300 dpi | heavy | 0.670 → **0.921** | 0.632 → **0.886** | 0.701 → **0.885** |
 | Dust and scratches, 150 dpi | light | 0.983 | 0.984 → **0.985** | 0.981 |
 | Dust and scratches, 150 dpi | medium | 0.850 → **0.900** | 0.825 → **0.829** | 0.867 → **0.873** |
@@ -124,14 +133,14 @@ For real old and damaged scans (typewritten pages, faint copies, a search report
 
 ## Speed
 
-**Method.** The 195 documents (6,741 pages: patent publications, register documents, non-patent literature) of the regression corpus at release 0.14.0 processed one document at a time with the default settings and the text and Markdown outputs, on a MacBook Pro with an Apple M3 Max (14 cores, 36 GB); per page type, the documents made only of that type (mixed documents left out). okra 0.14.0 and 0.7.1 were measured on 13 December 2026, okra 0.15.0 on 15 December, okra 0.16.0 on 18 December, okra 0.17.0 on 20 December, okra 0.18.0 on 21 December, on the same machine.
+**Method.** The 195 documents (6,741 pages: patent publications, register documents, non-patent literature) of the regression corpus at release 0.14.0 processed one document at a time with the default settings and the text and Markdown outputs, on a MacBook Pro with an Apple M3 Max (14 cores, 36 GB); per page type, the documents made only of that type (mixed documents left out). okra 0.14.0 and 0.7.1 were measured on 13 December 2026, okra 0.15.0 on 15 December, okra 0.16.0 on 18 December, okra 0.17.0 on 20 December, okra 0.18.0 on 21 December, okra 0.19.0 on 23 December, on the same machine.
 
-| Page type | Documents | Pages | Pages per second, 0.18.0 | 0.17.0 | 0.16.0 | 0.15.0 | 0.14.0 | 0.7.1 |
-|---|---|---|---|---|---|---|---|---|
-| Born-digital patent documents (text taken from the PDF) | 4 | 109 | 109 | 109 | 109 | 109 | 109 | 136 |
-| Born-digital literature (papers, books, datasheets, standards) | 13 | 1,045 | 124 | 126 | 129 | 136 | 134 | 156 |
-| Scanned patent documents, Latin script (OCR) | 118 | 2,813 | 3.0 | 3.0 | 3.2 | 3.1 | 3.0 | 3.2 |
-| Scanned patent documents, Chinese, Japanese, Korean (OCR) | 19 | 1,017 | 1.2 | 1.2 | 1.2 | 1.2 | 1.2 | 1.2 |
+| Page type | Documents | Pages | Pages per second, 0.19.0 | 0.18.0 | 0.17.0 | 0.16.0 | 0.15.0 | 0.14.0 | 0.7.1 |
+|---|---|---|---|---|---|---|---|---|---|
+| Born-digital patent documents (text taken from the PDF) | 4 | 109 | 99 | 109 | 109 | 109 | 109 | 109 | 136 |
+| Born-digital literature (papers, books, datasheets, standards) | 13 | 1,045 | 124 | 124 | 126 | 129 | 136 | 134 | 156 |
+| Scanned patent documents, Latin script (OCR) | 118 | 2,813 | 2.9 | 3.0 | 3.0 | 3.2 | 3.1 | 3.0 | 3.2 |
+| Scanned patent documents, Chinese, Japanese, Korean (OCR) | 19 | 1,017 | 1.9 | 1.2 | 1.2 | 1.2 | 1.2 | 1.2 | 1.2 |
 
 Born-digital documents take a fraction of a second each; their rates move with small fixed costs (loading, the outputs) more than with the pages. With `--npl-figure-charts` (and Mermaid charts on), the figures of born-digital literature are also read by OCR to find charts: those 13 documents then take about 125 seconds instead of 8 (about 8 pages per second). Without it (the default since 0.15.0), `--mermaid` adds little to them.
 
