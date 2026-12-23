@@ -116,8 +116,9 @@ echo "$SAMPLES" | while read -r tag spec; do
       made+=("${img%.png}.v.$ext")
       if [[ $ops == DIRT* ]]; then
         read -r w h < <(magick identify -format "%w %h" "$img")
-        n=${img##*/p-}; n=${n%.png}
-        python3 -I scripts/dirt.py "$w" "$h" "$dpi" "${ops#DIRT }" "$((10#$n))" "${img%.png}.mvg"
+        # The page number seeds the dirt (not `n`: that is the page count of the loop).
+        pg=${img##*/p-}; pg=${pg%.png}
+        python3 -I scripts/dirt.py "$w" "$h" "$dpi" "${ops#DIRT }" "$((10#$pg))" "${img%.png}.mvg"
         magick "$img" -draw "@${img%.png}.mvg" "${img%.png}.v.$ext"
       elif [[ $ops == PEPPER* ]]; then
         read -r w h < <(magick identify -format "%w %h" "$img")

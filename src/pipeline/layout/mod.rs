@@ -347,6 +347,26 @@ fn describe_drawings(pages: &mut [Option<&mut PageLayout>]) {
     for i in lone {
         if let Some(l) = pages[i].as_mut() {
             l.drawing = None;
+            // Split at its numbers as `analyze` splits a short page that is no sheet (JP
+            // 2010-192104 A p. 102: formula lines and `【0484】` … `【0489】`, read as one
+            // paragraph once the small recogniser made it a sheet).
+            if l.body.iter().all(|b| !b.listing) {
+                let blocks = std::mem::take(&mut l.body)
+                    .into_iter()
+                    .map(|b| b.lines)
+                    .collect();
+                let (blocks, splits) = paragraphs::split_at_numbers(blocks);
+                l.evidence.number_splits = splits;
+                l.body = blocks
+                    .into_iter()
+                    .map(|lines| Block {
+                        listing: false,
+                        lines,
+                        continues: false,
+                        column_label: None,
+                    })
+                    .collect();
+            }
         }
     }
     let texts: Vec<String> = pages
@@ -1735,6 +1755,51 @@ mod tests {
         }]);
         assert_eq!(join_pages(&mut [Some(&mut p3), Some(&mut p4)]), 0);
         assert!(!p4.body[0].continues);
+    }
+
+    #[test]
+    fn a_lone_sheet_given_back_as_text_is_split_at_its_numbers() {
+        let line = |t: &str, y: f32| Line {
+            words: vec![Word {
+                text: t.into(),
+                x0: 230.0,
+                y0: y,
+                x1: 230.0 + 50.0 * t.chars().count() as f32,
+                y1: y + 54.0,
+                style: Style::default(),
+            }],
+        };
+        // JP 2010-192104 A p. 102: a page of formula lines with few long ones, taken for a
+        // sheet, has neither label nor figure and no sheet beside it.
+        let mut p = PageLayout {
+            width: 2480,
+            height: 3508,
+            body: vec![Block {
+                listing: false,
+                lines: vec![
+                    line("A10=5.4053137×10-5", 340.0),
+                    line("【0484】", 390.0),
+                    line("回折面係数", 456.0),
+                    line("【0485】", 809.0),
+                    line("実施例7", 867.0),
+                ],
+                continues: false,
+                column_label: None,
+            }],
+            removed: Vec::new(),
+            header: Vec::new(),
+            footer: Vec::new(),
+            page_label: None,
+            evidence: Evidence::default(),
+            drawing: Some(drawings::Sheet::default()),
+            flowcharts: Vec::new(),
+            tables: Vec::new(),
+            structures: Vec::new(),
+        };
+        reconcile(&mut [Some(&mut p)]);
+        assert!(p.drawing.is_none());
+        let starts: Vec<String> = p.body.iter().map(|b| b.lines[0].text()).collect();
+        assert_eq!(starts, ["A10=5.4053137×10-5", "【0484】", "【0485】"]);
     }
 
     #[test]
