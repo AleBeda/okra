@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- A file quit half-way goes on from where it stopped at the next start: the pages already read are kept (in `pages/` beside the state database) instead of being read again; a 184-page scan no longer starts over.
 
 ## [0.19.0] — 2026-12-23
 ### Added

@@ -272,7 +272,7 @@ pub const KEYS: &[(Option<&str>, &str)] = &[
     (Some("R"), "resize mode: arrows move the dividers, Esc done"),
     (
         Some("q"),
-        "quit at once, Ctrl+C too (files being written finish; files in work start over next time)",
+        "quit at once, Ctrl+C too (files being written finish; files in work go on from their last page next time)",
     ),
     (None, "Directories pane (▶: its files are in work)"),
     (Some("e"), "edit the selected directory"),

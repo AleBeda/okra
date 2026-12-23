@@ -76,7 +76,7 @@ For each file okra:
 
 In the queue, each file shows its pages done out of its pages (`57/81`) with a bar; a file not yet started shows `(waiting)` until okra has looked at it. The *All work* bar and the ETA cover everything queued; the ETA learns from the pages done (scanned Latin pages, Asian pages and born-digital pages each at their own speed).
 
-`Space` pauses: running pages finish, no new ones start; `Space` again resumes. Quitting with `q` (or `Ctrl+C`) stops at once: a file whose outputs are being written finishes first (seconds), the pages being read are dropped, and unfinished files start over at the next start. In the Directories pane a green `▶` marks the folders whose files are in work.
+`Space` pauses: running pages finish, no new ones start; `Space` again resumes. Quitting with `q` (or `Ctrl+C`) stops at once: a file whose outputs are being written finishes first (seconds) and the pages being read are dropped. The pages already read are kept: at the next start an unfinished file goes on from where it stopped (the log says how many pages it kept), unless okra or the settings that shape a page (language, presets, charts, straightening …) changed since, which read it again from the start. In the Directories pane a green `▶` marks the folders whose files are in work.
 
 A long file need not hold up the others. In the Queue pane (`Tab`), `↑`/`↓` select a file, then:
 
@@ -359,6 +359,7 @@ All plain files you can look at:
 - **Settings** are written by the UI when you change something. You can edit the file with any text editor while okra is not running; a missing entry takes its default. Every entry is listed in the [appendix](#appendix-the-settings-file). `--settings FILE` uses another file.
 - **The state database** remembers each file by its content (and okra's outputs by theirs), with failures and dismissals. It is an SQLite file; `okra forget` is the safe way to change it. Deleting it makes okra forget everything (files okra converted are still skipped, by their marker). `--state FILE` or the `OKRA_STATE` variable uses another one.
 - **Crash reports.** If okra hits an internal error (a bug), it writes a report in `crash-reports/` next to the state database and says so (in the UI, a red line in the log): the error and where in okra's code, okra's version, the system, and the last log entries with file names left out; never a document's text. `okra crash-report` shows the newest report and a link to a new issue on GitHub with the report filled in: open it, read what it says, and submit it if you agree (`--open` opens the link in your browser). Nothing is sent by okra itself.
+- **Pages of unfinished files** are kept in `pages/` next to the state database (about 0.2 MB a scanned page), so a file quit half-way goes on from there. A file's pages go once it is written, given up or removed from the queue; those of a file not seen again for 30 days go at the next start. The folder can be deleted at any time while okra is not running: unfinished files are then read from the start.
 - **`okra.log`** records per file: the folder it was found in, when it was detected, started and finished, the pages OCR'd or born-digital, dithering, the language and the files written. Beyond 5 MB it is renamed `okra.log.1` and a new one begun.
 
 ## Feedback
