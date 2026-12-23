@@ -264,3 +264,6 @@ appendix; later changes move them).
 | 64 | 1fc6bce | `src/pipeline/content/smiles.rs` (`ABBREVIATIONS`) |
 | 65 | 10620ec | `src/pipeline/content/chem.rs:934` (`junk_in`), `src/pipeline/txt.rs:860` |
 | 66 | e7b97e1 | `src/pipeline/txt.rs:869` |
+| 68 | dfd5985 | `src/pipeline/content/formulas.rs:269` (`beside`) |
+| 69 | dfd5985 | `src/pipeline/content/formulas.rs:309` (`beside`) |
+| 70 | dfd5985 | `src/pipeline/repair/fixups.rs:126` (`semicolon_comma`) |

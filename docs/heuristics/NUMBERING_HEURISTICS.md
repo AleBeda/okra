@@ -193,3 +193,6 @@ changes move them).
 | 64 | 55732f1 | `src/pipeline/patent/claims.rs:298` (`label_candidates`) |
 | 65 | eb2d24f | `src/pipeline/patent/claims.rs:1052` (`leading_number`), `src/pipeline/patent/claims.rs:538` (`CLAIM_WORDS`) |
 | 66 | 65dce6f | `src/pipeline/layout/margins.rs:110` (`joined`) |
+| 67 | dfd5985 | `src/pipeline/content/communications.rs:71` (`renumber`), `src/pipeline/txt.rs:1349` (`communication_sections`) |
+| 68 | dfd5985 | `src/pipeline/content/communications.rs:97` (`run_in`), `src/pipeline/txt.rs:1349` (`communication_sections`) |
+| 69 | dfd5985 | `src/pipeline/layout/margins.rs:247` (`edrex_label`), `src/pipeline/layout/margins.rs:222` (`inserted`), `src/pipeline/layout/pages.rs:135` (`inserted`), `src/pipeline/layout/mod.rs:1386` (`edrex_text_page`) |
