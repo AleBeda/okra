@@ -7,7 +7,7 @@
 The status of every PLAN item (done, partly done, open) is in the table at the top of PLAN's Phases (since 2026-12-16; it replaced the checklist kept here).
 
 ## Open items
-- **Languages, left from Phase 4 (closed 2026-12-16):** a vertical-text check (never made); PaddleOCR tiny or medium for traditional Chinese (ADR-0067 settled simplified Chinese only); an accuracy reference for TW publications; Korean word spacing from PaddleOCR.
+- **Languages, left from Phase 4:** closed 2026-12-23 (PLAN 4): the lighter recogniser for traditional Chinese (PLAN 43), TW reference (PLAN 36) and Korean line-end joins (PLAN 37) done; Korean spaces inside lines and vertical text in PLAN's Future directions.
 - **EP25914918 (owner's Windows observations, 2026-11-30; `tests/corpus/EP25914918`, `other/Obervations on EP25914918.md`):** same behaviour on the Mac.
   1. *Chinese pamphlet speed:* done, tiny recognizer for simplified Chinese (ADR-0067).
   2. *Drawings:* done for born-digital drawings, vector reader and sheets by figure (ADR-0068); scanned drawings keep the pixel reader.
