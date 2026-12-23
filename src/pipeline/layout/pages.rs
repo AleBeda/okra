@@ -57,10 +57,20 @@ pub fn fill(labels: &[Option<String>], sheet: &[bool]) -> (Vec<Option<PageNumber
             .map(|l| l.clone().map(PageNumber::Printed))
             .collect()
     };
+    // An inserted page (`1a`, between 1 and 2) does not count: the pages after it keep the
+    // numbering's offset. `index[i]`: page i's place in the numbering.
+    let mut index = Vec::with_capacity(labels.len());
+    let mut skipped = 0i64;
+    for (i, l) in labels.iter().enumerate() {
+        index.push(i as i64 + 1 - skipped);
+        if l.as_deref().is_some_and(inserted) {
+            skipped += 1;
+        }
+    }
     let offsets: Vec<Option<i64>> = labels
         .iter()
-        .enumerate()
-        .map(|(i, l)| Some(l.as_ref()?.parse::<i64>().ok()? - (i as i64 + 1)))
+        .zip(&index)
+        .map(|(l, i)| Some(l.as_ref()?.parse::<i64>().ok()? - i))
         .collect();
     let mut counts: HashMap<i64, usize> = HashMap::new();
     for o in offsets.iter().flatten() {
@@ -94,8 +104,10 @@ pub fn fill(labels: &[Option<String>], sheet: &[bool]) -> (Vec<Option<PageNumber
     for (i, o) in offsets.iter().enumerate() {
         match o {
             Some(o) => active = *o == offset,
+            // An inserted page keeps its own number.
+            None if labels[i].as_deref().is_some_and(inserted) => {}
             None if active => {
-                let n = i as i64 + 1 + offset;
+                let n = index[i] + offset;
                 if n >= 1 {
                     out[i] = Some(n.to_string());
                     filled += 1;
@@ -116,6 +128,15 @@ pub fn fill(labels: &[Option<String>], sheet: &[bool]) -> (Vec<Option<PageNumber
         cover,
     };
     (out, numbering)
+}
+
+/// An inserted page's number: digits and one letter (`1a`, `12b`), or a page's second part
+/// (`1 (part 2)`).
+fn inserted(label: &str) -> bool {
+    label.contains(" (part ")
+        || label.len() >= 2
+            && label.ends_with(|c: char| c.is_ascii_lowercase())
+            && label[..label.len() - 1].chars().all(|c| c.is_ascii_digit())
 }
 
 /// Without a numbering, unnumbered pages (not drawing sheets) are marked with their physical
@@ -311,5 +332,31 @@ mod tests {
             ]
         );
         assert_eq!(out[0].as_ref().unwrap().marker(), "cover page 1");
+    }
+
+    #[test]
+    fn an_inserted_page_does_not_shift_the_numbers_after_it() {
+        // 1, 1a, 2, 3 …: the inserted page keeps its number, the others theirs.
+        let found: Vec<Option<String>> = [
+            None,
+            Some("1a"),
+            None,
+            Some("3"),
+            Some("4"),
+            Some("5"),
+            None,
+        ]
+        .iter()
+        .map(|l| l.map(String::from))
+        .collect();
+        let (out, n) = fill(&found, &[]);
+        let got: Vec<String> = out.iter().map(|l| l.as_ref().unwrap().marker()).collect();
+        assert_eq!(
+            got,
+            [
+                "page 1", "page 1a", "page 2", "page 3", "page 4", "page 5", "page 6"
+            ]
+        );
+        assert_eq!(n.offset, Some(0));
     }
 }

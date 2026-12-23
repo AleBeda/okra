@@ -257,7 +257,95 @@ pub fn regions(page: &[&[Line]]) -> Regions {
         }
         numbers.push(number);
     }
+    beside(page, &mut region);
     Regions { region, numbers }
+}
+
+/// A formula's left part read as a block of its own, beside the rest on the same row
+/// (`Pressure (load) = ρ` left of its fractions, OCR's blocks side by side): a block of one
+/// line ending in a relation sign (among its last two words), just left of a region line and
+/// sharing its row (half the lower height or more), joins that region, whatever its words;
+/// left out, it would start the paragraph after the formula.
+fn beside(page: &[&[Line]], region: &mut [Vec<Option<usize>>]) {
+    let span = |l: &Line| {
+        let y0 = l.words.iter().map(|w| w.y0).fold(f32::MAX, f32::min);
+        let y1 = l.words.iter().map(|w| w.y1).fold(f32::MIN, f32::max);
+        (y0, y1)
+    };
+    let mut joins = Vec::new();
+    for (b, lines) in page.iter().enumerate() {
+        for (i, l) in lines.iter().enumerate() {
+            // A block of this one line, its relation among its last two words (`… = ε`).
+            let n = l.words.len();
+            if region[b][i].is_some()
+                || lines.len() != 1
+                || n == 0
+                || !l.words[n.saturating_sub(2)..]
+                    .iter()
+                    .any(|w| w.text.contains(RELATIONS))
+            {
+                continue;
+            }
+            let (y0, y1) = span(l);
+            let right = l.words[n - 1].x1;
+            let joined = page.iter().enumerate().find_map(|(c, other)| {
+                (c != b).then_some(())?;
+                other.iter().enumerate().find_map(|(j, m)| {
+                    let r = region[c][j]?;
+                    let (m0, m1) = span(m);
+                    let overlap = y1.min(m1) - y0.max(m0);
+                    // Left of the formula's line, close to it.
+                    let gap = m.words.first()?.x0 - right;
+                    (overlap >= 0.5 * (y1 - y0).min(m1 - m0)
+                        && (0.0..=4.0 * (y1 - y0)).contains(&gap))
+                    .then_some(r)
+                })
+            });
+            if let Some(r) = joined {
+                joins.push((b, i, r));
+            }
+        }
+    }
+    // A fraction's numerators or denominators read as a line of their own just above or
+    // below the formula line in its block (`Ax Ax` over `= ρ … = ρ …`), half of it or
+    // more over the formula line's width (a line from the margin is not), close to it (a gap
+    // of 0.3 line heights at most), no paragraph number, not ending a sentence or a word
+    // broken at the line's end (a chemical name run over two lines): short, they join it.
+    let xs = |l: &Line| (l.words[0].x0, l.words[l.words.len() - 1].x1);
+    for (b, lines) in page.iter().enumerate() {
+        for (i, l) in lines.iter().enumerate() {
+            let Some(r) = region[b][i] else { continue };
+            if l.words.is_empty() {
+                continue;
+            }
+            let (x0, x1) = xs(l);
+            for j in [i.wrapping_sub(1), i + 1] {
+                let Some(m) = lines.get(j) else { continue };
+                if region[b][j].is_some() || m.words.is_empty() || m.words.len() > 4 {
+                    continue;
+                }
+                let (m0, m1) = xs(m);
+                let overlap = m1.min(x1) - m0.max(x0);
+                // Close to the formula line: a numerator sits on the fraction bar, a line of
+                // text a line's gap away.
+                let ((ly0, ly1), (my0, my1)) = (span(l), span(m));
+                let gap = if j < i { ly0 - my1 } else { my0 - ly1 };
+                let close = gap <= 0.3 * (ly1 - ly0).min(my1 - my0);
+                let numbered = m.words[0].text.starts_with('[')
+                    && m.words[0].text[1..].starts_with(|c: char| c.is_ascii_digit());
+                if overlap >= 0.5 * (m1 - m0)
+                    && close
+                    && !numbered
+                    && !m.text().trim_end().ends_with([':', '.', '-'])
+                {
+                    joins.push((b, j, r));
+                }
+            }
+        }
+    }
+    for (b, i, r) in joins {
+        region[b][i] = Some(r);
+    }
 }
 
 #[cfg(test)]
@@ -402,5 +490,70 @@ mod tests {
         assert_eq!(number("(2.1a)").as_deref(), Some("2.1a"));
         assert_eq!(number("(a)"), None);
         assert_eq!(number("(1.)"), None);
+    }
+
+    #[test]
+    fn a_formula_s_left_part_read_apart_joins_it() {
+        let at = |words: &[(&str, f32)], y: f32| {
+            let mut l = line(words);
+            for w in &mut l.words {
+                w.y0 += y;
+                w.y1 += y;
+            }
+            l
+        };
+        let full = |y: f32| {
+            at(
+                &[
+                    ("the", 0.0),
+                    ("force", 200.0),
+                    ("applied", 400.0),
+                    ("is", 700.0),
+                    ("given", 850.0),
+                    ("below", 930.0),
+                ],
+                y,
+            )
+        };
+        let prose = [full(0.0)];
+        // The fractions, read as a block of their own.
+        let fractions = [
+            // Its numerators, a line of their own.
+            at(&[("Ax", 610.0), ("Ax", 700.0)], 82.0),
+            at(
+                &[("A", 600.0), ("=", 640.0), ("x", 680.0), ("(3)", 970.0)],
+                100.0,
+            ),
+        ];
+        // Its left part, a named quantity: prose by its words.
+        let left = [at(
+            &[
+                ("Pressure", 300.0),
+                ("(load)", 430.0),
+                ("=", 520.0),
+                ("e", 550.0),
+            ],
+            105.0,
+        )];
+        let after = [full(200.0)];
+        let page: Vec<&[Line]> = vec![&prose, &fractions, &left, &after];
+        let r = regions(&page);
+        assert_eq!(r.region[1][1], Some(0));
+        assert_eq!(r.region[1][0], Some(0), "the numerators join it");
+        assert_eq!(r.region[2][0], Some(0), "the left part joins the formula");
+        assert_eq!(r.region[0][0], None);
+        assert_eq!(r.region[3][0], None);
+        // A short line a line's gap above the formula is text, not its numerators.
+        let fractions = [
+            at(&[("Table", 610.0), ("headers", 700.0)], 60.0),
+            at(
+                &[("A", 600.0), ("=", 640.0), ("x", 680.0), ("(3)", 970.0)],
+                100.0,
+            ),
+        ];
+        let page: Vec<&[Line]> = vec![&prose, &fractions, &after];
+        let r = regions(&page);
+        assert_eq!(r.region[1][1], Some(0));
+        assert_eq!(r.region[1][0], None, "a line's gap away");
     }
 }

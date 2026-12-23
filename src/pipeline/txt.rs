@@ -20,6 +20,7 @@ use crate::pipeline::repair::fixups;
 use crate::pipeline::{
     content::chem,
     content::code,
+    content::communications,
     content::footnotes,
     content::formulas,
     content::sections,
@@ -1335,7 +1336,87 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
     for p in out.iter_mut().filter(|p| p.office) {
         p.raw = false;
     }
+    if opts.kind == Kind::Office || out.iter().any(|p| p.office) {
+        communication_sections(&mut out, opts.kind == Kind::Office);
+    }
     out
+}
+
+/// An office communication's sections (PLAN 25, `communications`): a heading run into its
+/// section and the next one split into paragraphs of their own, a section number that lost
+/// its dot read again from its neighbours. `all`: the whole document is an office document;
+/// otherwise only the paragraphs of its office pages.
+fn communication_sections(paragraphs: &mut Vec<Paragraph>, all: bool) {
+    let eligible = |p: &Paragraph| !p.raw && (all || p.office);
+    // Leading markers (a page marker) and spaces: their length in bytes.
+    let lead = |t: &str| {
+        t.len()
+            - t.trim_start_matches(|c: char| c == MARK || c.is_whitespace())
+                .len()
+    };
+    let mut i = 0;
+    while i < paragraphs.len() {
+        let cuts = if eligible(&paragraphs[i]) {
+            communications::run_in(&paragraphs[i].text, lead(&paragraphs[i].text))
+        } else {
+            Vec::new()
+        };
+        if cuts.is_empty() {
+            i += 1;
+            continue;
+        }
+        let p = paragraphs.remove(i);
+        let mut markers = p.markers.into_iter();
+        let mut from = 0;
+        let ends: Vec<usize> = cuts.iter().copied().chain([p.text.len()]).collect();
+        for (k, end) in ends.into_iter().enumerate() {
+            let piece = &p.text[from..end];
+            let n = piece.matches(MARK).count();
+            paragraphs.insert(
+                i + k,
+                Paragraph {
+                    text: piece.trim_end().to_string(),
+                    markers: markers.by_ref().take(n).collect(),
+                    raw: false,
+                    office: p.office,
+                },
+            );
+            from = end;
+        }
+        i += cuts.len() + 1;
+    }
+    // The section numbers paragraphs start with, in order.
+    let starts: Vec<(usize, usize, String)> = paragraphs
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| eligible(p))
+        .filter_map(|(i, p)| {
+            let at = lead(&p.text);
+            let mut words = p.text[at..].split_whitespace();
+            let first = words.next()?;
+            (communications::numeric(first) && words.next().is_some())
+                .then(|| (i, at, first.to_string()))
+        })
+        .collect();
+    let mut prev: Option<Vec<u32>> = None;
+    for j in 0..starts.len() {
+        let (i, at, token) = &starts[j];
+        let next = starts
+            .get(j + 1)
+            .and_then(|(_, _, t)| communications::number(t));
+        let fixed = match (&prev, &next) {
+            (Some(prev), Some(next)) => communications::renumber(prev, token, next),
+            _ => None,
+        };
+        if let Some(f) = &fixed {
+            let p = &mut paragraphs[*i];
+            p.text.replace_range(*at..*at + token.len(), f);
+        }
+        let read = fixed.as_deref().unwrap_or(token);
+        if let Some(n) = communications::number(read) {
+            prev = Some(n);
+        }
+    }
 }
 
 /// An embodiment's headline OCR ran into the end of the paragraph before (`… can be reduced.

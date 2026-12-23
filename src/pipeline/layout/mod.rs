@@ -1231,6 +1231,13 @@ fn confirm_margins(pages: &mut [Option<&mut PageLayout>]) -> Vec<String> {
         {
             keep[k][n_header + i] = false;
         }
+        // An inserted page's number (`1a`, read `la`) is printed on that page only, and reads
+        // like a word carrying on a sentence: it stays a page number.
+        for (i, line) in l.header.iter().chain(&l.footer).enumerate() {
+            if margins::inserted(&line.text()).is_some() {
+                keep[k][i] = true;
+            }
+        }
     }
     let mut restored = Vec::new();
     for (l, keep) in pages.iter_mut().flatten().zip(keep) {
@@ -1367,6 +1374,19 @@ pub fn drawn_out_of_order(body: &mut Vec<Block>, height: f32) {
     *body = out.into_iter().map(|(b, _)| b).collect();
 }
 
+/// The lines at a page's very top and bottom, where an edrex header is (also when layout leaves
+/// it a body line: no gap below it on an overlay page).
+fn page_edges<'a>(lines: impl Iterator<Item = &'a Line>, h: f32) -> impl Iterator<Item = &'a Line> {
+    lines.filter(move |l| {
+        !l.words.is_empty() && (line_top(l) < 0.06 * h || line_bottom(l) > 0.94 * h)
+    })
+}
+
+/// Whether an edrex header gives the page a text page's number (not a drawing sheet's `1/10`).
+fn edrex_text_page<'a>(lines: impl Iterator<Item = &'a Line>, h: f32) -> bool {
+    margins::edrex_label(page_edges(lines, h)).is_some()
+}
+
 pub fn analyze(page: &PageText) -> PageLayout {
     let (w, h) = (page.width as f32, page.height as f32);
     let all_lines = || page.paragraphs.iter().flat_map(|p| &p.lines);
@@ -1401,7 +1421,10 @@ pub fn analyze(page: &PageText) -> PageLayout {
                     .join(" ");
                 text.chars().count() >= TEXT_LINE_CHARS
                     && crate::pipeline::patent::numbering::label(&text).is_some()
-            }),
+            })
+            // An EPO file's typed header naming a text page (`DESCRIPTION … 1(a) → 2`), however
+            // little text the page holds (an inserted page of two lines).
+            || edrex_text_page(all_lines(), h),
         ..Default::default()
     };
     let passthrough = |ev: Evidence| PageLayout {
@@ -1612,8 +1635,16 @@ pub fn analyze(page: &PageText) -> PageLayout {
     }
     let header: Vec<&Line> = hi.iter().map(|&i| &lines[i]).collect();
     let footer: Vec<&Line> = fi.iter().map(|&i| &lines[i]).collect();
-    let page_label =
-        margins::page_label(&footer, &header, w, line_height).map(pages::PageNumber::Printed);
+    let edge = page_edges(lines.iter(), h);
+    let mut page_label = margins::edrex_label(
+        header
+            .iter()
+            .copied()
+            .chain(footer.iter().copied())
+            .chain(edge),
+    )
+    .or_else(|| margins::page_label(&footer, &header, w, line_height))
+    .map(pages::PageNumber::Printed);
     // Column markers wherever columns are numbered, with or without page numbers (owner).
     let column_labels = margins::column_labels(&header, w, line_height);
     ev.header = header.iter().map(|l| l.text()).collect();
@@ -1635,18 +1666,28 @@ pub fn analyze(page: &PageText) -> PageLayout {
         .filter(|ls| !ls.is_empty())
         .collect();
     // A page number just above the text.
+    let mut furniture_text: Vec<String> = Vec::new();
     if margins::furniture_head(&blocks, w) {
         let line = blocks[0].remove(0);
         ev.header.push(line.text());
+        furniture_text.push(line.text());
         header_lines.push(line);
         blocks.retain(|b| !b.is_empty());
     }
     // Page numbers right after the text of a short page, or with their digit missed.
     let furniture = margins::furniture_tail(&blocks);
     for b in blocks.split_off(blocks.len() - furniture) {
+        furniture_text.extend(b.iter().map(|l| l.text()));
         footer_lines.extend(b);
         ev.footer
             .push(footer_lines.last().map(|l| l.text()).unwrap_or_default());
+    }
+    // An inserted page's number (`1a`) among them, where the margins had none: its number.
+    if page_label.is_none() {
+        page_label = furniture_text
+            .iter()
+            .find_map(|t| margins::inserted(t))
+            .map(pages::PageNumber::Printed);
     }
 
     // 3. Paragraphs.

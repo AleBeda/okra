@@ -58,6 +58,7 @@ fn running_line_numbers(page: &mut PageText) -> usize {
 ///   parenthesis doesn't occur in patents).
 /// - `™` closing a quotation opened by `“` on the same line → `”` (`“admask™` →
 ///   `“admask”`).
+/// - `;,` after a word or reference numerals → `;` (`semicolon_comma`).
 pub fn ocr(page: &mut PageText) -> usize {
     let mut changed = running_line_numbers(page);
     for line in page.paragraphs.iter_mut().flat_map(|p| p.lines.iter_mut()) {
@@ -84,6 +85,9 @@ pub fn ocr(page: &mut PageText) -> usize {
                 "(¢)" => "(c)".to_string(),
                 t => t.to_string(),
             };
+            if let Some(t) = semicolon_comma(&text) {
+                text = t;
+            }
             // `0001]`: a paragraph number whose opening bracket OCR dropped (KR scans).
             let digits = text.chars().take_while(char::is_ascii_digit).count();
             if (4..=5).contains(&digits) && text[digits..].starts_with(']') {
@@ -111,6 +115,27 @@ pub fn ocr(page: &mut PageText) -> usize {
         }
     }
     changed
+}
+
+/// A semicolon read with a comma after it (`layer (124);,`, `thereof;, and`: Tesseract's
+/// `eng` model, a clean `;` on the scan): the comma goes, after a lower-case word or reference
+/// numerals in brackets (two digits or more: `(22);,`, `208);,`), a word of three letters or
+/// more. Not after one or two letters (`max(w;, 0)`: `wᵢ`, the subscript read `;`), in a word with a
+/// capital (a chemical formula whose subscript 3 was read `;`: `POCl;,`, `Al,O;,`) nor after
+/// one digit in brackets (`S(0);,` for `S(O)₂,`), where the comma is the text's.
+fn semicolon_comma(word: &str) -> Option<String> {
+    let core = word.strip_suffix(";,")?;
+    if core.chars().any(char::is_uppercase) {
+        return None;
+    }
+    let numerals = core
+        .strip_suffix(')')
+        .map(|c| c.chars().rev().take_while(char::is_ascii_digit).count() >= 2)
+        .unwrap_or(false);
+    // A word of three letters or more (`thereof;,`); `max(w;, 0)` is `wᵢ` with its subscript
+    // read `;`, and the comma is the text's.
+    let lower = core.chars().rev().take_while(|c| c.is_lowercase()).count() >= 3;
+    (numerals || lower).then(|| format!("{core};"))
 }
 
 fn hangul(c: char) -> bool {
@@ -500,5 +525,21 @@ mod page_word_tests {
         assert!(
             one_edit("POQINTS", "POINTS") && one_edit("MODEL", "MODAL") && !one_edit("AB", "BA")
         );
+    }
+
+    #[test]
+    fn a_comma_after_a_semicolon() {
+        for (w, fixed) in [
+            ("(124);,", "(124);"),
+            ("thereof;,", "thereof;"),
+            ("208);,", "208);"),
+        ] {
+            assert_eq!(semicolon_comma(w).as_deref(), Some(fixed), "{w}");
+        }
+        for w in [
+            "POCl;,", "Al,O;,", "S(0);,", "F3;,", "Q;,", "(124);", "and,", "max(w;,",
+        ] {
+            assert_eq!(semicolon_comma(w), None, "{w}");
+        }
     }
 }

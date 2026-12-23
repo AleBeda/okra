@@ -4,6 +4,7 @@
 pub mod arrowheads;
 pub mod chem;
 pub mod code;
+pub mod communications;
 pub mod diamonds;
 pub mod flowchart;
 pub mod footnotes;

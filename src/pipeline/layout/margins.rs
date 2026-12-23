@@ -182,7 +182,7 @@ pub fn furniture_tail(blocks: &[Vec<Line>]) -> usize {
             b.len() == 1
                 && !text.is_empty()
                 && text.chars().count() <= FURNITURE_CHARS
-                && !text.chars().any(char::is_alphabetic)
+                && (!text.chars().any(char::is_alphabetic) || inserted(&text).is_some())
                 && !crate::pipeline::patent::paranum::is_paragraph_number(&text)
         })
         .count()
@@ -204,7 +204,7 @@ pub fn furniture_head(blocks: &[Vec<Line>], page_width: f32) -> bool {
     centred
         && !text.is_empty()
         && text.chars().count() <= FURNITURE_CHARS
-        && !text.chars().any(char::is_alphabetic)
+        && (!text.chars().any(char::is_alphabetic) || inserted(&text).is_some())
         && !crate::pipeline::patent::paranum::is_paragraph_number(&text)
 }
 
@@ -215,6 +215,68 @@ fn isolated(line: &Line, gap: f32) -> impl Iterator<Item = &Word> {
         let right = i + 1 == line.words.len() || line.words[i + 1].x0 - w.x1 >= gap;
         (left && right).then_some(w)
     })
+}
+
+/// An inserted page's number (`1a`, `12b`; EP amended descriptions insert pages between the
+/// filed ones), as printed or as OCR reads a `1` before a letter (`la`, `Ia`): normalised.
+pub fn inserted(text: &str) -> Option<String> {
+    let t = text.trim_matches(|c: char| c == '-' || c.is_whitespace());
+    let mut chars = t.chars();
+    let letter = chars.next_back()?;
+    let head: String = chars.collect();
+    if !('a'..='d').contains(&letter) {
+        return None;
+    }
+    let digits = match head.as_str() {
+        "l" | "I" => "1".to_string(),
+        h if (1..=3).contains(&h.len())
+            && h.chars().all(|c| c.is_ascii_digit())
+            && !h.starts_with('0') =>
+        {
+            h.to_string()
+        }
+        _ => return None,
+    };
+    Some(format!("{digits}{letter}"))
+}
+
+/// The page's own number in an edrex header (`EP 12 345 678.9  DESCRIPTION (14.03.2024)  1 →
+/// 1(a)`: this page `1`, the next `1(a)`), drawn as text over the scan: exact, and on every
+/// page. A drawing sheet's (`2/10 → 3/10`) is left to the sheet rules. The header may be read
+/// as several lines (`EP 12 345 678.9`, `DESCRIPTION …`, `1 (part 2) → 2`): `EP` on any of them.
+pub fn edrex_label<'a>(lines: impl IntoIterator<Item = &'a Line>) -> Option<String> {
+    let texts: Vec<String> = lines.into_iter().map(|l| l.text()).collect();
+    if !texts
+        .iter()
+        .any(|t| t.split_whitespace().any(|w| w == "EP"))
+    {
+        return None;
+    }
+    for text in &texts {
+        let Some((before, _)) = text.split_once('→') else {
+            continue;
+        };
+        // `1 (part 2) → 2`: the second part of page 1, labelled as printed.
+        let words: Vec<&str> = before.split_whitespace().collect();
+        if let [.., n, part, m] = words[..]
+            && part.eq_ignore_ascii_case("(part")
+            && let Some(m) = m.strip_suffix(')')
+            && number(n).is_some()
+            && number(m).is_some()
+        {
+            return Some(format!("{n} (part {m})"));
+        }
+        let this = before.split_whitespace().last()?;
+        if this.contains('/') {
+            return None;
+        }
+        let plain = this.replace(['(', ')'], "");
+        if let Some(n) = number(&plain) {
+            return Some(n.to_string());
+        }
+        return inserted(&plain);
+    }
+    None
 }
 
 fn number(text: &str) -> Option<u32> {
@@ -249,6 +311,9 @@ pub fn page_label(
             let core = core.split('/').next().unwrap_or(core);
             if centred && let Some(n) = number(core) {
                 return Some(n.to_string());
+            }
+            if centred && let Some(n) = inserted(t) {
+                return Some(n);
             }
         }
     }
@@ -446,5 +511,56 @@ mod tests {
             150.0,
         );
         assert_eq!(page_label(&[], &[&jp], 2480.0, 34.0), Some("4".into()));
+    }
+
+    #[test]
+    fn inserted_pages_and_edrex_headers() {
+        assert_eq!(inserted("1a").as_deref(), Some("1a"));
+        assert_eq!(inserted("la").as_deref(), Some("1a"));
+        assert_eq!(inserted("Ib").as_deref(), Some("1b"));
+        assert_eq!(inserted("12c").as_deref(), Some("12c"));
+        for t in ["a", "le", "La", "01a", "1234a", "1A", "the"] {
+            assert_eq!(inserted(t), None, "{t}");
+        }
+        let header = |t: &str| {
+            line(
+                &t.split(' ').map(|w| (w, 100.0)).collect::<Vec<_>>(),
+                3400.0,
+            )
+        };
+        let label = |t: &str| edrex_label([&header(t)]);
+        assert_eq!(
+            label("EP 12 345 678.9 DESCRIPTION (14.03.2024) 1 → 1(a)").as_deref(),
+            Some("1")
+        );
+        assert_eq!(
+            label("EP 12 345 678.9 DESCRIPTION (14.03.2024) 1(a) → 2").as_deref(),
+            Some("1a")
+        );
+        assert_eq!(
+            label("EP 12 345 678.9 CLAIMS (14.03.2024) 2→3").as_deref(),
+            Some("2")
+        );
+        assert_eq!(
+            label("EP 12 345 678.9 DESCRIPTION (14.03.2024) *AMENDED* 1 (part 2) → 2").as_deref(),
+            Some("1 (part 2)")
+        );
+        assert_eq!(
+            label("EP 12 345 678.9 DESCRIPTION (14.03.2024) 1(a) → 2").as_deref(),
+            Some("1a")
+        );
+        // Read as three lines.
+        let parts = [
+            header("EP 12 345 678.9"),
+            header("CLAIMS (14.03.2024)"),
+            header("1 (part 2) → 2"),
+        ];
+        assert_eq!(edrex_label(&parts).as_deref(), Some("1 (part 2)"));
+        assert_eq!(edrex_label([&parts[2]]), None, "no EP: no edrex header");
+        assert_eq!(
+            label("EP 12 345 678.9 DRAWING (14.03.2024) 2/10 → 3/10"),
+            None
+        );
+        assert_eq!(label("a → b without the office's number"), None);
     }
 }

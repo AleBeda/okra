@@ -11,6 +11,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - okra puts the chemistry model add-on in place itself: when chemistry is switched on and the add-on is missing, it offers to install a copy you downloaded (the zip or the unzipped folder, next to okra or in your Downloads folder), or to download the add-on with the number it needs from GitHub. Asked once per session in the terminal UI; on the command line only in a terminal, never in scripts.
 - A file quit half-way goes on from where it stopped at the next start: the pages already read are kept (in `pages/` beside the state database) instead of being read again; a 184-page scan no longer starts over.
 
+### Fixed
+- Scanned EPO communications: a section number whose dot OCR lost is read whole again when the numbers around it agree (`41` → `4.1`, `45.3` → `4.5.3`), and a heading set above its section (`Novelty`) is no longer run into the section's first line.
+- Page numbers of EPO files with a typed header (`… 1 → 1(a)`): an inserted page (`1a`) is no longer read `la` into the text, a page's second part is marked as printed (`[[page 1 (part 2)]]`), and the pages after them keep their own numbers (page 3 was marked `[[page 4]]`).
+- A stray comma after a semicolon (`layer (124);,`) is removed.
+- A display formula whose left side OCR read apart (`Pressure (load) = ρ`) is kept in one `[[formula]]`, no longer starting the next paragraph.
+
 ## [0.19.0] — 2026-12-23
 ### Added
 - Folders reached through a Finder alias, a Windows shortcut, a symbolic link or a junction in a watched folder are watched too, as entries of their own shown below the watched folders (the folders reached this way are not saved): a related case kept in another, linked folder is converted where it is, without copying its files. On by default; `L` in the settings (Advanced), `follow_links`, `--no-follow-links`.
