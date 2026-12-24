@@ -104,6 +104,10 @@ pub struct PageLayout {
     /// each region's box and its reading, matched to the formula marker by the writer.
     #[serde(default)]
     pub formulas: Vec<crate::pipeline::content::latex::Read>,
+    /// Display formulas set as pictures on a born-digital page (`content::formulas::pictures`,
+    /// PLAN 53): a formula marker where each stands.
+    #[serde(default)]
+    pub pictures: Vec<crate::pipeline::content::formulas::Picture>,
 }
 
 impl PageLayout {
@@ -1454,6 +1458,7 @@ pub fn analyze(page: &PageText) -> PageLayout {
         tables: Vec::new(),
         structures: Vec::new(),
         formulas: Vec::new(),
+        pictures: Vec::new(),
     };
     let lines: Vec<Line> = all_lines().cloned().collect();
     // A listing's last page where the claims begin: the listing's rows above them, the rest
@@ -1736,6 +1741,7 @@ pub fn analyze(page: &PageText) -> PageLayout {
         tables: Vec::new(),
         structures: Vec::new(),
         formulas: Vec::new(),
+        pictures: Vec::new(),
     }
 }
 
@@ -1777,6 +1783,7 @@ mod tests {
             tables: Vec::new(),
             structures: Vec::new(),
             formulas: Vec::new(),
+            pictures: Vec::new(),
         };
         // Claim 11 ends page 3; page 4's claim 12 had continued the running header above
         // it, removed since (`1312.`: 13 struck, 12 inserted, read as one number).
@@ -1844,6 +1851,7 @@ mod tests {
             tables: Vec::new(),
             structures: Vec::new(),
             formulas: Vec::new(),
+            pictures: Vec::new(),
         };
         reconcile(&mut [Some(&mut p)]);
         assert!(p.drawing.is_none());

@@ -428,6 +428,43 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
                 .into_iter()
                 .collect();
             }
+            // Display formulas set as pictures (PLAN 53): not on the first page (the
+            // office's logo, the abstract's drawing), drawing sheets or office documents.
+            if index > 0 && layout.drawing.is_none() && plan.kind != kind::Kind::Office {
+                let blocks: Vec<&[ocr::Line]> = layout.body.iter().map(|b| &b.lines[..]).collect();
+                let boxes = render.pictures(path, index)?;
+                layout.pictures = content::formulas::pictures(&boxes, &blocks, h as f32);
+                // Read as LaTeX from the rendered page (`--latex`).
+                if plan.latex && !layout.pictures.is_empty() {
+                    let image = render.image(path, index)?;
+                    for p in &mut layout.pictures {
+                        let [x0, y0, x1, y1] = p.bbox.map(|v| v.max(0.0) as u32);
+                        let (x1, y1) = (x1.min(image.width()), y1.min(image.height()));
+                        if x1 <= x0 || y1 <= y0 {
+                            continue;
+                        }
+                        // On a white margin, as the scans' formulas are cropped.
+                        let m = 20;
+                        let mut crop = image::GrayImage::from_pixel(
+                            x1 - x0 + 2 * m,
+                            y1 - y0 + 2 * m,
+                            image::Luma([255]),
+                        );
+                        image::imageops::replace(
+                            &mut crop,
+                            &image::imageops::crop_imm(&image, x0, y0, x1 - x0, y1 - y0).to_image(),
+                            m as i64,
+                            m as i64,
+                        );
+                        // Its number, printed in the picture, goes to the marker.
+                        if let Some(read) = content::latex::read(&engines.models, &crop) {
+                            let (latex, number) = content::latex::numbered(&read);
+                            p.number = p.number.take().or(number);
+                            p.latex = Some(latex);
+                        }
+                    }
+                }
+            }
             layout.evidence.born_digital = true;
             Page::Digital(layout)
         } else {

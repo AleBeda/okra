@@ -410,6 +410,7 @@ pub fn page(paras: &[Para]) -> PageLayout {
         tables: Vec::new(),
         structures: Vec::new(),
         formulas: Vec::new(),
+        pictures: Vec::new(),
     }
 }
 
