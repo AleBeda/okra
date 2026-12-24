@@ -14,6 +14,7 @@
 use crate::fsops::{self, Retry};
 use crate::pipeline::lang::Lang;
 use crate::pipeline::md::MdName;
+use crate::pipeline::options::PageOptions;
 use crate::pipeline::{self, Page, Plan, Summary, imaging::pdfwrite};
 use crate::state::{self, State, Status};
 use anyhow::{Context, Result};
@@ -32,26 +33,10 @@ pub struct Options {
     /// Write the Markdown file under this name (ADR-0024).
     pub md: Option<MdName>,
     pub retry: Retry,
-    /// Mermaid charts in the text files: claim trees, flowcharts (ADR-0042, ADR-0068).
-    pub mermaid: bool,
-    /// Scanned pages straightened and laid out on a standard sheet (ADR-0059).
-    pub deskew: bool,
-    /// Speed or accuracy (ADR-0106).
-    pub preset: crate::pipeline::Preset,
+    /// How the pages are read and written.
+    pub page: PageOptions,
     /// The per-file log (owner): off, summary or detail.
     pub log: LogLevel,
-    /// Line numbers no longer text in the PDF; born-digital PDFs rewritten (ADR-0107).
-    pub reorder_pdf: bool,
-    /// Landscape drawing sheets of born-digital and text-over-scan pages turned (PLAN 20).
-    pub turn_sheets: bool,
-    /// Born-digital NPL figures read by OCR to find charts (ADR-0147).
-    pub npl_figure_charts: bool,
-    /// Chemical structures read as SMILES (ADR-0170).
-    pub smiles: bool,
-    /// Lone formulas read as LaTeX (ADR-0203).
-    pub latex: bool,
-    /// Struck and inserted text as CriticMarkup (ADR-0139).
-    pub critic_markup: bool,
     /// Where the outputs go (ADR-0069).
     pub dirs: Dirs,
 }
@@ -953,7 +938,8 @@ pub fn docx(path: &Path, opts: &Options) -> Result<Outcome> {
                 .with_context(|| format!("cannot create {}", dir.display()))?;
         }
     }
-    let summary = pipeline::docx_text(path, txt.as_deref(), md.as_deref(), opts.critic_markup)?;
+    let summary =
+        pipeline::docx_text(path, txt.as_deref(), md.as_deref(), opts.page.critic_markup)?;
     let texts = [txt, md].into_iter().flatten().collect();
     Ok(Outcome::TextOnly { summary, texts })
 }

@@ -880,15 +880,7 @@ fn prepare(shared: &Shared, item: Item, engines: &mut Engines) {
     let plan = pipeline::plan(&shared.render, &path, engines, shared.opts().language);
     let plan = match plan {
         Ok(mut p) => {
-            p.mermaid = shared.opts().mermaid;
-            p.deskew = shared.opts().deskew;
-            p.preset = shared.opts().preset;
-            p.reorder_pdf = shared.opts().reorder_pdf;
-            p.turn_sheets = shared.opts().turn_sheets;
-            p.npl_figure_charts = shared.opts().npl_figure_charts;
-            p.smiles = shared.opts().smiles;
-            p.latex = shared.opts().latex;
-            p.critic_markup = shared.opts().critic_markup;
+            shared.opts().page.set(&mut p);
             Arc::new(p)
         }
         Err(e) => return failed(shared, item, &path, &hash, e),
@@ -1051,11 +1043,11 @@ fn finish(shared: &Shared, item: Item) {
     // The mermaid switch as it is now, not when the file was started (owner: `g` turned on
     // while a file was in work gave no claim-tree chart); the pages' charts stay as read.
     let opts = shared.opts();
-    let plan = if plan.mermaid == opts.mermaid {
+    let plan = if plan.mermaid == opts.page.mermaid {
         plan
     } else {
         let mut p = (*plan).clone();
-        p.mermaid = opts.mermaid;
+        p.mermaid = opts.page.mermaid;
         Arc::new(p)
     };
     let result = job::finish(&plan, pages, &hash, &opts);

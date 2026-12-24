@@ -10,6 +10,7 @@ pub mod lang;
 pub mod layout;
 pub mod md;
 pub mod ocr;
+pub mod options;
 pub mod patent;
 pub mod repair;
 pub mod report;
