@@ -42,6 +42,10 @@ zip = { version = "9.8", default-features = false, features = ["deflate-flate2"]
 [build-dependencies]
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
+# Tests and debug builds: okra's own image work about 10 times faster, builds a little slower.
+[profile.dev]
+opt-level = 1
+
 # tesseract-rs builds Tesseract and Leptonica with cmake. In an unoptimised build its build
 # script asks cmake for the Debug configuration, which on Windows (Visual Studio generator)
 # overrides its own CMAKE_BUILD_TYPE=Release: Leptonica then prints debug messages

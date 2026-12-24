@@ -19,6 +19,8 @@ const MIN_WORD_F1: f64 = 0.99;
 /// How far a document's number of mermaid charts may differ from the expected one.
 const CHART_SLACK: usize = if cfg!(target_os = "linux") { 1 } else { 0 };
 
+mod common;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -100,12 +102,7 @@ fn structure_and_word_f1() {
 #[test]
 fn public_documents_match_their_expected_text() {
     let exe = Path::new(env!("CARGO_BIN_EXE_okra"));
-    let dir = exe.parent().unwrap();
-    let has_pdfium = ["libpdfium.dylib", "pdfium.dll", "libpdfium.so"]
-        .iter()
-        .any(|lib| dir.join(lib).exists());
-    if !has_pdfium || !dir.join("tessdata/eng.traineddata").exists() {
-        eprintln!("skipped: runtime files missing in {}", dir.display());
+    if common::runtime().is_none() {
         return;
     }
     let bless = std::env::var_os("OKRA_BLESS").is_some();
