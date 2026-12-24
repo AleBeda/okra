@@ -15,31 +15,106 @@ use crate::pipeline::ocr::{
 use anyhow::Result;
 use image::GrayImage;
 use std::collections::HashMap;
+use std::hash::Hash;
 use std::path::PathBuf;
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
 /// At most this many PaddleOCR engines per language, shared by all workers; each gets the
 /// cores divided among them as ONNX Runtime threads (ADR-0065).
 pub const PADDLE_ENGINES: usize = 4;
 
-/// PaddleOCR engines shared by the workers: at most `max` per language, created on first
-/// use; a worker takes one for a page and gives it back, or waits while all are busy.
+/// Things costly to make, lent to one worker at a time: at most `max` per key, made on first
+/// use; a worker takes one, or waits while all are lent.
+struct Pool<K: Copy + Eq + Hash, T> {
+    max: usize,
+    /// Per key: the idle ones, and how many exist.
+    made: Mutex<HashMap<K, (Vec<T>, usize)>>,
+    /// One given back, or its place freed. All waiting workers are woken: each may wait for
+    /// another key.
+    freed: Condvar,
+}
+
+/// One lent by a `Pool`, given back when dropped.
+struct Loan<'a, K: Copy + Eq + Hash, T> {
+    pool: &'a Pool<K, T>,
+    key: K,
+    /// `None` while it is being made.
+    thing: Option<T>,
+}
+
+impl<K: Copy + Eq + Hash, T> Pool<K, T> {
+    fn new(max: usize) -> Self {
+        Self {
+            max: max.max(1),
+            made: Mutex::new(HashMap::new()),
+            freed: Condvar::new(),
+        }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, HashMap<K, (Vec<T>, usize)>> {
+        self.made.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The result of `work` on one for `key`: an idle one, a new one while fewer than `max`
+    /// exist, else the next one given back.
+    fn with<R>(
+        &self,
+        key: K,
+        make: impl FnOnce() -> Result<T>,
+        work: impl FnOnce(&mut T) -> Result<R>,
+    ) -> Result<R> {
+        let mut loan = Loan {
+            pool: self,
+            key,
+            thing: self.wait_for(key),
+        };
+        let thing = match &mut loan.thing {
+            Some(t) => t,
+            none => none.insert(make()?),
+        };
+        work(thing)
+    }
+
+    /// An idle one for `key`, or `None` with a place taken for a new one.
+    fn wait_for(&self, key: K) -> Option<T> {
+        let mut made = self.lock();
+        loop {
+            let (idle, count) = made.entry(key).or_default();
+            if let Some(t) = idle.pop() {
+                return Some(t);
+            }
+            if *count < self.max {
+                *count += 1;
+                return None;
+            }
+            made = self.freed.wait(made).unwrap_or_else(|e| e.into_inner());
+        }
+    }
+}
+
+impl<K: Copy + Eq + Hash, T> Drop for Loan<'_, K, T> {
+    fn drop(&mut self) {
+        {
+            let mut made = self.pool.lock();
+            let (idle, count) = made.entry(self.key).or_default();
+            match self.thing.take() {
+                // Not after a panic in its work, which may have left it half-way.
+                Some(t) if !std::thread::panicking() => idle.push(t),
+                _ => *count -= 1,
+            }
+        }
+        self.pool.freed.notify_all();
+    }
+}
+
+/// PaddleOCR engines shared by the workers: at most `max` per language.
 pub struct PaddlePool {
     models: PathBuf,
-    max: usize,
     /// ONNX Runtime threads per engine (`None`: its default, all cores).
     threads: Option<usize>,
-    /// Per language: the idle engines, and how many exist.
-    engines: Mutex<HashMap<Lang, (Vec<Paddle>, usize)>>,
-    /// Line readers (recognition only) for the spots of Latin pages, by model (`accurate`):
-    /// idle ones, and how many.
-    readers: Mutex<HashMap<bool, (Vec<LineReader>, usize)>>,
-    /// An engine given back.
-    freed: Condvar,
-    /// A line reader given back: a condition variable of its own, as it waits on the other
-    /// lock (one shared by both panicked when a CJK page and a Latin page's spots waited at
-    /// once: WO 2018/175733 A1).
-    readers_freed: Condvar,
+    engines: Pool<Lang, Paddle>,
+    /// Line readers (recognition only) for the spots of Latin pages, by model (`accurate`).
+    readers: Pool<bool, LineReader>,
 }
 
 impl PaddlePool {
@@ -54,82 +129,27 @@ impl PaddlePool {
     pub fn new(models: PathBuf, max: usize, threads: Option<usize>) -> Self {
         Self {
             models,
-            max: max.max(1),
             threads,
-            engines: Mutex::new(HashMap::new()),
-            readers: Mutex::new(HashMap::new()),
-            freed: Condvar::new(),
-            readers_freed: Condvar::new(),
+            engines: Pool::new(max),
+            readers: Pool::new(max),
         }
     }
 
     fn recognize(&self, lang: Lang, image: &GrayImage, dpi: u32) -> Result<PageText> {
-        let mut engine = self.take(lang)?;
-        let result = engine.recognize(image, dpi);
-        self.lock().entry(lang).or_default().0.push(engine);
-        self.freed.notify_one();
-        result
+        self.engines.with(
+            lang,
+            || Paddle::new(&self.models, lang.code(), self.threads),
+            |engine| engine.recognize(image, dpi),
+        )
     }
 
     /// Line images read by a line reader (taken from the pool like an engine).
     fn read_lines(&self, lines: &[GrayImage], accurate: bool) -> Result<Vec<(String, f32)>> {
-        let lock = || self.readers.lock().unwrap_or_else(|e| e.into_inner());
-        let reader = {
-            let mut r = lock();
-            loop {
-                let slot = r.entry(accurate).or_default();
-                if let Some(reader) = slot.0.pop() {
-                    break reader;
-                }
-                if slot.1 < self.max {
-                    slot.1 += 1;
-                    drop(r);
-                    match LineReader::new(&self.models, self.threads, accurate) {
-                        Ok(made) => break made,
-                        Err(e) => {
-                            lock().entry(accurate).or_default().1 -= 1;
-                            self.readers_freed.notify_one();
-                            return Err(e);
-                        }
-                    }
-                }
-                r = self
-                    .readers_freed
-                    .wait(r)
-                    .unwrap_or_else(|e| e.into_inner());
-            }
-        };
-        let result = reader.read(lines);
-        lock().entry(accurate).or_default().0.push(reader);
-        self.readers_freed.notify_all();
-        result
-    }
-
-    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<Lang, (Vec<Paddle>, usize)>> {
-        self.engines.lock().unwrap_or_else(|e| e.into_inner())
-    }
-
-    /// An idle engine for `lang`, a new one while fewer than `max` exist, else the next one
-    /// given back.
-    fn take(&self, lang: Lang) -> Result<Paddle> {
-        let mut engines = self.lock();
-        loop {
-            let (idle, count) = engines.entry(lang).or_default();
-            if let Some(engine) = idle.pop() {
-                return Ok(engine);
-            }
-            if *count < self.max {
-                *count += 1;
-                drop(engines);
-                let made = Paddle::new(&self.models, lang.code(), self.threads);
-                if made.is_err() {
-                    self.lock().entry(lang).or_default().1 -= 1;
-                    self.freed.notify_one();
-                }
-                return made;
-            }
-            engines = self.freed.wait(engines).unwrap_or_else(|e| e.into_inner());
-        }
+        self.readers.with(
+            accurate,
+            || LineReader::new(&self.models, self.threads, accurate),
+            |reader| reader.read(lines),
+        )
     }
 }
 
@@ -361,5 +381,52 @@ impl Engines {
         let (deg, deg_conf, name, confidence) =
             self.osd.as_mut()?.osd(&small, dpi / factor).ok()?;
         Some((Script::from_osd(&name), confidence, deg, deg_conf))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+    use std::time::Duration;
+
+    #[test]
+    fn a_pool_lends_at_most_max_per_key_and_wakes_every_key() {
+        let pool = Pool::<u8, usize>::new(2);
+        let (made, busy) = (
+            AtomicUsize::new(0),
+            [AtomicUsize::new(0), AtomicUsize::new(0)],
+        );
+        std::thread::scope(|s| {
+            for i in 0..12 {
+                let (pool, made, busy) = (&pool, &made, &busy[i % 2]);
+                s.spawn(move || {
+                    let make = || Ok(made.fetch_add(1, SeqCst));
+                    pool.with((i % 2) as u8, make, |_| {
+                        assert!(busy.fetch_add(1, SeqCst) < 2, "more than two lent");
+                        std::thread::sleep(Duration::from_millis(5));
+                        busy.fetch_sub(1, SeqCst);
+                        Ok(())
+                    })
+                    .unwrap();
+                });
+            }
+        });
+        assert!(made.load(SeqCst) <= 4);
+    }
+
+    /// A place not given back would leave the next worker waiting for ever.
+    #[test]
+    fn a_panic_or_a_failed_start_frees_the_place() {
+        let pool = Pool::<u8, u32>::new(1);
+        let failed = pool.with(0, || anyhow::bail!("no model"), |_| Ok(()));
+        assert!(failed.is_err());
+        let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            pool.with(0, || Ok(1), |_| -> Result<()> { panic!("bug") })
+        }));
+        assert!(panicked.is_err());
+        // A new one, not the one whose work panicked.
+        assert_eq!(pool.with(0, || Ok(2), |n| Ok(*n)).unwrap(), 2);
+        assert_eq!(pool.with(0, || Ok(3), |n| Ok(*n)).unwrap(), 2);
     }
 }

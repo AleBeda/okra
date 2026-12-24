@@ -503,6 +503,22 @@ enum Command {
     },
 }
 
+impl Cli {
+    /// `--state`, given after the command or before it.
+    fn state_option(&self) -> Option<&PathBuf> {
+        let of_command = match &self.command {
+            Some(
+                Command::Process { state, .. }
+                | Command::Watch { state, .. }
+                | Command::CrashReport { state, .. }
+                | Command::Forget { state, .. },
+            ) => state.as_ref(),
+            _ => None,
+        };
+        of_command.or(self.state.as_ref())
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, ValueEnum)]
 enum TextFormat {
     Txt,
@@ -553,7 +569,7 @@ fn main() -> Result<()> {
                 .unwrap_or("auto"),
         )
     };
-    if let Ok(p) = state_path(cli.state.clone()) {
+    if let Ok(p) = state_path(cli.state_option().cloned()) {
         okra::crash::install(p);
     }
     match cli.command {
@@ -1371,6 +1387,7 @@ fn scheduler(
         tessdata: engines.tessdata,
         models: engines.models,
         pages: Some(okra::resume::dir(&state_file)),
+        read_page: pipeline::page,
     };
     Ok(Scheduler::start(config, state, render))
 }
@@ -1814,4 +1831,33 @@ fn write_file_log(
         job::json_path(&target).display()
     ));
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The crash hook writes beside this database, where `okra crash-report` looks.
+    #[test]
+    fn the_state_option_counts_after_the_command_too() {
+        let state = |args: &[&str]| {
+            let cli = Cli::try_parse_from([&["okra"], args].concat()).unwrap();
+            cli.state_option().map(|p| p.display().to_string())
+        };
+        for command in [
+            &["process", "x.pdf"][..],
+            &["watch", "dir"],
+            &["crash-report"],
+            &["forget", "x.pdf"],
+        ] {
+            assert_eq!(state(command), None);
+            let after = [command, &["--state", "a"]].concat();
+            assert_eq!(state(&after).as_deref(), Some("a"), "{command:?}");
+            let before = [&["--state", "b"], command].concat();
+            assert_eq!(state(&before).as_deref(), Some("b"), "{command:?}");
+            let both = [&["--state", "b"], &after[..]].concat();
+            assert_eq!(state(&both).as_deref(), Some("a"), "{command:?}");
+        }
+        assert_eq!(state(&["--state", "b"]).as_deref(), Some("b"));
+    }
 }

@@ -5,8 +5,10 @@
 //! and a link to a new GitHub issue holding it, which the user reads before sending; okra
 //! sends nothing itself.
 
+use std::any::Any;
+use std::panic::PanicHookInfo;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
 /// The folder of the reports, beside the state database.
 pub const DIR: &str = "crash-reports";
@@ -20,6 +22,9 @@ const MAX_BODY: usize = 6000;
 /// Reports written since the last `take`, for the terminal UI to mention in its log.
 static NEW: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
+/// The state database given to `install`.
+static STATE: OnceLock<PathBuf> = OnceLock::new();
+
 /// The folder of the reports for the state database `state`.
 pub fn dir(state: &Path) -> PathBuf {
     state
@@ -30,42 +35,53 @@ pub fn dir(state: &Path) -> PathBuf {
 /// Installs the hook: every panic writes a report, then the hook installed before runs
 /// (the message on stderr, as before).
 pub fn install(state: PathBuf) {
+    let _ = STATE.set(state);
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        let thread = std::thread::current();
-        let what = info
-            .payload()
-            .downcast_ref::<&str>()
-            .map(|s| s.to_string())
-            .or_else(|| info.payload().downcast_ref::<String>().cloned())
-            .unwrap_or_else(|| "(no message)".into());
-        let at = info
-            .location()
-            .map(|l| format!("{}:{}", l.file(), l.line()))
-            .unwrap_or_default();
-        let backtrace = std::backtrace::Backtrace::force_capture().to_string();
-        let log = crate::state::State::open(&state)
-            .ok()
-            .and_then(|s| s.recent_log(LOG_LINES).ok())
-            .unwrap_or_default();
-        let text = report(
-            thread.name().unwrap_or("unnamed"),
-            &what,
-            &at,
-            &backtrace,
-            &log,
-        );
-        if let Some(p) = write(&dir(&state), &text) {
+        if let Some(p) = write_report(info) {
             eprintln!(
                 "okra: internal error; a report is in {} (`okra crash-report` to send it)",
                 p.display()
             );
-            if let Ok(mut n) = NEW.lock() {
-                n.push(p);
-            }
         }
         previous(info);
     }));
+}
+
+/// Writes the report of a panic, nothing on the terminal: its path, also kept for `take`.
+/// `None` before `install`.
+pub fn write_report(info: &PanicHookInfo) -> Option<PathBuf> {
+    let state = STATE.get()?;
+    let at = info
+        .location()
+        .map(|l| format!("{}:{}", l.file(), l.line()))
+        .unwrap_or_default();
+    let backtrace = std::backtrace::Backtrace::force_capture().to_string();
+    let log = crate::state::State::open(state)
+        .ok()
+        .and_then(|s| s.recent_log(LOG_LINES).ok())
+        .unwrap_or_default();
+    let text = report(
+        std::thread::current().name().unwrap_or("unnamed"),
+        message(info.payload()),
+        &at,
+        &backtrace,
+        &log,
+    );
+    let p = write(&dir(state), &text)?;
+    if let Ok(mut n) = NEW.lock() {
+        n.push(p.clone());
+    }
+    Some(p)
+}
+
+/// A panic's message.
+pub fn message(payload: &(dyn Any + Send)) -> &str {
+    payload
+        .downcast_ref::<&str>()
+        .copied()
+        .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
+        .unwrap_or("(no message)")
 }
 
 /// The reports written since the last call.

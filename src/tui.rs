@@ -274,8 +274,15 @@ pub fn run(
         event::EnableMouseCapture,
         event::EnableFocusChange
     );
+    // A worker's panic fails its file and the UI goes on (`sched`): its report is written, the
+    // log pane says so, and the terminal stays as it is.
+    let ui = std::thread::current().id();
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
+        if std::thread::current().id() != ui {
+            crate::crash::write_report(info);
+            return;
+        }
         let _ = crossterm::execute!(std::io::stdout(), event::DisableMouseCapture);
         previous(info);
     }));

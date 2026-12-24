@@ -1,24 +1,21 @@
-//! The scheduler with real OCR (ADR-0030): strict directory priority, dropping a directory's
-//! files, clearing the queue. Needs the runtime files (`scripts/fetch-runtime.sh`).
+//! The scheduler (ADR-0030): strict directory priority, dropping a directory's files, clearing
+//! the queue, holding, resuming, failures. The pages are made up (`read_page`), so no OCR;
+//! pdfium still opens the files, so the runtime files are needed (`scripts/fetch-runtime.sh`).
+//! `tests/inplace.rs` and `tests/process.rs` go through the scheduler with real OCR.
+
+mod common;
 
 use okra::fsops::Retry;
-use okra::job::{Options, Outcome, Skip};
+use okra::job::{MAX_ATTEMPTS, Options, Outcome, Skip};
+use okra::pipeline::engines::Engines;
 use okra::pipeline::imaging::render::Render;
 use okra::pipeline::lang::Lang;
+use okra::pipeline::{Page, Plan};
 use okra::sched::{Config, Event, Scheduler};
 use okra::state::{State, Status};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
-
-fn runtime() -> Option<PathBuf> {
-    let dir = Path::new(env!("CARGO_BIN_EXE_okra"))
-        .parent()?
-        .to_path_buf();
-    let lib = ["libpdfium.dylib", "pdfium.dll", "libpdfium.so"];
-    (lib.iter().any(|l| dir.join(l).exists()) && dir.join("tessdata/eng.traineddata").exists())
-        .then_some(dir)
-}
 
 fn setup(tag: &str, names: &[&str]) -> (PathBuf, Vec<PathBuf>) {
     let d = std::env::temp_dir().join(format!("okra-sched-{tag}-{}", std::process::id()));
@@ -33,6 +30,15 @@ fn setup(tag: &str, names: &[&str]) -> (PathBuf, Vec<PathBuf>) {
         })
         .collect();
     (d, files)
+}
+
+/// A page of text of its own; `bad*.pdf` panics on its last page, as a bug in the pipeline would.
+fn made_up(_: &Render, plan: &Plan, index: usize, _: &mut Engines) -> anyhow::Result<Page> {
+    let name = plan.path.file_name().unwrap().to_string_lossy();
+    if name.starts_with("bad") && index + 1 == plan.info.pages() {
+        panic!("a bug");
+    }
+    Ok(Page::Extracted(format!("Text of page {}.", index + 1)))
 }
 
 fn start(dir: &Path, runtime: &Path, cap: usize) -> (Scheduler, std::sync::mpsc::Receiver<Event>) {
@@ -58,6 +64,7 @@ fn start(dir: &Path, runtime: &Path, cap: usize) -> (Scheduler, std::sync::mpsc:
         tessdata: runtime.join("tessdata"),
         models: runtime.join("models"),
         pages: Some(dir.join("pages")),
+        read_page: made_up,
     };
     let state = State::open(&dir.join("state.sqlite")).unwrap();
     // Paths differ per file but contents are equal: dedup would skip all but the first, so
@@ -91,8 +98,7 @@ fn finished(events: &std::sync::mpsc::Receiver<Event>, n: usize) -> Vec<(PathBuf
 
 #[test]
 fn higher_directory_goes_first() {
-    let Some(rt) = runtime() else {
-        eprintln!("skipped: runtime files missing");
+    let Some(rt) = common::runtime() else {
         return;
     };
     let (d, files) = setup("prio", &["b1.pdf", "b2.pdf", "a1.pdf"]);
@@ -106,7 +112,7 @@ fn higher_directory_goes_first() {
     let order: Vec<String> = finished(&events, 3)
         .into_iter()
         .map(|(p, o)| {
-            assert!(matches!(o, Outcome::Replaced { .. }), "{o:?}");
+            assert!(matches!(o, Outcome::TextOnly { .. }), "{o:?}");
             p.file_name().unwrap().to_string_lossy().into_owned()
         })
         .collect();
@@ -118,8 +124,7 @@ fn higher_directory_goes_first() {
 
 #[test]
 fn dropping_and_clearing() {
-    let Some(rt) = runtime() else {
-        eprintln!("skipped: runtime files missing");
+    let Some(rt) = common::runtime() else {
         return;
     };
     let (d, files) = setup("clear", &["x.pdf", "y.pdf", "z.pdf"]);
@@ -150,8 +155,7 @@ fn dropping_and_clearing() {
 
 #[test]
 fn holding_moving_and_removing_one_file() {
-    let Some(rt) = runtime() else {
-        eprintln!("skipped: runtime files missing");
+    let Some(rt) = common::runtime() else {
         return;
     };
     let (d, files) = setup("hold", &["a.pdf", "b.pdf", "c.pdf", "gone.pdf"]);
@@ -193,7 +197,7 @@ fn holding_moving_and_removing_one_file() {
     assert_eq!(sched.hold(id), Some(false));
     let done = finished(&events, 1);
     assert!(
-        matches!(done[0].1, Outcome::Replaced { .. }),
+        matches!(done[0].1, Outcome::TextOnly { .. }),
         "{:?}",
         done[0].1
     );
@@ -205,8 +209,7 @@ fn holding_moving_and_removing_one_file() {
 /// writes the text an uninterrupted run writes, and its saved pages go once it is written.
 #[test]
 fn a_quit_file_resumes_from_its_saved_pages() {
-    let Some(rt) = runtime() else {
-        eprintln!("skipped: runtime files missing");
+    let Some(rt) = common::runtime() else {
         return;
     };
     let (d, _) = setup("resume", &[]);
@@ -227,7 +230,7 @@ fn a_quit_file_resumes_from_its_saved_pages() {
     sched.enqueue(0, &files[0]);
     assert!(matches!(
         finished(&events, 1)[0].1,
-        Outcome::Replaced { .. }
+        Outcome::TextOnly { .. }
     ));
     drop(sched);
 
@@ -262,7 +265,7 @@ fn a_quit_file_resumes_from_its_saved_pages() {
             _ => {}
         }
     };
-    assert!(matches!(outcome, Outcome::Replaced { .. }), "{outcome:?}");
+    assert!(matches!(outcome, Outcome::TextOnly { .. }), "{outcome:?}");
     assert!(resumed >= 1, "nothing resumed");
     let text = |p: &Path| {
         let t = fs::read_to_string(p.with_extension("txt")).unwrap();
@@ -274,5 +277,77 @@ fn a_quit_file_resumes_from_its_saved_pages() {
         "saved pages kept after the file was written"
     );
     drop(sched);
+    let _ = fs::remove_dir_all(&d);
+}
+
+/// A panic is a failed attempt: the file fails like any other, its worker goes on with the
+/// next one, and quitting doesn't wait for it.
+#[test]
+fn a_panic_fails_its_file_only() {
+    let Some(rt) = common::runtime() else {
+        return;
+    };
+    let (d, files) = setup("panic", &["bad.pdf", "good.pdf"]);
+    make_unique(&files);
+    let (sched, events) = start(&d, &rt, 1);
+    for f in &files {
+        sched.enqueue(0, f);
+    }
+    let done = finished(&events, 2);
+    let outcome = |i: usize| &done.iter().find(|(p, _)| *p == files[i]).unwrap().1;
+    assert!(
+        matches!(outcome(0), Outcome::Failed { error, attempts: MAX_ATTEMPTS }
+            if error == "internal error: a bug"),
+        "{:?}",
+        outcome(0)
+    );
+    assert!(
+        matches!(outcome(1), Outcome::TextOnly { .. }),
+        "{:?}",
+        outcome(1)
+    );
+    sched.quit();
+    drop(sched);
+    let state = State::open(&d.join("state.sqlite")).unwrap();
+    let hash = okra::state::hash_file(&files[0]).unwrap();
+    let kept = state.find_by_hash(&hash).unwrap().unwrap();
+    assert_eq!(kept.status, Status::Failed);
+    let _ = fs::remove_dir_all(&d);
+}
+
+/// Files held and released while others are recorded: the state DB and the schedule, each
+/// under a lock of its own, were once locked in both orders, and okra stopped for good.
+#[test]
+fn holding_while_files_are_recorded() {
+    let Some(rt) = common::runtime() else {
+        return;
+    };
+    let (d, _) = setup("locks", &[]);
+    let files: Vec<PathBuf> = (0..400)
+        .map(|i| {
+            let p = d.join(format!("x{i}.pdf"));
+            fs::write(&p, format!("not a PDF, so it fails at once: {i}")).unwrap();
+            p
+        })
+        .collect();
+    let (sched, events) = start(&d, &rt, 0);
+    // Never dropped: dropping waits for the workers, for ever if they are stuck.
+    let sched: &'static Scheduler = Box::leak(Box::new(sched));
+    let ids: Vec<_> = files.iter().map(|f| sched.enqueue(0, f).unwrap()).collect();
+    sched.set_cap(8);
+    std::thread::spawn(move || {
+        while !sched.status().files.is_empty() {
+            for &id in &ids {
+                if sched.hold(id) == Some(true) {
+                    sched.hold(id);
+                }
+            }
+        }
+    });
+    let done = finished(&events, files.len());
+    assert!(
+        done.iter()
+            .all(|(_, o)| matches!(o, Outcome::Failed { .. })),
+    );
     let _ = fs::remove_dir_all(&d);
 }

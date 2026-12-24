@@ -5,7 +5,7 @@
 //! Per file: `Prepare` (dedup check, page kinds, language) makes its `Page` items runnable;
 //! the last page done queues `Finish` (assemble, backup, replace, state DB). A failed page
 //! fails the file; its other pages are dropped (stale generation). A failed file is prepared
-//! once more (ADR-0008), then left alone.
+//! once more (ADR-0008), then left alone. A panic in a step counts as a failure.
 
 use crate::job::{self, Check, MAX_ATTEMPTS, Outcome};
 use crate::pipeline::engines::{Engines, PaddlePool};
@@ -14,8 +14,10 @@ use crate::pipeline::imaging::render::Render;
 use crate::pipeline::{self, Page, Plan};
 use crate::resume;
 use crate::state::State;
+use anyhow::{Result, anyhow};
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -195,6 +197,8 @@ struct Inner {
     prepared_pages: (usize, usize),
 }
 
+/// Neither lock is taken while the other is held: a worker holding `state` that waited for
+/// `inner` and `hold` doing the reverse stopped okra for good.
 struct Shared {
     inner: Mutex<Inner>,
     /// Workers wait here for work; `wait_idle` for an empty schedule.
@@ -208,6 +212,7 @@ struct Shared {
     paddle: Arc<PaddlePool>,
     /// Pages read before a quit (`resume`).
     pages: Option<PathBuf>,
+    read_page: ReadPage,
     events: Sender<Event>,
 }
 
@@ -242,7 +247,12 @@ pub struct Config {
     pub models: PathBuf,
     /// Where pages read before a quit are kept (`resume`, PLAN 44); `None`: not kept.
     pub pages: Option<PathBuf>,
+    /// `pipeline::page`; the scheduler's tests put a step of their own in its place.
+    pub read_page: ReadPage,
 }
+
+/// Reads one page of a document.
+pub type ReadPage = fn(&Render, &Plan, usize, &mut Engines) -> Result<Page>;
 
 impl Scheduler {
     /// Starts `config.cap` workers. Events arrive on the returned receiver.
@@ -268,6 +278,7 @@ impl Scheduler {
             paddle: PaddlePool::for_workers(config.models.clone(), config.cap),
             models: config.models,
             pages: config.pages,
+            read_page: config.read_page,
             events: tx,
         });
         if let Some(root) = &shared.pages {
@@ -508,53 +519,63 @@ impl Scheduler {
     /// A held file keeps its place and the pages already read; pages in work finish. The
     /// hold is kept in the state DB, so the file waits again after a restart.
     pub fn hold(&self, id: FileId) -> Option<bool> {
-        let (path, hash) = {
+        let (path, hash, held) = {
             let inner = self.shared.lock();
             let e = inner.files.get(&id).filter(|e| !e.finishing)?;
-            (e.path.clone(), e.hash.clone())
+            (e.path.clone(), e.hash.clone(), !e.held)
         };
         let hash = match hash {
             Some(h) => h,
             None => crate::state::hash_file(&path).ok()?,
         };
-        let mut inner = self.shared.lock();
-        let inner = &mut *inner;
-        let e = inner.files.get_mut(&id).filter(|e| !e.finishing)?;
-        e.held = !e.held;
-        let held = e.held;
-        if held {
-            let (mine, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut inner.queue)
-                .into_iter()
-                .partition(|Reverse(i)| i.file == id);
-            inner.queue = BinaryHeap::from(rest);
-            inner.parked.extend(mine.into_iter().map(|Reverse(i)| i));
-        } else {
-            let (mine, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut inner.parked)
-                .into_iter()
-                .partition(|i| i.file == id);
-            inner.parked = rest;
-            inner.queue.extend(mine.into_iter().map(Reverse));
+        // Released: in the state DB first, where the worker taking the file looks.
+        if !held {
+            self.note_hold(&path, &hash, held);
         }
-        let shown = path.display().to_string();
         {
-            let state = self.shared.state();
-            let _ = if held {
-                state.hold(&shown, &hash)
+            let mut inner = self.shared.lock();
+            let inner = &mut *inner;
+            let e = inner.files.get_mut(&id).filter(|e| !e.finishing)?;
+            e.held = held;
+            if held {
+                let (mine, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut inner.queue)
+                    .into_iter()
+                    .partition(|Reverse(i)| i.file == id);
+                inner.queue = BinaryHeap::from(rest);
+                inner.parked.extend(mine.into_iter().map(|Reverse(i)| i));
             } else {
-                state.release(&hash)
-            };
-            let _ = state.log(
-                Some(&shown),
-                if held { "held" } else { "released" },
-                if held {
-                    "held in the queue (h releases it)"
-                } else {
-                    "released: processed in its turn"
-                },
-            );
+                let (mine, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut inner.parked)
+                    .into_iter()
+                    .partition(|i| i.file == id);
+                inner.parked = rest;
+                inner.queue.extend(mine.into_iter().map(Reverse));
+            }
+        }
+        if held {
+            self.note_hold(&path, &hash, held);
         }
         self.shared.changed.notify_all();
         Some(held)
+    }
+
+    /// A hold or release kept in the state DB and the log.
+    fn note_hold(&self, path: &Path, hash: &str, held: bool) {
+        let shown = path.display().to_string();
+        let state = self.shared.state();
+        let _ = if held {
+            state.hold(&shown, hash)
+        } else {
+            state.release(hash)
+        };
+        let _ = state.log(
+            Some(&shown),
+            if held { "held" } else { "released" },
+            if held {
+                "held in the queue (h releases it)"
+            } else {
+                "released: processed in its turn"
+            },
+        );
     }
 
     /// Moves queued file `id` behind the other files of its directory (pages already read
@@ -748,18 +769,57 @@ fn next(shared: &Shared, index: usize) -> Option<Item> {
 
 fn worker(shared: Arc<Shared>, index: usize) {
     crate::priority::worker();
-    let mut engines = Engines::with_paddle(
-        shared.tessdata.clone(),
-        shared.models.clone(),
-        shared.paddle.clone(),
-    );
+    let new_engines = || {
+        Engines::with_paddle(
+            shared.tessdata.clone(),
+            shared.models.clone(),
+            shared.paddle.clone(),
+        )
+    };
+    let mut engines = new_engines();
     while let Some(item) = next(&shared, index) {
-        match item.stage {
+        let step = catch_unwind(AssertUnwindSafe(|| match item.stage {
             Stage::Prepare => prepare(&shared, item, &mut engines),
             Stage::Page(i) => page(&shared, item, i, &mut engines),
             Stage::Finish => finish(&shared, item),
+        }));
+        if let Err(panic) = step {
+            // The engines may have stopped half-way through a page.
+            engines = new_engines();
+            crashed(&shared, item, crate::crash::message(&*panic));
         }
         shared.changed.notify_all();
+    }
+}
+
+/// An internal error (a panic) in a step of the file: an attempt that failed, like any other.
+/// The crash hook has written its report (`crash`).
+fn crashed(shared: &Shared, item: Item, what: &str) {
+    let (path, hash) = {
+        let mut inner = shared.lock();
+        let Some(e) = inner.files.get_mut(&item.file) else {
+            return;
+        };
+        if e.generation != item.generation {
+            return;
+        }
+        // Or `quit` would wait for it.
+        e.finishing = false;
+        (e.path.clone(), e.hash.clone())
+    };
+    let error = format!("internal error: {what}");
+    // A file is recorded under its content hash, not known yet while it is prepared.
+    match hash.map_or_else(|| crate::state::hash_file(&path), Ok) {
+        Ok(hash) => failed(shared, item, &path, &hash, anyhow!(error)),
+        Err(_) => {
+            let attempts = MAX_ATTEMPTS;
+            finished(
+                shared,
+                item.file,
+                &path,
+                Outcome::Failed { error, attempts },
+            )
+        }
     }
 }
 
@@ -810,26 +870,8 @@ fn prepare(shared: &Shared, item: Item, engines: &mut Engines) {
     let started = Instant::now();
     // A Word file: no pages to queue, its text files now (ADR-0153).
     if pipeline::docx::is_docx(&path) {
-        let opts = shared.opts();
-        let recorded = job::record(
-            &path,
-            &hash,
-            job::docx(&path, &opts),
-            &shared.state(),
-            times(shared, item.file),
-            (opts.log, &opts.dirs),
-        );
-        let outcome = match recorded {
-            Ok(Outcome::Failed { attempts, error }) if attempts < MAX_ATTEMPTS => {
-                return retry(shared, item.file, error);
-            }
-            Ok(outcome) => outcome,
-            Err(e) => Outcome::Failed {
-                error: format!("state database: {e:#}"),
-                attempts: MAX_ATTEMPTS,
-            },
-        };
-        return finished(shared, item.file, &path, outcome);
+        let result = job::docx(&path, &shared.opts());
+        return conclude(shared, item.file, &path, &hash, result);
     }
     let plan = pipeline::plan(&shared.render, &path, engines, shared.opts().language);
     let plan = match plan {
@@ -939,7 +981,7 @@ fn page(shared: &Shared, item: Item, index: usize, engines: &mut Engines) {
         return;
     };
     let started = Instant::now();
-    let result = pipeline::page(&shared.render, &plan, index, engines);
+    let result = (shared.read_page)(&shared.render, &plan, index, engines);
     let seconds = started.elapsed().as_secs_f64();
     let page = match result {
         Ok(p) => p,
@@ -1014,23 +1056,31 @@ fn finish(shared: &Shared, item: Item) {
     };
     let result = job::finish(&plan, pages, &hash, &opts);
     shared.render.close(&path);
+    conclude(shared, item.file, &path, &hash, result);
+}
+
+/// Records an attempt's result, then retries the file or takes it off the schedule.
+fn conclude(shared: &Shared, file: FileId, path: &Path, hash: &str, result: Result<Outcome>) {
+    // Before the state is locked: `times` locks the schedule (see `Shared`).
+    let times = times(shared, file);
+    let opts = shared.opts();
     let recorded = job::record(
-        &path,
-        &hash,
+        path,
+        hash,
         result,
         &shared.state(),
-        times(shared, item.file),
-        (shared.opts().log, &shared.opts().dirs),
+        times,
+        (opts.log, &opts.dirs),
     );
     match recorded {
         Ok(Outcome::Failed { attempts, error }) if attempts < MAX_ATTEMPTS => {
-            retry(shared, item.file, error)
+            retry(shared, file, error)
         }
-        Ok(outcome) => finished(shared, item.file, &path, outcome),
+        Ok(outcome) => finished(shared, file, path, outcome),
         Err(e) => finished(
             shared,
-            item.file,
-            &path,
+            file,
+            path,
             Outcome::Failed {
                 error: format!("state database: {e:#}"),
                 attempts: MAX_ATTEMPTS,
@@ -1055,29 +1105,7 @@ fn failed(shared: &Shared, item: Item, path: &Path, hash: &str, error: anyhow::E
         }
     }
     shared.render.close(path);
-    let recorded = job::record(
-        path,
-        hash,
-        Err(error),
-        &shared.state(),
-        times(shared, item.file),
-        (shared.opts().log, &shared.opts().dirs),
-    );
-    match recorded {
-        Ok(Outcome::Failed { attempts, error }) if attempts < MAX_ATTEMPTS => {
-            retry(shared, item.file, error)
-        }
-        Ok(outcome) => finished(shared, item.file, path, outcome),
-        Err(e) => finished(
-            shared,
-            item.file,
-            path,
-            Outcome::Failed {
-                error: format!("state database: {e:#}"),
-                attempts: MAX_ATTEMPTS,
-            },
-        ),
-    }
+    conclude(shared, item.file, path, hash, Err(error));
 }
 
 /// Queues the file's preparation again, under a new generation.
