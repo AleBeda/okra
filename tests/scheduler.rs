@@ -15,6 +15,7 @@ use okra::sched::{Config, Event, Scheduler};
 use okra::state::{State, Status};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::Duration;
 
 fn setup(tag: &str, names: &[&str]) -> (PathBuf, Vec<PathBuf>) {
@@ -32,11 +33,18 @@ fn setup(tag: &str, names: &[&str]) -> (PathBuf, Vec<PathBuf>) {
     (d, files)
 }
 
-/// A page of text of its own; `bad*.pdf` panics on its last page, as a bug in the pipeline would.
+/// Set once `quit.pdf` may be read past its first page.
+static QUIT: AtomicBool = AtomicBool::new(false);
+
+/// A page of text of its own. `bad*.pdf` panics on its last page, as a bug in the pipeline
+/// would; `quit*.pdf` is still in work after its first page until `QUIT` is set.
 fn made_up(_: &Render, plan: &Plan, index: usize, _: &mut Engines) -> anyhow::Result<Page> {
     let name = plan.path.file_name().unwrap().to_string_lossy();
     if name.starts_with("bad") && index + 1 == plan.info.pages() {
         panic!("a bug");
+    }
+    while name.starts_with("quit") && index > 0 && !QUIT.load(Relaxed) {
+        std::thread::sleep(Duration::from_millis(5));
     }
     Ok(Page::Extracted(format!("Text of page {}.", index + 1)))
 }
@@ -248,6 +256,7 @@ fn a_quit_file_resumes_from_its_saved_pages() {
         }
     }
     sched.quit();
+    QUIT.store(true, Relaxed);
     drop(sched);
     assert!(saved.exists(), "no page saved");
 
