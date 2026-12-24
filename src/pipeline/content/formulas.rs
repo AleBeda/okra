@@ -17,6 +17,9 @@ pub struct Formula {
 /// Indentation (from either column edge, as a share of the column width) that sets a line
 /// apart.
 const INDENT: f32 = 0.10;
+/// Indentation enough for a short line, one ending `SHORT_GAP` of the width before the right edge.
+const SHORT_INDENT: f32 = 0.05;
+const SHORT_GAP: f32 = 0.30;
 /// Gap before a right-margin number, as a share of the column width.
 const NUMBER_GAP: f32 = 0.08;
 /// Share of word-like tokens (4+ letters) above which a line is prose.
@@ -40,7 +43,7 @@ pub fn column(page: &[&[Line]], block: usize) -> Option<(f32, f32)> {
         .iter()
         .filter(|b| span(b).is_some_and(|(a, z)| a < x1 && z > x0))
         .flat_map(|b| b.iter())
-        .filter(|l| l.words.len() >= 6)
+        .filter(|l| l.words.len() >= 6 || cjk_chars(l) >= 12)
         .collect();
     if long.is_empty() {
         return None;
@@ -52,6 +55,70 @@ pub fn column(page: &[&[Line]], block: usize) -> Option<(f32, f32)> {
         .fold(f32::MIN, f32::max);
     (left < right).then_some((left, right))
 }
+
+/// Han, kana and Hangul in a line: CJK text has few spaces, so a long line has few words.
+fn cjk_chars(l: &Line) -> usize {
+    l.words
+        .iter()
+        .flat_map(|w| w.text.chars())
+        .filter(|&c| {
+            ('\u{3040}'..='\u{30FF}').contains(&c)
+                || ('\u{3400}'..='\u{9FFF}').contains(&c)
+                || ('\u{AC00}'..='\u{D7A3}').contains(&c)
+        })
+        .count()
+}
+
+/// A formula's caption on a line of its own, as Korean and Japanese applications print them
+/// (and their EP and US equivalents): `[Math Figure 1]`, `[Equation 2]`, `[수학식 3]`, `【数4】`,
+/// `[Math. 5]`; its number. OCR may add a stray mark after it (`[Math Figure 1] ,`).
+fn caption(text: &str) -> Option<String> {
+    let mut t = text.trim().trim_end_matches([',', '.', ' ', ':']);
+    // A paragraph number before it (`[00121] [Equation 6]`, `[0095][수학식3]`).
+    if let Some(rest) = t.strip_prefix('[')
+        && let Some((n, after)) = rest.split_once(']')
+        && (3..=5).contains(&n.len())
+        && n.chars().all(|c| c.is_ascii_digit())
+    {
+        t = after.trim_start();
+    }
+    // A stray mark before it (`® [Equation 11]`, `1 [Equation 9]`).
+    let t = match t.find(['[', '【']) {
+        Some(i) if t[..i].chars().count() <= 2 => &t[i..],
+        _ => t,
+    };
+    let inner = t
+        .strip_prefix(['[', '【'])?
+        .strip_suffix([']', '】'])?
+        .trim();
+    let names = [
+        "Mathematical Figure",
+        "Mathematical Formula",
+        "Mathematical Expression",
+        "Math Figure",
+        "Math Formula",
+        "Math.",
+        "Math",
+        "Equation",
+        "Formula",
+        "Expression",
+        "수학식",
+        "수식",
+        "数式",
+        "数",
+        "式",
+    ];
+    let rest = names.iter().find_map(|n| inner.strip_prefix(n))?.trim();
+    let ok = (1..=4).contains(&rest.len()) && rest.chars().all(|c| c.is_ascii_digit());
+    ok.then(|| rest.to_string())
+}
+
+/// Han, kana or Hangul characters from which a line is text, not a formula (`配置、L=3`); one
+/// is a formula's own caption (`W= exp(−λti) 式（2）`).
+const CJK_PROSE: usize = 2;
+
+/// Lines of formula after a caption (`caption`): at most this many.
+const CAPTIONED_LINES: usize = 4;
 
 /// A right-margin equation number: `(3)`, `(12)`, `(2.1)`, `(4a)`.
 fn number(token: &str) -> Option<String> {
@@ -74,6 +141,13 @@ fn wordlike(t: &str) -> bool {
         && !letters.iter().any(|c| ('\u{370}'..='\u{3FF}').contains(c))
 }
 
+/// Whether a line reads as prose: more than `MAX_WORDS` of its tokens real words, or CJK
+/// text (`其中`, a formula's prose around it).
+fn prose(l: &Line) -> bool {
+    let words = l.words.iter().filter(|w| wordlike(&w.text)).count();
+    words as f32 > MAX_WORDS * l.words.len() as f32 || cjk_chars(l) >= CJK_PROSE
+}
+
 /// Whether line `l` is a display formula in a column `(left, right)`, and its number.
 fn formula_line(l: &Line, (left, right): (f32, f32)) -> Option<Option<String>> {
     let width = right - left;
@@ -87,7 +161,13 @@ fn formula_line(l: &Line, (left, right): (f32, f32)) -> Option<Option<String>> {
         let gap = last.x0 - words[words.len() - 2].x1;
         number(&last.text).is_some() && last.x1 >= right - 0.05 * width && gap >= NUMBER_GAP * width
     };
-    let body = if numbered {
+    // A number right after the formula, the line ending short of the margin (`f(x) = … (2)`,
+    // `X = (a0, a1) (6).`: formulas set flush left, as German publications print them).
+    let last = &words[words.len() - 1];
+    let after = (!numbered && words.len() >= 2 && last.x1 < right - 0.05 * width)
+        .then(|| number(last.text.trim_end_matches(['.', ','])))
+        .flatten();
+    let body = if numbered || after.is_some() {
         &words[..words.len() - 1]
     } else {
         &words[..]
@@ -97,18 +177,34 @@ fn formula_line(l: &Line, (left, right): (f32, f32)) -> Option<Option<String>> {
         .map(|w| w.text.as_str())
         .collect::<Vec<_>>()
         .join(" ");
+    // Not a line of arrows and dashes alone (`— —>`, the vector arrows over a formula's letters
+    // read as a line of their own).
+    if text
+        .chars()
+        .all(|c| c.is_whitespace() || "-—–~_<>=→".contains(c))
+    {
+        return None;
+    }
     let wordlike = body.iter().filter(|w| wordlike(&w.text)).count();
-    let prose = wordlike as f32 > MAX_WORDS * body.len() as f32;
+    let prose = wordlike as f32 > MAX_WORDS * body.len() as f32 || cjk_chars(l) >= CJK_PROSE;
     let relation = text.contains(RELATIONS);
     let operator = text.contains(OPERATORS);
     let (x0, x1) = (body[0].x0, body[body.len() - 1].x1);
-    let indented = x0 - left >= INDENT * width && (right - x1 >= INDENT * width || numbered);
-    let is =
-        !prose && ((relation && (indented || numbered)) || (numbered && (operator || indented)));
+    // A short line needs less indentation: a formula of a few symbols indented a little (a
+    // US column's 9 %, a Chinese page's 7 %) ends far from the right edge, prose doesn't.
+    // Not text: a paragraph's last line in a layout whose text is indented from its hanging
+    // paragraph numbers (`n2=1,485.`) or a statement of code (`p1 = start;`) is no formula.
+    let bare = wordlike == 0 && !text.ends_with(['.', ';', ',']);
+    let indented = (x0 - left >= INDENT * width && (right - x1 >= INDENT * width || numbered))
+        || (bare && x0 - left >= SHORT_INDENT * width && right - x1 >= SHORT_GAP * width);
+    let is = !prose
+        && ((relation && (indented || numbered || after.is_some()))
+            || (numbered && (operator || indented)));
     is.then(|| {
         numbered
             .then(|| number(&words[words.len() - 1].text))
             .flatten()
+            .or(after)
     })
 }
 
@@ -172,8 +268,7 @@ fn kind(l: &Line, (left, right): (f32, f32)) -> Kind {
     {
         return Kind::Number(n);
     }
-    let wordlike = words.iter().filter(|w| wordlike(&w.text)).count();
-    let prose = wordlike as f32 > MAX_WORDS * words.len() as f32;
+    let prose = prose(l);
     let text = l.text();
     let symbols = text.contains(RELATIONS)
         || text.contains(OPERATORS)
@@ -211,6 +306,44 @@ pub fn regions(page: &[&[Line]]) -> Regions {
                 .map(move |(i, l)| (b, i, col.map_or(Kind::Prose, |c| kind(l, c))))
         })
         .collect();
+    // A caption makes formula of the lines under it that are not prose, whatever their place
+    // (the formula is printed flush left, without a number of its own).
+    let mut flat = flat;
+    let captions: Vec<Option<String>> = flat
+        .iter()
+        .map(|&(b, l, _)| caption(&page[b][l].text()))
+        .collect();
+    for i in 0..flat.len() {
+        let Some(n) = captions[i].clone() else {
+            continue;
+        };
+        // The caption stays text.
+        flat[i].2 = Kind::Prose;
+        // Under it, lines that are not prose: fewer than three real words (`In Equation 5,
+        // the value of …` is the text after the formula).
+        let below = (i + 1..flat.len().min(i + 1 + CAPTIONED_LINES))
+            .take_while(|&j| {
+                let line = &page[flat[j].0][flat[j].1];
+                let words = line.words.iter().filter(|w| wordlike(&w.text)).count();
+                // Not the next paragraph (`[101] 여기서,`): its number or its CJK words.
+                let paragraph = line.words.first().is_some_and(|w| {
+                    let t = w.text.trim_start_matches('[');
+                    w.text.starts_with('[') && t.starts_with(|c: char| c.is_ascii_digit())
+                });
+                captions[j].is_none()
+                    && !prose(line)
+                    && words < 3
+                    && !paragraph
+                    && cjk_chars(line) < CJK_PROSE
+            })
+            .last();
+        if let Some(last) = below {
+            for r in flat.iter_mut().take(last).skip(i + 1) {
+                r.2 = Kind::Math;
+            }
+            flat[last].2 = Kind::Anchor(Some(n));
+        }
+    }
     let mut region: Vec<Vec<Option<usize>>> = page.iter().map(|b| vec![None; b.len()]).collect();
     let mut numbers = Vec::new();
     let mut i = 0;
@@ -321,7 +454,12 @@ fn beside(page: &[&[Line]], region: &mut [Vec<Option<usize>>]) {
             let (x0, x1) = xs(l);
             for j in [i.wrapping_sub(1), i + 1] {
                 let Some(m) = lines.get(j) else { continue };
-                if region[b][j].is_some() || m.words.is_empty() || m.words.len() > 4 {
+                if region[b][j].is_some()
+                    || m.words.is_empty()
+                    || m.words.len() > 4
+                    || cjk_chars(m) >= CJK_PROSE
+                    || caption(&m.text()).is_some()
+                {
                     continue;
                 }
                 let (m0, m1) = xs(m);
@@ -462,6 +600,135 @@ mod tests {
             (Some(0), Some(0), Some(0))
         );
         assert_eq!((r.region[0][0], r.region[4][0]), (None, None));
+    }
+
+    /// A line of prose across the whole column (six words, 0 to 1000).
+    fn prose_line() -> Line {
+        line(&[
+            ("Die", 0.0),
+            ("Funktion", 150.0),
+            ("wird", 350.0),
+            ("durch", 500.0),
+            ("folgende", 650.0),
+            ("Gleichung", 900.0),
+        ])
+    }
+
+    #[test]
+    fn flush_left_formulas_numbered_after_them() {
+        let lines = [
+            // `f(x) = (a0 + a1x)/(b0 + b1x) (2)`: flush left, the number right after it.
+            line(&[
+                ("f(x)", 0.0),
+                ("=", 50.0),
+                ("(a0+a1x)/(b0+b1x)", 70.0),
+                ("(2)", 300.0),
+            ]),
+            // `X = (a0, a1) (6).`: a period after the number.
+            line(&[
+                ("X", 0.0),
+                ("=", 20.0),
+                ("(a0,", 40.0),
+                ("a1)", 90.0),
+                ("(6).", 140.0),
+            ]),
+        ];
+        let found = detect(&lines, COL);
+        assert_eq!(found.len(), 2);
+        assert_eq!(found[0].number.as_deref(), Some("2"));
+        assert_eq!(found[1].number.as_deref(), Some("6"));
+        // Prose that ends a paragraph with a reference: words, not a formula.
+        let prose = [line(&[
+            ("wie", 0.0),
+            ("in", 40.0),
+            ("Gleichung", 70.0),
+            ("gezeigt", 170.0),
+            ("=", 250.0),
+            ("(3)", 270.0),
+        ])];
+        assert!(detect(&prose, COL).is_empty());
+        // A short line indented a little: a formula when bare (`R=N/Q v`), not a paragraph's
+        // last line (`n2=1,485.`) or a statement of code (`p1 = start;`).
+        let short = |t: &[(&str, f32)]| detect(&[line(t)], COL).len();
+        assert_eq!(short(&[("R=N/Q", 70.0), ("v", 130.0)]), 1);
+        assert_eq!(short(&[("n2=1,485.", 70.0)]), 0);
+        assert_eq!(short(&[("p1", 70.0), ("=", 100.0), ("start;", 120.0)]), 0);
+        // Vector arrows read as a line of their own: no formula by themselves.
+        let arrows = [line(&[("—", 300.0), ("—>", 340.0)])];
+        assert!(detect(&arrows, COL).is_empty());
+        // A line reaching the margin keeps the margin rule (a number set apart).
+        let full = [line(&[
+            ("a", 0.0),
+            ("=", 20.0),
+            ("b", 40.0),
+            ("(4)", 980.0),
+        ])];
+        assert_eq!(detect(&full, COL).len(), 1);
+    }
+
+    #[test]
+    fn a_caption_makes_the_lines_under_it_a_formula() {
+        assert_eq!(caption("[Math Figure 1] ,").as_deref(), Some("1"));
+        assert_eq!(caption("[수학식 12]").as_deref(), Some("12"));
+        assert_eq!(caption("【数3】").as_deref(), Some("3"));
+        assert_eq!(caption("[Equation 2]").as_deref(), Some("2"));
+        assert_eq!(caption("® [Equation 11]").as_deref(), Some("11"));
+        assert_eq!(caption("[00121] [Equation 6]").as_deref(), Some("6"));
+        assert_eq!(caption("[0095][수학식3]").as_deref(), Some("3"));
+        assert_eq!(caption("[00121] The method"), None);
+        assert_eq!(caption("[0012]"), None);
+        assert_eq!(caption("[Math Figure]"), None);
+        assert_eq!(caption("[Formula 1] wherein x is"), None);
+        let blocks = [
+            vec![prose_line()],
+            vec![line(&[("[Math", 50.0), ("Figure", 120.0), ("1]", 200.0)])],
+            // The formula flush left, garbled, without a number.
+            vec![line(&[
+                ("LOHAR)=G", 0.0),
+                ("b~", 100.0),
+                ("ba)", 140.0),
+                ("s[k]=x,)", 200.0),
+            ])],
+            vec![prose_line()],
+        ];
+        let page: Vec<&[Line]> = blocks.iter().map(|b| b.as_slice()).collect();
+        let r = regions(&page);
+        assert_eq!(r.region[2][0], Some(0));
+        assert_eq!(r.numbers[0].as_deref(), Some("1"));
+        assert_eq!(r.region[1][0], None);
+        assert_eq!(r.region[3][0], None);
+        // The next paragraph under a captioned formula is not part of it.
+        let blocks = [
+            vec![prose_line()],
+            vec![line(&[("[100]", 0.0), ("[수식1]", 80.0)])],
+            vec![line(&[("∆D", 0.0), ("=", 40.0), ("∆Hθ,", 60.0)])],
+            vec![line(&[("[101]", 0.0), ("여기서,", 80.0)])],
+            vec![prose_line()],
+        ];
+        let page: Vec<&[Line]> = blocks.iter().map(|b| b.as_slice()).collect();
+        let r = regions(&page);
+        assert_eq!(r.region[2][0], Some(0));
+        assert_eq!(r.region[3][0], None);
+    }
+
+    #[test]
+    fn a_cjk_column_is_found_from_its_long_lines() {
+        // Chinese text has few spaces: a line of one or two words is a long line.
+        let blocks = [
+            vec![line(&[
+                ("如果方向与边电流方向相同则矩阵的值为相应的边的中点", 0.0),
+                ("坐标差", 700.0),
+            ])],
+            vec![line(&[
+                ("Z5I1", 300.0),
+                ("+MZeMTI", 360.0),
+                ("=", 440.0),
+                ("V1", 460.0),
+            ])],
+        ];
+        let page: Vec<&[Line]> = blocks.iter().map(|b| b.as_slice()).collect();
+        assert_eq!(column(&page, 1).map(|c| c.0), Some(0.0));
+        assert_eq!(regions(&page).region[1][0], Some(0));
     }
 
     #[test]
