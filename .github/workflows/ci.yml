@@ -13,9 +13,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
+      # The version and components of rust-toolchain.toml.
+      - run: rustup toolchain install --no-self-update
       - uses: Swatinem/rust-cache@v2
       # tesseract-rs builds Tesseract + Leptonica from source (~15 min on Windows) and keeps
       # the result in a per-user directory; cache it (ADR-0023). "release" in the key: earlier

@@ -31,7 +31,8 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
+      # The version of rust-toolchain.toml, as in CI.
+      - run: rustup toolchain install --no-self-update
       - uses: Swatinem/rust-cache@v2
       # Tesseract + Leptonica built from source by tesseract-rs (ADR-0023), as in CI.
       - uses: actions/cache@v6
