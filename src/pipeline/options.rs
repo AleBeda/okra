@@ -1,7 +1,7 @@
 //! The options of how pages are read and written: one struct from the command line and the
 //! settings to the plan, so that a new option is added here and not at every step between.
 
-use super::{Plan, Preset};
+use super::Preset;
 
 /// The default has everything off; okra's own defaults are the settings' (`config`).
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -24,18 +24,4 @@ pub struct PageOptions {
     pub latex: bool,
     /// Struck and inserted text as CriticMarkup (ADR-0139).
     pub critic_markup: bool,
-}
-
-impl PageOptions {
-    pub fn set(self, plan: &mut Plan) {
-        plan.mermaid = self.mermaid;
-        plan.deskew = self.deskew;
-        plan.preset = self.preset;
-        plan.reorder_pdf = self.reorder_pdf;
-        plan.turn_sheets = self.turn_sheets;
-        plan.npl_figure_charts = self.npl_figure_charts;
-        plan.smiles = self.smiles;
-        plan.latex = self.latex;
-        plan.critic_markup = self.critic_markup;
-    }
 }

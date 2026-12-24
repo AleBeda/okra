@@ -23,6 +23,7 @@ use imaging::{deskew, dither, pdfwrite, raster, render};
 use lang::{Decision, Lang};
 use layout::{PageLayout, digital, order};
 use ocr::PageText;
+use options::PageOptions;
 use raster::PageKind;
 use render::Render;
 use repair::fixups;
@@ -104,7 +105,7 @@ impl Preset {
     }
 }
 
-/// What `plan` found out about a document: page kinds and its language.
+/// What `plan` found out about a document, and the options it is read with.
 #[derive(Debug, Clone)]
 pub struct Plan {
     pub path: PathBuf,
@@ -112,39 +113,16 @@ pub struct Plan {
     pub language: Decision,
     /// The language was set by the user: every page uses it.
     pub forced: bool,
-    /// Look for flowcharts on drawing sheets (ADR-0042); the caller sets it.
-    pub mermaid: bool,
     /// Patent, non-patent literature or unknown, and why (`kind`): which heuristics run.
     pub kind: kind::Kind,
     pub kind_evidence: String,
-    /// Straighten scanned pages and lay them out on a standard sheet (ADR-0059); the caller
-    /// sets it.
-    pub deskew: bool,
-    /// The sheet for that: US Letter for US documents, A4 otherwise.
+    /// The sheet for straightened pages: US Letter for US documents, A4 otherwise.
     pub sheet: deskew::Sheet,
-    /// Speed or accuracy (ADR-0106).
-    pub preset: Preset,
-    /// Line numbers no longer text in the PDF (ADR-0107): left out of the OCR text layer, and
-    /// on born-digital pages redrawn as stencils.
-    pub reorder_pdf: bool,
-    /// Landscape drawing sheets of born-digital pages and of pages with their own text over a
-    /// scan turned upright with `/Rotate` (PLAN 20, ADR-0160); the caller sets it.
-    pub turn_sheets: bool,
-    /// Born-digital NPL pages with a figure caption also rendered and OCR'd to find charts
-    /// drawn as images (ADR-0147); the caller sets it.
-    pub npl_figure_charts: bool,
-    /// Chemical structures read as SMILES (`content::smiles`, ADR-0170), when the model
-    /// add-on is in the models directory; the caller sets it.
-    pub smiles: bool,
-    /// Lone display formulas on scanned pages read as LaTeX (`content::latex`, ADR-0203),
-    /// when the model add-on is in the models directory; the caller sets it.
-    pub latex: bool,
-    /// Struck and inserted text written as CriticMarkup (`{--…--}`, `{++…++}`), not `~~…~~`
-    /// and `<ins>…</ins>` (ADR-0139); the caller sets it.
-    pub critic_markup: bool,
     /// A marked-up document (`kind::marked_up`): struck and underlined words are looked for
     /// on its scanned pages (PLAN phase 16).
     pub marked_up: bool,
+    /// The caller sets them; everything off until then.
+    pub options: PageOptions,
 }
 
 impl Plan {
@@ -170,9 +148,7 @@ pub struct Overlay {
 /// output PDF shows instead of the scan, and the sheet's size in points.
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub struct Normalized {
-    /// Saved apart, as a PNG (`resume`).
-    #[serde(skip)]
-    pub image: image::GrayImage,
+    pub image: pdfwrite::Bilevel,
     pub size: (f32, f32),
 }
 
@@ -227,19 +203,11 @@ pub fn plan(
         info,
         language: decision,
         forced: language.is_some(),
-        mermaid: false,
         kind,
         kind_evidence,
-        deskew: false,
         sheet,
-        preset: Preset::Fast,
-        reorder_pdf: false,
-        turn_sheets: false,
-        npl_figure_charts: false,
-        smiles: false,
-        latex: false,
-        critic_markup: false,
         marked_up,
+        options: PageOptions::default(),
     })
 }
 
@@ -292,7 +260,7 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
             // A landscape drawing sheet, with `turn_sheets` (PLAN 20): its sideways text
             // clearly outweighs its upright text (a header band stays upright): the page gets
             // the `/Rotate` that reads it upright.
-            if plan.turn_sheets && layout.drawing.is_some() {
+            if plan.options.turn_sheets && layout.drawing.is_some() {
                 layout.evidence.rotated = digital::sideways_turn(&glyphs);
             }
             if std::env::var_os("OKRA_DEBUG_TURN").is_some() {
@@ -358,7 +326,7 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
             // Diagrams drawn as vectors are read from the PDF's shapes and text (ADR-0068),
             // each under its figure; else, in NPL, from the render.
             let figure = layout.drawing.is_some() || layout.evidence.figure_line;
-            if plan.mermaid && (figure || npl_figure(&layout)) {
+            if plan.options.mermaid && (figure || npl_figure(&layout)) {
                 let words: Vec<ocr::Word> = text
                     .paragraphs
                     .iter()
@@ -407,8 +375,8 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
                     );
                 }
             }
-            if plan.mermaid
-                && plan.npl_figure_charts
+            if plan.options.mermaid
+                && plan.options.npl_figure_charts
                 && layout.flowcharts.is_empty()
                 && plan.kind.npl()
                 && npl_figure(&layout)
@@ -447,10 +415,16 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
     // page gets the sheet turned (PLAN 28), not a portrait sheet it is shrunk into.
     let sheet = plan.sheet.oriented(image.width(), image.height());
     let annotated = plan.info.annotated.get(index).copied().unwrap_or(false);
-    let normalized = (plan.deskew && kind == PageKind::Scan && !annotated)
+    let normalized = (plan.options.deskew && kind == PageKind::Scan && !annotated)
         .then(|| deskew::normalize(&image, sheet))
         .flatten();
-    let image = normalized.clone().unwrap_or(image);
+    let page_image = normalized.as_ref().map(|image| {
+        Box::new(Normalized {
+            image: pdfwrite::Bilevel::new(image),
+            size: sheet.pt,
+        })
+    });
+    let image = normalized.unwrap_or(image);
     // Dithered scans: close the pinholes in the strokes before OCR (ADR-0038). Not in a
     // marked-up document: the Register's annotated copies are printed grey and pass the test,
     // and thickening merged their letters (`according` → `awordmg`; ADR-0151).
@@ -538,7 +512,7 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
     let low_confidence = lang.is_latin() && ocr::reread::needed(&text) && !form;
     let mut reread = None;
     if low_confidence
-        && plan.preset == Preset::Accurate
+        && plan.options.preset == Preset::Accurate
         && let Ok(second) = engines.recognize_paddle(lang, &image, DPI)
     {
         let keep = ocr::reread::prefer_second(&text, &second);
@@ -551,7 +525,7 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
     // or blotch over a few lines), in the accurate preset: each read again on its own by
     // PaddleOCR's line recogniser, kept where clearly more plausible (`reread::better_line`).
     // `OKRA_NO_LINE_REREAD`: off, for measuring it (scripts/degrade.sh, local damage).
-    if plan.preset == Preset::Accurate
+    if plan.options.preset == Preset::Accurate
         && lang.is_latin()
         && reread != Some(true)
         && !form
@@ -639,7 +613,7 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         && (upright.drawing.is_some() || garbage);
     // With `turn_sheets` (PLAN 20) also a page with its own text over a scan: the turn
     // changes only how it is shown, its text and the layer stay in place.
-    if (kind == PageKind::Scan || (plan.turn_sheets && kind == PageKind::Overlay))
+    if (kind == PageKind::Scan || (plan.options.turn_sheets && kind == PageKind::Overlay))
         && plan.kind.patent()
         && ((osd.is_none_or(|o| o.2 == 90 || o.2 == 270 || o.3 < OSD_SURE)
             && (!upright.evidence.text_page || garbage))
@@ -808,7 +782,7 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         && pre.drawing.is_none()
         && std::env::var_os("OKRA_NO_SPOTS").is_none()
     {
-        paddle_spots(engines, &image, &mut text, plan.preset);
+        paddle_spots(engines, &image, &mut text, plan.options.preset);
     }
     // Subscripts of chemical formulas that OCR garbled (`Ci-Cs` → `C₁-C₆`), read again
     // glyph by glyph (PLAN item 12).
@@ -1048,7 +1022,7 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
             }
         }
         // Each read as SMILES (`--smiles`, ADR-0170), from its box on the page.
-        if plan.smiles {
+        if plan.options.smiles {
             for s in &mut layout.structures {
                 let [x0, y0, x1, y1] = s.bbox.map(|v| v.max(0.0) as u32);
                 let (x1, y1) = (x1.min(image.width()), y1.min(image.height()));
@@ -1061,7 +1035,7 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
     }
     // Lone display formulas read as LaTeX (`--latex`, PLAN 41): not on drawing sheets or in
     // office documents, whose `=` lines are no formulas (`txt` marks none there).
-    if plan.latex && plan.kind != kind::Kind::Office && layout.drawing.is_none() {
+    if plan.options.latex && plan.kind != kind::Kind::Office && layout.drawing.is_none() {
         let blocks: Vec<&[ocr::Line]> = layout.body.iter().map(|b| &b.lines[..]).collect();
         layout.formulas = content::latex::page(&engines.models, &image, &blocks);
     }
@@ -1085,7 +1059,7 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
     }
     // Not on a halftone photograph (PLAN 33): its labels and dots passed for boxes and
     // arrows once its numerals were read (WO 2016/001908 sheet 3/7).
-    if plan.mermaid && !(layout.drawing.is_some() && halftone(&image)) {
+    if plan.options.mermaid && !(layout.drawing.is_some() && halftone(&image)) {
         let figure_labels = own_labels.len();
         let with_labels;
         let chart_text = if own_labels.is_empty() {
@@ -1123,13 +1097,7 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         .into_iter()
         .collect();
     }
-    let normalized = normalized.map(|image| {
-        Box::new(Normalized {
-            image,
-            size: sheet.pt,
-        })
-    });
-    Ok(Page::Ocr(layout, lang, overlay, normalized))
+    Ok(Page::Ocr(layout, lang, overlay, page_image))
 }
 
 /// Runs of words that may be CJK read by Tesseract's Latin model (`repair::cjk_quotes`), each
@@ -2861,7 +2829,7 @@ pub fn assemble(
         .filter_map(|(i, p)| match p {
             Page::Ocr(l, _, o, n) => Some((
                 i as u32 + 1,
-                l.to_page_text(!plan.reorder_pdf),
+                l.to_page_text(!plan.options.reorder_pdf),
                 o.as_ref(),
                 n.as_deref(),
                 l.evidence.rotated,
@@ -2884,7 +2852,7 @@ pub fn assemble(
     let ocr_pages = layers.len();
     // `--reorder-pdf` (ADR-0107): born-digital pages' printed line numbers drawn as
     // stencils, their text taken out.
-    let numbered = if plan.reorder_pdf {
+    let numbered = if plan.options.reorder_pdf {
         digital_numbers(plan, &pages)?
     } else {
         Vec::new()
@@ -2948,7 +2916,7 @@ pub fn assemble(
         })
         .collect();
     // For the chart bench (`chartcache`): the description and the page markers.
-    if plan.mermaid
+    if plan.options.mermaid
         && let Some(dir) = chartcache::chart_dir()
     {
         let markers: Vec<(String, Option<String>)> = contents
@@ -2973,9 +2941,9 @@ pub fn assemble(
     }
     let source = plan.path.file_name().unwrap_or_default().to_string_lossy();
     let opts = txt::Options {
-        mermaid: plan.mermaid,
+        mermaid: plan.options.mermaid,
         kind: plan.kind,
-        critic_markup: plan.critic_markup,
+        critic_markup: plan.options.critic_markup,
         paged: true,
     };
     let text = txt::render(&contents, &source, &opts);

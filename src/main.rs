@@ -1544,7 +1544,7 @@ fn process_to(
         return write_file_log(input, output, &outcome, start, started_at, log, &bars);
     }
     let mut plan = pipeline::plan(render, input, engines, opts.language)?;
-    opts.page.set(&mut plan);
+    plan.options = opts.page;
     let planned = start.elapsed();
     let total = plan.info.pages();
     // Time per page, summed over the workers: in the OCR engines, and in all.

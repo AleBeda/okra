@@ -1,7 +1,8 @@
 //! Debug view: one page through the real pipeline (kind, OCR or overlay merge, layout):
 //! its body blocks with flags and the layout evidence.
 //! Usage: [DESKEW=1 [SAVE=page.png]] cargo run --example page_layout -- FILE.pdf PAGE [TESSDATA] [MODELS]
-use okra::pipeline::{self, Page, engines::Engines, imaging::render::Render};
+use okra::pipeline::imaging::{deskew, render::Render};
+use okra::pipeline::{self, Page, engines::Engines};
 use std::path::PathBuf;
 
 fn main() -> anyhow::Result<()> {
@@ -13,24 +14,21 @@ fn main() -> anyhow::Result<()> {
     let render = Render::start()?;
     let mut plan = pipeline::plan(&render, &path, &mut engines, None)?;
     // DESKEW=1: straighten scanned pages as `okra` does by default.
-    plan.deskew = std::env::var_os("DESKEW").is_some();
+    plan.options.deskew = std::env::var_os("DESKEW").is_some();
     println!("kind {:?}", plan.info.kinds[index]);
-    if plan.deskew {
+    if plan.options.deskew {
         let img = render.image(&path, index)?;
-        println!(
-            "skew angle {:.2}°",
-            okra::pipeline::imaging::deskew::skew_angle(&img)
-        );
+        println!("skew angle {:.2}°", deskew::skew_angle(&img));
+        // SAVE=file.png: the straightened page.
+        let sheet = plan.sheet.oriented(img.width(), img.height());
+        if let Some(out) = std::env::var_os("SAVE")
+            && let Some(straight) = deskew::normalize(&img, sheet)
+        {
+            straight.save(out)?;
+        }
     }
     let layout = match pipeline::page(&render, &plan, index, &mut engines)? {
-        Page::Ocr(l, _, _, normalized) => {
-            // SAVE=file.png: the straightened page OCR read (with DESKEW=1).
-            if let (Some(n), Some(out)) = (&normalized, std::env::var_os("SAVE")) {
-                n.image.save(out)?;
-            }
-            l
-        }
-        Page::Digital(l) => l,
+        Page::Ocr(l, ..) | Page::Digital(l) => l,
         Page::Extracted(t) => {
             println!("{t}");
             return Ok(());
