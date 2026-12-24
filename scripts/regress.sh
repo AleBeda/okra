@@ -8,6 +8,12 @@
 # Usage: scripts/regress.sh            compare with the baseline (first run: creates it)
 #        scripts/regress.sh --accept   make the current outputs the new baseline
 #        FILTER=npl scripts/regress.sh only files whose path contains FILTER
+#        JOBS=2 scripts/regress.sh     two documents at a time: sooner done, but a document's
+#                                      seconds then don't compare with other runs'
+#        CACHE=1 scripts/regress.sh    OCR readings kept in tests/derived/regress/ocr and used
+#                                      again, for changes after the OCR only: a reading is found
+#                                      by its image, not by okra's OCR settings or models. Never
+#                                      the run that decides a push, nor with --accept.
 # Claim counts: tests/derived/claims.tsv (corpus path <TAB> number of claims) adds
 # "claims found/expected" to each listed file's line ("!" when they differ), with the claim
 # numbers missing from 1..expected and any extra (above expected, or found twice).
@@ -22,9 +28,13 @@ if [[ -z ${OKRA_AWAKE:-} ]] && command -v caffeinate >/dev/null; then
   OKRA_AWAKE=1 exec caffeinate -i "$0" "$@"
 fi
 cd "$(dirname "$0")/.."
+D=tests/derived/regress
+if [[ -n ${CACHE:-} ]]; then
+  if [[ ${1:-} == --accept ]]; then echo "--accept needs a run without CACHE" >&2; exit 1; fi
+  export OKRA_OCR_CACHE=$PWD/$D/ocr; mkdir -p "$OKRA_OCR_CACHE"
+fi
 cargo build -q --release
 OKRA=target/release/okra
-D=tests/derived/regress
 CUR=$D/current BASE=$D/baseline
 STAMP=$(date +%Y%m%d-%H%M%S)
 if [[ -d $CUR ]]; then mv "$CUR" "$D/current-$STAMP.TO_BE_DELETED"; fi
@@ -33,24 +43,23 @@ if [[ -d $CUR ]]; then mv "$CUR" "$D/current-$STAMP.TO_BE_DELETED"; fi
 PDFS=$D/pdfs-$STAMP
 mkdir -p "$CUR" "$PDFS"
 CLAIMS=tests/derived/claims.tsv
-total=0 changed=0 pages_all=0
-start_all=$(date +%s)
-while IFS= read -r f; do
+# One document: its line of the report.
+one() {
+  set -euo pipefail
+  local f=$1
   rel=${f#tests/corpus/}
   key=$(printf '%s' "$rel" | tr '/ ' '__')
   pages=$(pdfinfo "$f" 2>/dev/null | awk '/^Pages/{print $2}')
   t0=$(date +%s)
   # --npl-figure-charts (off by default, ADR-0147) keeps that pass under test.
   if ! "$OKRA" process "$f" --text txt,md --mermaid --npl-figure-charts -o "$CUR/$key" </dev/null >/dev/null 2>"$CUR/$key.err"; then
-    echo "FAILED  $rel"; continue
+    echo "FAILED  $rel"; return 0
   fi
   secs=$(( $(date +%s) - t0 ))
-  total=$((total + 1)); pages_all=$((pages_all + ${pages:-0}))
   stem=${key%.pdf}
   if [[ -f "$BASE/$stem.txt" ]]; then
     # The first line names okra's version and build: not a change.
     n=$(diff <(tail -n +2 "$BASE/$stem.txt") <(tail -n +2 "$CUR/$stem.txt") | grep -c '^[<>]' || true)
-    if [[ $n -gt 0 ]]; then changed=$((changed + 1)); fi
     status=$([[ $n -gt 0 ]] && echo "Δ$n" || echo ok)
   else
     status=new
@@ -72,8 +81,18 @@ while IFS= read -r f; do
   fi
   printf '%-6s %4s pages %4s s  %s%s\n' "$status" "$pages" "$secs" "$rel" "$claims"
   mv "$CUR/$key" "$PDFS/" 2>/dev/null || true   # the PDF itself is large; text outputs are compared
-done < <(find tests/corpus -name '*.pdf' ! -name '*.ORIG*' ! -path 'tests/corpus/charts/*' \
-  ! -path 'tests/corpus/extended/*' ! -path 'tests/corpus/reviews/*' | grep -- "${FILTER:-}" | sort)
+}
+export -f one
+export OKRA CUR BASE PDFS CLAIMS
+LINES_FILE=$D/lines-$STAMP
+start_all=$(date +%s)
+find tests/corpus -name '*.pdf' ! -name '*.ORIG*' ! -path 'tests/corpus/charts/*' \
+  ! -path 'tests/corpus/extended/*' ! -path 'tests/corpus/reviews/*' | grep -- "${FILTER:-}" | sort \
+  | tr '\n' '\0' | xargs -0 -n 1 -P "${JOBS:-1}" bash -c 'one "$1"' _ | tee "$LINES_FILE"
+# Of the lines "status N pages N s …" (not FAILED): files, changed ones, pages.
+read -r total changed pages_all < <(awk '$3 == "pages" { n++; p += $2; if ($1 ~ /^Δ/) c++ }
+  END { print n + 0, c + 0, p + 0 }' "$LINES_FILE")
+mv "$LINES_FILE" "$CUR/report.lines"
 secs_all=$(( $(date +%s) - start_all ))
 mv "$PDFS" "$PDFS.TO_BE_DELETED" 2>/dev/null || true
 echo "files: $total, changed: $changed, pages: $pages_all, time: ${secs_all} s ($(( pages_all * 60 / (secs_all > 0 ? secs_all : 1) )) pages/min)"
