@@ -11,6 +11,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - okra could stop for good, its screen frozen, when a file was held or released (`h`) at the moment another one was recorded as done or failed.
 - An internal error in okra while it reads a file no longer leaves that file waiting for ever (and `okra process` running without end): the file is tried once more, then marked failed, and the other files go on. The terminal UI stays usable and its log names the crash report.
 - The crash report is written beside the state database given with `--state` after the command too (`okra process --state FILE …`), where `okra crash-report` looks for it.
+- Linux: `THIRD-PARTY-NOTICES.txt` lists the components only the Linux version uses.
 
 ## [0.20.0] — 2026-12-24
 ### Changed

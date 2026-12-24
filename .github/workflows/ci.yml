@@ -29,6 +29,13 @@ jobs:
           restore-keys: tesseract-rs-release-${{ runner.os }}-
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
+      # The dependencies' licenses against the accepted list (ADR-0022), as in a release.
+      - if: runner.os == 'Linux'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about
+      - if: runner.os == 'Linux'
+        run: cargo about generate -c packaging/about.toml packaging/about.hbs > /dev/null
       - run: scripts/fetch-runtime.sh
         shell: bash
       - run: cargo test
