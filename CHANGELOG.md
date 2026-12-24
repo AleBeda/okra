@@ -3,6 +3,11 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Changed
+- More display formulas are found on scanned pages: a formula flush left with its number right after it (German publications), the lines under a caption such as `[Equation 2]`, `[수학식 3]` or `【数4】` (numbered by the caption), formulas indented only a little, and formulas on Chinese, Japanese and Korean pages. Four scanned publications in which none was found now have theirs.
+
+### Fixed
+- A model add-on unzipped or copied into the `models` folder while okra runs is seen within a few seconds: the settings no longer say "(add-on not installed)" until okra is restarted.
 
 ## [0.20.0] — 2026-12-24
 ### Changed
