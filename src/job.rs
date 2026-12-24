@@ -12,13 +12,12 @@
 //! more, then left alone until its content changes.
 
 use crate::fsops::{self, Retry};
-use crate::pipeline::engines::Engines;
-use crate::pipeline::imaging::render::Render;
 use crate::pipeline::lang::Lang;
 use crate::pipeline::md::MdName;
 use crate::pipeline::{self, Page, Plan, Summary, imaging::pdfwrite};
 use crate::state::{self, State, Status};
 use anyhow::{Context, Result};
+use std::ops::Deref;
 use std::path::{Path, PathBuf};
 
 /// Attempts per file content (ADR-0008: retry once).
@@ -258,14 +257,16 @@ pub enum Check {
 
 /// The dedup check (ADR-0007, ADR-0029): backups, files the state DB knows (done, dismissed,
 /// failed `MAX_ATTEMPTS` times), okra's own output (state DB or marker; a marked file not yet
-/// in the DB is recorded).
-pub fn check(path: &Path, state: &State) -> Result<Check> {
+/// in the DB is recorded). `state` locks the DB: only for each question to it, not while the
+/// file is read, which takes long on a network folder and would hold up the other workers.
+pub fn check<S: Deref<Target = State>>(path: &Path, state: impl Fn() -> S) -> Result<Check> {
     if fsops::is_backup(path) {
         return Ok(Check::Skip(Skip::Backup));
     }
     let shown = path.display().to_string();
     let hash = state::hash_file(path).with_context(|| format!("cannot read {shown}"))?;
-    if let Some(r) = state.find_by_hash(&hash)? {
+    let known = state().find_by_hash(&hash)?;
+    if let Some(r) = known {
         let skip = match r.status {
             Status::Done if r.input_hash != hash => Some(Skip::Output),
             Status::Done => {
@@ -287,11 +288,13 @@ pub fn check(path: &Path, state: &State) -> Result<Check> {
             return Ok(Check::Skip(skip));
         }
     }
-    if resaved(path, &shown, &hash, state)? {
+    let bytes = std::fs::read(path)?;
+    if resaved(path, &bytes, &shown, &hash, &state)? {
         return Ok(Check::Skip(Skip::Resaved));
     }
-    if pdfwrite::has_marker(path)? {
+    if pdfwrite::marked(&bytes) {
         // Our output, not yet in this DB (another machine, a reset DB): remember it.
+        let state = state();
         state.record_done(&shown, &hash, Some(&hash))?;
         state.log(Some(&shown), "skip", "okra output (marker)")?;
         return Ok(Check::Skip(Skip::Output));
@@ -305,10 +308,15 @@ pub fn check(path: &Path, state: &State) -> Result<Check> {
 /// beginning of this one (an incremental save), or this one has the same page text as a
 /// processed file at the same path or with the same XMP document ID. Then it is remembered
 /// under its new hash too, so the next save is known at once.
-fn resaved(path: &Path, shown: &str, hash: &str, state: &State) -> Result<bool> {
-    let bytes = std::fs::read(path)?;
-    let doc_id = crate::identity::document_id(&bytes);
-    let known = state.identities(shown, doc_id.as_deref())?;
+fn resaved<S: Deref<Target = State>>(
+    path: &Path,
+    bytes: &[u8],
+    shown: &str,
+    hash: &str,
+    state: &impl Fn() -> S,
+) -> Result<bool> {
+    let doc_id = crate::identity::document_id(bytes);
+    let known = state().identities(shown, doc_id.as_deref())?;
     if known.is_empty() {
         return Ok(false);
     }
@@ -333,6 +341,7 @@ fn resaved(path: &Path, shown: &str, hash: &str, state: &State) -> Result<bool> 
     let Some(k) = appended.or(same_text) else {
         return Ok(false);
     };
+    let state = state();
     state.record_done(shown, hash, None)?;
     let fp = fingerprint.as_deref().or(k.fingerprint.as_deref());
     state.record_identity(
@@ -924,63 +933,6 @@ pub fn record(
     }
 }
 
-/// Processes `path` in place, one page after the other (the scheduler runs the same steps
-/// in parallel). Errors are only returned for the state DB itself; processing failures
-/// become `Outcome::Failed` (recorded and logged).
-pub fn run(
-    render: &Render,
-    path: &Path,
-    opts: &Options,
-    state: &State,
-    engines: &mut Engines,
-    mut progress: impl FnMut(usize, usize),
-) -> Result<Outcome> {
-    let hash = match check(path, state)? {
-        Check::Skip(skip) => return Ok(Outcome::Skipped(skip)),
-        Check::SwapIn { hash, aside } => {
-            return swap_and_record(path, &hash, &aside, state, &opts.dirs);
-        }
-        // Named on the command line: processed, held in the terminal UI or not.
-        Check::Go(hash) | Check::Held(hash) => hash,
-    };
-    // A Word file: its text files, read directly (ADR-0153).
-    if pipeline::docx::is_docx(path) {
-        return record(
-            path,
-            &hash,
-            docx(path, opts),
-            state,
-            None,
-            (opts.log, &opts.dirs),
-        );
-    }
-    loop {
-        let result = (|| {
-            let mut plan = pipeline::plan(render, path, engines, opts.language)?;
-            plan.deskew = opts.deskew;
-            plan.preset = opts.preset;
-            plan.reorder_pdf = opts.reorder_pdf;
-            plan.turn_sheets = opts.turn_sheets;
-            plan.npl_figure_charts = opts.npl_figure_charts;
-            plan.smiles = opts.smiles;
-            plan.latex = opts.latex;
-            plan.critic_markup = opts.critic_markup;
-            let total = plan.info.pages();
-            let mut pages = Vec::with_capacity(total);
-            for i in 0..total {
-                pages.push(pipeline::page(render, &plan, i, engines)?);
-                progress(i + 1, total);
-            }
-            finish(&plan, pages, &hash, opts)
-        })();
-        render.close(path);
-        match record(path, &hash, result, state, None, (opts.log, &opts.dirs))? {
-            Outcome::Failed { attempts, .. } if attempts < MAX_ATTEMPTS => continue,
-            outcome => return Ok(outcome),
-        }
-    }
-}
-
 /// The text outputs for `path`: `X.txt` and the Markdown file, if wanted.
 fn text_paths(path: &Path, opts: &Options) -> (Option<PathBuf>, Option<PathBuf>) {
     let name = path.file_name().unwrap_or_default();
@@ -1346,8 +1298,8 @@ mod tests {
             .record_done(&x.display().to_string(), &h_in, Some(&h_out))
             .unwrap();
         // X.OKRA.pdf is okra's output: skipped.
-        assert_eq!(check(&aside, &state).unwrap(), Check::Skip(Skip::Output));
-        let Check::SwapIn { hash, aside: a } = check(&x, &state).unwrap() else {
+        assert_eq!(check(&aside, || &state).unwrap(), Check::Skip(Skip::Output));
+        let Check::SwapIn { hash, aside: a } = check(&x, || &state).unwrap() else {
             panic!("expected a swap");
         };
         let o = swap_and_record(
@@ -1365,14 +1317,14 @@ mod tests {
         assert_eq!(std::fs::read(&x).unwrap(), b"ocrd");
         assert_eq!(std::fs::read(d.join("X.ORIG.pdf")).unwrap(), b"original");
         assert!(!aside.exists());
-        assert_eq!(check(&x, &state).unwrap(), Check::Skip(Skip::Output));
+        assert_eq!(check(&x, || &state).unwrap(), Check::Skip(Skip::Output));
         // A stale X.OKRA.pdf (other content) is no reason to swap.
         std::fs::write(d.join("Y.pdf"), b"y").unwrap();
         std::fs::write(d.join("Y.OKRA.pdf"), b"something else").unwrap();
         let hy = state::hash_file(&d.join("Y.pdf")).unwrap();
         state.record_done("Y.pdf", &hy, Some("feed")).unwrap();
         assert_eq!(
-            check(&d.join("Y.pdf"), &state).unwrap(),
+            check(&d.join("Y.pdf"), || &state).unwrap(),
             Check::Skip(Skip::Done)
         );
         let _ = std::fs::remove_dir_all(&d);

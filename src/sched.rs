@@ -217,6 +217,32 @@ struct Shared {
 }
 
 impl Shared {
+    /// Drops the queued files whose id matches (not those writing their outputs).
+    fn drop_files(&self, pred: impl Fn(FileId) -> bool) -> Vec<PathBuf> {
+        let mut inner = self.lock();
+        let ids: Vec<FileId> = inner
+            .files
+            .iter()
+            .filter(|(id, e)| !e.finishing && pred(**id))
+            .map(|(id, _)| *id)
+            .collect();
+        inner.parked.retain(|i| !ids.contains(&i.file));
+        let mut dropped = Vec::new();
+        for id in ids {
+            if let Some(e) = inner.files.remove(&id) {
+                self.render.close(&e.path);
+                self.send(Event::Removed {
+                    id,
+                    path: e.path.clone(),
+                });
+                dropped.push(e.path);
+            }
+        }
+        drop(inner);
+        self.changed.notify_all();
+        dropped
+    }
+
     fn lock(&self) -> MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -237,6 +263,8 @@ impl Shared {
 pub struct Scheduler {
     shared: Arc<Shared>,
     handles: Mutex<Vec<JoinHandle<()>>>,
+    /// The last `drop_missing`.
+    missing: Mutex<Option<JoinHandle<()>>>,
 }
 
 /// Where to find the OCR models and how to process.
@@ -287,6 +315,7 @@ impl Scheduler {
         let s = Scheduler {
             shared,
             handles: Mutex::new(Vec::new()),
+            missing: Mutex::new(None),
         };
         s.set_cap(config.cap);
         (s, rx)
@@ -375,33 +404,7 @@ impl Scheduler {
                 .map(|(id, _)| *id)
                 .collect()
         };
-        self.drop_where_id(|i| ids.contains(&i))
-    }
-
-    /// Drops the queued files whose id matches (not those writing their outputs).
-    fn drop_where_id(&self, pred: impl Fn(FileId) -> bool) -> Vec<PathBuf> {
-        let mut inner = self.shared.lock();
-        let ids: Vec<FileId> = inner
-            .files
-            .iter()
-            .filter(|(id, e)| !e.finishing && pred(**id))
-            .map(|(id, _)| *id)
-            .collect();
-        inner.parked.retain(|i| !ids.contains(&i.file));
-        let mut dropped = Vec::new();
-        for id in ids {
-            if let Some(e) = inner.files.remove(&id) {
-                self.shared.render.close(&e.path);
-                self.shared.send(Event::Removed {
-                    id,
-                    path: e.path.clone(),
-                });
-                dropped.push(e.path);
-            }
-        }
-        drop(inner);
-        self.shared.changed.notify_all();
-        dropped
+        self.shared.drop_files(|i| ids.contains(&i))
     }
 
     /// Clears the queue: drops every file not yet writing its outputs and marks it dismissed
@@ -607,7 +610,7 @@ impl Scheduler {
 
     /// Removes queued file `id` and marks it dismissed, as `clear` does for all.
     pub fn remove(&self, id: FileId) -> Option<PathBuf> {
-        let path = self.drop_where_id(|i| i == id).pop()?;
+        let path = self.shared.drop_files(|i| i == id).pop()?;
         let hash = crate::state::hash_file(&path);
         let state = self.shared.state();
         if let Ok(hash) = hash {
@@ -626,34 +629,15 @@ impl Scheduler {
         }
     }
 
-    /// Drops queued files that are no longer there (deleted or moved away).
-    pub fn drop_missing(&self) -> Vec<PathBuf> {
-        let gone: Vec<FileId> = {
-            let inner = self.shared.lock();
-            inner
-                .files
-                .iter()
-                .filter(|(_, e)| !e.finishing)
-                .map(|(id, e)| (*id, e.path.clone()))
-                .collect::<Vec<_>>()
-                .into_iter()
-                .filter(|(_, p)| !p.exists())
-                .map(|(id, _)| id)
-                .collect()
-        };
-        if gone.is_empty() {
-            return Vec::new();
+    /// Drops queued files that are no longer there (deleted or moved away), on a thread of its
+    /// own: asking a network folder about each file takes time, which the UI doesn't have.
+    /// Nothing if the last check is still at it.
+    pub fn drop_missing(&self) {
+        let mut check = self.missing.lock().unwrap_or_else(|e| e.into_inner());
+        if check.as_ref().is_none_or(|c| c.is_finished()) {
+            let shared = self.shared.clone();
+            *check = Some(std::thread::spawn(move || drop_missing(&shared)));
         }
-        let dropped = self.drop_where_id(|i| gone.contains(&i));
-        let state = self.shared.state();
-        for p in &dropped {
-            let _ = state.log(
-                Some(&p.display().to_string()),
-                "gone",
-                "no longer there: dropped from the queue",
-            );
-        }
-        dropped
     }
 
     /// Stops at once for a quit: no new work; pages being read are abandoned, files writing
@@ -767,6 +751,26 @@ fn next(shared: &Shared, index: usize) -> Option<Item> {
     }
 }
 
+/// `Scheduler::drop_missing`.
+fn drop_missing(shared: &Shared) {
+    let mut queued: Vec<(FileId, PathBuf)> = {
+        let inner = shared.lock();
+        let files = inner.files.iter().filter(|(_, e)| !e.finishing);
+        files.map(|(id, e)| (*id, e.path.clone())).collect()
+    };
+    queued.retain(|(_, p)| !p.exists());
+    if queued.is_empty() {
+        return;
+    }
+    for p in shared.drop_files(|id| queued.iter().any(|(gone, _)| *gone == id)) {
+        let _ = shared.state().log(
+            Some(&p.display().to_string()),
+            "gone",
+            "no longer there: dropped from the queue",
+        );
+    }
+}
+
 fn worker(shared: Arc<Shared>, index: usize) {
     crate::priority::worker();
     let new_engines = || {
@@ -834,7 +838,7 @@ fn prepare(shared: &Shared, item: Item, engines: &mut Engines) {
     let Some((path, _, _)) = current(shared, item) else {
         return;
     };
-    let check = job::check(&path, &shared.state());
+    let check = job::check(&path, || shared.state());
     let hash = match check {
         Ok(Check::Go(hash)) => hash,
         // Held before okra was restarted: it waits again, its preparation parked.

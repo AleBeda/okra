@@ -15,6 +15,7 @@ use crate::pipeline::ocr::{
 use anyhow::Result;
 use image::GrayImage;
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::hash::Hash;
 use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -198,6 +199,14 @@ impl Engines {
         Ok(text)
     }
 
+    /// The Tesseract engine of a Latin language, made on first use.
+    fn tesseract(&mut self, lang: Lang) -> Result<&mut Tesseract> {
+        Ok(match self.tesseract.entry(lang) {
+            Entry::Occupied(e) => e.into_mut(),
+            Entry::Vacant(e) => e.insert(Tesseract::new(&self.tessdata, lang.code())?),
+        })
+    }
+
     /// A Latin-script page read by PaddleOCR (PP-OCRv5 Latin): the second reading of a page
     /// Tesseract read with low confidence (`ocr::reread`, `--preset accurate`).
     pub fn recognize_paddle(
@@ -220,11 +229,7 @@ impl Engines {
     fn recognize_uncached(&mut self, lang: Lang, image: &GrayImage, dpi: u32) -> Result<PageText> {
         let start = std::time::Instant::now();
         let text = if lang.is_latin() {
-            if !self.tesseract.contains_key(&lang) {
-                let t = Tesseract::new(&self.tessdata, lang.code())?;
-                self.tesseract.insert(lang, t);
-            }
-            self.tesseract.get_mut(&lang).unwrap().recognize(image, dpi)
+            self.tesseract(lang)?.recognize(image, dpi)
         } else {
             self.paddle.recognize(lang, image, dpi)
         };
@@ -269,15 +274,7 @@ impl Engines {
             return Ok(Some(t));
         }
         let start = std::time::Instant::now();
-        if !self.tesseract.contains_key(&lang) {
-            let t = Tesseract::new(&self.tessdata, lang.code())?;
-            self.tesseract.insert(lang, t);
-        }
-        let text = self
-            .tesseract
-            .get_mut(&lang)
-            .unwrap()
-            .recognize_sparse(image, dpi)?;
+        let text = self.tesseract(lang)?.recognize_sparse(image, dpi)?;
         self.ocr_time += start.elapsed();
         chartcache::ocr_store("sparse", lang, dpi, image, &text);
         Ok(Some(text))
@@ -297,15 +294,7 @@ impl Engines {
             return Ok(Some(t));
         }
         let start = std::time::Instant::now();
-        if !self.tesseract.contains_key(&lang) {
-            let t = Tesseract::new(&self.tessdata, lang.code())?;
-            self.tesseract.insert(lang, t);
-        }
-        let text = self
-            .tesseract
-            .get_mut(&lang)
-            .unwrap()
-            .recognize_block(image, dpi)?;
+        let text = self.tesseract(lang)?.recognize_block(image, dpi)?;
         self.ocr_time += start.elapsed();
         chartcache::ocr_store("block", lang, dpi, image, &text);
         Ok(Some(text))
@@ -324,15 +313,7 @@ impl Engines {
             return Ok(None);
         }
         let start = std::time::Instant::now();
-        if !self.tesseract.contains_key(&lang) {
-            let t = Tesseract::new(&self.tessdata, lang.code())?;
-            self.tesseract.insert(lang, t);
-        }
-        let words = self
-            .tesseract
-            .get_mut(&lang)
-            .unwrap()
-            .line_in(image, dpi, alphabet)?;
+        let words = self.tesseract(lang)?.line_in(image, dpi, alphabet)?;
         self.ocr_time += start.elapsed();
         Ok(Some(words))
     }
@@ -349,11 +330,7 @@ impl Engines {
             return Ok(None);
         }
         let start = std::time::Instant::now();
-        if !self.tesseract.contains_key(&lang) {
-            let t = Tesseract::new(&self.tessdata, lang.code())?;
-            self.tesseract.insert(lang, t);
-        }
-        let d = self.tesseract.get_mut(&lang).unwrap().digit(image, dpi)?;
+        let d = self.tesseract(lang)?.digit(image, dpi)?;
         self.ocr_time += start.elapsed();
         Ok(d)
     }
@@ -370,6 +347,7 @@ impl Engines {
         if self.osd.is_none() {
             self.osd = Some(Tesseract::new(&self.tessdata, "osd").ok()?);
         }
+        let start = std::time::Instant::now();
         // OSD is reliable at 150 dpi (ADR-0021 test) and returns noise at 300 dpi.
         let factor = (dpi / OSD_DPI).max(1);
         let small = image::imageops::resize(
@@ -378,8 +356,9 @@ impl Engines {
             image.height() / factor,
             image::imageops::FilterType::Triangle,
         );
-        let (deg, deg_conf, name, confidence) =
-            self.osd.as_mut()?.osd(&small, dpi / factor).ok()?;
+        let read = self.osd.as_mut()?.osd(&small, dpi / factor);
+        self.ocr_time += start.elapsed();
+        let (deg, deg_conf, name, confidence) = read.ok()?;
         Some((Script::from_osd(&name), confidence, deg, deg_conf))
     }
 }

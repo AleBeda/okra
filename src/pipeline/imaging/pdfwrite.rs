@@ -185,11 +185,6 @@ fn add_marker(doc: &mut Document) -> Result<()> {
     Ok(())
 }
 
-/// True if `path` is a PDF okra wrote (`marked`).
-pub fn has_marker(path: &Path) -> std::io::Result<bool> {
-    Ok(marked(&std::fs::read(path)?))
-}
-
 /// True if the PDF in `bytes` is okra's output: it carries okra's marker, or okra's text
 /// layer. okra writes the Info dictionary uncompressed, so the key usually appears
 /// literally. But another program saving the file may drop it: Acrobat rewrites the Info

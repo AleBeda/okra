@@ -174,7 +174,10 @@ fn holding_moving_and_removing_one_file() {
     assert_eq!(sched.hold(ids[0]), Some(true));
     assert!(sched.later(ids[1]));
     fs::remove_file(&files[3]).unwrap();
-    assert_eq!(sched.drop_missing(), vec![files[3].clone()]);
+    sched.drop_missing();
+    while sched.status().files.len() > 3 {
+        std::thread::sleep(Duration::from_millis(5));
+    }
     sched.set_cap(1);
     let order: Vec<String> = finished(&events, 3)
         .into_iter()
