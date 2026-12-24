@@ -221,6 +221,7 @@ pub fn run(
     let mut update: Option<std::sync::mpsc::Receiver<String>> = None;
     let mut asked = false;
     let mut last_check = Instant::now();
+    let mut last_addons = Instant::now();
     // `forget` log entries from now on hand their files again (`okra forget` elsewhere).
     let mut forgotten = sched.last_log_id();
     let dir_counts = counts(&resolved, session.dirs.len());
@@ -350,6 +351,19 @@ pub fn run(
                 update = None;
                 redraw = true;
             }
+            // The add-ons as they are on disk now: one unzipped or copied into `models` while
+            // okra runs shows in the settings and is no longer offered (a few file checks).
+            if last_addons.elapsed() >= ADDON_CHECK {
+                last_addons = Instant::now();
+                let now = (
+                    smiles::available(sched.models()),
+                    latex::available(sched.models()),
+                );
+                if now != (view.smiles_addon, view.latex_addon) {
+                    (view.smiles_addon, view.latex_addon) = now;
+                    redraw = true;
+                }
+            }
             // A model add-on (PLAN 51): offered once its option is on and it is missing.
             for (addon, wanted, have) in [
                 (&smiles::ADDON, view.settings.smiles, view.smiles_addon),
@@ -360,6 +374,7 @@ pub fn run(
                     && !view.addon.asked.contains(&addon.name)
                     && view.prompt.is_none()
                     && view.addon.job.is_none()
+                    && !addon.available(sched.models())
                 {
                     view.addon.asked.push(addon.name);
                     let offer = crate::addon::offer(addon, sched.models());
@@ -713,6 +728,9 @@ fn apply(
     sched.set_options(options(after));
     resolved
 }
+
+/// How often the terminal UI looks for the model add-ons in `models` again.
+const ADDON_CHECK: Duration = Duration::from_secs(2);
 
 /// `smiles` or `latex` on without its model add-on in place: a warning in the log saying
 /// where it belongs (`Addon::problem`); okra goes on, structures marked alone, formulas with
