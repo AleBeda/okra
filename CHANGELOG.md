@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.20.0] — 2026-12-24
 ### Changed
 - The chemistry model add-on has a number of its own and its own release page: `okra-chem-models-2.zip` from https://github.com/AleBeda/okra/releases/tag/chem-models-2. It changes only when its models do, so a newer okra usually takes the add-on you already have (unzip it into the new okra's `models` folder). The add-ons of okra 0.18 and 0.19 count as number 2; if okra needs another number, `--smiles` says which and where to get it.
 - The Markdown file (`X.md`) is written by default, next to `X.txt` in the PDF's folder: tables, headings and charts show there. `m` in the settings turns it off; for `okra process` and `okra watch`, `--text txt` writes only `X.txt`. Settings saved before keep their choice: if Markdown was off, `m` turns it on.
@@ -13,6 +15,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - A file quit half-way goes on from where it stopped at the next start: the pages already read are kept (in `pages/` beside the state database) instead of being read again; a 184-page scan no longer starts over.
 
 ### Fixed
+- Scanned Korean: words OCR ran together are written apart again where the document spaces them elsewhere (`포함할수있다` → `포함할 수 있다`, `데이터및` → `데이터 및`), in the text and in the PDF's text layer: about 40 % fewer wrong spaces.
 - Scanned EPO communications: a section number whose dot OCR lost is read whole again when the numbers around it agree (`41` → `4.1`, `45.3` → `4.5.3`), and a heading set above its section (`Novelty`) is no longer run into the section's first line.
 - Page numbers of EPO files with a typed header (`… 1 → 1(a)`): an inserted page (`1a`) is no longer read `la` into the text, a page's second part is marked as printed (`[[page 1 (part 2)]]`), and the pages after them keep their own numbers (page 3 was marked `[[page 4]]`).
 - A stray comma after a semicolon (`layer (124);,`) is removed.

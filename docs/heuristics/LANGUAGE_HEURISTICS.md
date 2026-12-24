@@ -53,6 +53,7 @@ Keep it up to date: add a row for every heuristic tried, kept or not.
 | 19 | **Chinese quoted in a Latin-script scan read again** by the PP-OCRv6 line recogniser: runs of three or more words Tesseract read as garbage (unsure, or neither a number nor an English word), in which letters and digits make up at least half the characters (separators aside); the reading replaces the run when its score is 0.8 or more and it has three CJK characters or more, a third of its letters. The page keeps its language | An EPO search opinion's Chinese quotes and translated search reports' Chinese search terms come out in Chinese characters; regression: 9 files changed, all for the better. The time it cost (up to 4 %) fell on figures' rules and leaders read as marks: the letters-and-digits filter cut those runs from 275 to 113 on the worst file, with every kept reading still read. Not reached: a single quoted term (fewer than three garbage words) | Kept |
 | 20 | **Korean line ends: a space or not, by the document's syllables.** Korean breaks a line at any syllable, inside a word or between two, without a hyphen. A break is inside a word when the document writes the two halves together elsewhere, between two when it writes both apart and never together (since 2026-11); otherwise (most breaks) by the syllables either side: two words when the last syllable mostly ends the document's words and the next mostly begins them, more than not (`참고로` / `통합되어`: `로` ends words; `측정` / `하여`: `하` seldom begins one). Before, such breaks were joined, as in Chinese and Japanese | Against KIPO's text (Google Patents) of three born-digital KR publications, line breaks wrong 212 → 55 of 1,742 (12 % → 3 %), wrong spaces between Hangul syllables 215 → 61; their OCR'd copies 355 → 141 breaks. Unseen, KR 10-1444091 B1: born-digital 108 → 30 wrong spaces, its scan 304 → 201. A rule giving a space when either half is a known word halved the errors only (103) | Kept |
 | 21 | #1 **with a letter before the number**: one capital letter between the office's code and its number (`TWI938972B`: TIPO's `I` for inventions, `M` utility models; at the name's start in either case) | TW I938972 B was read as Japanese, 28 of its pages as simplified Chinese, and no claim found: now traditional Chinese, its 10 claims found. The two `TWM` files had come out right by the page script only. No other corpus name is affected | Kept |
+| 22 | **Korean words OCR ran together, cut by the document's spacing** (#20 inside a line; ADR-0204): on OCR'd pages, between two syllables of a word of Hangul alone, a space when the document writes that pair apart (a word's last, the next word's first) at least twice as often as together inside a word, three times or more in all; a word's last syllable cut off only where the document writes it alone more often than it ends a longer word (so `도`, `이`, `가` stay on their word); the word's box split too, so the text layer has the spaces | Image-only copies of four KR publications against KIPO's text: spaces wrong 1,101 → 655 (the one held out while choosing the rule 283 → 192); quick check `kor` spacing 0.9939 → 0.9961. Regression: 7 of 10 Korean files changed, the scans better; one road name split (`여의 대로`). Whole words as evidence cut far less; two syllables of context no better than one | Kept |
 
 ## Where it stands
 
@@ -80,9 +81,8 @@ Open:
   likewise stay Japanese. A reference of page languages (above) would show whether it matters.
 - **A poor scan read better by the wrong model** (CN 85201789 U's claims, 1985): no rule picks a
   model by the quality of its reading across languages.
-- **Korean lines joined without a space** glue two words where a line breaks between words
-  (ADR-0032): a text-assembly question, not a language one, noted here because it shows in
-  Korean text.
+- **Korean spaces still wrong** (#20, #22): compound nouns the document writes both ways
+  (`터치 스크린`, `터치스크린`), and spaces lost before a syllable the document rarely spaces.
 
 ## Appendix: where the kept heuristics are
 
@@ -94,21 +94,22 @@ changes move them).
 |---|---|---|
 | 1 | 15ffc6f | `src/pipeline/lang.rs:109` (offices), `src/pipeline/lang.rs:419` (`decide`) |
 | 2 | 15ffc6f | `src/pipeline/lang.rs:232` |
-| 3 | 15ffc6f | `src/pipeline/mod.rs:2994` (`detect_language`), `src/pipeline/lang.rs:99` |
-| 4 | 15ffc6f | `src/pipeline/mod.rs:2994` |
+| 3 | 15ffc6f | `src/pipeline/mod.rs:3052` (`detect_language`), `src/pipeline/lang.rs:99` |
+| 4 | 15ffc6f | `src/pipeline/mod.rs:3052` |
 | 5 | 15ffc6f | `src/pipeline/lang.rs:294` |
 | 6 | 15ffc6f | `src/pipeline/lang.rs:419` |
-| 7 | 15ffc6f | `src/pipeline/lang.rs:500`, `src/pipeline/mod.rs:460` |
+| 7 | 15ffc6f | `src/pipeline/lang.rs:500`, `src/pipeline/mod.rs:466` |
 | 8 | 72a5e02 | `src/pipeline/lang.rs:105` |
-| 9 | 0271be1 | `src/pipeline/mod.rs:3041` |
-| 10 | e908f7c | `src/pipeline/mod.rs:3021` |
+| 9 | 0271be1 | `src/pipeline/mod.rs:3099` |
+| 10 | e908f7c | `src/pipeline/mod.rs:3079` |
 | 11 | e908f7c | `src/pipeline/lang.rs:399` |
-| 12 | 3de15fc | `src/pipeline/mod.rs:460` |
-| 13 | 100fca9 | `src/pipeline/lang.rs:314`, `src/pipeline/mod.rs:789` |
+| 12 | 3de15fc | `src/pipeline/mod.rs:466` |
+| 13 | 100fca9 | `src/pipeline/lang.rs:314`, `src/pipeline/mod.rs:795` |
 | 14 | 594fc9a | `src/pipeline/lang.rs:109` |
-| 15 | 594fc9a | `src/pipeline/mod.rs:3061` |
+| 15 | 594fc9a | `src/pipeline/mod.rs:3119` |
 | 16 | 55c69ed | `src/pipeline/lang.rs:144`, `src/pipeline/lang.rs:172`, `src/pipeline/kind.rs:251` |
-| 18 | 55c69ed | `src/pipeline/lang.rs:480`, `src/pipeline/mod.rs:506` |
-| 19 | cc8ac05, a1642bb | `src/pipeline/repair/cjk_quotes.rs:43` (`garbage`), `src/pipeline/repair/cjk_quotes.rs:70` (`runs`), `src/pipeline/repair/cjk_quotes.rs:120` (`accept`), `src/pipeline/mod.rs:1126` (`cjk_quotes`) |
-| 20 | c285f1b | `src/pipeline/repair/fixups.rs:131` (`hangul_words`), `src/pipeline/repair/fixups.rs:164` (`hangul_space`), `src/pipeline/txt.rs:2180` (`join_lines`); `scripts/kr_spacing.py` |
+| 18 | 55c69ed | `src/pipeline/lang.rs:480`, `src/pipeline/mod.rs:512` |
+| 19 | cc8ac05, a1642bb | `src/pipeline/repair/cjk_quotes.rs:43` (`garbage`), `src/pipeline/repair/cjk_quotes.rs:70` (`runs`), `src/pipeline/repair/cjk_quotes.rs:120` (`accept`), `src/pipeline/mod.rs:1138` (`cjk_quotes`) |
+| 20 | c285f1b | `src/pipeline/repair/fixups.rs:156` (`hangul_words`), `src/pipeline/repair/fixups.rs:189` (`hangul_space`), `src/pipeline/txt.rs:2309` (`join_lines`); `scripts/kr_spacing.py` |
 | 21 | eb2d24f | `src/pipeline/lang.rs:194` (`offices_in_name`) |
+| 22 | 0333f16 | `src/pipeline/repair/fixups.rs:221` (`hangul_spacing`), `src/pipeline/repair/fixups.rs:258` (`hangul_split`), `src/pipeline/mod.rs:2775` (`split_hangul_words`); `scripts/kr_spacing.py` |

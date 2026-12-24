@@ -1,6 +1,6 @@
 # okra — measured performance
 
-Results of okra 0.19.0, measured on 23 December 2026. This page reports what was measured, not how okra works; the method of each measurement is described in one line so the numbers can be read correctly.
+Results of okra 0.20.0, measured on 24 December 2026. This page reports what was measured, not how okra works; the method of each measurement is described in one line so the numbers can be read correctly.
 
 ## Accuracy on scans of known text
 
@@ -93,7 +93,7 @@ For traditional Chinese the score is per character (Chinese is written without s
 
 ## Damaged scans with `--preset accurate`
 
-**Method.** The English, German and French samples above, with the artefacts that cost most, read with `--preset accurate` (okra 0.19.0, 23 December 2026) and compared with the default `--preset fast`. In `accurate`, pages read with low confidence are read a second time with another recogniser; clean pages are read as in `fast`.
+**Method.** The English, German and French samples above, with the artefacts that cost most, read with `--preset accurate` (okra 0.20.0, 24 December 2026) and compared with the default `--preset fast`. In `accurate`, pages read with low confidence are read a second time with another recogniser; clean pages are read as in `fast`.
 
 ![Word F1 with --preset accurate (solid) and --preset fast (dashed) on damaged scans](perf/accurate.svg)
 
@@ -133,14 +133,14 @@ For real old and damaged scans (typewritten pages, faint copies, a search report
 
 ## Speed
 
-**Method.** The 195 documents (6,741 pages: patent publications, register documents, non-patent literature) of the regression corpus at release 0.14.0 processed one document at a time with the default settings and the text and Markdown outputs, on a MacBook Pro with an Apple M3 Max (14 cores, 36 GB); per page type, the documents made only of that type (mixed documents left out). okra 0.14.0 and 0.7.1 were measured on 13 December 2026, okra 0.15.0 on 15 December, okra 0.16.0 on 18 December, okra 0.17.0 on 20 December, okra 0.18.0 on 21 December, okra 0.19.0 on 23 December, on the same machine.
+**Method.** The 195 documents (6,741 pages: patent publications, register documents, non-patent literature) of the regression corpus at release 0.14.0 processed one document at a time with the default settings and the text and Markdown outputs, on a MacBook Pro with an Apple M3 Max (14 cores, 36 GB); per page type, the documents made only of that type (mixed documents left out). okra 0.14.0 and 0.7.1 were measured on 13 December 2026, okra 0.15.0 on 15 December, okra 0.16.0 on 18 December, okra 0.17.0 on 20 December, okra 0.18.0 on 21 December, okra 0.19.0 on 23 December, okra 0.20.0 on 24 December, on the same machine.
 
-| Page type | Documents | Pages | Pages per second, 0.19.0 | 0.18.0 | 0.17.0 | 0.16.0 | 0.15.0 | 0.14.0 | 0.7.1 |
-|---|---|---|---|---|---|---|---|---|---|
-| Born-digital patent documents (text taken from the PDF) | 4 | 109 | 99 | 109 | 109 | 109 | 109 | 109 | 136 |
-| Born-digital literature (papers, books, datasheets, standards) | 13 | 1,045 | 124 | 124 | 126 | 129 | 136 | 134 | 156 |
-| Scanned patent documents, Latin script (OCR) | 118 | 2,813 | 2.9 | 3.0 | 3.0 | 3.2 | 3.1 | 3.0 | 3.2 |
-| Scanned patent documents, Chinese, Japanese, Korean (OCR) | 19 | 1,017 | 1.9 | 1.2 | 1.2 | 1.2 | 1.2 | 1.2 | 1.2 |
+| Page type | Documents | Pages | Pages per second, 0.20.0 | 0.19.0 | 0.18.0 | 0.17.0 | 0.16.0 | 0.15.0 | 0.14.0 | 0.7.1 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Born-digital patent documents (text taken from the PDF) | 4 | 109 | 109 | 99 | 109 | 109 | 109 | 109 | 109 | 136 |
+| Born-digital literature (papers, books, datasheets, standards) | 13 | 1,045 | 124 | 124 | 124 | 126 | 129 | 136 | 134 | 156 |
+| Scanned patent documents, Latin script (OCR) | 118 | 2,813 | 2.9 | 2.9 | 3.0 | 3.0 | 3.2 | 3.1 | 3.0 | 3.2 |
+| Scanned patent documents, Chinese, Japanese, Korean (OCR) | 19 | 1,017 | 1.9 | 1.9 | 1.2 | 1.2 | 1.2 | 1.2 | 1.2 | 1.2 |
 
 Born-digital documents take a fraction of a second each; their rates move with small fixed costs (loading, the outputs) more than with the pages. With `--npl-figure-charts` (and Mermaid charts on), the figures of born-digital literature are also read by OCR to find charts: those 13 documents then take about 125 seconds instead of 8 (about 8 pages per second). Without it (the default since 0.15.0), `--mermaid` adds little to them.
 

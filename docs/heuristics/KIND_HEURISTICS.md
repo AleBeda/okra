@@ -65,25 +65,25 @@ changes move them).
 | # | Commit | Where |
 |---|---|---|
 | 2 | c1d3500 | `src/pipeline/kind.rs:141`, `src/pipeline/kind.rs:16` |
-| 3 | c1d3500 | `src/pipeline/txt.rs:1282` |
-| 4 | 888adca | `src/pipeline/patent/forms.rs:14`, `src/pipeline/txt.rs:1294` |
-| 5 | 888adca | `src/pipeline/mod.rs:252` |
+| 3 | c1d3500 | `src/pipeline/txt.rs:1331` |
+| 4 | 888adca | `src/pipeline/patent/forms.rs:14`, `src/pipeline/txt.rs:1343` |
+| 5 | 888adca | `src/pipeline/mod.rs:258` |
 | 7 | 77c7f5f | `src/pipeline/patent/drawings.rs:56` |
-| 8 | 77c7f5f | `src/pipeline/mod.rs:629` |
+| 8 | 77c7f5f | `src/pipeline/mod.rs:635` |
 | 9 | d9bea2f | `src/pipeline/patent/forms.rs:98` |
 | 10 | d9bea2f | `src/pipeline/kind.rs:143` |
 | 11 | d9bea2f | `src/pipeline/kind.rs:186` (the wrapper type decides before #10) |
 | 12 | 496bb71 | `src/pipeline/kind.rs:47` |
 | 13 | 496bb71 | `src/pipeline/kind.rs:274` |
-| 14 | 11ba8b6 | `src/pipeline/txt.rs:764` |
-| 15 | 32f4ef3 | `src/pipeline/kind.rs:66`, `src/pipeline/mod.rs:914` |
+| 14 | 11ba8b6 | `src/pipeline/txt.rs:791` |
+| 15 | 32f4ef3 | `src/pipeline/kind.rs:66`, `src/pipeline/mod.rs:920` |
 | 16 | 32f4ef3 | `src/pipeline/patent/drawings.rs:279` |
 | 18 | 55c69ed | `src/pipeline/lang.rs:157`, `src/pipeline/lang.rs:172`, `src/pipeline/kind.rs:251` |
 | 19 | 55c69ed | `src/pipeline/patent/drawings.rs:38`, `src/pipeline/patent/drawings.rs:56` |
 | 20 | 6c3a2cc | `src/pipeline/content/code.rs:91` (`data`), `src/pipeline/content/code.rs:159` (`regions`) |
-| 21 | 6c3a2cc | `src/pipeline/mod.rs:862`, `src/pipeline/mod.rs:2057` (`halftone`), `src/pipeline/mod.rs:2090` (`numerals_only`) |
-| 22 | 55732f1 | `src/pipeline/txt.rs:442` (`code_closed`), `src/pipeline/txt.rs:1154` |
-| 23 | 55732f1 | `src/pipeline/mod.rs:660`, `src/pipeline/mod.rs:2076` (`sure_numerals`) |
-| 24 | 10620ec | `src/pipeline/mod.rs:2090` (`numerals_only`) |
-| 25 | 42d5b5f | `src/pipeline/layout/mod.rs:347` (`reconcile`) |
-| 25 | 65dce6f | `src/pipeline/patent/drawings.rs:926` (`sign_list`), `src/pipeline/layout/mod.rs:1474` |
+| 21 | 6c3a2cc | `src/pipeline/mod.rs:868`, `src/pipeline/mod.rs:2069` (`halftone`), `src/pipeline/mod.rs:2102` (`numerals_only`) |
+| 22 | 55732f1 | `src/pipeline/txt.rs:457` (`code_closed`), `src/pipeline/txt.rs:1184` |
+| 23 | 55732f1 | `src/pipeline/mod.rs:666`, `src/pipeline/mod.rs:2088` (`sure_numerals`) |
+| 24 | 10620ec | `src/pipeline/mod.rs:2102` (`numerals_only`) |
+| 25 | 42d5b5f | `src/pipeline/layout/mod.rs:351` (`reconcile`) |
+| 25 | 65dce6f | `src/pipeline/patent/drawings.rs:926` (`sign_list`), `src/pipeline/layout/mod.rs:1502` |

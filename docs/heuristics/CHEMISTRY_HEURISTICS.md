@@ -101,6 +101,7 @@ date: add a row for every heuristic tried, kept or not.
 | 68 | #67 **narrowed**: a block of one line ending in a relation sign (among its last two words), just left of the formula line (within four line heights) and on its row | The left side joins; the drawings, tables and listings of #67 as before | Kept |
 | 69 | **A fraction's numerators joined to their formula**: a line of four words or fewer just above or below a formula line in its block, half of it or more over the formula's width, close to it (a gap of 0.3 line heights at most), no paragraph number, not ending a sentence or a hyphenated line | `Ax Ax` above `= ρ … = ρ …` inside the `[[formula]]` instead of closing the paragraph before; regression: `motion score =` and a fraction's numerator (`expfh;,)`) joined to theirs, a code line no longer tagged. Without the gap and the hyphen, a paragraph number (`[0076] À 2`), table headers and a chemical name's first line joined formulas | Kept |
 | 70 | **`;,` → `;`** after a lower-case word of three letters or more or reference numerals in brackets of two digits or more (Tesseract's `eng` model adds the comma to a clean `;`); kept in a word with a capital (a formula's subscript 3 read `;`: `POCl;,`, `Al,O;,`), after one digit in brackets (`S(0);,`) and after one or two letters (`max(w;, 0)`: `wᵢ`, its subscript read `;`, which a first version took) | Seen in the owner's Windows runs, several files; regression: `barcodes (22);,`, `supra;,`, `thereof;,` fixed | Kept |
+| 71 | **Lone formulas read as LaTeX** (`--latex`, a model add-on; ADR-0203): on scanned pages, a formula region (#2–#3) that white space sets apart above and below (half the column's median line gap; a page's or column's edge counts) and that is indented is cropped with the ink bands close to it (a fraction's parts, a sum's limits), without its equation number, and read by PP-FormulaNet+ L twice (as cropped, and enlarged on a white margin); the LaTeX is written only when both readings agree and look like a formula | 458 lone formulas of the corpus graded by eye: L reads 76 % right (S 38 %, M 68 %); with the two readings' agreement about 3 in 5 are written, nearly 9 in 10 of them right (84 of 97 in a sample). Off by default; nothing changes without the option (A/B on 77 pages: 40.24 s → 40.27 s) | Kept |
 | 71 | **Isolated display formulas read as LaTeX** (PLAN 41, probe outside okra): a formula set apart by white space cropped from the page image (its column's ink rows, neighbouring bands joined only when indented, a page's or column's edge counting as white space, the equation number dropped) and read by PP-FormulaNet+ S, twice (a second view scaled 1.3) | 37 of 48 regions of three documents cropped cleanly; typeset formulas mostly read right (a paper 12 of 12), scanned typewriter ones about half (primes, `η` read `n`). On 13 more documents most of okra's 423 formula regions are no formulas (code, tables, structures, drawings) and are rejected by the crop; of 78 crops passing, 22 real formulas, 15 read right; false ones read as garbage, mostly with the two views disagreeing | Not yet: PLAN 41 |
 
 ## Where Markush text stands
@@ -136,7 +137,7 @@ marked (US 12 304 903 B2 p. 4). Rows #54–#55 (2026-12-20) raised it: on the th
 ## How well structures are read as SMILES
 
 Against the structure files the USPTO publishes with each grant (MOL and CDX, with an image
-of each drawing; `scripts/smiles_eval.py`, 2026-12-23, release 0.19.0, as at 0.18.0). Stereochemistry is ignored (it is measured apart: #61) and a
+of each drawing; `scripts/smiles_eval.py`, 2026-12-23, release 0.19.0, as at 0.18.0; no change to structures since). Stereochemistry is ignored (it is measured apart: #61) and a
 variable group (R, X, LG) counts as `*`; a reading is right when its largest molecule is
 exactly the published one.
 
@@ -191,7 +192,7 @@ No measurable cost without chemistry, so the repairs always run: no `--chem` swi
 - **Compound names in tables:** a misplaced name was a table's row structure, not a misread (EP 89908987: one OCR slip in 169 wrong cells); see the tables summary, #23.
 - **`S(O)₂`:** the subscript falls outside the word box OCR gives; not handled.
 - **Some two-digit subscripts stay garbled** (a `0` read alone is rarely sure).
-- **Display formulas** are tagged `[[formula]]` with OCR's reading: Greek letters, fractions and sub- and superscripts garbled. Isolated formulas as LaTeX (#71) are PLAN 41.
+- **Display formulas** are tagged `[[formula]]` with OCR's reading: Greek letters, fractions and sub- and superscripts garbled. Lone formulas are read as LaTeX with `--latex` (#71); formulas drawn as images in born-digital PDFs and formulas the regions miss are PLAN 53–54.
 - **PaddleOCR for formula words** (#6): only behind a `--chem` option, as it loads a model for
   Latin documents; later.
 - **Structures not found:** Haworth projections (a vocabulary prior is queued: *glucose,
@@ -262,8 +263,9 @@ appendix; later changes move them).
 | 62 | 7732e3b | `src/pipeline/content/smiles.rs` (`Reader::bonds`, `graph`, `restereo`), `scripts/molscribe/package.sh` |
 | 63 | 87513b2 | `src/pipeline/content/chem.rs` (`beside`, `before`), `src/pipeline/txt.rs` (structures without a line) |
 | 64 | 1fc6bce | `src/pipeline/content/smiles.rs` (`ABBREVIATIONS`) |
-| 65 | 10620ec | `src/pipeline/content/chem.rs:934` (`junk_in`), `src/pipeline/txt.rs:860` |
-| 66 | e7b97e1 | `src/pipeline/txt.rs:869` |
+| 65 | 10620ec | `src/pipeline/content/chem.rs:934` (`junk_in`), `src/pipeline/txt.rs:889` |
+| 66 | e7b97e1 | `src/pipeline/txt.rs:898` |
 | 68 | dfd5985 | `src/pipeline/content/formulas.rs:269` (`beside`) |
 | 69 | dfd5985 | `src/pipeline/content/formulas.rs:309` (`beside`) |
 | 70 | dfd5985 | `src/pipeline/repair/fixups.rs:126` (`semicolon_comma`) |
+| 71 | 2197230 | `src/pipeline/content/isolated.rs:145` (`isolate`), `src/pipeline/content/latex.rs:82` (`page`), `src/pipeline/content/latex.rs:165` (`views`), `src/addon.rs`, `scripts/formulanet/package.sh` |

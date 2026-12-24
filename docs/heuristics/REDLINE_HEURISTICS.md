@@ -97,9 +97,9 @@ later changes move them).
 | 5 | 594fc9a | `src/pipeline/content/redline.rs:219` (`marks`), `src/pipeline/mod.rs` (OCR of the erased copy) |
 | 7 | 594fc9a | `src/pipeline/content/redline.rs:39` (`MIN_RUN`) |
 | 8 | 594fc9a | `src/pipeline/content/redline.rs:116` (`erased`) |
-| 9 | 594fc9a | `src/pipeline/txt.rs:382` (`marked_line`), `src/pipeline/txt.rs:420` (`finish_marks`), `src/pipeline/txt.rs:374` (`visible_text`) |
-| 11 | 594fc9a | `src/pipeline/mod.rs:450` (`dithered`, not for `plan.marked_up`) |
-| 12 | 55c69ed | `src/pipeline/content/redline.rs:139` (`vector_rules`), `src/pipeline/mod.rs:306` |
-| 13 | 55c69ed | `src/pipeline/docx.rs:185` (`parse`), `src/pipeline/docx.rs:61` (`lists`), `src/pipeline/docx.rs:315` (`words`), `src/pipeline/mod.rs:2556` (`docx_text`) |
-| 14 | 73b50cc | `src/pipeline/content/redline.rs:164` (`fitted`), `src/pipeline/mod.rs:150` (`Plan::reads_marks`) |
+| 9 | 594fc9a | `src/pipeline/txt.rs:397` (`marked_line`), `src/pipeline/txt.rs:435` (`finish_marks`), `src/pipeline/txt.rs:389` (`visible_text`) |
+| 11 | 594fc9a | `src/pipeline/mod.rs:456` (`dithered`, not for `plan.marked_up`) |
+| 12 | 55c69ed | `src/pipeline/content/redline.rs:139` (`vector_rules`), `src/pipeline/mod.rs:312` |
+| 13 | 55c69ed | `src/pipeline/docx.rs:185` (`parse`), `src/pipeline/docx.rs:61` (`lists`), `src/pipeline/docx.rs:315` (`words`), `src/pipeline/mod.rs:2568` (`docx_text`) |
+| 14 | 73b50cc | `src/pipeline/content/redline.rs:164` (`fitted`), `src/pipeline/mod.rs:153` (`Plan::reads_marks`) |
 | 15 | 73b50cc | `src/pipeline/content/redline.rs:219` (`marks`) |

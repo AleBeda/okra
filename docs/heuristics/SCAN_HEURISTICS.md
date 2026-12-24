@@ -72,15 +72,15 @@ changes move them).
 | 6 | e3f067c | `src/pipeline/ocr/reread.rs:37` |
 | 8 | e3f067c | `src/pipeline/ocr/reread.rs:22` |
 | 10 | c1d3500 | `src/pipeline/layout/order.rs:172` |
-| 11 | e3f067c | `src/pipeline/mod.rs:531` |
-| 14 | 77c7f5f | `src/pipeline/mod.rs:629` |
+| 11 | e3f067c | `src/pipeline/mod.rs:537` |
+| 14 | 77c7f5f | `src/pipeline/mod.rs:635` |
 | 15 | f7f7f5e | `src/pipeline/repair/fixups.rs:13` |
-| 16 | f7f7f5e | `src/pipeline/mod.rs:523` |
+| 16 | f7f7f5e | `src/pipeline/mod.rs:529` |
 | 17 | 990a9f6 | `src/pipeline/imaging/deskew.rs:21` |
-| 18 | 990a9f6 | `src/pipeline/mod.rs:442` |
+| 18 | 990a9f6 | `src/pipeline/mod.rs:448` |
 | 19 | 990a9f6 | `src/pipeline/layout/order.rs:43` |
-| 20 | e8b04be | `src/pipeline/mod.rs:666`, `src/pipeline/mod.rs:755` |
-| 21 | e8b04be | `src/pipeline/mod.rs:770`, `src/pipeline/mod.rs:907` |
-| 22 | e8b04be | `src/pipeline/layout/digital.rs:340`, `src/pipeline/mod.rs:288`, `src/pipeline/mod.rs:2137`, `src/pipeline/imaging/pdfwrite.rs:102` |
+| 20 | e8b04be | `src/pipeline/mod.rs:672`, `src/pipeline/mod.rs:761` |
+| 21 | e8b04be | `src/pipeline/mod.rs:776`, `src/pipeline/mod.rs:913` |
+| 22 | e8b04be | `src/pipeline/layout/digital.rs:340`, `src/pipeline/mod.rs:294`, `src/pipeline/mod.rs:2149`, `src/pipeline/imaging/pdfwrite.rs:102` |
 | 23 | 6c3a2cc | `src/pipeline/layout/digital.rs:153` (`blocks`) |
-| 24 | 6c3a2cc | `src/pipeline/mod.rs:731` (`very_sure`) |
+| 24 | 6c3a2cc | `src/pipeline/mod.rs:737` (`very_sure`) |

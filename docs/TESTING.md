@@ -12,7 +12,7 @@ each minor release.
   and its text and Markdown are compared with the accepted outputs, line by line. It judges
   change, not correctness: each change is looked at and either fixed or accepted as the new
   baseline. Its documents were chosen for what they test: layouts, languages, offices, file
-  wrappers of the EP Register, scans of every quality, chemistry, flowcharts, tables, and
+  wrappers of the EP Register, scans of every quality, chemistry, formulas, flowcharts, tables, and
   non-patent literature (papers, standards, datasheets, theses, books).
 - **Extended regression** (`scripts/regress_ext.sh`), run for key decisions: a seeded random
   sample by office, kind and era, so that it is not biased towards the documents the rules were
@@ -46,51 +46,51 @@ date. Languages are as okra detected them per document.
 
 ### Regression (`scripts/regress.sh`, before every commit)
 
-424 documents, 11,307 pages: 8,199 pages scanned (OCR'd), 3,108 born-digital (text taken from the PDF). 348 documents entirely scanned, 22 entirely born-digital, 54 mixed.
+466 documents, 12,738 pages: 9,443 pages scanned (OCR'd), 3,295 born-digital (text taken from the PDF). 383 documents entirely scanned, 22 entirely born-digital, 61 mixed.
 
 | Office | Documents | Pages |
 |---|---|---|
-| EP | 287 | 5,042 |
+| EP | 296 | 5,247 |
+| US | 43 | 1,422 |
 | Non-patent literature | 27 | 1,601 |
-| US | 25 | 801 |
-| WO | 12 | 1,247 |
+| WO | 18 | 1,543 |
+| KR | 13 | 333 |
+| DE | 12 | 467 |
+| JP | 12 | 538 |
 | other (AT, AU, CA, CH, IN) | 11 | 444 |
-| KR | 11 | 292 |
-| DE | 10 | 405 |
-| FR | 10 | 205 |
-| JP | 10 | 447 |
+| FR | 11 | 230 |
 | TW | 10 | 552 |
-| CN | 7 | 146 |
+| CN | 9 | 236 |
 | GB | 2 | 47 |
 | HK | 2 | 78 |
-| **Total** | **424** | **11,307** |
+| **Total** | **466** | **12,738** |
 
 | Kind | Documents | Pages |
 |---|---|---|
 | register document | 252 | 3,423 |
-| patent publication | 145 | 6,283 |
+| patent publication | 187 | 7,714 |
 | non-patent literature | 27 | 1,601 |
-| **Total** | **424** | **11,307** |
+| **Total** | **466** | **12,738** |
 
 | Language (as okra detected it) | Documents | Pages |
 |---|---|---|
-| English | 317 | 7,967 |
-| Chinese | 30 | 1,126 |
-| German | 24 | 565 |
-| French | 23 | 398 |
-| Korean | 18 | 715 |
-| Japanese | 12 | 536 |
-| **Total** | **424** | **11,307** |
+| English | 344 | 8,957 |
+| Chinese | 33 | 1,233 |
+| German | 29 | 699 |
+| French | 26 | 466 |
+| Korean | 20 | 756 |
+| Japanese | 14 | 627 |
+| **Total** | **466** | **12,738** |
 
 | Era (year published; a register document's date) | Documents | Pages |
 |---|---|---|
 | before 1980 | 8 | 219 |
-| 1980–1999 | 24 | 1,376 |
-| 2000–2010 | 21 | 978 |
-| 2011 and later | 336 | 6,977 |
-| unknown | 8 | 156 |
+| 1980–1999 | 34 | 1,628 |
+| 2000–2010 | 24 | 1,048 |
+| 2011 and later | 363 | 7,987 |
+| unknown | 10 | 255 |
 | – | 27 | 1,601 |
-| **Total** | **424** | **11,307** |
+| **Total** | **466** | **12,738** |
 
 ### Extended regression (`scripts/regress_ext.sh`, for key decisions)
 
@@ -135,4 +135,4 @@ date. Languages are as okra detected them per document.
 | unknown | 19 | 506 |
 | **Total** | **1443** | **15,071** |
 
-Figures of 23 December 2026.
+Figures of 24 December 2026.

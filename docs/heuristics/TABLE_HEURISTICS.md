@@ -95,8 +95,8 @@ refresh the figures with each minor release (`scripts/release_data.sh`).
 
 ## Where it stands
 
-- **EPO XML, eleven publications (cells exactly right):** 2026-12-23 (release 0.19.0) the same
-  as on 2026-12-14 and at 0.16.0 to 0.18.0, with #57: 89.3 % of 7,873 after #47–#56 (87.0 % after #35–#46, 78.8 % after #35–#37); 2026-12-13 76.3 % (60.7 % before
+- **EPO XML, eleven publications (cells exactly right):** 2026-12-24 (release 0.20.0) the same
+  as on 2026-12-14 and at 0.16.0 to 0.19.0, with #57: 89.3 % of 7,873 after #47–#56 (87.0 % after #35–#46, 78.8 % after #35–#37); 2026-12-13 76.3 % (60.7 % before
   #26–#31). EP 0 416 833 B1 100 %, EP 2 423 290 B1 98 %, EP 0 804 331 B1 97 %, EP 3 242 684 B1
   96 %, EP 0 880 564 B1 86 %, EP 0 942 928 B2 82 %, EP 89908987 82 %, EP 0 609 533 B1 79 %,
   EP 0 893 409 B1 78 %, EP 2 202 308 B1 54 %, EP 0 777 732 B1 52 % (its big ruled tables lose
@@ -112,8 +112,8 @@ refresh the figures with each minor release (`scripts/release_data.sh`).
   second's misses were thought to be OCR slips in long compound names (PLAN 15 item 7); counted
   cell by cell, nearly all were names read right but put in the wrong row (several entries per
   ruled row, #23). What is left is mostly rows and headers, not characters.
-- **Corpus (2026-12-23, release 0.19.0, 424 files):** 1,252 tables in 106 files, 207 of them
-  HTML tables (at 0.18.0 and 0.17.0, 417 files: 1,249 in 105, 205 HTML; at 0.16.0, 374 files: 1,206 in 87, 203 HTML; at 0.15.0, 260 files: 1,090 in 67, 173 HTML; at 0.14.0, 195 files: 772 in 38, 108 HTML); most in standards and datasheets (born-digital), then EP and US patents. Before #18–#23:
+- **Corpus (2026-12-24, release 0.20.0, 466 files):** 1,340 tables in 119 files, 209 of them
+  HTML tables (at 0.19.0, 424 files: 1,252 in 106, 207 HTML; at 0.18.0 and 0.17.0, 417 files: 1,249 in 105, 205 HTML; at 0.16.0, 374 files: 1,206 in 87, 203 HTML; at 0.15.0, 260 files: 1,090 in 67, 173 HTML; at 0.14.0, 195 files: 772 in 38, 108 HTML); most in standards and datasheets (born-digital), then EP and US patents. Before #18–#23:
   776 tables in 32 files (grids without a caption added files; definition tables once cut into
   pieces are one table each).
 - **Open:** tables without any rule and without a caption that #51 misses (EP 2 202 308 B1's
@@ -149,40 +149,40 @@ later changes move them).
 | # | Commit | Where |
 |---|---|---|
 | 1 | cd8cc32 | `src/pipeline/content/tables.rs:91` |
-| 2 | cd8cc32 | `src/pipeline/txt.rs:924` |
-| 3 | cd8cc32 | `src/pipeline/txt.rs:680` |
+| 2 | cd8cc32 | `src/pipeline/txt.rs:953` |
+| 3 | cd8cc32 | `src/pipeline/txt.rs:695` |
 | 4 | feba283 | `src/pipeline/content/tables.rs:433` |
 | 5 | 2a5df07 | `src/pipeline/content/rules.rs:19`, `src/pipeline/content/tables.rs:939` |
 | 6 | 2a5df07 | `src/pipeline/content/tables.rs:181` |
 | 8 | 2a5df07 | `src/pipeline/content/tables.rs:915` |
 | 10 | 84607b4 | `src/pipeline/content/tables.rs:256`, `src/pipeline/content/tables.rs:301` |
 | 11 | 84607b4 | `src/pipeline/content/tables.rs:128` |
-| 12 | 84607b4 | `src/pipeline/content/tables.rs:808`, `src/pipeline/txt.rs:958` |
+| 12 | 84607b4 | `src/pipeline/content/tables.rs:808`, `src/pipeline/txt.rs:987` |
 | 14 | 159b60e | `src/pipeline/content/tables.rs:486`, `src/pipeline/content/tables.rs:770` |
 | 15 | 159b60e | `src/pipeline/content/tables.rs:521` |
-| 18 | 159b60e | `src/pipeline/content/tables.rs:852`, `src/pipeline/mod.rs:823` |
-| 20 | 159b60e | `src/pipeline/content/tables.rs:886`, `src/pipeline/txt.rs:985` |
+| 18 | 159b60e | `src/pipeline/content/tables.rs:852`, `src/pipeline/mod.rs:829` |
+| 20 | 159b60e | `src/pipeline/content/tables.rs:886`, `src/pipeline/txt.rs:1014` |
 | 22 | b4e870e | `src/pipeline/content/tables.rs:638` |
 | 23 | b4e870e | `src/pipeline/content/tables.rs:198` |
-| 26 | 73bb787 | `src/pipeline/content/tables.rs:1003`, `src/pipeline/mod.rs:336`, `src/pipeline/mod.rs:830` |
+| 26 | 73bb787 | `src/pipeline/content/tables.rs:1003`, `src/pipeline/mod.rs:342`, `src/pipeline/mod.rs:836` |
 | 27 | 73bb787 | `src/pipeline/content/tables.rs:386`, `src/pipeline/content/tables.rs:220` |
-| 30 | 73bb787 | `src/pipeline/txt.rs:613` |
-| 31 | 73bb787 | `src/pipeline/patent/drawings.rs:132`, `src/pipeline/patent/drawings.rs:117`, `src/pipeline/layout/mod.rs:1384` |
+| 30 | 73bb787 | `src/pipeline/txt.rs:628` |
+| 31 | 73bb787 | `src/pipeline/patent/drawings.rs:132`, `src/pipeline/patent/drawings.rs:117`, `src/pipeline/layout/mod.rs:1408` |
 | 35 | 594fc9a | `src/pipeline/content/tables.rs:1004` |
 | 36 | 594fc9a | `src/pipeline/content/tables.rs:1314` |
 | 37 | 594fc9a | `src/pipeline/content/tables.rs:995`, `src/pipeline/content/tables.rs:1434` |
-| 38 | 594fc9a | `src/pipeline/layout/mod.rs:1320` |
-| 39 | 594fc9a | `src/pipeline/txt.rs:2206` |
+| 38 | 594fc9a | `src/pipeline/layout/mod.rs:1331` |
+| 39 | 594fc9a | `src/pipeline/txt.rs:2335` |
 | 40 | 594fc9a | `src/pipeline/patent/drawings.rs:124` |
 | 44 | 594fc9a | `src/pipeline/content/tables.rs:1467` |
 | 45 | 594fc9a | `src/pipeline/content/tables.rs:1446` |
-| 46 | 594fc9a | `src/pipeline/txt.rs:2228` |
+| 46 | 594fc9a | `src/pipeline/txt.rs:2357` |
 | 47 | 55c69ed | `src/pipeline/content/tables.rs:220` |
 | 48 | 55c69ed | `src/pipeline/content/tables.rs:386` |
 | 49 | 55c69ed | `src/pipeline/content/tables.rs:218` |
 | 51 | 55c69ed | `src/pipeline/content/tables.rs:1043`, `src/pipeline/content/tables.rs:1289` |
 | 52 | 55c69ed | `src/pipeline/content/tables.rs:218` |
-| 53 | 55c69ed | `src/pipeline/layout/mod.rs:1320` |
-| 54 | 55c69ed | `src/pipeline/layout/mod.rs:1320` |
+| 53 | 55c69ed | `src/pipeline/layout/mod.rs:1331` |
+| 54 | 55c69ed | `src/pipeline/layout/mod.rs:1331` |
 | 55 | 55c69ed | `src/pipeline/content/tables.rs:1154`, `src/pipeline/content/tables.rs:1177`, `src/pipeline/content/tables.rs:1181` |
 | 56 | 55c69ed | `src/pipeline/content/tables.rs:1074`, `src/pipeline/content/tables.rs:1113` |

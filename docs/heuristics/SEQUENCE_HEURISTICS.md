@@ -29,7 +29,7 @@ and refresh the figures with each minor release.
   - **Three scanned copies of one filed listing** (the EP Register's, as filed and on file):
     a 16,000-nucleotide sequence, a 1,917-nucleotide CDS with its translation, and the
     638-residue protein. Copies b and c are poorer scans than a.
-  - **The corpus regression** (`scripts/regress.sh`, 424 files): which pages are marked, and
+  - **The corpus regression** (`scripts/regress.sh`, 466 files): which pages are marked, and
     that no page outside a listing changes.
   - **A batch of 21 publications with listings** (AU, CN, DE, EP, FR, US, WO; 1994–2026),
     outside the regression: pages marked, rows fitting their position numbers, older
@@ -132,32 +132,32 @@ later changes move them).
 
 | # | Commit | Where |
 |---|---|---|
-| 1 | f7ad6e6 | `src/pipeline/content/sequences.rs:702` (`listing_page`), `src/pipeline/layout/mod.rs:1458` |
+| 1 | f7ad6e6 | `src/pipeline/content/sequences.rs:702` (`listing_page`), `src/pipeline/layout/mod.rs:1486` |
 | 2 | f7ad6e6 | `src/pipeline/content/sequences.rs:183` (`nucleotide_row`) |
 | 3 | f7ad6e6 | `src/pipeline/content/sequences.rs:613` (`amino_row`) |
 | 4 | f7ad6e6 | `src/pipeline/content/sequences.rs:620` (`rows`), `src/pipeline/content/sequences.rs:635` (`row_groups`) |
-| 8 | f7ad6e6 | `src/pipeline/content/sequences.rs:515` (`bands`), `src/pipeline/mod.rs:1450` (`sequence_page`) |
-| 10, 12–14 | f7ad6e6 | `src/pipeline/mod.rs:1450` (`sequence_page`), `src/pipeline/content/sequences.rs:240` (`group_size`), `src/pipeline/content/sequences.rs:250` (`fits`) |
+| 8 | f7ad6e6 | `src/pipeline/content/sequences.rs:515` (`bands`), `src/pipeline/mod.rs:1462` (`sequence_page`) |
+| 10, 12–14 | f7ad6e6 | `src/pipeline/mod.rs:1462` (`sequence_page`), `src/pipeline/content/sequences.rs:240` (`group_size`), `src/pipeline/content/sequences.rs:250` (`fits`) |
 | 15 | f7ad6e6 | `src/pipeline/content/sequences.rs:560` (`amino`) |
-| 15–16 | f7ad6e6 | `src/pipeline/mod.rs:1710`, `src/pipeline/content/sequences.rs:264` (`translate`) |
-| 17 | f7ad6e6 | `src/pipeline/content/sequences.rs:477` (`number_row`), `src/pipeline/mod.rs:1740` |
-| 18 | f7ad6e6 | `src/pipeline/layout/mod.rs:1458`, `src/pipeline/txt.rs:743` |
-| 19 | f7ad6e6 | `src/pipeline/layout/mod.rs:498` (`join_unnumbered`) |
-| 21 | 2a42ba1 | `src/pipeline/mod.rs:1763` |
-| 22 | f7ad6e6 | `src/pipeline/mod.rs:1472` |
-| 24 | 2a42ba1 | `src/pipeline/mod.rs:1547` (`capitals`), `src/pipeline/content/sequences.rs:223` (`capitals`) |
-| 25 | 2a42ba1 | `src/pipeline/mod.rs:1750`, `src/pipeline/content/sequences.rs:488` (`protein_numbers`) |
+| 15–16 | f7ad6e6 | `src/pipeline/mod.rs:1722`, `src/pipeline/content/sequences.rs:264` (`translate`) |
+| 17 | f7ad6e6 | `src/pipeline/content/sequences.rs:477` (`number_row`), `src/pipeline/mod.rs:1752` |
+| 18 | f7ad6e6 | `src/pipeline/layout/mod.rs:1486`, `src/pipeline/txt.rs:758` |
+| 19 | f7ad6e6 | `src/pipeline/layout/mod.rs:502` (`join_unnumbered`) |
+| 21 | 2a42ba1 | `src/pipeline/mod.rs:1775` |
+| 22 | f7ad6e6 | `src/pipeline/mod.rs:1484` |
+| 24 | 2a42ba1 | `src/pipeline/mod.rs:1559` (`capitals`), `src/pipeline/content/sequences.rs:223` (`capitals`) |
+| 25 | 2a42ba1 | `src/pipeline/mod.rs:1762`, `src/pipeline/content/sequences.rs:488` (`protein_numbers`) |
 | 26 | 7fa1700 | `src/pipeline/content/sequences.rs:44` (`old_heading`), `src/pipeline/content/sequences.rs:702` (`listing_page`) |
 | 27 | 7fa1700 | `src/pipeline/content/sequences.rs:83` (`st26_heading`) |
 | 28 | 7fa1700 | `src/pipeline/content/sequences.rs:112` (`protein_row`) |
-| 29 | 7fa1700 | `src/pipeline/mod.rs:1654` (`sequence_page`) |
-| 30 | 7fa1700 | `src/pipeline/mod.rs:1475` (`sequence_page`) |
-| 31 | 7fa1700 | `src/pipeline/content/sequences.rs:139` (`listing_line`), `src/pipeline/layout/mod.rs:1061` (`running_lines`), `src/pipeline/layout/mod.rs:726` (`rule_margins`) |
-| 33 | 7fa1700 | `src/pipeline/content/sequences.rs:160` (`label_words`), `src/pipeline/mod.rs:1578` |
-| 34 | 7fa1700 | `src/pipeline/content/sequences.rs:726` (`listing_page`), `src/pipeline/mod.rs:1557` |
-| 35 | 7fa1700 | `src/pipeline/content/sequences.rs:73` (`heading_length`), `src/pipeline/mod.rs:1774` |
+| 29 | 7fa1700 | `src/pipeline/mod.rs:1666` (`sequence_page`) |
+| 30 | 7fa1700 | `src/pipeline/mod.rs:1487` (`sequence_page`) |
+| 31 | 7fa1700 | `src/pipeline/content/sequences.rs:139` (`listing_line`), `src/pipeline/layout/mod.rs:1065` (`running_lines`), `src/pipeline/layout/mod.rs:730` (`rule_margins`) |
+| 33 | 7fa1700 | `src/pipeline/content/sequences.rs:160` (`label_words`), `src/pipeline/mod.rs:1590` |
+| 34 | 7fa1700 | `src/pipeline/content/sequences.rs:726` (`listing_page`), `src/pipeline/mod.rs:1569` |
+| 35 | 7fa1700 | `src/pipeline/content/sequences.rs:73` (`heading_length`), `src/pipeline/mod.rs:1786` |
 | 36 | 7fa1700 | `src/pipeline/patent/claims.rs:480` (`opens_claims`), `src/pipeline/content/sequences.rs:702` (`listing_page`) |
-| 37 | 7fa1700 | `src/pipeline/layout/mod.rs:375` (`describe_drawings`) |
-| 38 | 2a65edb | `src/pipeline/content/sequences.rs:679` (`claims_cut`), `src/pipeline/layout/mod.rs:1431` (`analyze`), `src/pipeline/txt.rs:55` (`listing_paragraph`), `src/pipeline/mod.rs:1464` (`sequence_page`) |
-| 39 | 05111dc | `src/pipeline/content/sequences.rs:435` (`pitch`), `src/pipeline/content/sequences.rs:453` (`spaced_cells`), `src/pipeline/mod.rs:1628` |
+| 37 | 7fa1700 | `src/pipeline/layout/mod.rs:379` (`describe_drawings`) |
+| 38 | 2a65edb | `src/pipeline/content/sequences.rs:679` (`claims_cut`), `src/pipeline/layout/mod.rs:1459` (`analyze`), `src/pipeline/txt.rs:56` (`listing_paragraph`), `src/pipeline/mod.rs:1476` (`sequence_page`) |
+| 39 | 05111dc | `src/pipeline/content/sequences.rs:435` (`pitch`), `src/pipeline/content/sequences.rs:453` (`spaced_cells`), `src/pipeline/mod.rs:1640` |
 | 40 | 05111dc | `src/pipeline/content/sequences.rs:285` (`check`), `src/pipeline/patent/numbering.rs:126` |

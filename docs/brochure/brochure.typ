@@ -268,7 +268,7 @@ g) comparing a third portion of said address to a stored address;
     many editors draw.],
   tile(5, [Tables])[Written as real tables, even when they run over several pages.],
   tile(0, [Formulas and chemistry])[Subscripts restored (C#sub[1]-C#sub[20] alkoxy, not
-    "C,-C,, alkoxy").],
+    "C,-C,, alkoxy"); lone formulas as LaTeX with the free formula add-on.],
   tile(1, [Chemical structures])[Marked where drawn, and read as SMILES with the free chemistry
     add-on.],
   tile(2, [Seven languages])[English, German, French, Japanese, Korean, and Chinese (simplified and
@@ -337,7 +337,7 @@ OC1=CC=C(NC(=O)C2(C(=O)NC3=CC=C(F)C=C3)CC2)C=C1
     document.],
   stat(accents.at(2).at(0), accents.at(2).at(1), [664 of 664], [claims found])[in 26 documents whose
     claims were counted by hand.],
-  stat(accents.at(0).at(0), accents.at(0).at(1), [≈ 1,900], [documents tested])[about 26,000 pages
+  stat(accents.at(0).at(0), accents.at(0).at(1), [≈ 1,900], [documents tested])[about 28,000 pages
     from sixteen patent offices and the literature.],
 )
 
