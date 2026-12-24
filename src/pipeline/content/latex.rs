@@ -203,10 +203,11 @@ pub fn accept(a: &str, b: &str) -> Option<String> {
 
 /// Spacing and styling commands, which the two views set differently around the same
 /// formula (`\quad(2)`, `\:{\scriptstyle(2)}`, `\eqno_{(1)}`).
-const SPACING: [&str; 9] = [
+const SPACING: [&str; 10] = [
     "\\qquad",
     "\\quad",
     "\\scriptstyle",
+    "\\eqno_",
     "\\eqno",
     "\\:",
     "\\;",
@@ -215,15 +216,34 @@ const SPACING: [&str; 9] = [
     "~",
 ];
 
-/// `latex` without spacing, styling, braces and blanks: what the two views must share.
+/// `latex` without spacing, styling, blanks and the braces that group nothing (`{(2)}`, not
+/// a command's or script's argument): what the two views must share.
 fn bare(latex: &str) -> String {
     let mut t = latex.to_string();
     for c in SPACING {
-        t = t.replace(c, "");
+        t = t.replace(c, " ");
     }
-    t.chars()
-        .filter(|c| !c.is_whitespace() && !matches!(c, '{' | '}' | '_'))
-        .collect()
+    let mut out = String::new();
+    // Of each open brace: whether it is kept.
+    let mut open = Vec::new();
+    for c in t.chars().filter(|c| !c.is_whitespace()) {
+        let keep = match c {
+            // A brace that is printed (`\{ … \}`).
+            '{' | '}' if out.ends_with('\\') => true,
+            '{' => {
+                let argument = out
+                    .ends_with(|p: char| p.is_alphabetic() || matches!(p, '_' | '^' | '}' | ']'));
+                open.push(argument);
+                argument
+            }
+            '}' => open.pop().unwrap_or(true),
+            _ => true,
+        };
+        if keep {
+            out.push(c);
+        }
+    }
+    out
 }
 
 /// A formula picture's reading split from its printed number at the end (`… ,\quad(2)`,
@@ -407,6 +427,9 @@ mod tests {
             ),
             Some("y(f)=H(f)\\quad s(f),\\quad{\\scriptstyle(2)}".into())
         );
+        // Not without scripts or arguments: another formula.
+        assert_eq!(accept("x_{12}=y", "x_{1}2=y"), None);
+        assert_eq!(accept("x_{2}=y", "x2=y"), None);
     }
 
     #[test]

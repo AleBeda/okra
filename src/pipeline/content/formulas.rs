@@ -522,20 +522,27 @@ fn picture_caption(text: &str) -> Option<String> {
     })
 }
 
+/// `number`, also in full-width parentheses (`（1）`, as Chinese publications print them).
+fn picture_number(text: &str) -> Option<String> {
+    number(&text.replace('（', "(").replace('）', ")"))
+}
+
 /// Words that may stand beside a display formula's picture: its number (`(3)`), a paragraph
-/// number (`[0054]`), a margin line number (`10`).
+/// number (`[0054]`), a margin line number (`10`), the punctuation after it (`；`).
 fn beside_ok(text: &str) -> bool {
-    number(text).is_some()
+    picture_number(text).is_some()
         || text.chars().all(|c| c.is_ascii_digit())
+        || matches!(text, "." | "," | ";" | "。" | "，" | "；" | "、")
         || text
             .strip_prefix('[')
             .and_then(|t| t.strip_suffix(']'))
             .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
 }
 
-/// Pictures nearer the top or bottom edge than this share of the page are its furniture (an
-/// office's logo in the header or footer of every page).
-const PICTURE_MARGIN: f32 = 0.05;
+/// Pictures nearer the top or the bottom edge than these shares of the page are its furniture
+/// (an office's logo in the header or footer of every page; the bar under the page number of
+/// Chinese publications ends 0.064 from the bottom).
+const PICTURE_MARGINS: (f32, f32) = (0.05, 0.07);
 /// A captioned formula picture is at most this share of the page high (`【数６】`: 0.15; a
 /// figure is taller).
 const CAPTIONED_HEIGHT: f32 = 0.2;
@@ -547,10 +554,21 @@ const WIDE: f32 = 3.0;
 /// (not past another formula to its caption).
 const ABOVE_GAP: f32 = 0.03;
 
+/// Whether a line announces a sequence (`SEQUENCE DESCRIPTION: SEQ ID NO:16:`, `… the
+/// following guide RNAs:`), whose picture is no formula.
+fn announces_sequence(text: &str) -> bool {
+    let t = text.to_lowercase();
+    ["seq id", "sequence", "peptide", "primer"]
+        .iter()
+        .any(|w| t.contains(w))
+        || ["DNA", "RNA"].iter().any(|w| text.contains(w))
+}
+
 /// Which of a born-digital page's pictures (`boxes`, pixels) are display formulas: alone on
 /// their rows (nothing beside but numbers), under a formula caption (`수학식 1`, `【数１】`,
-/// `[Equation 2]`) or under a line ending with a colon. The number is the caption's, else a
-/// `(N)` beside it. Small pictures inside lines (a symbol) and drawings are not.
+/// `[Equation 2]`), under a line ending with a colon or right under another such picture. The number is the caption's, else a
+/// `(N)` beside it. Small pictures inside lines (a symbol), drawings, sequences and the pieces
+/// of a table cut into pictures are not.
 pub fn pictures(boxes: &[[f32; 4]], page: &[&[Line]], height: f32) -> Vec<Picture> {
     let lines: Vec<(&Line, [f32; 4])> = page
         .iter()
@@ -567,10 +585,28 @@ pub fn pictures(boxes: &[[f32; 4]], page: &[&[Line]], height: f32) -> Vec<Pictur
             (l, b)
         })
         .collect();
-    let mut out = Vec::new();
-    for p in boxes {
+    let mut out: Vec<Picture> = Vec::new();
+    // Top to bottom, also the order of the markers of those above the same line.
+    let mut boxes = boxes.to_vec();
+    boxes.sort_by(|a, b| a[1].total_cmp(&b[1]));
+    for p in &boxes {
         let (w, h) = (p[2] - p[0], p[3] - p[1]);
-        if h <= 0.0 || p[1] < PICTURE_MARGIN * height || p[3] > (1.0 - PICTURE_MARGIN) * height {
+        if h <= 0.0
+            || p[1] < PICTURE_MARGINS.0 * height
+            || p[3] > (1.0 - PICTURE_MARGINS.1) * height
+        {
+            continue;
+        }
+        // A table cut into pictures: a taller one right above or below, its edges in line
+        // (HK 40075306 B: the table's heading and its rows; not two formulas).
+        let near = |a: f32, b: f32| (a - b).abs() < 0.01 * height;
+        let piece = |q: &[f32; 4]| {
+            near(q[0], p[0])
+                && near(q[2], p[2])
+                && (near(q[1], p[3]) || near(q[3], p[1]))
+                && q[3] - q[1] > CAPTIONED_HEIGHT * height
+        };
+        if boxes.iter().any(piece) {
             continue;
         }
         // Words on its rows: only numbers (else it is a symbol inside a line).
@@ -585,7 +621,7 @@ pub fn pictures(boxes: &[[f32; 4]], page: &[&[Line]], height: f32) -> Vec<Pictur
                 if !beside_ok(&word.text) {
                     alone = false;
                 }
-                number_beside = number_beside.or_else(|| number(&word.text));
+                number_beside = number_beside.or_else(|| picture_number(&word.text));
             }
         }
         if !alone {
@@ -619,11 +655,18 @@ pub fn pictures(boxes: &[[f32; 4]], page: &[&[Line]], height: f32) -> Vec<Pictur
             .map(|(l, _)| l.text())
             .collect();
         let caption = above.iter().find_map(|t| picture_caption(t));
-        let announced = above.iter().any(|t| t.trim_end().ends_with([':', '：']));
+        let announced = above
+            .iter()
+            .any(|t| t.trim_end().ends_with([':', '：']) && !announces_sequence(t));
+        // Right under another formula (`(3)`, `(4)` … one below the other).
+        let follows = out.iter().any(|q| {
+            let gap = p[1] - q.bbox[3];
+            (-2.0..=ABOVE_GAP * height).contains(&gap) && q.bbox[0] < p[2] && q.bbox[2] > p[0]
+        });
         let is = if caption.is_some() {
             h <= CAPTIONED_HEIGHT * height
         } else {
-            announced && h <= ANNOUNCED_HEIGHT * height && w >= WIDE * h
+            (announced || follows) && h <= ANNOUNCED_HEIGHT * height && w >= WIDE * h
         };
         if is {
             out.push(Picture {
@@ -1012,13 +1055,31 @@ mod tests {
             [268.0, 2850.0, 1200.0, 2950.0], // under a table's caption: not
             [300.0, 3000.0, 340.0, 3030.0],  // a symbol inside a line: not
             [266.0, 100.0, 628.0, 150.0],    // the header's logo: not
+            [472.0, 2560.0, 1900.0, 2640.0], // right under formula (3): one more
         ];
         let found = pictures(&boxes, &page, page_h);
         let numbers: Vec<Option<&str>> = found.iter().map(|p| p.number.as_deref()).collect();
-        assert_eq!(numbers, [Some("1"), Some("3")]);
+        assert_eq!(numbers, [Some("1"), Some("3"), None]);
         assert_eq!(picture_caption("【数１２】").as_deref(), Some("12"));
         assert_eq!(picture_caption("Equation 2").as_deref(), Some("2"));
         assert_eq!(picture_caption("[0080] 수학식 8").as_deref(), Some("8"));
         assert_eq!(picture_caption("［数式８］から、"), None);
+        assert_eq!(picture_number("（1）").as_deref(), Some("1"));
+        assert!(announces_sequence(
+            "(xi) SEQUENCE DESCRIPTION: SEQ ID NO:16:"
+        ));
+        assert!(announces_sequence("using the following guide RNAs:"));
+        assert!(!announces_sequence("can be given by:"));
+    }
+
+    #[test]
+    fn a_tables_pieces_are_no_formula_pictures() {
+        // HK 40075306 B: a table as two pictures, its heading over its rows.
+        let blocks = [vec![at(line(&[("聚类中心：", 500.0)]), 1800.0)]];
+        let page: Vec<&[Line]> = blocks.iter().map(|b| b.as_slice()).collect();
+        let heading = [467.0, 1854.0, 1300.0, 1987.0];
+        let rows = [467.0, 2012.0, 1304.0, 2904.0];
+        assert!(pictures(&[heading, rows], &page, 3508.0).is_empty());
+        assert_eq!(pictures(&[heading], &page, 3508.0).len(), 1);
     }
 }

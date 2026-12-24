@@ -182,8 +182,19 @@ pub fn declaration(source: &str, paragraphs: &[Paragraph], markdown: bool) -> St
     if used(|m| matches!(m, Marker::Formula(_, Some(_)))) {
         say(
             "[[formula (N)]] followed by LaTeX on its line: a formula set apart on a scanned \
-             page, read by the formula model in place of its OCR'd lines; check it against \
-             the PDF.",
+             page or drawn as a picture, read by the formula model in place of its OCR'd \
+             lines; check it against the PDF.",
+        );
+    }
+    // A formula picture that wasn't read (PLAN 53): its marker alone.
+    let unread = |p: &Paragraph| {
+        matches!(p.markers.last(), Some(Marker::Formula(_, None)))
+            && p.text.chars().all(|c| c == MARK || c == ' ')
+    };
+    if paragraphs.iter().any(unread) {
+        say(
+            "[[formula (N)]] with nothing after it: the formula is a picture in the PDF, not \
+             read; see the PDF.",
         );
     }
     if used(|m| matches!(m, Marker::Structure(..))) {
@@ -2729,6 +2740,40 @@ pub(crate) mod tests {
             "[[page 7]] [0012] The embodiment works across columns.\n\nNext.\n\n\
              [[page 2]] born digital\n# raw\n\n"
         );
+    }
+
+    #[test]
+    fn formula_pictures_stand_where_they_are_printed() {
+        let at = |words: &[&str], y: f32| {
+            let mut l = line(words);
+            for w in &mut l.words {
+                (w.x1, w.y0, w.y1) = (100.0, y, y + 10.0);
+            }
+            l
+        };
+        let picture = |y: f32, number: Option<&str>, latex: Option<&str>| {
+            crate::pipeline::content::formulas::Picture {
+                bbox: [0.0, y, 100.0, y + 20.0],
+                number: number.map(Into::into),
+                latex: latex.map(Into::into),
+            }
+        };
+        // Between two lines of a block, and at the page's foot.
+        let lines = vec![at(&["given", "by:"], 0.0), at(&["Since"], 50.0)];
+        let mut page = layout(vec![block(lines, false, None)], None);
+        page.pictures = vec![picture(20.0, Some("1"), None), picture(80.0, None, None)];
+        let pages = [PageContent::Layout(&page)];
+        assert_eq!(
+            body(&pages),
+            "[[page 1]] given by:\n\n[[formula (1)]]\n\nSince\n\n[[formula]]\n\n"
+        );
+        let note = "with nothing after it";
+        assert!(render(&pages, "X.pdf", &Options::default()).contains(note));
+        // Read as LaTeX: none is left unread.
+        page.pictures = vec![picture(20.0, Some("1"), Some("a=b"))];
+        let pages = [PageContent::Layout(&page)];
+        assert!(body(&pages).contains("[[formula (1)]] a=b\n\nSince"));
+        assert!(!render(&pages, "X.pdf", &Options::default()).contains(note));
     }
 
     #[test]
