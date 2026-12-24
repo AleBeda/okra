@@ -2770,6 +2770,32 @@ fn page_details(pages: &[Page], lang: Lang) -> Vec<String> {
     out
 }
 
+/// The line's Hangul words cut where `fixups::hangul_split` says, each piece with its share
+/// of the word's box (by characters).
+fn split_hangul_words(line: &mut ocr::Line, spacing: &repair::fixups::HangulSpacing) {
+    let mut words = Vec::with_capacity(line.words.len());
+    for w in line.words.drain(..) {
+        let pieces = repair::fixups::hangul_split(&w.text, spacing);
+        if pieces.len() == 1 {
+            words.push(w);
+            continue;
+        }
+        let total = w.text.chars().count().max(1) as f32;
+        let mut x = w.x0;
+        for piece in pieces {
+            let width = (w.x1 - w.x0) * piece.chars().count() as f32 / total;
+            words.push(ocr::Word {
+                text: piece,
+                x0: x,
+                x1: x + width,
+                ..w.clone()
+            });
+            x += width;
+        }
+    }
+    line.words = words;
+}
+
 /// Stage 3: the document-level pass (ADR-0017/0019/0027), the PDF with its text layer and
 /// the text outputs.
 pub fn assemble(
@@ -2787,6 +2813,26 @@ pub fn assemble(
         })
         .collect();
     layout::reconcile(&mut laid_out);
+    // Korean words OCR ran together, cut where the document spaces the same syllables
+    // (PLAN 37): on OCR'd pages, with the evidence of every page (a born-digital page's
+    // spaces are right).
+    let spacing = repair::fixups::hangul_spacing(
+        laid_out
+            .iter()
+            .flatten()
+            .flat_map(|l| l.body.iter().flat_map(|b| &b.lines))
+            .map(|l| l.text())
+            .collect::<Vec<_>>()
+            .iter()
+            .map(String::as_str),
+    );
+    for p in pages.iter_mut() {
+        if let Page::Ocr(l, ..) = p {
+            for line in l.body.iter_mut().flat_map(|b| b.lines.iter_mut()) {
+                split_hangul_words(line, &spacing);
+            }
+        }
+    }
     // Misread members of identifier series (`al` among `a2`, `a3`), on OCR'd pages: their
     // words feed both the text layer and the text files.
     let mut words: Vec<&mut String> = pages

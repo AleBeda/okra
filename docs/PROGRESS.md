@@ -1,7 +1,7 @@
 # Progress
 
 **Current phase:** 9 — Hardening and non-patent literature (0.7.0 released 2026-11-30). Public since 2026-11-29 (github.com/AleBeda/okra); 0.5.0 released.
-**Next step:** (2026-12-24) PLAN 41 complete: perhaps the formula model's memory (4.2 GB peak) and formulas drawn as images in born-digital PDFs. Waiting on the owner: PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready. Unreleased since 0.19.0: PLAN 44, 49, 50, 51, 25, 41, ADR-0202's fixes.
+**Next step:** (2026-12-24) Release 0.20.0 (owner: with all changes since 0.19.0): version, `scripts/release_data.sh`, the result pages, brochure, manual; public pages to the owner before pushing; tag and release on the owner's yes. Then PLAN 52–54. Waiting on the owner: PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
 
 ## Phase checklist
 The status of every PLAN item (done, partly done, open) is in the table at the top of PLAN's Phases (since 2026-12-16; it replaced the checklist kept here).
@@ -437,4 +437,6 @@ PLAN 45 added (owner): folders reached through aliases, shortcuts and links in a
 
 - 2026-12-24: PLAN 41's user pages reviewed by the owner (MANUAL, MARKERS, CHANGELOG, `packaging/README.txt`, screenshots) and committed; release `formula-models-1` published (owner's yes, not latest: the latest stays v0.19.0), its download identical to `dist/okra-formula-models-1.zip`.
 
-**Next step:** PLAN 41 complete: perhaps the formula model's memory (4.2 GB peak) and formulas drawn as images in born-digital PDFs. Waiting on the owner: PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready. Unreleased since 0.19.0: PLAN 44, 49, 50, 51, 25, 41, ADR-0202's fixes.
+- 2026-12-24: **PLAN 19's charts reviewed** by the owner. **PLAN 52–54 added** (owner: next steps for formulas: the model's memory, formulas drawn as images, formulas the regions miss). **PLAN 37 finished** (owner: do #37; ADR-0204): spaces OCR drops inside a Korean line put back (`fixups::hangul_spacing`, `hangul_split`, applied after the document pass to OCR'd pages' words, boxes split by characters): two syllables the document writes apart at least twice as often as together; a last syllable only if it stands alone more than it ends words. Image-only copies of the four KR publications with KIPO text, okra `--lang kor`: spaces wrong 1,101 → 655 (held-out KR 10-1444091 B1 283 → 192). Regression `FILTER=kr`: 7 of 10 files changed, the scans' spacing better (one road name split, `여의 대로`); a born-digital file with 7 OCR'd pages lost one line-end space (evidence shifted). Quick check: kor-spacing 0.9939 → 0.9961, nothing lower (accepted). Seen: the degradation harness's `image.pdf` copy of KR 10-1444091 B1 was read as English. CHANGELOG line local, for the release review.
+
+**Next step:** Release 0.20.0 (owner: with all changes since 0.19.0): version, `scripts/release_data.sh`, the result pages, brochure, manual; public pages to the owner before pushing; tag and release on the owner's yes. Then PLAN 52–54. Waiting on the owner: PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.

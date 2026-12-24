@@ -207,6 +207,89 @@ pub fn hangul_space(a: &str, b: &str, words: &HangulWords) -> bool {
     ends * begins > (1.0 - ends) * (1.0 - begins)
 }
 
+/// How the document spaces Hangul: how often two syllables meet across a space (the last
+/// of a word, the first of the next on its line) and inside a word, how often a syllable is
+/// a word on its own and how often it ends a longer word. The evidence for `hangul_split`.
+#[derive(Debug, Default)]
+pub struct HangulSpacing {
+    apart: HashMap<(char, char), usize>,
+    together: HashMap<(char, char), usize>,
+    alone: HashMap<char, usize>,
+    ends: HashMap<char, usize>,
+}
+
+pub fn hangul_spacing<'a>(lines: impl IntoIterator<Item = &'a str>) -> HangulSpacing {
+    let mut out = HangulSpacing::default();
+    for line in lines {
+        let words: Vec<&str> = line.split_whitespace().map(trim).collect();
+        for w in &words {
+            let cs: Vec<char> = w.chars().collect();
+            for p in cs.windows(2) {
+                if hangul(p[0]) && hangul(p[1]) {
+                    *out.together.entry((p[0], p[1])).or_default() += 1;
+                }
+            }
+            match cs[..] {
+                [c] if hangul(c) => *out.alone.entry(c).or_default() += 1,
+                [_, .., c] if hangul(c) => *out.ends.entry(c).or_default() += 1,
+                _ => {}
+            }
+        }
+        for p in words.windows(2) {
+            if let (Some(a), Some(b)) = (p[0].chars().last(), p[1].chars().next())
+                && hangul(a)
+                && hangul(b)
+            {
+                *out.apart.entry((a, b)).or_default() += 1;
+            }
+        }
+    }
+    out
+}
+
+/// An OCR'd word of Hangul cut where words OCR ran together meet (PLAN 37): OCR keeps most
+/// spaces but drops narrow ones (`포함할수있다` for `포함할 수 있다`, `데이터및` for
+/// `데이터 및`). Between two syllables when the document writes them apart at least twice as
+/// often as together (three times or more in all); a last syllable only where the document
+/// writes it as a word of its own more often than it ends one (`수`, not the particles `이`,
+/// `가`, `도`, which also begin words: `단말기에도`). Surrounding punctuation stays with the
+/// first and last piece; a word with anything but Hangul inside is left alone. Against
+/// KIPO's text of four publications, OCR'd from image-only copies: 1,081 spaces wrong → 620.
+pub fn hangul_split(word: &str, s: &HangulSpacing) -> Vec<String> {
+    let core = trim(word);
+    let cs: Vec<char> = core.chars().collect();
+    if cs.len() < 2 || !cs.iter().all(|&c| hangul(c)) {
+        return vec![word.to_string()];
+    }
+    let get = |m: &HashMap<(char, char), usize>, k| *m.get(&k).unwrap_or(&0);
+    let cut = |x: usize| {
+        let last = cs[cs.len() - 1];
+        if x == cs.len() - 1 && s.alone.get(&last).unwrap_or(&0) <= s.ends.get(&last).unwrap_or(&0)
+        {
+            return false;
+        }
+        let k = (cs[x - 1], cs[x]);
+        let (apart, together) = (get(&s.apart, k), get(&s.together, k));
+        apart + together >= 3 && apart > 2 * together
+    };
+    let cuts: Vec<usize> = (1..cs.len()).filter(|&x| cut(x)).collect();
+    if cuts.is_empty() {
+        return vec![word.to_string()];
+    }
+    let at = word.find(core).unwrap_or(0);
+    let (pre, post) = (&word[..at], &word[at + core.len()..]);
+    let mut out = Vec::new();
+    let mut from = 0;
+    for x in cuts.into_iter().chain([cs.len()]) {
+        out.push(cs[from..x].iter().collect::<String>());
+        from = x;
+    }
+    out[0] = format!("{pre}{}", out[0]);
+    let n = out.len() - 1;
+    out[n] = format!("{}{post}", out[n]);
+    out
+}
+
 /// How often each word is written inside a line in the document, lower-cased, without
 /// surrounding punctuation; a line's last word is left out if it ends with a hyphen (a
 /// line-end split such as `embodi-`), and so is the first word of the line after it (the
@@ -285,6 +368,22 @@ fn trim(w: &str) -> &str {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn hangul_runs_cut_where_the_document_spaces_them() {
+        let lines = [
+            "이 장치는 포함할 수 있다 또한 개선할 수 있다 그리고",
+            "구현할 수 있다 데이터 및 정보 데이터 및 신호 데이터 및 영상",
+            "단말기에도 적용 단말기에도 적용 이러한 장치 도면 도면 도면",
+        ];
+        let s = hangul_spacing(lines);
+        assert_eq!(hangul_split("저장할수있다.", &s), ["저장할", "수", "있다."]);
+        assert_eq!(hangul_split("(데이터및", &s), ["(데이터", "및"]);
+        // `도` ends a word here (`단말기에도`) more than it stands alone: not cut off.
+        assert_eq!(hangul_split("수신기에도", &s), ["수신기에도"]);
+        assert_eq!(hangul_split("장치는", &s), ["장치는"]);
+        assert_eq!(hangul_split("LTE수", &s), ["LTE수"]);
+    }
+
     #[test]
     fn korean_line_ends_by_the_documents_words() {
         let words = super::hangul_words([
