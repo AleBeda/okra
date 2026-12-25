@@ -178,10 +178,12 @@ fn formula_line(l: &Line, (left, right): (f32, f32)) -> Option<Option<String>> {
         .collect::<Vec<_>>()
         .join(" ");
     // Not a line of arrows and dashes alone (`— —>`, the vector arrows over a formula's letters
-    // read as a line of their own).
-    if text
-        .chars()
-        .all(|c| c.is_whitespace() || "-—–~_<>=→".contains(c))
+    // read as a line of their own); with a number it is a fraction's bar.
+    if !numbered
+        && after.is_none()
+        && text
+            .chars()
+            .all(|c| c.is_whitespace() || "-—–~_<>=→".contains(c))
     {
         return None;
     }
@@ -704,6 +706,14 @@ mod tests {
     }
 
     const COL: (f32, f32) = (0.0, 1000.0);
+
+    #[test]
+    fn a_numbered_fraction_bar_keeps_its_number() {
+        // EP 0 416 833 B1: the bar and `(6)` between a fraction's halves.
+        let bar = [("------------------", 300.0), ("(6)", 950.0)];
+        assert_eq!(formula_line(&line(&bar), COL), Some(Some("6".into())));
+        assert_eq!(formula_line(&line(&bar[..1]), COL), None);
+    }
 
     #[test]
     fn a_numbered_line_after_a_dash_is_a_formula() {
