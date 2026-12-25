@@ -8,7 +8,7 @@
 //! image and word boxes in, lines, the cleaned image and marks out.
 
 use crate::pipeline::ocr::Word;
-use crate::pipeline::repair::vocabulary::english;
+use crate::pipeline::repair::{subscripts::components, vocabulary::english};
 use image::{GrayImage, Luma};
 use std::collections::HashSet;
 
@@ -53,16 +53,43 @@ fn ink(image: &GrayImage, x: u32, y: u32) -> bool {
 }
 
 /// Strokes whose darkest pixel lies between these are light grey print: darker ones OCR reads
-/// as they are, lighter ones are the paper's tint.
-const LIGHT: (u8, u8) = (110, 205);
+/// as they are (a coloured insertion at 133 of 255), lighter ones are the paper's tint.
+const LIGHT: (u8, u8) = (140, 205);
+/// A page has light grey print from this many letters of it, each at least this many pixels
+/// high: 20 a page or more where there is some, none on black and white scans, whose light
+/// pixels are the smoothed edges and loose dots of black print.
+const LETTERS: usize = 10;
+const LETTER_HEIGHT: u32 = 15;
 /// How far a stroke's darkest pixel is looked for, pixels each way.
 const STROKE: u32 = 2;
+
+/// How many letters' worth of strokes have nothing dark in them: a struck line's letters hang
+/// together by its strike, one stroke many letters wide.
+fn light_letters(image: &GrayImage) -> usize {
+    let mut print = image.clone();
+    for p in print.pixels_mut() {
+        p.0[0] = if p.0[0] < 230 { 0 } else { 255 };
+    }
+    components(&print)
+        .into_iter()
+        .filter(|&(x0, y0, x1, y1)| {
+            let darkest = (y0..y1)
+                .flat_map(|y| (x0..x1).map(move |x| image.get_pixel(x, y).0[0]))
+                .min();
+            y1 - y0 >= LETTER_HEIGHT && darkest.is_some_and(|d| d > LIGHT.0 && d < LIGHT.1)
+        })
+        .map(|(x0, y0, x1, y1)| (x1 - x0).div_ceil(y1 - y0) as usize)
+        .sum()
+}
 
 /// The image with its light grey strokes darkened to black, `None` when it has none: the
 /// Register prints a coloured insertion light grey (`(140)` at 160 of 255), and OCR's one
 /// threshold for the page takes it for paper. Each pixel is stretched by the darkest one around
 /// it, so black text and its smoothed edges stay as they are.
 pub fn darkened(image: &GrayImage) -> Option<GrayImage> {
+    if light_letters(image) < LETTERS {
+        return None;
+    }
     let (w, h) = image.dimensions();
     let raw = image.as_raw();
     let at = |x: u32, y: u32| raw[(y * w + x) as usize];
@@ -596,6 +623,23 @@ mod tests {
             p.0[0] = 160;
         }
         assert_eq!(darkened(&grey), Some(page(&[])));
+        // Eight loose light strokes on a black scan are none, nor is print at 133.
+        let mut scan = page(&[]);
+        for (_, _, p) in scan.enumerate_pixels_mut().filter(|(x, ..)| *x < 72) {
+            p.0[0] = p.0[0].max(160);
+        }
+        assert_eq!(darkened(&scan), None);
+        let mut colour = page(&[]);
+        for p in colour.pixels_mut() {
+            p.0[0] = p.0[0].max(133);
+        }
+        assert_eq!(darkened(&colour), None);
+        // A light line's letters are one stroke when struck, and still count.
+        let mut struck = page(&[30, 31]);
+        for p in struck.pixels_mut() {
+            p.0[0] = p.0[0].max(160);
+        }
+        assert_eq!(light_letters(&struck), 8);
         // Tinted paper is no print.
         assert_eq!(darkened(&GrayImage::from_pixel(20, 20, Luma([225]))), None);
     }
