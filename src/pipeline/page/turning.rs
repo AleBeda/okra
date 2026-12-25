@@ -288,10 +288,7 @@ pub(super) fn halftone(image: &image::GrayImage) -> bool {
 /// The words of `text` read surely as reference numerals: two to four digits, perhaps in
 /// brackets, at confidence 90 or more (a halftone's dots read as `7`, `2%` below that).
 fn sure_numerals(text: &PageText) -> usize {
-    text.paragraphs
-        .iter()
-        .flat_map(|p| &p.lines)
-        .flat_map(|l| &l.words)
+    text.words()
         .filter(|w| {
             let digits = w.text.trim_matches(['(', ')']);
             (2..=4).contains(&digits.len())
@@ -312,9 +309,7 @@ pub(super) fn numerals_only(text: &PageText) -> PageText {
         t.strip_suffix(')').unwrap_or(t).to_string()
     };
     let words: Vec<ocr::Word> = text
-        .paragraphs
-        .iter()
-        .flat_map(|p| &p.lines)
+        .lines()
         .filter(|l| {
             l.words
                 .iter()
@@ -350,12 +345,7 @@ pub(super) fn turned(mut text: PageText, turn: u32) -> PageText {
     if turn != 90 && turn != 270 {
         return text;
     }
-    for word in text
-        .paragraphs
-        .iter_mut()
-        .flat_map(|p| &mut p.lines)
-        .flat_map(|l| &mut l.words)
-    {
+    for word in text.words_mut() {
         let (x0, y0, x1, y1) = (word.x0, word.y0, word.x1, word.y1);
         (word.x0, word.y0, word.x1, word.y1) = if turn == 90 {
             (h - y1, x0, h - y0, x1)
@@ -370,10 +360,7 @@ pub(super) fn turned(mut text: PageText, turn: u32) -> PageText {
 /// Words a reader can use (at least three letters or digits, one a letter): what a page
 /// read the right way up has more of than one read sideways.
 fn real_words(t: &PageText) -> usize {
-    t.paragraphs
-        .iter()
-        .flat_map(|p| &p.lines)
-        .flat_map(|l| &l.words)
+    t.words()
         .filter(|w| {
             let alnum = w.text.chars().filter(|c| c.is_alphanumeric()).count();
             alnum >= 3 && w.text.chars().any(char::is_alphabetic)
@@ -528,10 +515,7 @@ mod tests {
         assert_eq!(sure_numerals(&text), 5);
         // The labels kept as numerals, `310)` without the bracket OCR left of `(310)`.
         let kept: Vec<String> = numerals_only(&text)
-            .paragraphs
-            .iter()
-            .flat_map(|p| &p.lines)
-            .flat_map(|l| &l.words)
+            .words()
             .map(|w| w.text.clone())
             .collect();
         assert_eq!(kept, ["310", "320", "330", "340", "2016"]);

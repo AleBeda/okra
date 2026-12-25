@@ -140,12 +140,7 @@ fn read_clipped_labels(engines: &mut Engines, image: &GrayImage, layout: &mut Pa
             .into_iter()
             .find_map(|(m, dpi)| {
                 let t = engines.recognize_block(Lang::Eng, m, dpi).ok().flatten()?;
-                let reread: String = t
-                    .paragraphs
-                    .iter()
-                    .flat_map(|p| &p.lines)
-                    .map(|l| l.text())
-                    .collect();
+                let reread: String = t.lines().map(|l| l.text()).collect();
                 content::chem::letter(&reread)
             });
         if let Some(l) = letter {

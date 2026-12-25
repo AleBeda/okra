@@ -135,12 +135,7 @@ fn find_charts(
     // each under its figure; else, in NPL, from the render.
     let figure = layout.drawing.is_some() || layout.evidence.figure_line;
     if figure || npl_figure(layout) {
-        let words: Vec<ocr::Word> = text
-            .paragraphs
-            .iter()
-            .flat_map(|p| &p.lines)
-            .flat_map(|l| l.words.clone())
-            .collect();
+        let words: Vec<ocr::Word> = text.words().cloned().collect();
         // Not a table's cells; in NPL only a clear diagram (owner, ADR-0042).
         let in_table = |f: &flowchart::Flowchart| {
             let inside = f

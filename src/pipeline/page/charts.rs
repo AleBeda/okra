@@ -212,18 +212,13 @@ pub fn charts_on_sheet(
 fn figure_regions(text: &PageText, w: u32, h: u32) -> Vec<(String, [u32; 4])> {
     // (figure, label box, label above its figure)
     let mut labels: Vec<(String, [f32; 4], bool)> = Vec::new();
-    for line in text.paragraphs.iter().flat_map(|p| &p.lines) {
+    for line in text.lines() {
         let tokens: Vec<&str> = line.words.iter().map(|w| w.text.as_str()).collect();
         let mut i = 0;
         while i < tokens.len() {
             if let Some((fig, n)) = patent::drawings::figure(&tokens[i..]) {
                 let ws = &line.words[i..i + n];
-                let b = [
-                    ws.iter().map(|w| w.x0).fold(f32::MAX, f32::min),
-                    ws.iter().map(|w| w.y0).fold(f32::MAX, f32::min),
-                    ws.iter().map(|w| w.x1).fold(0.0, f32::max),
-                    ws.iter().map(|w| w.y1).fold(0.0, f32::max),
-                ];
+                let b = ocr::bounds(ws).unwrap_or_default();
                 // CJK labels head their figure (JP, KR, CN publications).
                 let above = !tokens[i].to_uppercase().starts_with("FIG");
                 if !labels.iter().any(|l| l.0 == fig) {

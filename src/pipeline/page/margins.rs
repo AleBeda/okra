@@ -42,12 +42,7 @@ pub(super) fn margin_labels(
         return Ok(None);
     }
     // The body's left edge: where lines of several words begin.
-    let lines = || {
-        text.paragraphs
-            .iter()
-            .flat_map(|p| &p.lines)
-            .filter(|l| l.words.len() >= 4)
-    };
+    let lines = || text.lines().filter(|l| l.words.len() >= 4);
     let mut starts: Vec<f32> = lines().map(|l| l.words[0].x0).collect();
     let mut heights: Vec<f32> = lines()
         .flat_map(|l| &l.words)
@@ -108,10 +103,7 @@ pub(super) fn margin_labels(
         // (`10`, `15`) in line. A label there is a line number read with a stop (`30` as
         // `5.` beside a US grant's claim 9: US 12,800,000 B2).
         let mut numbers: Vec<f32> = read
-            .paragraphs
-            .iter()
-            .flat_map(|p| &p.lines)
-            .flat_map(|l| &l.words)
+            .words()
             .filter(|w| layout::linenum::value(w).is_some())
             .map(|w| w.x0 + x0)
             .collect();
@@ -185,12 +177,7 @@ pub(super) fn margin_labels(
 /// page furniture (`6.` beside a page's last line went to the footer: EP13817261 HWA), and
 /// a label beside no text line is noise (`9.` on a cover page): it is dropped.
 pub(super) fn attach_labels(base: &PageText, extra: &PageText) -> PageText {
-    let labels: Vec<&ocr::Word> = extra
-        .paragraphs
-        .iter()
-        .flat_map(|p| &p.lines)
-        .flat_map(|l| &l.words)
-        .collect();
+    let labels: Vec<&ocr::Word> = extra.words().collect();
     let overlaps =
         |o: &ocr::Word, w: &ocr::Word| o.x0 < w.x1 && w.x0 < o.x1 && o.y0 < w.y1 && w.y0 < o.y1;
     let mut out = base.clone();
@@ -211,13 +198,7 @@ pub(super) fn attach_labels(base: &PageText, extra: &PageText) -> PageText {
     }
     out.paragraphs.retain(|p| !p.lines.is_empty());
     for w in labels {
-        if out
-            .paragraphs
-            .iter()
-            .flat_map(|p| &p.lines)
-            .flat_map(|l| &l.words)
-            .any(|o| overlaps(o, w))
-        {
+        if out.words().any(|o| overlaps(o, w)) {
             continue;
         }
         let h = w.y1 - w.y0;

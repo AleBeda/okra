@@ -286,20 +286,9 @@ pub(super) fn formula_subscripts(
     if !lang.is_latin() {
         return Ok(0);
     }
-    let chemistry = superscripts::chemistry_page(
-        text.paragraphs
-            .iter()
-            .flat_map(|p| &p.lines)
-            .flat_map(|l| &l.words)
-            .map(|w| w.text.as_str()),
-    );
+    let chemistry = superscripts::chemistry_page(text.words().map(|w| w.text.as_str()));
     let mut changed = 0;
-    for word in text
-        .paragraphs
-        .iter_mut()
-        .flat_map(|p| &mut p.lines)
-        .flat_map(|l| &mut l.words)
-    {
+    for word in text.words_mut() {
         let sub =
             subscripts::candidate(&word.text) || (chemistry && subscripts::group_label(&word.text));
         let sup = chemistry && superscripts::candidate(&word.text);
