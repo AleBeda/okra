@@ -44,7 +44,15 @@ src/
   eval.rs            OCR quality metrics, for the benchmarks
 
   pipeline/          a file's way from pages to text
-    mod.rs           the stages: `plan` (page kinds, language, document kind), `page` (one page), `assemble` (the document as a whole, the PDF and the texts)
+    mod.rs           the stages and what passes between them: `plan` (page kinds, language, document kind), `page`, `assemble`
+    detect.rs        what the language decision needs, read from the document
+    page/            one page, from its image or its own text to its layout
+      mod.rs         the order of the steps
+      turning.rs     landscape drawing sheets scanned sideways (ADR-0020)
+      margins.rs     claim and paragraph numbers left of the text, sideways form numbers (ADR-0071)
+      rereading.rs   parts read again: other languages, CJK quotes, symbols, subscripts, sequences
+      charts.rs      charts on drawing sheets and NPL figures (ADR-0042)
+    assemble.rs      the document as a whole: the PDF, the texts, the summary
     options.rs       the options of how pages are read and written
     engines.rs       OCR engines by language, made on first use; the PaddleOCR engines shared by the workers (ADR-0004)
     lang.rs          language detection: every language heuristic (ADR-0021)
