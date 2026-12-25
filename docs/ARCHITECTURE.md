@@ -62,6 +62,9 @@ src/
     kind.rs          the document's kind: patent, non-patent literature … (ADR-0056)
     txt/             the text file, and the paragraphs both texts are made from (ADR-0032)
       mod.rs         markers, paragraphs, the order of the rules
+      flow.rs        the paragraphs written page by page, joined over the breaks
+      inserts.rs     what stands between running text: headings, tables, structures, code, formulas
+      wording.rs     lines joined into a paragraph, its words repaired
       drawings.rs    a drawing sheet in a line, its charts
       rules.rs       rules on the finished paragraphs: numbered paragraphs, claims, embodiments
       declaration.rs the first line: what the file is, how to read its markers

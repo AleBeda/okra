@@ -2,15 +2,81 @@
 //! embodiments and front-page fields, an office communication's sections, an NPL text's
 //! run-in headings.
 
-use super::{MARK, Marker, Paragraph, marks, visible_text};
+use super::{MARK, Marker, Options, PageContent, Paragraph, marks, visible_text};
 use crate::pipeline::content::{communications, sections};
+use crate::pipeline::kind::Kind;
 use crate::pipeline::patent::{claims, embodiments};
+
+/// The rules for a document of this kind.
+pub(super) fn apply(out: &mut Vec<Paragraph>, pages: &[PageContent], opts: &Options) {
+    if opts.kind.npl() {
+        tag_run_in(out);
+    }
+    // Paragraphs of pages that carry an office form number (a communication's or form's
+    // pages in a bundle, a cover form) are left by the patent rules: marked to skip while
+    // they run (owner).
+    let office_pages: Vec<bool> = pages
+        .iter()
+        .map(|p| matches!(p, PageContent::Layout(l) if l.evidence.form.is_some()))
+        .collect();
+    if office_pages.iter().any(|&o| o) {
+        let mut page = 0usize;
+        for p in out.iter_mut() {
+            // The page a paragraph starts on: its leading page marker, else the page before.
+            let leading =
+                p.text.starts_with(MARK) && matches!(p.markers.first(), Some(Marker::Page(_)));
+            let pages_in = p
+                .markers
+                .iter()
+                .filter(|m| matches!(m, Marker::Page(_)))
+                .count();
+            let start = if leading {
+                page
+            } else {
+                page.saturating_sub(1)
+            };
+            if office_pages.get(start).copied().unwrap_or(false) && !p.raw {
+                p.office = true;
+                p.raw = true;
+            }
+            page += pages_in;
+        }
+    }
+    // An office or party document with a claims heading (a reply carrying amended claims:
+    // `Claims 1. A … (paragraphs [0322]-[0325])`, WOREPLY) gets the claim rules only; a
+    // communication's numbered points have no such heading.
+    let claims_heading = opts.kind == Kind::Office
+        && out
+            .iter()
+            .any(|p| !p.raw && claims::is_heading(&visible_text(&p.text)));
+    if claims_heading {
+        join_lone_labels(out);
+        split_run_together_claims(out);
+        tag_claims(out, opts.mermaid);
+    }
+    if opts.kind.patent() {
+        join_lone_labels(out);
+        restore_label_brackets(out);
+        split_damaged_labels(out);
+        split_run_together_claims(out);
+        split_trailing_headlines(out);
+        tag_claims(out, opts.mermaid);
+        tag_embodiments(out);
+        tag_inid(out);
+    }
+    for p in out.iter_mut().filter(|p| p.office) {
+        p.raw = false;
+    }
+    if opts.kind == Kind::Office || out.iter().any(|p| p.office) {
+        communication_sections(out, opts.kind == Kind::Office);
+    }
+}
 
 /// An office communication's sections (PLAN 25, `communications`): a heading run into its
 /// section and the next one split into paragraphs of their own, a section number that lost
 /// its dot read again from its neighbours. `all`: the whole document is an office document;
 /// otherwise only the paragraphs of its office pages.
-pub(super) fn communication_sections(paragraphs: &mut Vec<Paragraph>, all: bool) {
+fn communication_sections(paragraphs: &mut Vec<Paragraph>, all: bool) {
     let eligible = |p: &Paragraph| !p.raw && (all || p.office);
     // Leading markers (a page marker) and spaces: their length in bytes.
     let lead = |t: &str| {
@@ -85,7 +151,7 @@ pub(super) fn communication_sections(paragraphs: &mut Vec<Paragraph>, all: bool)
 
 /// An embodiment's headline OCR ran into the end of the paragraph before (`… can be reduced.
 /// Embodiment 3.`, EP 1 725 046 B1) made a paragraph of its own.
-pub(super) fn split_trailing_headlines(paragraphs: &mut Vec<Paragraph>) {
+fn split_trailing_headlines(paragraphs: &mut Vec<Paragraph>) {
     let mut i = 0;
     while i < paragraphs.len() {
         if !paragraphs[i].raw
@@ -117,7 +183,7 @@ pub(super) fn split_trailing_headlines(paragraphs: &mut Vec<Paragraph>) {
 /// (Japanese publications head each embodiment: owner), else at its first explicit mention
 /// (`Embodiment 1`, `第2実施形態`), numbered 1, 2, 3 … in order; at least two, or none (a lone
 /// `embodiment 1` elsewhere is no numbering).
-pub(super) fn tag_embodiments(paragraphs: &mut [Paragraph]) {
+fn tag_embodiments(paragraphs: &mut [Paragraph]) {
     let visible: Vec<String> = paragraphs
         .iter()
         .map(|p| {
@@ -222,7 +288,7 @@ pub(super) fn tag_embodiments(paragraphs: &mut [Paragraph]) {
 /// most labels of the Japanese WO pamphlet of EP 17830981) written with them again, in the
 /// document's style, when the document numbers its paragraphs so: at least two intact labels
 /// of that width, or at least five such starts in increasing order.
-pub(super) fn restore_label_brackets(paragraphs: &mut [Paragraph]) {
+fn restore_label_brackets(paragraphs: &mut [Paragraph]) {
     use crate::pipeline::patent::numbering::{bare_label, label};
     let first = |p: &Paragraph| {
         visible_text(&p.text)
@@ -279,7 +345,7 @@ pub(super) fn restore_label_brackets(paragraphs: &mut [Paragraph]) {
 /// neighbours are; at a paragraph's start the label is repaired (owner: double-check gaps in
 /// the numbering; KR 10-1444091 B1 ran paragraph 0177 into 0176). Four- or five-digit labels
 /// only.
-pub(super) fn split_damaged_labels(paragraphs: &mut Vec<Paragraph>) {
+fn split_damaged_labels(paragraphs: &mut Vec<Paragraph>) {
     use crate::pipeline::patent::numbering::{damaged_label, label};
     let visible = |p: &Paragraph| visible_text(&p.text).trim().to_string();
     // The last numbered paragraph: (index, number, width, its label token).
@@ -373,7 +439,7 @@ fn split_paragraph(
 /// inside the claims between its neighbours: `청구항N` (KR), `【請求項N】` (JP), or `N.`
 /// after the end of a sentence and before a capital or CJK text (owner: double-check gaps in
 /// the numbering).
-pub(super) fn split_run_together_claims(paragraphs: &mut Vec<Paragraph>) {
+fn split_run_together_claims(paragraphs: &mut Vec<Paragraph>) {
     for _ in 0..200 {
         let visible: Vec<String> = paragraphs
             .iter()
@@ -543,7 +609,7 @@ fn find_damaged(
 /// the last number before it (EP 0 197 648 B1: `1.` above `Verfahren, um …`, so the German
 /// claims went unrecognised, owner's review; a stray `31.` among claims 17–18 of
 /// WO2005011681 stays as it is).
-pub(super) fn join_lone_labels(paragraphs: &mut Vec<Paragraph>) {
+fn join_lone_labels(paragraphs: &mut Vec<Paragraph>) {
     let visible = |p: &Paragraph| visible_text(&p.text).trim().to_string();
     // The number of a label (`12.`, `[0012]`) or of a paragraph starting with one.
     let number = |t: &str| -> Option<(u32, bool)> {
@@ -600,7 +666,7 @@ pub(super) fn join_lone_labels(paragraphs: &mut Vec<Paragraph>) {
 
 /// Marks paragraphs that start with a run-in label (`Abstract—…`, `Keywords: …`,
 /// `References 1. …`; `sections::run_in`), after the markers already there.
-pub(super) fn tag_run_in(paragraphs: &mut [Paragraph]) {
+fn tag_run_in(paragraphs: &mut [Paragraph]) {
     for p in paragraphs.iter_mut().filter(|p| !p.raw) {
         let tagged = p
             .markers
@@ -630,7 +696,7 @@ pub(super) fn tag_run_in(paragraphs: &mut [Paragraph]) {
 /// least. Not past a drawing sheet: a long US grant has no `[[page 2]]` (its text pages
 /// follow the drawings), and `Priority Signals.` opening a paragraph of its description was
 /// marked as a field.
-pub(super) fn tag_inid(paragraphs: &mut [Paragraph]) {
+fn tag_inid(paragraphs: &mut [Paragraph]) {
     let mut found: Vec<(usize, Vec<(usize, u32)>)> = Vec::new();
     let mut next_page: Vec<(usize, Vec<(usize, u32)>)> = Vec::new();
     let mut pages_seen = 0;
@@ -698,7 +764,7 @@ pub(super) fn tag_inid(paragraphs: &mut [Paragraph]) {
 
 /// Puts a `[[claim N]]` marker at the start of each claim (`claims::claim_starts`), after
 /// the page and column markers already there.
-pub(super) fn tag_claims(paragraphs: &mut Vec<Paragraph>, mermaid: bool) {
+fn tag_claims(paragraphs: &mut Vec<Paragraph>, mermaid: bool) {
     let visible: Vec<String> = paragraphs
         .iter()
         .map(|p| {
