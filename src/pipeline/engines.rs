@@ -157,6 +157,16 @@ impl PaddlePool {
 /// Resolution for script detection.
 const OSD_DPI: u32 = 150;
 
+/// Tesseract's orientation and script detection of a page.
+#[derive(Debug, Clone, Copy)]
+pub struct Osd {
+    pub script: Script,
+    pub confidence: f32,
+    /// How far the page's text is turned: 0, 90, 180 or 270.
+    pub degrees: i32,
+    pub degrees_confidence: f32,
+}
+
 pub struct Engines {
     /// `<lang>.traineddata` for Tesseract, plus `osd.traineddata`.
     pub tessdata: PathBuf,
@@ -338,12 +348,11 @@ impl Engines {
     /// Script of the page image with its confidence; `None` if OSD can't tell (too little
     /// text, e.g. a drawing sheet) or `osd.traineddata` is missing.
     pub fn script(&mut self, image: &GrayImage, dpi: u32) -> Option<(Script, f32)> {
-        self.osd(image, dpi).map(|o| (o.0, o.1))
+        self.osd(image, dpi).map(|o| (o.script, o.confidence))
     }
 
-    /// Script and orientation of the page image: (script, confidence, orientation in
-    /// degrees, its confidence); `None` as for `script`.
-    pub fn osd(&mut self, image: &GrayImage, dpi: u32) -> Option<(Script, f32, i32, f32)> {
+    /// Script and orientation of the page image; `None` as for `script`.
+    pub fn osd(&mut self, image: &GrayImage, dpi: u32) -> Option<Osd> {
         if self.osd.is_none() {
             self.osd = Some(Tesseract::new(&self.tessdata, "osd").ok()?);
         }
@@ -359,7 +368,12 @@ impl Engines {
         let read = self.osd.as_mut()?.osd(&small, dpi / factor);
         self.ocr_time += start.elapsed();
         let (deg, deg_conf, name, confidence) = read.ok()?;
-        Some((Script::from_osd(&name), confidence, deg, deg_conf))
+        Some(Osd {
+            script: Script::from_osd(&name),
+            confidence,
+            degrees: deg,
+            degrees_confidence: deg_conf,
+        })
     }
 }
 

@@ -1,11 +1,11 @@
 //! The document's language, first stage: the inputs of the decision (`lang::decide`) gathered
 //! from the file name, page 1 and a page in the middle (ADR-0021).
 
+use super::DPI;
 use super::engines::Engines;
 use super::imaging::raster::PageKind;
 use super::imaging::render::{self, Render};
 use super::lang::{self, Decision, Lang};
-use super::{DPI, plain};
 use anyhow::Result;
 use std::path::Path;
 
@@ -34,7 +34,9 @@ pub fn detect_language(
     let page1 = if info.kinds[0] == PageKind::Digital {
         render.text(path, 0)?
     } else {
-        plain(&engines.recognize(Lang::Eng, &render.image(path, 0)?, DPI)?)
+        engines
+            .recognize(Lang::Eng, &render.image(path, 0)?, DPI)?
+            .plain()
     };
     inp.page1 = Some(&page1);
     let body = BODY_PAGE.min(info.pages() - 1);
@@ -79,13 +81,13 @@ pub fn detect_language(
                 .find(|s| 3 * votes.iter().filter(|v| *v == s).count() >= 2 * votes.len().max(3));
         }
         sample = match inp.body_script {
-            Some(lang::Script::Latin) => plain(&engines.recognize(Lang::Eng, &image, DPI)?),
+            Some(lang::Script::Latin) => engines.recognize(Lang::Eng, &image, DPI)?.plain(),
             // Traditional or simplified: the full Chinese model reads both.
-            Some(lang::Script::Han) => plain(&engines.recognize(Lang::ChiTra, &image, DPI)?),
+            Some(lang::Script::Han) => engines.recognize(Lang::ChiTra, &image, DPI)?.plain(),
             Some(lang::Script::Hangul | lang::Script::Japanese) => String::new(),
             // Unsure of the script (OSD's `Other`, or no answer): read as Latin, and the
             // statistics decide or don't (CH 709 536 B1, French, had defaulted to English).
-            _ => plain(&engines.recognize(Lang::Eng, &image, DPI)?),
+            _ => engines.recognize(Lang::Eng, &image, DPI)?.plain(),
         };
     }
     inp.sample = Some(&sample);

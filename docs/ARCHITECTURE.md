@@ -47,10 +47,13 @@ src/
     mod.rs           the stages and what passes between them: `plan` (page kinds, language, document kind), `page`, `assemble`
     detect.rs        what the language decision needs, read from the document
     page/            one page, from its image or its own text to its layout
-      mod.rs         the order of the steps
-      turning.rs     landscape drawing sheets scanned sideways (ADR-0020)
+      mod.rs         the steps of a scanned page in their order
+      born_digital.rs a page laid out from the PDF's own text (ADR-0015)
+      reading.rs     a scan read: its language, Tesseract, the doubtful parts by PaddleOCR
+      turning.rs     landscape drawing sheets scanned sideways: whether to turn them (ADR-0020)
       margins.rs     claim and paragraph numbers left of the text, sideways form numbers (ADR-0071)
       rereading.rs   parts read again: other languages, CJK quotes, symbols, subscripts, sequences
+      contents.rs    tables and chemical structures on a scan
       charts.rs      charts on drawing sheets and NPL figures (ADR-0042)
     assemble.rs      the document as a whole: the PDF, the texts, the summary
     options.rs       the options of how pages are read and written

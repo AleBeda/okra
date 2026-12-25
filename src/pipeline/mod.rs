@@ -21,21 +21,18 @@ pub mod txt;
 
 pub use assemble::assemble;
 pub use detect::detect_language;
+pub use docx::docx_text;
 pub use page::{chart_page, charts_on_sheet, page};
 
 use anyhow::Result;
-use content::{flowchart, tables, vflow};
 use engines::Engines;
-use imaging::{deskew, dither, pdfwrite, raster, render};
+use imaging::raster::{self, PageKind};
+use imaging::render::{self, Render};
+use imaging::{deskew, pdfwrite};
 use lang::{Decision, Lang};
-use layout::{PageLayout, digital, order};
-use ocr::PageText;
+use layout::PageLayout;
 use options::PageOptions;
-use raster::PageKind;
-use render::Render;
-use repair::fixups;
 use std::path::{Path, PathBuf};
-use txt::PageContent;
 
 pub const DPI: u32 = 300;
 
@@ -216,97 +213,4 @@ pub fn plan(
         marked_up,
         options: PageOptions::default(),
     })
-}
-
-/// A Word file (`docx`, ADR-0153): its text files, no PDF (nothing to OCR). The paragraphs
-/// with Word's tracked changes go through the text writers as one page without page markers;
-/// the kind and language are decided from the file name and the new text as for a PDF's
-/// page 1.
-pub fn docx_text(
-    path: &Path,
-    output_txt: Option<&Path>,
-    output_md: Option<&Path>,
-    critic_markup: bool,
-) -> Result<Summary> {
-    use anyhow::Context;
-    let paras = docx::read(path)?;
-    let plain = docx::plain(&paras);
-    let filename = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-    let head: String = plain.chars().take(4000).collect();
-    let (kind, kind_evidence) = kind::decide(filename, Some(&head));
-    let script = {
-        let count = |f: fn(char) -> bool| plain.chars().filter(|&c| f(c)).count();
-        let hangul = count(|c| ('\u{AC00}'..='\u{D7A3}').contains(&c));
-        let kana = count(|c| ('\u{3040}'..='\u{30FF}').contains(&c));
-        let han = count(|c| ('\u{4E00}'..='\u{9FFF}').contains(&c));
-        let latin = count(|c| c.is_ascii_alphabetic());
-        if hangul > latin.max(han) {
-            lang::Script::Hangul
-        } else if kana > 0 && kana + han > latin {
-            lang::Script::Japanese
-        } else if han > latin {
-            lang::Script::Han
-        } else {
-            lang::Script::Latin
-        }
-    };
-    let language = lang::decide(&lang::Input {
-        filename,
-        page1: Some(&head),
-        body_script: Some(script),
-        sample: Some(&plain),
-    });
-    let page = docx::page(&paras);
-    let contents = [PageContent::Layout(&page)];
-    let source = path.file_name().unwrap_or_default().to_string_lossy();
-    let opts = txt::Options {
-        mermaid: false,
-        kind,
-        critic_markup,
-        paged: false,
-    };
-    let text = txt::render(&contents, &source, &opts);
-    if let Some(p) = output_txt {
-        std::fs::write(p, &text).with_context(|| format!("cannot write {}", p.display()))?;
-    }
-    if let Some(p) = output_md {
-        std::fs::write(p, md::render(&contents, &source, &opts))
-            .with_context(|| format!("cannot write {}", p.display()))?;
-    }
-    let numbering = if kind.patent() {
-        patent::numbering::check(&text)
-    } else {
-        Vec::new()
-    };
-    Ok(Summary {
-        pages: 0,
-        ocr_pages: 0,
-        born_digital_pages: 0,
-        overlay_pages: 0,
-        language,
-        other_languages: Vec::new(),
-        dithered_pages: 0,
-        low_confidence_pages: 0,
-        reread_pages: 0,
-        reread_kept: 0,
-        drawing_sheets: 0,
-        flowcharts: 0,
-        reordered_pages: 0,
-        turned_pages: 0,
-        signed_not_turned: 0,
-        numbering,
-        figures: report::figures(&text),
-        details: vec![format!("Word file: {} paragraphs", paras.len())],
-        kind,
-        kind_evidence,
-    })
-}
-
-fn plain(text: &PageText) -> String {
-    text.paragraphs
-        .iter()
-        .flat_map(|p| &p.lines)
-        .map(|l| l.text())
-        .collect::<Vec<_>>()
-        .join("\n")
 }

@@ -3,11 +3,13 @@
 
 use crate::pipeline::content::flowchart;
 use crate::pipeline::engines::Engines;
+use crate::pipeline::imaging::raster::PageKind;
+use crate::pipeline::imaging::render::Render;
 use crate::pipeline::lang::Lang;
 use crate::pipeline::layout::PageLayout;
 use crate::pipeline::ocr::{self, PageText};
 use crate::pipeline::repair::fixups;
-use crate::pipeline::{DPI, Plan, chartcache, patent, plain, repair};
+use crate::pipeline::{DPI, Plan, chartcache, patent, repair};
 use anyhow::Result;
 
 /// A page of non-patent literature with a figure caption: where a flowchart may be.
@@ -38,6 +40,48 @@ fn chart_words(f: &flowchart::Flowchart) -> impl Iterator<Item = &str> {
         .iter()
         .flat_map(|n| n.text.split(|c: char| !c.is_alphabetic()))
         .filter(|w| w.chars().count() >= 3)
+}
+
+/// The charts of a scanned page. `own_labels`: the PDF's own figure labels over the scan.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn on_scan(
+    render: &Render,
+    plan: &Plan,
+    index: usize,
+    engines: &mut Engines,
+    lang: Lang,
+    image: &image::GrayImage,
+    mut text: PageText,
+    own_labels: Vec<ocr::Word>,
+    layout: &PageLayout,
+) -> Result<Vec<String>> {
+    // JP drawing sheets (figures shrunk to a quarter page, under the PDF's own labels):
+    // the page also rendered at twice the resolution for reading its figures.
+    let hires = if plan.info.kinds[index] == PageKind::Overlay
+        && !lang.is_latin()
+        && own_labels.len() >= 2
+        && !flowchart::off("hires")
+    {
+        Some(render.scan_image_at(&plan.path, index, 2 * DPI)?)
+    } else {
+        None
+    };
+    if !own_labels.is_empty() {
+        text.paragraphs.push(ocr::Paragraph {
+            lines: vec![ocr::Line { words: own_labels }],
+        });
+    }
+    flowchart_on(
+        plan,
+        index,
+        layout,
+        image,
+        &text,
+        128,
+        engines,
+        lang,
+        hires.as_ref(),
+    )
 }
 
 /// The flowchart on a page, as mermaid: on a patent's drawing sheet (or a page with a figure
@@ -350,7 +394,8 @@ pub fn chart_page(
         if let Some(read) = read {
             // Debris of the box's edges: punctuation-only tokens, quotes and underscores at a
             // token's ends; ligatures split.
-            let t = plain(&read)
+            let t = read
+                .plain()
                 .replace('ﬁ', "fi")
                 .replace('ﬂ', "fl")
                 .split_whitespace()
