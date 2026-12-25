@@ -684,7 +684,7 @@ impl Scheduler {
             .filter(|e| e.plan.is_none() && !e.held)
             .count();
         let (n, pages) = inner.prepared_pages;
-        let avg = (n > 0).then(|| pages as f64 / n as f64);
+        let avg = (n > 0).then_some(pages as f64 / n as f64);
         Status {
             files,
             eta: inner

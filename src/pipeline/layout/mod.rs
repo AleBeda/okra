@@ -266,7 +266,7 @@ fn describe_drawings(pages: &mut [Option<&mut PageLayout>]) {
         // A sheet label (`19/48`) in the page's header, next to a sheet: edrex prints
         // `DRAWING (07.04.2025) 19/48 → 20/48` on rotated sheets OCR can't read.
         let header_label = |i: usize| {
-            ((i > 0 && sheet(&pages[i - 1])) || pages.get(i + 1).is_some_and(&sheet))
+            ((i > 0 && sheet(&pages[i - 1])) || pages.get(i + 1).is_some_and(sheet))
                 && pages[i].as_ref().is_some_and(|l| {
                     // Not a text part's page (`CLAIMS (30.01.2026) 4 → 1/48`), nor a CN
                     // text section's (`说 明 书 4/4 页`: a page of the description; only
@@ -307,7 +307,7 @@ fn describe_drawings(pages: &mut [Option<&mut PageLayout>]) {
                                 l.body.iter().flat_map(|b| b.lines.clone()).collect();
                             l.evidence.figure_line && drawings::short_lines(&lines)
                         }) && ((i > 0 && sheet(&pages[i - 1]))
-                            || pages.get(i + 1).is_some_and(&sheet)))
+                            || pages.get(i + 1).is_some_and(sheet)))
             })
             .collect();
         if joins.is_empty() {
