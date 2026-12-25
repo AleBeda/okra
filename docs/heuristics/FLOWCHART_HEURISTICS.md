@@ -106,7 +106,9 @@ owner found no good example; folded charts are rarer than first thought (2026-12
 
 #49–#51 together: refs boxes 90.2 %, lines P 94.2 % / R 77.2 %, direction 98.5 %, labels 40.6 %;
 chart set flow 43/50, block 25/44; 108 of 315 flowcharts complete by the rule. The diamond search
-adds about 20 % to the regression's time (chart sheets only).
+adds about 20 % to the regression's time (chart sheets only). Since 2026-12-25 it works out only once
+which sides meet at which corner: the same diamonds on 921 sheets, and one sheet of dense hatching
+takes 18 s in all instead of 35 s.
 
 **Reference set extended on 2026-12-03 (owner):** seven charts from the chart set (three block
 diagrams), 22 in all, spot-checked by the owner (two-way arrows `<-->`, dashed lines, outcomes

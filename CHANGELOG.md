@@ -8,6 +8,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - Display formulas that a born-digital PDF holds as pictures are marked where they stand, `[[formula (3)]]`, with their printed or captioned number; they were left out without a word before. With `--latex` they are read as LaTeX too.
 - Scanned pages: the features of a claim, and a heading and its text, are paragraphs of their own where the page sets them apart; they were often run together.
 - Long scans that okra straightens need less memory (1.1 GB less for 144 pages) and their PDF is written much sooner (1 second instead of 9).
+- Drawing sheets with much hatching are searched for flowcharts much sooner: a 64-page EPO file with such sheets is done in 34 seconds instead of 110. The charts found are the same.
 
 ### Fixed
 - A model add-on unzipped or copied into the `models` folder while okra runs is seen within a few seconds: the settings no longer say "(add-on not installed)" until okra is restarted.
