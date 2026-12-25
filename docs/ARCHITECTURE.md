@@ -60,7 +60,12 @@ src/
     engines.rs       OCR engines by language, made on first use; the PaddleOCR engines shared by the workers (ADR-0004)
     lang.rs          language detection: every language heuristic (ADR-0021)
     kind.rs          the document's kind: patent, non-patent literature … (ADR-0056)
-    txt.rs, md.rs    the two texts: paragraphs, markers, escaping (ADR-0024, ADR-0032)
+    txt/             the text file, and the paragraphs both texts are made from (ADR-0032)
+      mod.rs         markers, paragraphs, the order of the rules
+      drawings.rs    a drawing sheet in a line, its charts
+      rules.rs       rules on the finished paragraphs: numbered paragraphs, claims, embodiments
+      declaration.rs the first line: what the file is, how to read its markers
+    md.rs            the Markdown file: headings, escaping (ADR-0024)
     docx.rs          Word files with tracked changes (ADR-0153)
     report.rs        what the per-file log says about a page
     chartcache.rs    developers' capture of OCR readings and charts
