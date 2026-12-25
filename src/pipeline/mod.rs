@@ -1445,9 +1445,6 @@ fn foreign_paragraphs(
     Ok(replaced)
 }
 
-/// The labels in the strip left of a text page's body (claim numbers, paragraph numbers),
-/// read in sparse mode; `None` for non-Latin pages, pages without a body, or a strip too
-/// narrow to hold a number.
 /// Puts back the subscripts of formula words OCR garbled: each lowered small glyph of a
 /// candidate word read alone as a digit (`repair::subscripts`); on chemistry pages also
 /// the subscripts and superscripts of R-group labels (`Rs` → `R₅`, `R%` → `R⁵`,
@@ -1887,6 +1884,9 @@ fn read_numbers(
     Ok(numbers)
 }
 
+/// The labels in the strip left of a text page's body (claim numbers, paragraph numbers),
+/// read in sparse mode; `None` for non-Latin pages, pages without a body, or a strip too
+/// narrow to hold a number.
 fn margin_labels(
     engines: &mut Engines,
     lang: Lang,
@@ -2134,9 +2134,6 @@ fn halftone(image: &image::GrayImage) -> bool {
     4 * mid >= small.pixels().len()
 }
 
-/// A page's reference numerals alone (`10`, `110a`), each a line of its own: two digits
-/// or more, read with some confidence (a lone `3` or `4` is mostly a speck or a hatching),
-/// on lines of numerals only (not a header's date, `Apr. 11, 2000 Sheet 1 of 11`).
 /// The words of `text` read surely as reference numerals: two to four digits, perhaps in
 /// brackets, at confidence 90 or more (a halftone's dots read as `7`, `2%` below that).
 fn sure_numerals(text: &PageText) -> usize {
@@ -2153,6 +2150,9 @@ fn sure_numerals(text: &PageText) -> usize {
         .count()
 }
 
+/// A page's reference numerals alone (`10`, `110a`), each a line of its own: two digits
+/// or more, read with some confidence (a lone `3` or `4` is mostly a speck or a hatching),
+/// on lines of numerals only (not a header's date, `Apr. 11, 2000 Sheet 1 of 11`).
 fn numerals_only(text: &PageText) -> PageText {
     // A numeral in brackets, `(310)`, as printed beside a photograph, is the numeral (also
     // with one bracket lost: `310)`).
@@ -2196,8 +2196,6 @@ fn numerals_only(text: &PageText) -> PageText {
 /// with an upright header read 0° at 0.88).
 const OSD_SURE: f32 = 2.0;
 
-/// Words a reader can use (at least three letters or digits, one a letter): what a page
-/// read the right way up has more of than one read sideways.
 /// `text` in the frame of its page turned clockwise by `turn` (0, 90 or 270; the image turned
 /// by `rotate90` or `rotate270`): each word's box moved, the reading order kept.
 fn turned(mut text: PageText, turn: u32) -> PageText {
@@ -2222,6 +2220,8 @@ fn turned(mut text: PageText, turn: u32) -> PageText {
     text
 }
 
+/// Words a reader can use (at least three letters or digits, one a letter): what a page
+/// read the right way up has more of than one read sideways.
 fn real_words(t: &PageText) -> usize {
     t.paragraphs
         .iter()
@@ -2240,9 +2240,6 @@ fn npl_figure(layout: &PageLayout) -> bool {
     patent::drawings::has_caption(&lines)
 }
 
-/// The flowchart on a page, as mermaid: on a patent's drawing sheet (or a page with a figure
-/// label) any the detector finds; in non-patent literature, on a page with a figure caption,
-/// only an obvious one (`flowchart::obvious`). Unknown documents: either.
 /// A sheet is tried turned for a sideways chart only with this many boxes; the turn must
 /// give at least this many English box words (and twice the upright reading's).
 const TURN_MIN_BOXES: usize = 3;
@@ -2266,6 +2263,9 @@ fn chart_words(f: &flowchart::Flowchart) -> impl Iterator<Item = &str> {
         .filter(|w| w.chars().count() >= 3)
 }
 
+/// The flowchart on a page, as mermaid: on a patent's drawing sheet (or a page with a figure
+/// label) any the detector finds; in non-patent literature, on a page with a figure caption,
+/// only an obvious one (`flowchart::obvious`). Unknown documents: either.
 #[allow(clippy::too_many_arguments)]
 fn flowchart_on(
     plan: &Plan,
@@ -2612,9 +2612,6 @@ fn digital_numbers(plan: &Plan, pages: &[Page]) -> Result<Vec<(usize, Vec<raster
     Ok(numbered)
 }
 
-/// The per-file log's detail lines (owner): each page's kind, a language other than the
-/// document's, and what okra found on it: a drawing sheet's figures and reference signs,
-/// each chart with its boxes and arrows as okra judged them, tables.
 /// A Word file (`docx`, ADR-0153): its text files, no PDF (nothing to OCR). The paragraphs
 /// with Word's tracked changes go through the text writers as one page without page markers;
 /// the kind and language are decided from the file name and the new text as for a PDF's
@@ -2699,6 +2696,9 @@ pub fn docx_text(
     })
 }
 
+/// The per-file log's detail lines (owner): each page's kind, a language other than the
+/// document's, and what okra found on it: a drawing sheet's figures and reference signs,
+/// each chart with its boxes and arrows as okra judged them, tables.
 fn page_details(pages: &[Page], lang: Lang) -> Vec<String> {
     // Per page: its line (`page 3 (printed 2): scan`) and what okra found on it.
     let mut entries: Vec<(usize, String, String, Vec<String>)> = Vec::new();
