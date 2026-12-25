@@ -1,7 +1,7 @@
 # Progress
 
 **Current phase:** 9 — Hardening and non-patent literature (0.7.0 released 2026-11-30). Public since 2026-11-29 (github.com/AleBeda/okra); 0.5.0 released.
-**Next step:** (2026-12-25) the owner reviews the local branch `okra_audit_2` (the audit, PLAN 53 and 55; nothing pushed): what to look at is in the last entry. Then merge into main and push. Then PLAN 52. Waiting on the owner: PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
+**Next step:** (2026-12-25) the owner reads the pages of the local branch `okra_audit_2` named in the last entry (the audit, PLAN 53 and 55; nothing pushed) and answers on the prompt audit; then merge into main and push. Then PLAN 52. Waiting on the owner: PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
 
 ## Phase checklist
 The status of every PLAN item (done, partly done, open) is in the table at the top of PLAN's Phases (since 2026-12-16; it replaced the checklist kept here).
@@ -465,4 +465,11 @@ PLAN 45 added (owner): folders reached through aliases, shortcuts and links in a
   - **For the next minor release:** `src/pipeline/txt.rs` and `src/pipeline/mod.rs` are split, so the code locations in all nine heuristics appendices need remapping (left as they were, as of 0.20.0); CHEMISTRY_HEURISTICS has two rows numbered 71.
   - **For the owner's review:** the 26 typed pages of PLAN 55 (`tests/corpus/ep-refs/pages/`); PLAN 53 and 55's visible changes (a claim's features as paragraphs, `–` for `—`, `•`); MANUAL, MARKERS, TESTING and CHANGELOG; which CJK and office documents may become public for the CI test (audit 2.4, the one item left); whether the examples `content_dump`, `content_ops` and `line_mask_dump`, used by nothing, may go.
 
-**Next step:** the owner's review of `okra_audit_2` (list above), then merge into main and push. Then PLAN 52. Waiting on the owner: PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
+- 2026-12-25: **Owner's answers to the review of `okra_audit_2`**, and the checks they asked for:
+  - PLAN 55's 26 typed pages read again against their images: no typing error; the score stands (101 errors). ADR-0208 says so.
+  - What PLAN 53 and 55 changed in the 245 documents, sorted by a script: 146 differ in paragraph breaks and dashes only (449 new breaks, none removed; of 45 drawn at random one is wrong, a title parted in two), 99 in words. Read: every word gone (46 places: false tables made of bulleted lists, an inventor's name taken for a reference sign, text that moved, stray signs), the changed and added words up to nine a document and all of the two most changed (`sce-through` → `see-through`, reference signs in grey back). Slightly worse: a claim number read `4,` for `4.`, `www.epo.orq`, a few table cells of JP 2010-192104 A run together.
+  - The examples `content_dump`, `content_ops` and `line_mask_dump` set aside as `*.TO_BE_DELETED` (out of git; owner). Nothing had named them since they were written for one look each; the first two do the same.
+  - CJK and office documents in CI: PLAN 56, with a suggestion.
+  - EP 25927573 is in the European Patent Register: its number may stay (owner).
+
+**Next step:** the owner reads CHANGELOG, DECISIONS (ADR-0206 to 0208), MANUAL, MARKERS and TESTING as they are on `okra_audit_2`, and answers on the prompt audit; then merge into main (a merge commit, not squashed: the documents cite its commits) and push. Then PLAN 52. Waiting on the owner: PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
