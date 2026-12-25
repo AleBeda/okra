@@ -182,8 +182,19 @@ pub fn declaration(source: &str, paragraphs: &[Paragraph], markdown: bool) -> St
     if used(|m| matches!(m, Marker::Formula(_, Some(_)))) {
         say(
             "[[formula (N)]] followed by LaTeX on its line: a formula set apart on a scanned \
-             page, read by the formula model in place of its OCR'd lines; check it against \
-             the PDF.",
+             page or drawn as a picture, read by the formula model in place of its OCR'd \
+             lines; check it against the PDF.",
+        );
+    }
+    // A formula picture that wasn't read (PLAN 53): its marker alone.
+    let unread = |p: &Paragraph| {
+        matches!(p.markers.last(), Some(Marker::Formula(_, None)))
+            && p.text.chars().all(|c| c == MARK || c == ' ')
+    };
+    if paragraphs.iter().any(unread) {
+        say(
+            "[[formula (N)]] with nothing after it: the formula is a picture in the PDF, not \
+             read; see the PDF.",
         );
     }
     if used(|m| matches!(m, Marker::Structure(..))) {
@@ -207,6 +218,9 @@ pub fn declaration(source: &str, paragraphs: &[Paragraph], markdown: bool) -> St
     }
     out.replace(" ;", ";") + " -->"
 }
+
+/// Where formula pictures' indices start among the writer's region numbers (PLAN 53).
+const PICTURE: usize = 1 << 30;
 
 /// A page or column marker.
 #[derive(Debug, PartialEq)]
@@ -910,6 +924,54 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                         orphans.entry(at).or_default().push(k);
                     }
                 }
+                // Formula pictures (PLAN 53): a marker that takes no line, before the nearest
+                // line below the picture over its columns.
+                let mut pictures_at: std::collections::HashMap<(usize, usize), Vec<usize>> =
+                    Default::default();
+                for (k, p) in layout.pictures.iter().enumerate() {
+                    let at = layout
+                        .body
+                        .iter()
+                        .enumerate()
+                        .flat_map(|(bi, b)| {
+                            b.lines.iter().enumerate().map(move |(li, l)| (bi, li, l))
+                        })
+                        .filter_map(|(bi, li, l)| {
+                            let y0 = l.words.first()?.y0;
+                            let over = l.words.iter().any(|w| w.x0 < p.bbox[2] && w.x1 > p.bbox[0]);
+                            (y0 >= p.bbox[3] - 2.0 && over).then_some((y0, (bi, li)))
+                        })
+                        .min_by(|a, b| a.0.total_cmp(&b.0))
+                        .map(|(_, at)| at)
+                        // None below (the page's foot): after the lowest line above it.
+                        .or_else(|| {
+                            layout
+                                .body
+                                .iter()
+                                .enumerate()
+                                .filter_map(|(bi, b)| {
+                                    let y1 = b
+                                        .lines
+                                        .last()?
+                                        .words
+                                        .iter()
+                                        .map(|w| w.y1)
+                                        .fold(f32::MIN, f32::max);
+                                    let over = b
+                                        .lines
+                                        .iter()
+                                        .flat_map(|l| &l.words)
+                                        .any(|w| w.x0 < p.bbox[2] && w.x1 > p.bbox[0]);
+                                    (y1 <= p.bbox[1] + 2.0 && over)
+                                        .then_some((y1, (bi, b.lines.len())))
+                                })
+                                .max_by(|a, b| a.0.total_cmp(&b.0))
+                                .map(|(_, at)| at)
+                        });
+                    if let Some(at) = at {
+                        pictures_at.entry(at).or_default().push(k);
+                    }
+                }
                 let mut drawn = vec![false; layout.structures.len()];
                 for (bi, b) in layout.body.iter().enumerate() {
                     if b.lines.is_empty() {
@@ -1025,10 +1087,22 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                         }
                         l += 1;
                     }
-                    // An orphan structure first among entries at its line (it takes none).
-                    let orphan = |m: &Marker, r: Option<usize>| {
-                        matches!(m, Marker::Structure(..))
-                            && r.is_some_and(|k| !held.values().any(|&j| j == k))
+                    // Formula pictures, after the rest: they take no line (one after the
+                    // block's last line stands at its end).
+                    for l in 0..=b.lines.len() {
+                        for &k in pictures_at.get(&(bi, l)).into_iter().flatten() {
+                            let p = &layout.pictures[k];
+                            let marker = Marker::Formula(p.number.clone(), p.latex.clone());
+                            let l = l.min(all.len());
+                            found.push((l, l, marker, Some(PICTURE + k)));
+                        }
+                    }
+                    // An orphan structure or a formula picture first among entries at its
+                    // line (it takes none).
+                    let orphan = |m: &Marker, r: Option<usize>| match m {
+                        Marker::Structure(..) => r.is_some_and(|k| !held.values().any(|&j| j == k)),
+                        Marker::Formula(..) => r.is_some_and(|r| r >= PICTURE),
+                        _ => false,
                     };
                     found.sort_by_key(|(f, _, m, r)| (*f, !orphan(m, *r)));
                     let mut start = 0;
@@ -1054,8 +1128,13 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                         if let Some((first, last, marker, region)) = f {
                             in_refs |= marker == Marker::References;
                             flush(&mut cur, &mut markers, &mut out);
-                            let text: Vec<String> =
-                                all[first..=last].iter().map(marked_line).collect();
+                            // None for a formula picture after the block's last line.
+                            let text: Vec<String> = all
+                                .get(first..=last)
+                                .unwrap_or_default()
+                                .iter()
+                                .map(marked_line)
+                                .collect();
                             if marker == Marker::Table {
                                 // Written once, where its first line is; its other lines go.
                                 let t = region.unwrap_or(0);
@@ -1212,6 +1291,18 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
                                     });
                                 }
                                 start = last + 1;
+                                continue;
+                            }
+                            // A formula picture: its marker alone, the line stays to be written.
+                            if orphan(&marker, region) {
+                                pending.push(marker);
+                                out.push(Paragraph {
+                                    text: marks(pending.len()),
+                                    markers: std::mem::take(&mut pending),
+                                    raw: false,
+                                    office: false,
+                                });
+                                start = first;
                                 continue;
                             }
                             if let (Some(r), Marker::Formula(_, Some(_))) = (region, &marker) {
@@ -2099,26 +2190,30 @@ fn tag_claims(paragraphs: &mut Vec<Paragraph>, mermaid: bool) {
     // claim (the last claim: its first paragraph, as what follows may be another section).
     let mut trees: Vec<(usize, String, String)> = Vec::new();
     for set in &sets {
-        let deps: Vec<(u32, Vec<u32>)> = set
+        let whole: Vec<String> = set
             .iter()
             .enumerate()
-            .map(|(k, &(at, n))| {
+            .map(|(k, &(at, _))| {
                 let end = set.get(k + 1).map_or(at + 1, |&(next, _)| next);
-                let text = texts[at..end].join(" ");
-                (n, claims::references(&text, n))
+                texts[at..end].join(" ")
             })
+            .collect();
+        let deps: Vec<(u32, Vec<u32>)> = set
+            .iter()
+            .zip(&whole)
+            .map(|(&(_, n), text)| (n, claims::references(text, n)))
             .collect();
         // Independent claims of another category defined by reference (PLAN 17), with the
         // first paragraph of each claim they refer to.
         let first: std::collections::HashMap<u32, &str> =
             set.iter().map(|&(at, n)| (n, texts[at])).collect();
-        let by_reference: Vec<u32> = set
+        let by_reference: Vec<u32> = whole
             .iter()
             .zip(&deps)
-            .filter(|((at, _), (_, refs))| {
+            .filter(|(text, (_, refs))| {
                 let referenced: Vec<&str> =
                     refs.iter().filter_map(|r| first.get(r).copied()).collect();
-                !refs.is_empty() && claims::other_category(texts[*at], &referenced)
+                !refs.is_empty() && claims::other_category(text, &referenced)
             })
             .map(|(_, (n, _))| *n)
             .collect();
@@ -2612,6 +2707,7 @@ pub(crate) mod tests {
             tables: Vec::new(),
             structures: Vec::new(),
             formulas: Vec::new(),
+            pictures: Vec::new(),
         }
     }
 
@@ -2648,6 +2744,40 @@ pub(crate) mod tests {
             "[[page 7]] [0012] The embodiment works across columns.\n\nNext.\n\n\
              [[page 2]] born digital\n# raw\n\n"
         );
+    }
+
+    #[test]
+    fn formula_pictures_stand_where_they_are_printed() {
+        let at = |words: &[&str], y: f32| {
+            let mut l = line(words);
+            for w in &mut l.words {
+                (w.x1, w.y0, w.y1) = (100.0, y, y + 10.0);
+            }
+            l
+        };
+        let picture = |y: f32, number: Option<&str>, latex: Option<&str>| {
+            crate::pipeline::content::formulas::Picture {
+                bbox: [0.0, y, 100.0, y + 20.0],
+                number: number.map(Into::into),
+                latex: latex.map(Into::into),
+            }
+        };
+        // Between two lines of a block, and at the page's foot.
+        let lines = vec![at(&["given", "by:"], 0.0), at(&["Since"], 50.0)];
+        let mut page = layout(vec![block(lines, false, None)], None);
+        page.pictures = vec![picture(20.0, Some("1"), None), picture(80.0, None, None)];
+        let pages = [PageContent::Layout(&page)];
+        assert_eq!(
+            body(&pages),
+            "[[page 1]] given by:\n\n[[formula (1)]]\n\nSince\n\n[[formula]]\n\n"
+        );
+        let note = "with nothing after it";
+        assert!(render(&pages, "X.pdf", &Options::default()).contains(note));
+        // Read as LaTeX: none is left unread.
+        page.pictures = vec![picture(20.0, Some("1"), Some("a=b"))];
+        let pages = [PageContent::Layout(&page)];
+        assert!(body(&pages).contains("[[formula (1)]] a=b\n\nSince"));
+        assert!(!render(&pages, "X.pdf", &Options::default()).contains(note));
     }
 
     #[test]

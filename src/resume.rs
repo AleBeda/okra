@@ -202,6 +202,7 @@ mod tests {
             tables: Vec::new(),
             structures: Vec::new(),
             formulas: Vec::new(),
+            pictures: Vec::new(),
         };
         let grey = image::GrayImage::from_fn(20, 10, |x, y| image::Luma([(x * 10 + y) as u8]));
         let image = Bilevel::new(&grey);

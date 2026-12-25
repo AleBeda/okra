@@ -54,6 +54,7 @@ fn load(path: &Path) -> PageLayout {
             tables: Vec::new(),
             structures: Vec::new(),
             formulas: Vec::new(),
+            pictures: Vec::new(),
         }
     } else {
         layout::analyze(&page)

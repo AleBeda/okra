@@ -8,7 +8,9 @@
 //! image and word boxes in, lines, the cleaned image and marks out.
 
 use crate::pipeline::ocr::Word;
+use crate::pipeline::repair::vocabulary::english;
 use image::{GrayImage, Luma};
+use std::collections::HashSet;
 
 /// How a word is marked.
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -39,9 +41,56 @@ const INK: u8 = 170;
 const MIN_RUN: u32 = 100;
 /// The thickest line, rows.
 const MAX_THICK: u32 = 5;
+/// The rows looked at above and below a line, to tell an underline (little ink below it:
+/// descenders) from a strike-through: about half an `x` high.
+const BAND: u32 = 10;
+/// The share of an underline's columns where a letter's stroke ends on it, from which it lies
+/// at the letters' feet: 0.07–0.09 measured there, 0.04 at most where only commas reach it.
+const FEET: f32 = 0.055;
 
 fn ink(image: &GrayImage, x: u32, y: u32) -> bool {
     image.get_pixel(x, y).0[0] < INK
+}
+
+/// Strokes whose darkest pixel lies between these are light grey print: darker ones OCR reads
+/// as they are, lighter ones are the paper's tint.
+const LIGHT: (u8, u8) = (110, 205);
+/// How far a stroke's darkest pixel is looked for, pixels each way.
+const STROKE: u32 = 2;
+
+/// The image with its light grey strokes darkened to black, `None` when it has none: the
+/// Register prints a coloured insertion light grey (`(140)` at 160 of 255), and OCR's one
+/// threshold for the page takes it for paper. Each pixel is stretched by the darkest one around
+/// it, so black text and its smoothed edges stay as they are.
+pub fn darkened(image: &GrayImage) -> Option<GrayImage> {
+    let (w, h) = image.dimensions();
+    let raw = image.as_raw();
+    let at = |x: u32, y: u32| raw[(y * w + x) as usize];
+    let mut out = None;
+    for y in 0..h {
+        for x in 0..w {
+            let v = at(x, y);
+            if v <= LIGHT.0 || v >= 250 {
+                continue;
+            }
+            let darkest = (y.saturating_sub(STROKE)..=(y + STROKE).min(h - 1))
+                .flat_map(|y| {
+                    (x.saturating_sub(STROKE)..=(x + STROKE).min(w - 1)).map(move |x| (x, y))
+                })
+                .map(|(x, y)| at(x, y))
+                .min()
+                .unwrap_or(v);
+            if darkest > LIGHT.0 && darkest < LIGHT.1 {
+                let stretched = (255 - v as u32) * 255 / (255 - darkest as u32);
+                out.get_or_insert_with(|| image.clone()).put_pixel(
+                    x,
+                    y,
+                    Luma([255 - stretched as u8]),
+                );
+            }
+        }
+    }
+    out
 }
 
 /// The page's thin horizontal lines: runs of ink at least `MIN_RUN` long, rows of them one
@@ -112,17 +161,32 @@ pub fn rules(image: &GrayImage) -> Vec<Rule> {
 
 /// The image with `rules` erased (white), for OCR: in each column of a line, its pixels go
 /// unless a letter's stroke runs on just above or below it (the stroke crosses the line and
-/// keeps its pixels there: erasing whole rows cut the letters of a struck line in two).
+/// keeps its pixels there: erasing whole rows cut the letters of a struck line in two). Of an
+/// underline right at the letters' feet only the strokes that cross it stay (descenders): the
+/// feet would leave dots and dashes under the word, for which Tesseract lost whole lines. Of
+/// one a little lower, only the tails of commas and semicolons reach it: they stay.
 pub fn erased(image: &GrayImage, rules: &[Rule]) -> GrayImage {
     let mut out = image.clone();
     let h = out.height();
     for r in rules {
         let half = r.thick / 2 + 1;
         let (top, bottom) = (r.y.saturating_sub(half), (r.y + half).min(h - 1));
+        let band = |rows: std::ops::Range<u32>| {
+            rows.flat_map(|y| (r.x0..=r.x1).map(move |x| (x, y)))
+                .filter(|&(x, y)| ink(image, x, y))
+                .count()
+        };
+        let inked = |y: Option<u32>, x| y.is_some_and(|y| y < h && ink(image, x, y));
+        let ending = (r.x0..=r.x1)
+            .filter(|&x| inked(top.checked_sub(1), x) && !inked(Some(bottom + 1), x))
+            .count();
+        let at_feet = 4 * band(bottom + 1..(bottom + 1 + BAND).min(h))
+            < band(top.saturating_sub(BAND)..top)
+            && ending as f32 >= FEET * (r.x1 - r.x0 + 1) as f32;
         for x in r.x0..=r.x1 {
-            let above = top.checked_sub(1).is_some_and(|y| ink(image, x, y));
-            let below = bottom + 1 < h && ink(image, x, bottom + 1);
-            if above || below {
+            let above = inked(top.checked_sub(1), x);
+            let below = inked(Some(bottom + 1), x);
+            if (above && below) || (!at_feet && (above || below)) {
                 continue;
             }
             for y in top..=bottom {
@@ -162,23 +226,29 @@ pub fn vector_rules(boxes: &[[f32; 4]]) -> Vec<Rule> {
 /// words (`European application ______`); an office or party document keeps only these
 /// (owner, 2026-12-22).
 pub fn fitted(rules: &[Rule], words: &[&Word]) -> Vec<Rule> {
+    // The words a rule may mark.
+    let covered = |r: &Rule| -> Vec<&Word> {
+        let y = r.y as f32;
+        words
+            .iter()
+            .filter(|w| {
+                let (h, width) = (w.y1 - w.y0, w.x1 - w.x0);
+                let overlap = (r.x1 as f32).min(w.x1) - (r.x0 as f32).max(w.x0);
+                h > 0.0
+                    && width > 0.0
+                    && w.text.chars().any(char::is_alphanumeric)
+                    && overlap >= 0.5 * width
+                    && y > w.y0 + 0.3 * h
+                    && y <= w.y1 + 0.35 * h
+            })
+            .copied()
+            .collect()
+    };
+    let marked: Vec<Vec<&Word>> = rules.iter().map(covered).collect();
     rules
         .iter()
-        .filter(|r| {
-            let y = r.y as f32;
-            let covered: Vec<&&Word> = words
-                .iter()
-                .filter(|w| {
-                    let (h, width) = (w.y1 - w.y0, w.x1 - w.x0);
-                    let overlap = (r.x1 as f32).min(w.x1) - (r.x0 as f32).max(w.x0);
-                    h > 0.0
-                        && width > 0.0
-                        && w.text.chars().any(char::is_alphanumeric)
-                        && overlap >= 0.5 * width
-                        && y > w.y0 + 0.3 * h
-                        && y <= w.y1 + 0.35 * h
-                })
-                .collect();
+        .zip(&marked)
+        .filter(|(r, covered)| {
             // At least a short word: a logo or a stamp OCR reads as `b)` or `W` is none.
             let letters: usize = covered
                 .iter()
@@ -197,17 +267,19 @@ pub fn fitted(rules: &[Rule], words: &[&Word]) -> Vec<Rule> {
                 .iter()
                 .map(|w| w.x1)
                 .fold(f32::NEG_INFINITY, f32::max);
-            // A box's edge has a twin of the same length above or below it (a form's boxed
-            // code, `MKEY`).
-            let boxed = rules.iter().any(|o| {
+            // A box's edge has a twin of the same length above or below it that marks no
+            // words (a form's boxed code, `MKEY`); a justified paragraph's struck lines are
+            // of the same length too, each through its own words.
+            let boxed = rules.iter().zip(&marked).any(|(o, on)| {
                 o != *r
+                    && on.is_empty()
                     && (o.x0 as f32 - r.x0 as f32).abs() <= h
                     && (o.x1 as f32 - r.x1 as f32).abs() <= h
-                    && (o.y as f32 - y).abs() <= 2.5 * h
+                    && (o.y as f32 - r.y as f32).abs() <= 2.5 * h
             });
             !boxed && (r.x0 as f32 - x0).abs() <= h && (r.x1 as f32 - x1).abs() <= h
         })
-        .copied()
+        .map(|(r, _)| *r)
         .collect()
 }
 
@@ -282,6 +354,98 @@ pub fn marks(rules: &[Rule], words: &[&Word]) -> Vec<Mark> {
         .collect()
 }
 
+/// A word without the underline of an inserted space, too short for a rule, which OCR read as
+/// `_` after it or before a bracket (`plate_(20)`, `surface_`): one word or two. Other `_`
+/// stay (`data_type`).
+pub fn spaced(word: Word) -> Vec<Word> {
+    let letter = |t: &str| t.ends_with(char::is_alphanumeric);
+    if let Some(t) = word.text.strip_suffix('_').filter(|t| letter(t)) {
+        let text = t.to_string();
+        return vec![Word { text, ..word }];
+    }
+    let Some((a, b)) = word.text.split_once("_(").filter(|(a, _)| letter(a)) else {
+        return vec![word];
+    };
+    let step = (word.x1 - word.x0) / word.text.chars().count() as f32;
+    let end = word.x0 + step * a.chars().count() as f32;
+    let (a, b) = (a.to_string(), format!("({b}"));
+    vec![
+        Word {
+            text: a,
+            x1: end,
+            ..word.clone()
+        },
+        Word {
+            text: b,
+            x0: end + step,
+            ..word
+        },
+    ]
+}
+
+/// Words of the English list that are hardly ever printed, and are what a struck `the`, `be`,
+/// `being`, `one`, `use` … reads as.
+const RARE: &[&str] = &[
+    "tho", "bo", "ho", "ono", "uso", "sot", "boing", "lino", "imago", "whore",
+];
+
+/// A struck word whose `e`s lost their bar with the strike erased (`usor`, `imago`,
+/// `switchos`, `modoe`): the ordinary English word it becomes when some of its `o`s and `c`s
+/// (`oe`, `eo`) are read `e`. `None` when it is a word already, or when several words fit and
+/// not exactly one of them is on the page (`seen`, lower case).
+pub fn barred(word: &str, seen: &HashSet<String>) -> Option<String> {
+    let is_letter = |c: char| c.is_ascii_alphabetic();
+    let known = |w: &str| english(&w.to_lowercase()) && !RARE.contains(&&*w.to_lowercase());
+    let (start, end) = (word.find(is_letter)?, word.rfind(is_letter)? + 1);
+    let core = &word[start..end];
+    // Each part of a hyphenated word on its own (`non-sharod`).
+    if let Some((a, b)) = core.split_once('-') {
+        let (x, y) = (barred(a, seen), barred(b, seen));
+        return (x.is_some() || y.is_some()).then(|| {
+            let (x, y) = (x.unwrap_or(a.into()), y.unwrap_or(b.into()));
+            format!("{}{x}-{y}{}", &word[..start], &word[end..])
+        });
+    }
+    if core.len() < 2 || !core.chars().all(is_letter) || known(core) {
+        return None;
+    }
+    let mut found: Vec<String> = vec![String::new()];
+    let mut rest = core;
+    while let Some(c) = rest.chars().next() {
+        let pair = rest.starts_with("oe") || rest.starts_with("eo");
+        rest = &rest[1..];
+        let mut next = Vec::new();
+        for f in &found {
+            next.push(format!("{f}{c}"));
+            if matches!(c, 'o' | 'c') {
+                next.push(format!("{f}e"));
+            }
+        }
+        if pair {
+            // The pair as one `e`: its first letter dropped, the second read `e`.
+            next.extend(found.iter().map(|f| format!("{f}\u{0}")));
+        }
+        found = next;
+        if found.len() > 512 {
+            return None;
+        }
+    }
+    let mut words: Vec<String> = found
+        .iter()
+        .map(|f| f.replace("\u{0}o", "e").replace("\u{0}e", "e"))
+        .filter(|f| !f.contains('\u{0}') && known(f))
+        .collect();
+    words.sort();
+    words.dedup();
+    if words.len() > 1 {
+        words.retain(|w| seen.contains(&w.to_lowercase()));
+    }
+    match words.as_slice() {
+        [w] => Some(format!("{}{w}{}", &word[..start], &word[end..])),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -332,6 +496,11 @@ mod tests {
             thick: 2,
         };
         assert!(fitted(&[under, top], &[&label]).is_empty());
+        // Two struck lines of a justified paragraph: as long as each other, but each through
+        // its own words.
+        let next = word(100.0, 165.0, 300.0, 190.0);
+        let strikes = [128, 178].map(|y| Rule { y, ..under });
+        assert_eq!(fitted(&strikes, &[&label, &next]), strikes);
         // A line under a logo OCR read as `b)`.
         let mut logo = word(100.0, 115.0, 130.0, 140.0);
         logo.text = "b)".into();
@@ -416,6 +585,70 @@ mod tests {
     }
 
     #[test]
+    fn light_grey_strokes_are_darkened() {
+        // A black page with smoothed edges stays as it is; the same strokes in light grey
+        // (160) become black.
+        let mut black = page(&[]);
+        black.put_pixel(12, 30, Luma([180]));
+        assert_eq!(darkened(&black), None);
+        let mut grey = page(&[]);
+        for p in grey.pixels_mut().filter(|p| p.0[0] == 0) {
+            p.0[0] = 160;
+        }
+        assert_eq!(darkened(&grey), Some(page(&[])));
+        // Tinted paper is no print.
+        assert_eq!(darkened(&GrayImage::from_pixel(20, 20, Luma([225]))), None);
+    }
+
+    #[test]
+    fn an_underlined_space_is_a_space() {
+        let read = |t: &str| {
+            let w = Word {
+                text: t.into(),
+                ..word(100.0, 20.0, 200.0, 50.0)
+            };
+            spaced(w)
+                .iter()
+                .map(|w| (w.text.clone(), w.x0, w.x1))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(read("surface_"), [("surface".into(), 100.0, 200.0)]);
+        assert_eq!(
+            read("plate_(20)"),
+            [
+                ("plate".into(), 100.0, 150.0),
+                ("(20)".into(), 160.0, 200.0)
+            ]
+        );
+        assert_eq!(read("data_type").len(), 1);
+        assert_eq!(read("____")[0].0, "____");
+    }
+
+    #[test]
+    fn struck_words_get_their_bars_back() {
+        let seen: HashSet<String> = ["user", "eye"].map(String::from).into();
+        for (read, printed) in [
+            ("usor;", "user;"),
+            ("tho", "the"),
+            ("boing", "being"),
+            ("imago", "image"),
+            ("whoroein", "wherein"),
+            ("systom", "system"),
+            ("switchos", "switches"),
+            ("modoe", "mode"),
+            ("acceopts", "accepts"),
+            ("oyo", "eye"),
+            ("non-sharod", "non-shared"),
+        ] {
+            assert_eq!(barred(read, &seen).as_deref(), Some(printed), "{read}");
+        }
+        // Words already, or none however read.
+        for read in ["photo", "control", "S530", "xyzo", "to", "("] {
+            assert_eq!(barred(read, &seen), None, "{read}");
+        }
+    }
+
+    #[test]
     fn lines_through_and_under_words() {
         let w = word(10.0, 20.0, 150.0, 40.0);
         let mark = |lines: &[u32]| marks(&rules(&page(lines)), &[&w])[0];
@@ -427,5 +660,9 @@ mod tests {
         let clean = erased(&img, &rules(&img));
         assert!(rules(&clean).is_empty());
         assert_eq!(clean.get_pixel(10, 25).0[0], 0);
+        // An underline touching the feet of its letters goes whole, no dots left under them.
+        let img = page(&[40, 41]);
+        let clean = erased(&img, &rules(&img));
+        assert!((0..240).all(|x| clean.get_pixel(x, 41).0[0] == 255));
     }
 }

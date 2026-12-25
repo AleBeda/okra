@@ -1,4 +1,4 @@
-<!-- FR_3147484_A1.pdf as text, by okra 0.16.0. [[page N]] marks where printed page N begins ([[cover page N]]: unnumbered front pages; the PDF page number where none is printed); paragraphs and hyphenated words run on across them. [[drawing sheet N/M]] is a drawing sheet: its figures ([[FIG. N]]), its reference signs with the terms the description gives them, and its other words. [[claim N]] marks where claim N begins. [[INID NN]] marks a bibliographic field of the front page by its INID code (WIPO ST.9: 21 application number, 22 filing date, 72 inventor …), restored from the field's label where OCR garbled the printed code. [[claim tree]] before a claim set gives its dependencies (`1 ← 2, 3` means claims 2 and 3 refer back to claim 1; a claim never right of an arrow is independent; `1 ⇠ 8`: claim 8, an independent claim of another category, is defined by reference to claim 1). [[table]] … [[end table]] enclose a table, as a pipe table, or as an HTML table where a cell spans columns (first row: the header; a cell spanning rows appears in one of them). [[formula (N)]] marks a display formula (numbered N if printed): its line(s) are as read, so symbols, sub- and superscripts, fractions and roots may be missing or wrong; check the PDF. -->
+<!-- FR_3147484_A1.pdf as text, by okra 0.20.0. [[page N]] marks where printed page N begins ([[cover page N]]: unnumbered front pages; the PDF page number where none is printed); paragraphs and hyphenated words run on across them. [[drawing sheet N/M]] is a drawing sheet: its figures ([[FIG. N]]), its reference signs with the terms the description gives them, and its other words. [[claim N]] marks where claim N begins. [[INID NN]] marks a bibliographic field of the front page by its INID code (WIPO ST.9: 21 application number, 22 filing date, 72 inventor …), restored from the field's label where OCR garbled the printed code. [[claim tree]] before a claim set gives its dependencies (`1 ← 2, 3` means claims 2 and 3 refer back to claim 1; a claim never right of an arrow is independent; `1 ⇠ 8`: claim 8, an independent claim of another category, is defined by reference to claim 1). [[table]] … [[end table]] enclose a table, as a pipe table, or as an HTML table where a cell spans columns (first row: the header; a cell spanning rows appears in one of them). [[formula (N)]] marks a display formula (numbered N if printed): its line(s) are as read, so symbols, sub- and superscripts, fractions and roots may be missing or wrong; check the PDF. -->
 
 [[cover page 1]] FR 3 147 484 - A1
 
@@ -12,7 +12,9 @@ DE LA PROPRIÉTÉ INDUSTRIELLE
 
 _____ [[INID 21]] @ N° d’enregistrement national : 23 0301 5
 
-COURBEVOIE @ Int CI : H 10 N 30/092 (2023.01), H 10 N 35/80, 39/00
+COURBEVOIE
+
+@ Int CI : H 10 N 30/092 (2023.01), H 10 N 35/80, 39/00
 
 [[INID 12]] (2 DEMANDE DE BREVET D'INVENTION A1
 
@@ -28,7 +30,7 @@ COURBEVOIE @ Int CI : H 10 N 30/092 (2023.01), H 10 N 35/80, 39/00
 
 e Demande(s) d’extension :
 
-[[INID 71]] Demandeur(s) : CENTRE NATIONAL DE LA RECHERCHE SCIENTIFIQUE Etablissement public national à caractère administratif — FR et SORBONNE UNIVERSITE Etablissement public national à caractère scientifique culturel et professionnel — FR.
+[[INID 71]] Demandeur(s) : CENTRE NATIONAL DE LA RECHERCHE SCIENTIFIQUE Etablissement public national à caractère administratif – FR et SORBONNE UNIVERSITE Etablissement public national à caractère scientifique culturel et professionnel — FR.
 
 [[INID 72]] @ Inventeur(s): BECERRA Loic, MARANGOLO Massimiliano, MALLERON Kévin, ACEVEDO Ulises, HUANG Tianwen, TALLEB Hakeim et GENSBITTEL Aurélie.
 
@@ -54,9 +56,7 @@ sa *
 {a} à
 %
 
-Ÿxex GT
-
-[[page 1]] Description Titre de l'invention : Association de matériaux piézoélectrique et magnétostrictif pour l’obtention d’un matériau composite magnétoélectrique exhibant un comportement auto-polarisé
+Ÿxex GT [[page 1]] Description Titre de l'invention : Association de matériaux piézoélectrique et magnétostrictif pour l’obtention d’un matériau composite magnétoélectrique exhibant un comportement auto-polarisé
 
 [0001] La présente invention se rapporte au domaine des matériaux composites laminaires comprenant un substrat piézoélectrique associé à des couches de matériaux magnétostrictifs.
 
@@ -78,7 +78,7 @@ sa *
 
 Description de l’invention
 
-[0010] Pour pallier les inconvénients de l’état de la technique précité, la présente invention concerne un matériau composite, comprenant l’empilement des couches les unes sur les autres dans l’ordre suivant : ® une première couche comportant un matériau magnétostrictif d’une épaisseur de 1 à 50 um ; ® une deuxième couche comportant un matériau piézoélectrique d’une épaisseur inférieure à | mm ; et ® une troisième couche comportant ledit matériau magnétostrictif d’une épaisseur de 1 à 50 um.
+[0010] Pour pallier les inconvénients de l’état de la technique précité, la présente invention concerne un matériau composite, comprenant l’empilement des couches les unes sur les autres dans l’ordre suivant : • une première couche comportant un matériau magnétostrictif d’une épaisseur de 1 à 50 um ; • une deuxième couche comportant un matériau piézoélectrique d’une épaisseur inférieure à | mm ; et • une troisième couche comportant ledit matériau magnétostrictif d’une épaisseur de 1 à 50 um.
 
 [0011] Les inventeurs ont montré de manière totalement fortuite que l’association de telles couches dans ces gammes d’épaisseur permettait d’obtenir une déformation suffisante du matériau piézoélectrique par le matériau magnétoélectrique dans des conditions d’auto-polarisation. Un tel matériau composite intégrant des couches magnétostrictives relativement épaisses induisant des déformations longitudinales significatives de la couche piézoélectrique permettent d’obtenir une sortie ME élevée (-100 V/(cm Oe)) [[page 3]] dans le régime -100-400 kHz.
 
@@ -124,23 +124,23 @@ Description de l’invention
 
 Brève description des figures
 
-[0032] [Fig.1] — la [Fig.1] représente des illustrations des différentes coupes du substrat monocristallin LiNbO4;
+[0032] [Fig.1] – la [Fig.1] représente des illustrations des différentes coupes du substrat monocristallin LiNbO4;
 
-[0033] [Fig.2] — la [Fig.2] représente les diagrammes XRD des films de nickel déposés (cible en Cu avec une longueur d'onde de monochromateur À = 1.54 À);
+[0033] [Fig.2] – la [Fig.2] représente les diagrammes XRD des films de nickel déposés (cible en Cu avec une longueur d'onde de monochromateur À = 1.54 À);
 
-[0034] [Fig.3] — la [Fig.3] représente la caractérisation de la tri-couche Ni/LiNbO-/Ni avec des champs magnétiques appliqués selon les axes x ou y
+[0034] [Fig.3] – la [Fig.3] représente la caractérisation de la tri-couche Ni/LiNbO-/Ni avec des champs magnétiques appliqués selon les axes x ou y
 
-[0035] [Fig.4] — la [Fig.4] représente une mesure de résonance ME effectuée pour déterminer [[page 6]] la fréquence de résonance électromécanique (EMR) de chaque échantillon dans leurs deux directions dans le plan ; deux coupes différentes de LiNbO; sont étudiées : (YXI) 36° (a) et (YXI) 163° (b);
+[0035] [Fig.4] – la [Fig.4] représente une mesure de résonance ME effectuée pour déterminer [[page 6]] la fréquence de résonance électromécanique (EMR) de chaque échantillon dans leurs deux directions dans le plan ; deux coupes différentes de LiNbO; sont étudiées : (YXI) 36° (a) et (YXI) 163° (b);
 
-[0036] [Fig.5] — la [Fig.5] représente le coefficient ME en fonction du HDC pour les échantillons Ni/(YX]) 36° Y-cut LINbO,/Ni et Ni/(YX1) 36° Y-cut LiNbO;/Ni dans les directions x et y, les mesures sont effectuées à la fréquence de résonance électromécanique (EMR) de chaque échantillon ;
+[0036] [Fig.5] – la [Fig.5] représente le coefficient ME en fonction du HDC pour les échantillons Ni/(YX]) 36° Y-cut LINbO,/Ni et Ni/(YX1) 36° Y-cut LiNbO;/Ni dans les directions x et y, les mesures sont effectuées à la fréquence de résonance électromécanique (EMR) de chaque échantillon ;
 
-[0037] [Fig.6] — la [Fig.6] représente la magnétisation de films de Nickel dans un échantillon à trois couches et à l'état libre ;
+[0037] [Fig.6] – la [Fig.6] représente la magnétisation de films de Nickel dans un échantillon à trois couches et à l'état libre ;
 
-[0038] [Fig.7] — la figures 7 représente les boucles d'hystérésis ME et courbes (dM?/dH)-H des échantillons tri-couches ;
+[0038] [Fig.7] – la figures 7 représente les boucles d'hystérésis ME et courbes (dM?/dH)-H des échantillons tri-couches ;
 
-[0039] [Fig.8] — la [Fig.8] représente les cycles d'aimantation VSM mesurés à différentes températures dans les deux directions d'une tri-couche Ni/(YX1) 36° Y-cut LiINbO; / Ni. ; et
+[0039] [Fig.8] – la [Fig.8] représente les cycles d'aimantation VSM mesurés à différentes températures dans les deux directions d'une tri-couche Ni/(YX1) 36° Y-cut LiINbO; / Ni. ; et
 
-[0040] [Fig.9] — la [Fig.9] représente les diagrammes XRD dans le plan du pic (311) du Ni d’un échantillon intégrant le (YXI) 36° Y-cut LINbOz(cible Cu sans monochromateur, à de K_a= 1.5419 À).
+[0040] [Fig.9] – la [Fig.9] représente les diagrammes XRD dans le plan du pic (311) du Ni d’un échantillon intégrant le (YXI) 36° Y-cut LINbOz(cible Cu sans monochromateur, à de K_a= 1.5419 À).
 
 Partie Expérimentale
 
@@ -316,9 +316,9 @@ DOCUMENTS CONSIDÉRÉS COMME PERTINENTS Revendication(s) | Classement attribué 
 
 DOI: 10.1063/1.4816400 Extrait de l'Internet: URL:https://arxiv.org/ftp/arxiv/papers/130 7/1307.0425.pdf
 
-[extrait le 2023-09-21] * page 3, ligne 27 — page 5, ligne 30; figure 1 * x MA JIANNAN ET AL: "Self-biased 1-3,5-7, magnetoelectric effect in (Pb, 9 Zr) Ti03/metglas laminates by annealing method", SCIENCE BULLETIN, ZHONGGUO KEXUE ZAZHISHE, CN, vol. 61, no. 5, 23 janvier 2016 (2016-01-23), pages De SC NIQUES 378-382, XP035765013, ISSN: 2095-9273, DOI: H10N 10.1007/S11434-016-1002-5
+[extrait le 2023-09-21] * page 3, ligne 27 – page 5, ligne 30; figure 1 * x MA JIANNAN ET AL: "Self-biased 1-3,5-7, magnetoelectric effect in (Pb, 9 Zr) Ti03/metglas laminates by annealing method", SCIENCE BULLETIN, ZHONGGUO KEXUE ZAZHISHE, CN, vol. 61, no. 5, 23 janvier 2016 (2016-01-23), pages De SC NIQUES 378-382, XP035765013, ISSN: 2095-9273, DOI: H10N 10.1007/S11434-016-1002-5
 
-[extrait le 2016-01-23] * page 378, colonne de droite, ligne 13 — page 379, colonne de droite, ligne 12 *
+[extrait le 2016-01-23] * page 378, colonne de droite, ligne 13 – page 379, colonne de droite, ligne 12 *
 
 T Anonymous: "METGLAS 2826MB3 Iron-Nickel Base Magnetic Core", r 6 février 2013 (2013-02-06), pages 1-8, xP093084603, Extrait de l'Internet: URL:https: //metglas.com/wp-content/uploads /2016/12/Metglas-Alloy-2826MB3-Iron-Nickel —-Based-Alloy.pdf [extrait le 2023-09-22] Date d'achèvement de la recherche Examinateur 22 septembre 2023 Grôger, Andreas CATÉGORIE DES DOCUMENTS CITÉS T : théorie ou principe à la base de l'invention Lu ; 1. E : document de brevet bénéficiant d'une date antérieure X : particulièrement pertinent à lui seul à la date de dépôt et qui n'a été publié qu'à cette date Y : particulièrement pertinent en combinaison avec un de dépôt ou qu'à une date postérieure. autre document de la même catégorie D : cité dans la demande À : arrière-plan technologique L : cité pour d'autres raisons O : divulgation non-écrite meeeeeeeeeeeeeeeeeeeereeeereereeeeereeereeeree encre cerner encens eee ere P : document intercalaire & : membre de la même famille, document correspondant
 

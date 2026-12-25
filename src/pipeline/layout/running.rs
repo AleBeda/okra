@@ -32,6 +32,17 @@ pub fn similar(a: &str, b: &str) -> bool {
     a.intersection(&b).count() as f32 / all >= SIMILAR
 }
 
+/// Whether a line is a whole sentence: a capital, eight words or more, a full stop. Lines of
+/// one pattern at two pages' ends (`In view of claim 5, reference is made to paragraphs
+/// [0171] and [0203].`, claim 9 on the next page) are text; a sentence that runs on every page
+/// (a licence notice) is word for word the same (PLAN 55).
+pub fn sentence(text: &str) -> bool {
+    let t = text.trim();
+    t.ends_with('.')
+        && t.chars().next().is_some_and(char::is_uppercase)
+        && t.split_whitespace().count() >= 8
+}
+
 /// Pages a top or bottom line must recur on to be a running header or footer: 3, or 2 in
 /// a short document (journals alternate two headers on even and odd pages).
 pub fn needed(pages: usize) -> usize {
@@ -92,6 +103,17 @@ pub fn sequence(found: &[Option<u32>]) -> Vec<Option<u32>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sentences_are_told_from_headers() {
+        assert!(sentence(
+            "In view of claim 5, reference is made, e.g., to paragraphs [0171] and [0204]."
+        ));
+        assert!(!sentence(
+            "K. B. Min, J. Seo: Efficient Typing on Ultrasmall Touch Screens"
+        ));
+        assert!(!sentence("Page 3 of 7."));
+    }
 
     #[test]
     fn keys_mask_numbers() {

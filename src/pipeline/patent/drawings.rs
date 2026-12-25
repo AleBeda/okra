@@ -114,7 +114,14 @@ pub fn text_like(lines: &[Line]) -> bool {
     // Starts within two line heights of the median start.
     let column = xs.iter().filter(|&&x| (x - median).abs() <= 2.0).count();
     let list = listed >= 8 && 2 * listed >= texts.len() && 10 * column >= 7 * listed;
-    table || heading || list || line_numbered(lines) || sequence_listing(lines)
+    // Paragraph numbers at line starts: a description page of a few short paragraphs between
+    // formulas or tables set as pictures (JP 7 443 652 B2: three pages, paragraphs 69–79 lost).
+    let paragraphs = texts
+        .iter()
+        .filter(|t| super::numbering::label(t).is_some_and(|(_, width)| width >= 4))
+        .count();
+    let numbered = paragraphs >= 2;
+    table || heading || list || numbered || line_numbered(lines) || sequence_listing(lines)
 }
 
 /// A page of a sequence listing (ST.25/ST.26): amino acids in three-letter codes (`Ser Thr
@@ -1089,6 +1096,21 @@ mod tests {
                 )
             })
             .collect();
+        assert!(text_like(&page) && sheet(&page).is_none());
+    }
+
+    #[test]
+    fn paragraph_numbers_are_on_no_drawing_sheet() {
+        // JP 7 443 652 B2 p. 14: formulas as pictures, margin numbers in tens.
+        let mut page = vec![
+            lone("【数６】", 100.0, 100.0),
+            lone("10", 1500.0, 400.0),
+            lone("【００７６】", 100.0, 500.0),
+            lone("ここで、", 100.0, 540.0),
+            lone("20", 1500.0, 800.0),
+        ];
+        assert!(!text_like(&page), "one number could be a label");
+        page.push(lone("【００７７】", 100.0, 900.0));
         assert!(text_like(&page) && sheet(&page).is_none());
     }
 

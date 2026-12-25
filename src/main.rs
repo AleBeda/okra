@@ -112,8 +112,9 @@ struct PageFlags {
     /// chemistry model add-on in the models directory; about 0.2 s a structure).
     #[arg(long)]
     smiles: bool,
-    /// Read lone display formulas on scanned pages as LaTeX (needs the formula model
-    /// add-on in the models directory; about 3 s a formula).
+    /// Read lone display formulas on scanned pages, and those that are pictures in
+    /// born-digital PDFs, as LaTeX (needs the formula model add-on in the models directory;
+    /// about 3 s a formula).
     #[arg(long)]
     latex: bool,
     /// Struck and inserted text of marked-up documents as CriticMarkup ({--…--}, {++…++})

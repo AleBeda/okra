@@ -397,6 +397,43 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
                 .into_iter()
                 .collect();
             }
+            // Display formulas set as pictures (PLAN 53): not on the first page (the
+            // office's logo, the abstract's drawing), drawing sheets or office documents.
+            if index > 0 && layout.drawing.is_none() && plan.kind != kind::Kind::Office {
+                let blocks: Vec<&[ocr::Line]> = layout.body.iter().map(|b| &b.lines[..]).collect();
+                let boxes = render.pictures(path, index)?;
+                layout.pictures = content::formulas::pictures(&boxes, &blocks, h as f32);
+                // Read as LaTeX from the rendered page (`--latex`).
+                if plan.options.latex && !layout.pictures.is_empty() {
+                    let image = render.image(path, index)?;
+                    for p in &mut layout.pictures {
+                        let [x0, y0, x1, y1] = p.bbox.map(|v| v.max(0.0) as u32);
+                        let (x1, y1) = (x1.min(image.width()), y1.min(image.height()));
+                        if x1 <= x0 || y1 <= y0 {
+                            continue;
+                        }
+                        // On a white margin, as the scans' formulas are cropped.
+                        let m = 20;
+                        let mut crop = image::GrayImage::from_pixel(
+                            x1 - x0 + 2 * m,
+                            y1 - y0 + 2 * m,
+                            image::Luma([255]),
+                        );
+                        image::imageops::replace(
+                            &mut crop,
+                            &image::imageops::crop_imm(&image, x0, y0, x1 - x0, y1 - y0).to_image(),
+                            m as i64,
+                            m as i64,
+                        );
+                        // Its number, printed in the picture, goes to the marker.
+                        if let Some(read) = content::latex::read(&engines.models, &crop) {
+                            let (latex, number) = content::latex::numbered(&read);
+                            p.number = p.number.take().or(number);
+                            p.latex = Some(latex);
+                        }
+                    }
+                }
+            }
             layout.evidence.born_digital = true;
             Page::Digital(layout)
         } else {
@@ -444,12 +481,18 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
     } else {
         lang::page_language(plan.language.lang, index + 1, osd.map(|o| (o.0, o.1)))
     };
+    // A marked-up document's light grey insertions, darkened for OCR (PLAN 55); the PDF shows
+    // the scan as it is.
+    let dark = plan
+        .marked_up
+        .then(|| content::redline::darkened(&image))
+        .flatten();
     let mut image = image;
     // A marked-up document: its strike-throughs and underlines found, and erased in the copy
     // OCR reads (PLAN phase 16); the PDF shows the scan as it is.
     let mut marked = plan
         .reads_marks()
-        .then(|| content::redline::rules(&image))
+        .then(|| content::redline::rules(dark.as_ref().unwrap_or(&image)))
         .filter(|r| !r.is_empty());
     // An office or party document: the page read with every line erased first (struck
     // words are unreadable under their line); only lines that end with the words they mark
@@ -475,8 +518,8 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
     }
     let erased = marked
         .as_ref()
-        .map(|rules| content::redline::erased(&image, rules));
-    let read_image = erased.as_ref().unwrap_or(&image);
+        .map(|rules| content::redline::erased(dark.as_ref().unwrap_or(&image), rules));
+    let read_image = erased.as_ref().or(dark.as_ref()).unwrap_or(&image);
     let doc_lang = plan.language.lang;
     // A CJK document's page OSD moved to another language is read in the document's first,
     // and keeps it unless that reading is in the other script (`lang::page_switch_confirmed`).
@@ -561,12 +604,25 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
         }
     }
     fixups::ocr(&mut text);
+    if lang.is_latin() {
+        repair::signs::bullets(&image, &mut text);
+        repair::signs::dashes(&image, &mut text);
+    }
     // A patent's front page: lines read across its column gutter split (PLAN 29).
     if index == 0 && plan.kind.patent() {
         layout::order::split_gutter(&mut text);
     }
     // A marked-up document: each word struck through, underlined or plain (PLAN phase 16).
     if let Some(rules) = &marked {
+        if plan.marked_up {
+            for l in text.paragraphs.iter_mut().flat_map(|p| &mut p.lines) {
+                let words = std::mem::take(&mut l.words);
+                l.words = words
+                    .into_iter()
+                    .flat_map(content::redline::spaced)
+                    .collect();
+            }
+        }
         let words: Vec<&ocr::Word> = text
             .paragraphs
             .iter()
@@ -582,6 +638,31 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
             .zip(marks)
         {
             w.style.mark = m;
+        }
+        // The bars of struck `e`s went with the strike (PLAN 55).
+        if lang == lang::Lang::Eng {
+            let struck = |w: &ocr::Word| w.style.mark == content::redline::Mark::Struck;
+            let lines = || text.paragraphs.iter().flat_map(|p| &p.lines);
+            let seen = lines()
+                .flat_map(|l| &l.words)
+                .filter(|w| !struck(w))
+                .map(|w| {
+                    w.text
+                        .trim_matches(|c: char| !c.is_alphabetic())
+                        .to_lowercase()
+                })
+                .collect();
+            for w in text
+                .paragraphs
+                .iter_mut()
+                .flat_map(|p| &mut p.lines)
+                .flat_map(|l| &mut l.words)
+                .filter(|w| struck(w))
+            {
+                if let Some(t) = content::redline::barred(&w.text, &seen) {
+                    w.text = t;
+                }
+            }
         }
     }
     // A landscape drawing sheet (ADR-0020): a page without body text whose script
@@ -883,6 +964,10 @@ pub fn page(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -
             None => (layout, None),
         }
     };
+    // Paragraphs OCR joined, a claim's features most of all (PLAN 55).
+    if kind == PageKind::Scan && layout.evidence.text_page {
+        layout::paragraphs::split_at_spaces(&mut layout.body);
+    }
     // A turned sheet keeps the label read upright: printed upright in the header, it is read
     // sideways in the turned image (`3/8` read `2/308`: EP 24727998's clean copy, sheet 3).
     if let (Some(label), Some(d)) = (upright_label, layout.drawing.as_mut()) {

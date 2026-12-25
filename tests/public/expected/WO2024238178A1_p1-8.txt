@@ -1,14 +1,26 @@
-<!-- WO2024238178A1_p1-8.pdf as text, by okra 0.16.0. [[page N]] marks where printed page N begins ([[cover page N]]: unnumbered front pages; the PDF page number where none is printed); paragraphs and hyphenated words run on across them. [[INID NN]] marks a bibliographic field of the front page by its INID code (WIPO ST.9: 21 application number, 22 filing date, 72 inventor …), restored from the field's label where OCR garbled the printed code. -->
+<!-- WO2024238178A1_p1-8.pdf as text, by okra 0.20.0. [[page N]] marks where printed page N begins ([[cover page N]]: unnumbered front pages; the PDF page number where none is printed); paragraphs and hyphenated words run on across them. [[INID NN]] marks a bibliographic field of the front page by its INID code (WIPO ST.9: 21 application number, 22 filing date, 72 inventor …), restored from the field's label where OCR garbled the printed code. -->
 
 [[cover page 1]] wo 2024/238178 A1 | I 000 KOO 00T R 0 0
 
-[[INID 12]] (12) INTERNATIONAL APPLICATION PUBLISHED UNDER THE PATENT COOPERATION TREATY (PCT) World Intellectual Propert J (o wer Orgaiation > V) OO0 OO0 00 0 0O International Bureau % [[INID 10]] (10) International Publication Number
+[[INID 12]] (12) INTERNATIONAL APPLICATION PUBLISHED UNDER THE PATENT COOPERATION TREATY (PCT)
+
+World Intellectual Propert J (o wer Orgaiation > V) OO0 OO0 00 0 0O International Bureau % [[INID 10]] (10) International Publication Number
 
 WO 2024/238178 Al
 
 [[INID 43]] (43) International Publication Date 21 November 2024 (21.11.2024) WIPO | PCT
 
-[[INID 51]] (51) International Patent Classification: GOGF 3/01 (2006.01) GO6T 17/00 (2006.01) GO6T 15/50 (2011.01) GO6T 19/00 (2011.01) [[INID 21]] (21) International Application Number: PCT/US2024/027854 [[INID 22]] (22) International Filing Date: 03 May 2024 (03.05.2024) (US). ROCKWELL, Michael, J.; c/o Apple Inc., One Apple Park Way, Cupertino, CA 95014 (US). [[INID 74]] (74) Agent: ITRI, Mark, J. et al.; BakerHostetler, 600 Anton Blvd., Suite 900, Costa Mesa, CA 92626 (US). [[INID 81]] (81) Designated States (unless otherwise indicated, for every kind of national protection available). AE, AG, AL, AM, AOQ, AT, AU, AZ, BA, BB, BG, BH, BN, BR, BW, BY, BZ,
+[[INID 51]] (51) International Patent Classification:
+
+GOGF 3/01 (2006.01) GO6T 17/00 (2006.01) GO6T 15/50 (2011.01) GO6T 19/00 (2011.01) [[INID 21]] (21) International Application Number:
+
+PCT/US2024/027854 [[INID 22]] (22) International Filing Date:
+
+03 May 2024 (03.05.2024) (US). ROCKWELL, Michael, J.; c/o Apple Inc., One Apple Park Way, Cupertino, CA 95014 (US).
+
+[[INID 74]] (74) Agent: ITRI, Mark, J. et al.; BakerHostetler, 600 Anton Blvd., Suite 900, Costa Mesa, CA 92626 (US).
+
+[[INID 81]] (81) Designated States (unless otherwise indicated, for every kind of national protection available). AE, AG, AL, AM, AOQ, AT, AU, AZ, BA, BB, BG, BH, BN, BR, BW, BY, BZ,
 
 CA, CH, CL, CN, CO, CR, CU, CV, CZ, DE, DJ, DK, DM, DO, DZ, EC, EE, EG, ES, FI, GB, GD, GE, GH, GM, GT, [[INID 26]] (26) Publication Language: English HN, HR, HU, ID, IL, IN, IQ, IR, IS, IT, JM, JO, JP, KE, KG, KH, KN, KP, KR, KW, KZ, LA, LC, LK, LR, LS, LU, LY, MA, MD, MG, MK, MN, MU, MW, MX, MY, MZ, NA,
 
@@ -16,7 +28,11 @@ CA, CH, CL, CN, CO, CR, CU, CV, CZ, DE, DJ, DK, DM, DO, DZ, EC, EE, EG, ES, FI, 
 
 [[INID 30]] (30) Priority Data:
 
-63/466,224 12 May 2023 (12.05.2023) Us 18/648,269 26 April 2024 (26.04.2024) Us [[INID 71]] (71) Applicant: APPLE INC. [US/US]; One Apple Park Way, Cupertino, CA 95014 (US). [[INID 72]] (72) Inventors: DESAI, Ranjit; c/o Apple Inc., One Apple Park Way, Cupertino, CA 95014 (US). NOORKAMI, Maneli; c/o Apple Inc., One Apple Park Way, Cupertino, CA 95014 NG. NI, NO, NZ, OM, PA, PE, PG, PH. PL, PT, QA., RO, RS. RU. RW. SA. SC. SD. SE. SG. SK. SL. ST. SV, SY, THL. TJ,TM, TN, TR, TT, TZ, UA, UG, US, UZ, VC, VN, WS, ZA,7ZM, ZW. [[INID 84]] (84) Designated States (unless otherwise indicated, for every kind of regional protection available). ARIPO (BW, CV, GH, GM, KE, LR, LS, MW, MZ, NA, RW, SC, SD, SL, ST,
+63/466,224 12 May 2023 (12.05.2023) Us 18/648,269 26 April 2024 (26.04.2024) Us [[INID 71]] (71) Applicant: APPLE INC. [US/US]; One Apple Park Way, Cupertino, CA 95014 (US).
+
+[[INID 72]] (72) Inventors: DESAI, Ranjit; c/o Apple Inc., One Apple Park Way, Cupertino, CA 95014 (US). NOORKAMI, Maneli; c/o Apple Inc., One Apple Park Way, Cupertino, CA 95014 NG. NI, NO, NZ, OM, PA, PE, PG, PH. PL, PT, QA., RO, RS. RU. RW. SA. SC. SD. SE. SG. SK. SL. ST. SV, SY, THL. TJ,TM, TN, TR, TT, TZ, UA, UG, US, UZ, VC, VN, WS, ZA,7ZM, ZW.
+
+[[INID 84]] (84) Designated States (unless otherwise indicated, for every kind of regional protection available). ARIPO (BW, CV, GH, GM, KE, LR, LS, MW, MZ, NA, RW, SC, SD, SL, ST,
 
 [[INID 54]] (54) Title: LOCALIZED ENVIRONMENTAL INPUT SENSING FOR ELECTRONIC DEVICES
 
@@ -38,9 +54,13 @@ CROSS REFERENCE TO RELATED APPLICATIONS
 
 TECHNICAL FIELD
 
-[0002] The present description relates generally to electronic devices, including, for example, localized environmental input sensing for electronic devices. BACKGROUND
+[0002] The present description relates generally to electronic devices, including, for example, localized environmental input sensing for electronic devices.
 
-[0003] Electronic devices are often provided with a camera for capturing images. Captured images from the camera can be displayed, stored in memory of the electronic device, sent to other electronic devices, and/or used to detect objects in the images. Some electronic devices include an ambient light sensor that senses the overall amount of ambient light in the physical environment of the electronic device. BRIEF DESCRIPTION OF THE DRAWINGS
+BACKGROUND
+
+[0003] Electronic devices are often provided with a camera for capturing images. Captured images from the camera can be displayed, stored in memory of the electronic device, sent to other electronic devices, and/or used to detect objects in the images. Some electronic devices include an ambient light sensor that senses the overall amount of ambient light in the physical environment of the electronic device.
+
+BRIEF DESCRIPTION OF THE DRAWINGS
 
 [0004] Certain features of the subject technology are set forth in the appended claims. However, for purpose of explanation, several embodiments of the subject technology are set forth in the following figures.
 
