@@ -33,7 +33,7 @@ pub struct Layer<'a> {
     pub numbers: &'a [TextMask],
     /// A new page image and its size in points (a straightened scan, ADR-0059): it
     /// replaces the page's content, at that size.
-    pub page_image: Option<(&'a image::GrayImage, (f32, f32))>,
+    pub page_image: Option<(&'a Bilevel, (f32, f32))>,
     /// Clockwise degrees to turn the page as shown (a landscape drawing read upright,
     /// ADR-0020): added to its `/Rotate`; the text layer is in the turned page's frame.
     pub rotate: u32,
@@ -103,37 +103,67 @@ pub fn is_signed(path: &Path) -> bool {
     std::fs::read(path).is_ok_and(|b| b.windows(10).any(|w| w == b"/ByteRange"))
 }
 
+/// A page's new image as the PDF holds it (ADR-0059): 1 bit a pixel, ink below mid-grey (scans
+/// are bilevel anyway), compressed. Made by the page's worker: the grey image is 8 MB, and
+/// every page's is kept until the file is written.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Bilevel {
+    width: u32,
+    height: u32,
+    /// Whether `data` is compressed: not if that makes it no smaller.
+    flate: bool,
+    /// Saved apart (`resume`).
+    #[serde(skip)]
+    pub data: Vec<u8>,
+}
+
+impl Bilevel {
+    pub fn new(img: &image::GrayImage) -> Bilevel {
+        let (width, height) = img.dimensions();
+        let stride = width.div_ceil(8) as usize;
+        let mut bits = vec![0u8; stride * height as usize];
+        for (y, row) in img.rows().enumerate() {
+            for (x, p) in row.enumerate() {
+                // 1 = white in DeviceGray.
+                if p.0[0] >= 128 {
+                    bits[y * stride + x / 8] |= 0x80 >> (x % 8);
+                }
+            }
+        }
+        let mut stream = Stream::new(Dictionary::new(), bits);
+        // An error leaves it as it is, as `Document::compress` does.
+        let _ = stream.compress();
+        Bilevel {
+            width,
+            height,
+            flate: stream.dict.has(b"Filter"),
+            data: stream.content,
+        }
+    }
+}
+
 /// Replaces a page's content with `img` filling a page of `size` points (ADR-0059): a new
-/// media box, no crop box or rotation, the image as a 1-bit (ink below mid-grey) Flate
-/// image — scans are bilevel anyway — and nothing else; the text layer comes after.
+/// media box, no crop box or rotation, the image and nothing else; the text layer comes after.
 fn replace_page(
     doc: &mut Document,
     page_id: ObjectId,
-    img: &image::GrayImage,
+    img: &Bilevel,
     size: (f32, f32),
 ) -> Result<()> {
-    let (w, h) = img.dimensions();
-    let stride = w.div_ceil(8) as usize;
-    let mut bits = vec![0u8; stride * h as usize];
-    for (y, row) in img.rows().enumerate() {
-        for (x, p) in row.enumerate() {
-            // 1 = white in DeviceGray.
-            if p.0[0] >= 128 {
-                bits[y * stride + x / 8] |= 0x80 >> (x % 8);
-            }
-        }
-    }
-    let image = Stream::new(
+    let mut image = Stream::new(
         dictionary! {
             "Type" => "XObject",
             "Subtype" => "Image",
-            "Width" => w as i64,
-            "Height" => h as i64,
+            "Width" => img.width as i64,
+            "Height" => img.height as i64,
             "ColorSpace" => "DeviceGray",
             "BitsPerComponent" => 1,
         },
-        bits,
+        img.data.clone(),
     );
+    if img.flate {
+        image.dict.set("Filter", "FlateDecode");
+    }
     let image_id = doc.add_object(image);
     let content = format!("q {} 0 0 {} 0 0 cm /OkraPage Do Q\n", size.0, size.1);
     let content_id = doc.add_object(Stream::new(dictionary! {}, content.into_bytes()));
@@ -183,11 +213,6 @@ fn add_marker(doc: &mut Document) -> Result<()> {
         }
     }
     Ok(())
-}
-
-/// True if `path` is a PDF okra wrote (`marked`).
-pub fn has_marker(path: &Path) -> std::io::Result<bool> {
-    Ok(marked(&std::fs::read(path)?))
 }
 
 /// True if the PDF in `bytes` is okra's output: it carries okra's marker, or okra's text

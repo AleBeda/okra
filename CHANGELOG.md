@@ -5,9 +5,24 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 ## [Unreleased]
 ### Changed
 - More display formulas are found on scanned pages: a formula flush left with its number right after it (German publications), the lines under a caption such as `[Equation 2]`, `[수학식 3]` or `【数4】` (numbered by the caption), formulas indented only a little, and formulas on Chinese, Japanese and Korean pages. Four scanned publications in which none was found now have theirs.
+- Display formulas that a born-digital PDF holds as pictures are marked where they stand, `[[formula (3)]]`, with their printed or captioned number; they were left out without a word before. With `--latex` they are read as LaTeX too.
+- Scanned pages: the features of a claim, and a heading and its text, are paragraphs of their own where the page sets them apart; they were often run together.
+- Long scans that okra straightens need less memory (1.1 GB less for 144 pages) and their PDF is written much sooner (1 second instead of 9).
+- Drawing sheets with much hatching are searched for flowcharts much sooner: a 64-page EPO file with such sheets is done in 34 seconds instead of 110. The charts found are the same.
 
 ### Fixed
 - A model add-on unzipped or copied into the `models` folder while okra runs is seen within a few seconds: the settings no longer say "(add-on not installed)" until okra is restarted.
+- okra could stop for good, its screen frozen, when a file was held or released (`h`) at the moment another one was recorded as done or failed.
+- An internal error in okra while it reads a file no longer leaves that file waiting for ever (and `okra process` running without end): the file is tried once more, then marked failed, and the other files go on. The terminal UI stays usable and its log names the crash report.
+- The crash report is written beside the state database given with `--state` after the command too (`okra process --state FILE …`), where `okra crash-report` looks for it.
+- Linux: `THIRD-PARTY-NOTICES.txt` lists the components only the Linux version uses.
+- Pages of Japanese publications whose paragraphs open with numbers such as `[0069]` are no longer taken for drawing sheets now and then, which left their text out (JP 7 443 652 B2, paragraphs 69 to 79).
+- Marked-up claims and office communications: insertions printed light grey (reference signs such as `(140)`) and paragraphs struck through line by line are no longer lost, and struck words are read better (`~~usor~~` → `~~user~~`).
+- A last line of a page that resembles the last line of another page (`In view of claim 5, reference is made …`) is no longer removed as a footer.
+- Claim tree: a claim of another category whose reference to another claim stands in a later paragraph (`… using the system of claim 29`) is shown as such (`29 ⇠ 53`), not as a dependent claim.
+- Pages kept from an interrupted run are read again if the language, the kind of document or the page size okra works with is no longer the same; they were used as they were.
+- Bullets on scanned pages are read as bullets (`•`, `▪`), not as `»`, `=` or `+`, and short dashes as `–`, not `—`.
+- A line of a chemical structure's own letters is no longer written once more as text when another structure stands beside it.
 
 ## [0.20.0] — 2026-12-24
 ### Changed

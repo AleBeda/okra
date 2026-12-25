@@ -11,9 +11,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 version=$(awk -F'"' '/^version/{print $2; exit}' Cargo.toml)
 case "$(uname -s)-$(uname -m)" in
-  Darwin-arm64) platform=macos-arm64 pkg=pdfium-mac-arm64.tgz lib=lib/libpdfium.dylib exe=okra ;;
-  MINGW*|MSYS*) platform=windows-x64 pkg=pdfium-win-x64.tgz lib=bin/pdfium.dll exe=okra.exe ;;
-  Linux-x86_64) platform=linux-x64 pkg=pdfium-linux-x64.tgz lib=lib/libpdfium.so exe=okra ;;
+  Darwin-arm64) platform=macos-arm64 exe=okra ;;
+  MINGW*|MSYS*) platform=windows-x64 exe=okra.exe ;;
+  Linux-x86_64) platform=linux-x64 exe=okra ;;
   *) echo "unsupported platform: $(uname -s)-$(uname -m)" >&2; exit 1 ;;
 esac
 name=okra-$version-$platform
@@ -22,9 +22,10 @@ rm -rf "${b:?}" "${work:?}"; mkdir -p "$b/tessdata" "$b/models" "$work"
 
 cp "target/release/$exe" "$b/"
 
-# pdfium (bblanchon/pdfium-binaries, latest) with its license files.
-curl -sSfL "https://github.com/bblanchon/pdfium-binaries/releases/latest/download/$pkg" | tar xz -C "$work"
-cp "$work/$lib" "$b/"
+# pdfium (the pinned build of scripts/fetch-pdfium.sh) with its license files.
+pdfium=$(scripts/fetch-pdfium.sh "$work")
+cp "$pdfium" "$b/"
+pdfium_dir=$(dirname "$(dirname "$pdfium")")
 
 # OCR models: eng standard, deu/fra best (ADR-0004), osd (ADR-0021); PaddleOCR (ADR-0028).
 fetch() { curl -sSfL --retry 3 -o "$b/$1" "$2"; }
@@ -77,9 +78,9 @@ cp tests/public/US5937170.pdf tests/public/DE10313645B4.pdf "$b/samples/"
   cat packaging/licenses/onnxruntime-LICENSE.txt
   section "ONNX Runtime third-party notices"
   cat packaging/licenses/onnxruntime-ThirdPartyNotices.txt
-  section "PDFium binaries (bblanchon/pdfium-binaries), $(basename "$lib")"
-  cat "$work/LICENSE"
-  for f in "$work"/licenses/*; do section "PDFium component: $(basename "$f")"; cat "$f"; done
+  section "PDFium binaries (bblanchon/pdfium-binaries), $(basename "$pdfium")"
+  cat "$pdfium_dir/LICENSE"
+  for f in "$pdfium_dir"/licenses/*; do section "PDFium component: $(basename "$f")"; cat "$f"; done
   section "Tesseract models tessdata (eng, osd) (Apache-2.0)"
   cat packaging/licenses/tessdata-LICENSE.txt
   section "Tesseract models tessdata_best (deu, fra) (Apache-2.0)"

@@ -27,7 +27,7 @@ each minor release.
   - flowcharts, against 22 charts (flowcharts and block diagrams) drawn by hand as references (`scripts/flowchart_score.py`);
   - the owner's reviews: front pages, claims and descriptions checked against the page images,
     and okra's text compared with the EPO's full text (`okra compare`).
-- **Unit and integration tests** (`cargo test`), run by CI on macOS and Windows for every push:
+- **Unit and integration tests** (`cargo test`), run by CI on macOS, Windows and Linux for every push:
   each heuristic with the cases that shaped it, mostly taken from the corpus.
 
 What each heuristic changed on these suites is recorded in the [heuristics pages](heuristics/README.md):

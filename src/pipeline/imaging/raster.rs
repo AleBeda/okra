@@ -185,6 +185,40 @@ pub fn rules(page: &PdfPage, dpi: u32) -> Result<Vec<[f32; 4]>> {
     Ok(out)
 }
 
+/// The page's pictures (image objects, those inside forms too) as boxes (x0, y0, x1, y1) in
+/// the pixels of the image `render_gray` would produce at `dpi`: formulas set as pictures in
+/// born-digital publications (PLAN 53).
+pub fn pictures(page: &PdfPage, dpi: u32) -> Result<Vec<[f32; 4]>> {
+    let config = render_config(page, dpi);
+    let mut out = Vec::new();
+    fn walk(o: &PdfPageObject, boxes: &mut Vec<PdfRect>) {
+        if let Some(form) = o.as_x_object_form_object() {
+            for child in form.as_range().filter_map(|i| form.get(i).ok()) {
+                walk(&child, boxes);
+            }
+        } else if o.object_type() == PdfPageObjectType::Image
+            && let Ok(b) = PdfPageObjectCommon::bounds(o)
+        {
+            boxes.push(b.to_rect());
+        }
+    }
+    let mut boxes = Vec::new();
+    for o in page.objects().iter() {
+        walk(&o, &mut boxes);
+    }
+    for b in boxes {
+        let (ax, ay) = page.points_to_pixels(b.left(), b.top(), &config)?;
+        let (bx, by) = page.points_to_pixels(b.right(), b.bottom(), &config)?;
+        out.push([
+            ax.min(bx) as f32,
+            ay.min(by) as f32,
+            ax.max(bx) as f32,
+            ay.max(by) as f32,
+        ]);
+    }
+    Ok(out)
+}
+
 /// The page's vector drawing as subpaths in pixels at `dpi` (y down), form XObjects
 /// included: the input of the vector flowchart reader (`vflow`, ADR-0068).
 pub fn paths(page: &PdfPage, dpi: u32) -> Result<Vec<crate::pipeline::content::vflow::VPath>> {

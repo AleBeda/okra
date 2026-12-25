@@ -242,6 +242,137 @@ pub fn split_at_numbers(blocks: Vec<Block>) -> (Vec<Block>, usize) {
     (out, splits)
 }
 
+/// A line's baseline: the median of its words' bottoms (a descender's word reaches lower).
+fn baseline(l: &Line) -> f32 {
+    super::median(l.words.iter().map(|w| w.y1).collect()).unwrap_or(0.0)
+}
+
+/// Whether two lines one under the other are two paragraphs, by the space between them
+/// (`spacing`: their distance over the page's usual one) and by their ends: OCR takes
+/// the features of a claim, or a heading and its text, for one paragraph when the space between
+/// them is small. In a hanging indent (`hanging`) an indented line is a new paragraph only after
+/// a finished one. Latin text only; a line ending with a hyphen always runs on, two rows of a
+/// table stay together.
+fn paragraph_break(
+    prev: &Line,
+    next: &Line,
+    (left, right): (f32, f32),
+    spacing: f32,
+    hanging: bool,
+) -> bool {
+    let (Some(last), Some(first)) = (prev.words.last(), next.words.first()) else {
+        return false;
+    };
+    let height = last.y1 - last.y0;
+    let latin = |l: &Line| {
+        let t = l.text();
+        t.chars().any(char::is_alphabetic) && !t.chars().any(super::digital::cjk)
+    };
+    if !latin(prev) || !latin(next) || last.text.ends_with(['-', '–']) || height <= 0.0 {
+        return false;
+    }
+    let row = |l: &Line| l.words.windows(2).any(|p| p[1].x0 - p[0].x1 > 2.0 * height);
+    if first.text.starts_with([',', ')']) || row(prev) && row(next) {
+        return false;
+    }
+    let short = last.x1 < right - 2.0 * height;
+    let indented = first.x0 > left + 0.7 * height;
+    let ended = last.text.ends_with(['.', ';', ':']);
+    // Ragged lines end so too: only before an indented one, and a feature starts in lower case
+    // (`Santa Clara,` / `Calif.` on a front page).
+    let lower = line_start(next) == Start::Lower;
+    let listed = lower && (last.text.ends_with(',') || matches!(&*last.text, "and" | "or"));
+    // A heading over its text (`CLAIMS`, before a number too): well short of the edge, where a
+    // ragged line before a name or an abbreviation is not.
+    let capitals = |t: &str| t.chars().all(|c| c.is_uppercase() || c == ' ');
+    let heading = !last.text.ends_with(',')
+        && last.x1 < left + 0.6 * (right - left)
+        && (capitals(&prev.text())
+            || first
+                .text
+                .chars()
+                .find(|c| c.is_alphabetic())
+                .is_some_and(char::is_uppercase));
+    if (MORE_SPACE..3.0).contains(&spacing) {
+        indented && (ended || !hanging && (short || listed)) || short && (ended || heading)
+    } else {
+        (0.8..MORE_SPACE).contains(&spacing) && short && indented && !hanging && (ended || listed)
+    }
+}
+
+/// How many times the page's usual line distance shows a new paragraph (1.38 in the claims
+/// that shaped it).
+const MORE_SPACE: f32 = 1.2;
+
+/// Splits a scanned page's OCR paragraphs where the page shows a new one
+/// (`paragraph_break`), and parts blocks `continuations` joined there: a block of one line
+/// always ends at its own right edge, so it was taken for a full line; here the lines are held
+/// against their whole column. Returns the number of splits.
+pub fn split_at_spaces(body: &mut Vec<super::Block>) -> usize {
+    let baselines: Vec<f32> = body.iter().flat_map(|b| &b.lines).map(baseline).collect();
+    let distances: Vec<f32> = baselines
+        .windows(2)
+        .map(|p| p[1] - p[0])
+        .filter(|d| *d > 0.0)
+        .collect();
+    if distances.len() < 5 {
+        return 0;
+    }
+    let usual = super::median(distances).unwrap_or(1.0);
+    let extent = |b: &super::Block| {
+        let words = || b.lines.iter().flat_map(|l| &l.words);
+        (
+            words().map(|w| w.x0).fold(f32::MAX, f32::min),
+            words().map(|w| w.x1).fold(f32::MIN, f32::max),
+        )
+    };
+    let mut splits = 0;
+    let extents: Vec<(f32, f32)> = body.iter().map(extent).collect();
+    for i in 1..body.len() {
+        let (Some(prev), Some(next)) = (body[i - 1].lines.last(), body[i].lines.first()) else {
+            continue;
+        };
+        let column = extents
+            .iter()
+            .filter(|e| e.0 < extents[i].1 && e.1 > extents[i].0)
+            .fold((f32::MAX, f32::MIN), |c, e| (c.0.min(e.0), c.1.max(e.1)));
+        // Indented against the line above (the names of a front page's field are all set in).
+        let left = prev.words.first().map_or(column.0, |w| w.x0);
+        let spacing = (baseline(next) - baseline(prev)) / usual;
+        if body[i].continues && paragraph_break(prev, next, (left, column.1), spacing, false) {
+            body[i].continues = false;
+            splits += 1;
+        }
+    }
+    let before = body.len();
+    for mut b in std::mem::take(body) {
+        let edges = extent(&b);
+        // All lines but the first set in: a front page's field (`[75] Inventor: …`).
+        let set_in = |l: &Line| {
+            let first = l.words.first();
+            first.is_some_and(|w| w.x0 > edges.0 + 0.7 * (w.y1 - w.y0))
+        };
+        let hanging = b.lines.iter().skip(1).all(set_in);
+        let breaks: Vec<usize> = (1..b.lines.len())
+            .filter(|&i| {
+                let (prev, next) = (&b.lines[i - 1], &b.lines[i]);
+                let spacing = (baseline(next) - baseline(prev)) / usual;
+                !b.listing && paragraph_break(prev, next, edges, spacing, hanging)
+            })
+            .collect();
+        let mut pieces: Vec<Block> = breaks.iter().rev().map(|&i| b.lines.split_off(i)).collect();
+        pieces.reverse();
+        body.push(b);
+        body.extend(pieces.into_iter().map(|lines| super::Block {
+            lines,
+            continues: false,
+            column_label: None,
+            listing: false,
+        }));
+    }
+    splits + body.len() - before
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Column {
     Left,
@@ -530,6 +661,90 @@ mod tests {
             .iter()
             .map(|b| b.iter().map(Line::text).collect::<Vec<_>>().join(" / "))
             .collect()
+    }
+
+    #[test]
+    fn a_claims_features_are_paragraphs() {
+        // Features set apart by a little more space and an indent, in one OCR paragraph.
+        let long = [
+            "identify", "whether", "the", "change", "amount", "in", "the", "position",
+        ];
+        let page = |next_x: f32, gap: f32| {
+            let mut y = 100.0;
+            let mut b = Vec::new();
+            for _ in 0..3 {
+                b.push(line(&long, next_x, y));
+                y += 60.0;
+                b.push(line(&long, 100.0, y));
+                y += 60.0;
+                b.push(line(&["the", "first", "value,"], 100.0, y));
+                y += 60.0 + gap;
+            }
+            let mut body = vec![super::super::Block {
+                lines: b,
+                continues: false,
+                column_label: None,
+                listing: false,
+            }];
+            split_at_spaces(&mut body)
+        };
+        assert_eq!(page(200.0, 23.0), 2);
+        // More space without an indent, after a comma: a ragged line. An indent without more space.
+        assert_eq!(page(100.0, 23.0), 0);
+        assert_eq!(page(200.0, 0.0), 2);
+        // `CLAIMS` over `1.`; a line OCR began with a comma; two rows of a table.
+        let parted = |a: &Line, b: &Line| paragraph_break(a, b, (100.0, 3000.0), 1.5, false);
+        let mut rows = [["Soluble", "L1."], ["Table", "2"]].map(|w| line(&w, 100.0, 100.0));
+        assert!(parted(&line(&["CLAIMS"], 100.0, 100.0), &rows[1]));
+        assert!(parted(
+            &line(&["CLAIMS"], 100.0, 100.0),
+            &line(&["1.", "A"], 100.0, 190.0)
+        ));
+        assert!(!parted(&rows[0], &line(&[",", "which"], 100.0, 190.0)));
+        assert!(parted(&rows[0], &rows[1]));
+        for l in &mut rows {
+            (l.words[1].x0, l.words[1].x1) = (l.words[1].x0 + 90.0, l.words[1].x1 + 90.0);
+        }
+        assert!(!parted(&rows[0], &rows[1]));
+        // A front page's field with a hanging indent.
+        let mut field = vec![super::super::Block {
+            lines: vec![
+                line(
+                    &["[75]", "Inventor:", "A", "Name,", "Santa", "Clara,"],
+                    100.0,
+                    100.0,
+                ),
+                line(&["Calif.", "(US);", "Another", "Name,"], 200.0, 160.0),
+                line(
+                    &["of", "Another", "Place,", "Texas", "(US);", "and"],
+                    200.0,
+                    220.0,
+                ),
+                line(&["a", "third", "one,"], 200.0, 280.0),
+                line(&["Aurora,", "Colo.", "(US)"], 200.0, 340.0),
+                line(&["and", "others"], 200.0, 400.0),
+            ],
+            continues: false,
+            column_label: None,
+            listing: false,
+        }];
+        assert_eq!(split_at_spaces(&mut field), 0);
+        // Each line a block, joined because it ends at its own right edge.
+        let block = |l: Line, continues| super::super::Block {
+            lines: vec![l],
+            continues,
+            column_label: None,
+            listing: false,
+        };
+        let mut body: Vec<_> = (0..6)
+            .map(|i| block(line(&long, 100.0, 100.0 + 60.0 * i as f32), i > 0))
+            .collect();
+        body.push(block(line(&["the", "first", "value,"], 100.0, 460.0), true));
+        body.push(block(line(&long, 200.0, 543.0), true));
+        assert_eq!(split_at_spaces(&mut body), 1);
+        assert!(body[6].continues && !body[7].continues);
+        // Neither: running text with a short line.
+        assert_eq!(page(100.0, 0.0), 0);
     }
 
     #[test]

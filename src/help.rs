@@ -339,7 +339,7 @@ pub const KEYS: &[(Option<&str>, &str)] = &[
     ),
     (
         Some("X"),
-        "advanced: lone formulas on scanned pages also as LaTeX on / off (needs the formula model add-on)",
+        "advanced: lone formulas (scanned, or pictures in a PDF) also as LaTeX on / off (needs the formula model add-on)",
     ),
     (
         Some("f"),

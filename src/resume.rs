@@ -1,8 +1,8 @@
 //! Pages read before a quit, kept so the file resumes where it stopped (PLAN 44).
 //!
 //! Each page's result is saved as it is done: `<dir>/<file hash>/<key>/pNNNN.json`, and the
-//! straightened page image beside it as `pNNNN.png` (`Normalized`). The key is a hash of
-//! okra's build and the options that shape a page, so another build or other settings read
+//! straightened page image beside it as `pNNNN.bits` (`Normalized`). The key is a hash of
+//! okra's build and all that shapes a page (`Plan`), so another build or other settings read
 //! the page again. The file's entry goes when the file is written, given up or dismissed;
 //! entries untouched for `KEEP` are removed at start (a file deleted half-done).
 
@@ -30,25 +30,32 @@ pub struct Entry {
 
 impl Entry {
     pub fn new(root: &Path, hash: &str, plan: &Plan) -> Entry {
-        // What decides a page's result besides the file itself: the build and the plan's
-        // switches and language (`Plan`'s `Debug` holds them all, the page kinds too).
+        // What decides a page's result besides the file itself: the build and what the plan
+        // holds. Named one by one, so that a new field of the plan is decided on here.
+        let Plan {
+            path,
+            info,
+            language,
+            forced,
+            kind,
+            kind_evidence: _,
+            sheet,
+            marked_up,
+            options,
+        } = plan;
+        // The name too: of a file wrapper's drawings document every page is a sheet.
+        let name = path.file_name();
+        let page = (
+            name,
+            &info.kinds,
+            language.lang,
+            forced,
+            kind,
+            sheet,
+            marked_up,
+        );
         let key = blake3::hash(
-            format!(
-                "{}\n{:?} {:?} {} {:?} {} {} {} {} {} {} {}",
-                crate::version::LONG_VERSION,
-                plan.language.lang,
-                plan.info.kinds,
-                plan.mermaid,
-                plan.preset,
-                plan.deskew,
-                plan.reorder_pdf,
-                plan.turn_sheets,
-                plan.npl_figure_charts,
-                plan.smiles,
-                plan.latex,
-                plan.critic_markup,
-            )
-            .as_bytes(),
+            format!("{}\n{page:?} {options:?}", crate::version::LONG_VERSION).as_bytes(),
         )
         .to_hex();
         Entry {
@@ -60,8 +67,8 @@ impl Entry {
         self.dir.join(format!("p{:04}.json", index + 1))
     }
 
-    fn png(&self, index: usize) -> PathBuf {
-        self.dir.join(format!("p{:04}.png", index + 1))
+    fn image(&self, index: usize) -> PathBuf {
+        self.dir.join(format!("p{:04}.bits", index + 1))
     }
 
     /// Saves page `index`. Written to a temporary name and renamed, so a quit (`_exit`)
@@ -70,9 +77,9 @@ impl Entry {
         let _ = (|| -> anyhow::Result<()> {
             std::fs::create_dir_all(&self.dir)?;
             if let Page::Ocr(.., Some(n)) = page {
-                let tmp = self.png(index).with_extension("png.tmp");
-                n.image.save_with_format(&tmp, image::ImageFormat::Png)?;
-                std::fs::rename(&tmp, self.png(index))?;
+                let tmp = self.image(index).with_extension("bits.tmp");
+                std::fs::write(&tmp, &n.image.data)?;
+                std::fs::rename(&tmp, self.image(index))?;
             }
             let tmp = self.json(index).with_extension("json.tmp");
             std::fs::write(&tmp, serde_json::to_vec(page)?)?;
@@ -86,7 +93,7 @@ impl Entry {
         let bytes = std::fs::read(self.json(index)).ok()?;
         let mut page: Page = serde_json::from_slice(&bytes).ok()?;
         if let Page::Ocr(.., Some(n)) = &mut page {
-            n.image = image::open(self.png(index)).ok()?.into_luma8();
+            n.image.data = std::fs::read(self.image(index)).ok()?;
         }
         Some(page)
     }
@@ -120,8 +127,57 @@ pub fn prune(root: &Path) {
 mod tests {
     use super::*;
     use crate::pipeline::Normalized;
-    use crate::pipeline::lang::Lang;
+    use crate::pipeline::imaging::raster::PageKind;
+    use crate::pipeline::imaging::{deskew, pdfwrite::Bilevel, render};
+    use crate::pipeline::kind::Kind;
+    use crate::pipeline::lang::{Decision, Lang};
     use crate::pipeline::layout::{Evidence, PageLayout};
+
+    /// Pages read before a quit are not used under other conditions: `forced`, `kind`, `sheet`
+    /// and `marked_up` were missing from the key.
+    #[test]
+    fn a_page_is_read_again_when_what_decides_it_changed() {
+        let plan = Plan {
+            path: "a/US123.pdf".into(),
+            info: render::Info {
+                kinds: vec![PageKind::Scan],
+                annotated: vec![false],
+            },
+            language: Decision {
+                lang: Lang::Eng,
+                evidence: Vec::new(),
+            },
+            forced: false,
+            kind: Kind::Patent,
+            kind_evidence: String::new(),
+            sheet: deskew::A4,
+            marked_up: false,
+            options: Default::default(),
+        };
+        let key = |change: &dyn Fn(&mut Plan)| {
+            let mut p = plan.clone();
+            change(&mut p);
+            Entry::new(Path::new("pages"), "hash", &p).dir
+        };
+        let as_it_was = key(&|_| ());
+        // Moved to another folder, or decided on other evidence: the same pages.
+        assert_eq!(key(&|p| p.path = "b/US123.pdf".into()), as_it_was);
+        assert_eq!(key(&|p| p.kind_evidence = "name".into()), as_it_was);
+        let changes: [&dyn Fn(&mut Plan); 9] = [
+            &|p| p.path = "a/drawings.pdf".into(),
+            &|p| p.info.kinds = vec![PageKind::Digital],
+            &|p| p.language.lang = Lang::Deu,
+            &|p| p.forced = true,
+            &|p| p.kind = Kind::Office,
+            &|p| p.sheet = deskew::LETTER,
+            &|p| p.marked_up = true,
+            &|p| p.options.mermaid = true,
+            &|p| p.options.critic_markup = true,
+        ];
+        for (i, change) in changes.iter().enumerate() {
+            assert_ne!(key(change), as_it_was, "change {i}");
+        }
+    }
 
     #[test]
     fn a_page_comes_back_with_its_straightened_image() {
@@ -146,8 +202,10 @@ mod tests {
             tables: Vec::new(),
             structures: Vec::new(),
             formulas: Vec::new(),
+            pictures: Vec::new(),
         };
-        let image = image::GrayImage::from_fn(20, 10, |x, y| image::Luma([(x * 10 + y) as u8]));
+        let grey = image::GrayImage::from_fn(20, 10, |x, y| image::Luma([(x * 10 + y) as u8]));
+        let image = Bilevel::new(&grey);
         let page = Page::Ocr(
             layout.clone(),
             Lang::Jpn,
@@ -165,7 +223,7 @@ mod tests {
         assert_eq!((l, lang, n.size), (layout, Lang::Jpn, (595.0, 842.0)));
         assert_eq!(n.image, image);
         // Without its image the page is read again, not written without it.
-        std::fs::remove_file(entry.png(2)).unwrap();
+        std::fs::remove_file(entry.image(2)).unwrap();
         assert!(entry.load(2).is_none());
         remove(&root, "hash");
         assert!(!root.join("hash").exists());

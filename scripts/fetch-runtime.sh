@@ -5,19 +5,8 @@
 # Usage: scripts/fetch-runtime.sh   (re-run after `cargo clean`)
 set -euo pipefail
 cd "$(dirname "$0")/.."
-case "$(uname -s)-$(uname -m)" in
-  Darwin-arm64) pkg=pdfium-mac-arm64.tgz lib=lib/libpdfium.dylib ;;
-  Darwin-x86_64) pkg=pdfium-mac-x64.tgz lib=lib/libpdfium.dylib ;;
-  Linux-x86_64) pkg=pdfium-linux-x64.tgz lib=lib/libpdfium.so ;;
-  Linux-aarch64) pkg=pdfium-linux-arm64.tgz lib=lib/libpdfium.so ;;
-  MINGW*|MSYS*) pkg=pdfium-win-x64.tgz lib=bin/pdfium.dll ;;
-  *) echo "unsupported platform" >&2; exit 1 ;;
-esac
 cache=target/runtime; mkdir -p "$cache/tessdata"
-[[ -f $cache/$(basename $lib) ]] || {
-  curl -sSfL "https://github.com/bblanchon/pdfium-binaries/releases/latest/download/$pkg" | tar xz -C "$cache" "$lib"
-  mv "$cache/$lib" "$cache/"
-}
+pdfium=$(scripts/fetch-pdfium.sh "$cache")
 # eng: standard model; deu/fra: best models (ADR-0004)
 fetch() { [[ -f $cache/tessdata/$1.traineddata ]] || curl -sSfL -o "$cache/tessdata/$1.traineddata" "https://github.com/tesseract-ocr/$2/raw/main/$1.traineddata"; }
 fetch eng tessdata; fetch deu tessdata_best; fetch fra tessdata_best
@@ -37,7 +26,10 @@ if [[ ! -d $models ]]; then
   done
 fi
 for d in target/debug target/release; do
-  mkdir -p "$d"; cp "$cache/$(basename $lib)" "$d/"; rm -rf "$d/tessdata"; cp -R "$cache/tessdata" "$d/"
+  mkdir -p "$d"; rm -rf "$d/tessdata"; cp -R "$cache/tessdata" "$d/"
+  # Moved into place, not copied over the old one: macOS kills a program that loads a library
+  # overwritten in place (it remembers the old signature), and running okras use the old one.
+  lib=$d/$(basename "$pdfium"); cp "$pdfium" "$lib.new"; mv -f "$lib.new" "$lib"
   # Windows' Git Bash copies instead of linking; a copy brought back by CI's cache is a real
   # folder, which ln cannot replace: refresh it instead.
   if [[ -d $d/models && ! -L $d/models ]]; then cp -R "$models/." "$d/models/"; else ln -sfn "$PWD/$models" "$d/models"; fi

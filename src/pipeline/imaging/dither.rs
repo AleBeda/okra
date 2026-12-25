@@ -113,7 +113,7 @@ pub fn mean_ink_run(img: &GrayImage) -> Option<f32> {
             inside = dark;
         }
     }
-    (runs > 0).then(|| ink as f32 / runs as f32)
+    (runs > 0).then_some(ink as f32 / runs as f32)
 }
 
 /// Pinholes per ink pixel from which a page counts as dithered: dithered text pages
@@ -150,7 +150,7 @@ pub fn pinhole_ratio(img: &GrayImage) -> Option<f32> {
             }
         }
     }
-    (ink > 0).then(|| holes as f32 / ink as f32)
+    (ink > 0).then_some(holes as f32 / ink as f32)
 }
 
 /// Paints black every 4-connected region of non-ink pixels of at most `max` pixels that

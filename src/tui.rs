@@ -11,6 +11,7 @@ use crate::lineedit::{LineEdit, Move, unescape_path};
 use crate::pipeline::content::{latex, smiles};
 use crate::pipeline::lang::Lang;
 use crate::pipeline::md::MdName;
+use crate::pipeline::options::PageOptions;
 use crate::sched::{Event, Scheduler, Status};
 use crate::state::LogEntry;
 use crate::version::LONG_VERSION;
@@ -274,8 +275,15 @@ pub fn run(
         event::EnableMouseCapture,
         event::EnableFocusChange
     );
+    // A worker's panic fails its file and the UI goes on (`sched`): its report is written, the
+    // log pane says so, and the terminal stays as it is.
+    let ui = std::thread::current().id();
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
+        if std::thread::current().id() != ui {
+            crate::crash::write_report(info);
+            return;
+        }
         let _ = crossterm::execute!(std::io::stdout(), event::DisableMouseCapture);
         previous(info);
     }));
@@ -658,15 +666,17 @@ pub fn options(s: &Settings) -> job::Options {
         txt: s.txt,
         md: s.md.then_some(s.md_name),
         retry: fsops::Retry::default(),
-        mermaid: s.mermaid,
-        deskew: s.deskew,
-        preset: s.preset,
-        reorder_pdf: s.reorder_pdf,
-        turn_sheets: s.turn_sheets,
-        npl_figure_charts: s.npl_figure_charts,
-        smiles: s.smiles,
-        latex: s.latex,
-        critic_markup: s.critic_markup,
+        page: PageOptions {
+            mermaid: s.mermaid,
+            deskew: s.deskew,
+            preset: s.preset,
+            reorder_pdf: s.reorder_pdf,
+            turn_sheets: s.turn_sheets,
+            npl_figure_charts: s.npl_figure_charts,
+            smiles: s.smiles,
+            latex: s.latex,
+            critic_markup: s.critic_markup,
+        },
         log: s.log,
         dirs: job::Dirs {
             pdf: s.pdf_dir.clone(),

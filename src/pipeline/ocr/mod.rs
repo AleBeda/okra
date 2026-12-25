@@ -99,6 +99,46 @@ pub struct PageText {
     pub confidence: Option<Confidence>,
 }
 
+impl PageText {
+    /// The page's lines in reading order.
+    pub fn lines(&self) -> impl Iterator<Item = &Line> {
+        self.paragraphs.iter().flat_map(|p| &p.lines)
+    }
+
+    pub fn lines_mut(&mut self) -> impl Iterator<Item = &mut Line> {
+        self.paragraphs.iter_mut().flat_map(|p| &mut p.lines)
+    }
+
+    /// The page's words in reading order.
+    pub fn words(&self) -> impl Iterator<Item = &Word> {
+        self.lines().flat_map(|l| &l.words)
+    }
+
+    pub fn words_mut(&mut self) -> impl Iterator<Item = &mut Word> {
+        self.lines_mut().flat_map(|l| &mut l.words)
+    }
+
+    /// Its text alone, a line a line.
+    pub fn plain(&self) -> String {
+        self.lines().map(Line::text).collect::<Vec<_>>().join("\n")
+    }
+}
+
+/// The box `[x0, y0, x1, y1]` around words; `None` without words.
+pub fn bounds<'a>(words: impl IntoIterator<Item = &'a Word>) -> Option<[f32; 4]> {
+    words
+        .into_iter()
+        .map(|w| [w.x0, w.y0, w.x1, w.y1])
+        .reduce(|a, b| {
+            [
+                a[0].min(b[0]),
+                a[1].min(b[1]),
+                a[2].max(b[2]),
+                a[3].max(b[3]),
+            ]
+        })
+}
+
 /// A page's word confidences (0–100, weighted by characters).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Confidence {

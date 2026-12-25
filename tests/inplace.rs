@@ -1,6 +1,8 @@
 //! End-to-end: `okra process` in place (ADR-0003, ADR-0007, ADR-0008, ADR-0015). Needs the
 //! runtime files next to the test binary (`scripts/fetch-runtime.sh`); skipped otherwise.
 
+mod common;
+
 use std::fs::{self, FileTimes};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -8,14 +10,6 @@ use std::time::{Duration, SystemTime};
 
 fn exe() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_okra"))
-}
-
-fn runtime_present() -> bool {
-    let dir = exe().parent().unwrap();
-    ["libpdfium.dylib", "pdfium.dll", "libpdfium.so"]
-        .iter()
-        .any(|lib| dir.join(lib).exists())
-        && dir.join("tessdata/eng.traineddata").exists()
 }
 
 fn temp_dir(tag: &str) -> PathBuf {
@@ -79,8 +73,7 @@ fn age(p: &Path) {
 
 #[test]
 fn scan_is_replaced_with_backup_and_skipped_afterwards() {
-    if !runtime_present() {
-        eprintln!("skipped: runtime files missing (run scripts/fetch-runtime.sh)");
+    if common::runtime().is_none() {
         return;
     }
     let dir = temp_dir("scan");
@@ -138,8 +131,7 @@ fn scan_is_replaced_with_backup_and_skipped_afterwards() {
 
 #[test]
 fn broken_file_fails_twice_and_stays_untouched() {
-    if !runtime_present() {
-        eprintln!("skipped: runtime files missing");
+    if common::runtime().is_none() {
         return;
     }
     let dir = temp_dir("broken");
@@ -190,8 +182,7 @@ fn born_digital(path: &Path) {
 
 #[test]
 fn born_digital_file_is_left_as_is() {
-    if !runtime_present() {
-        eprintln!("skipped: runtime files missing");
+    if common::runtime().is_none() {
         return;
     }
     let dir = temp_dir("digital");
@@ -213,8 +204,7 @@ fn born_digital_file_is_left_as_is() {
 
 #[test]
 fn outputs_go_to_their_directories_and_the_original_to_the_originals() {
-    if !runtime_present() {
-        eprintln!("skipped: runtime files missing (run scripts/fetch-runtime.sh)");
+    if common::runtime().is_none() {
         return;
     }
     let dir = temp_dir("dests");

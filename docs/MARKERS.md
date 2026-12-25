@@ -36,7 +36,7 @@ The first line of every text file repeats, briefly, the meaning of the markers i
 | `[[claim tree]]` | The claim set's dependencies follow: `1 ← 2, 3` means claims 2 and 3 refer back to claim 1; `1 ⇠ 8` means claim 8 is an independent claim of another category defined by reference to claim 1 (`Use of the transducer according to claim 1`, `An apparatus configured to carry out the method of claim 1`) | Claim sets with dependencies | Read from the claim texts ³ | `<claim-ref>` |
 | **▸ DESCRIPTION** | | | | |
 | `[[embodiment N]]` | Embodiment N is explained in detail here (its headline, or its first mention after the list of drawings) | Explicitly numbered embodiments | Only that place, not mentions | — |
-| `[[formula (N)]]` | A display formula, numbered N if printed (`[[formula]]` if not); with `--latex`, a formula set apart on a scanned page is followed by its LaTeX in place of its lines (`[[formula (3)]] E(n)=X(2n)`) | Formulas set apart | As read ⁴ | `<maths>` |
+| `[[formula (N)]]` | A display formula, numbered N if printed (`[[formula]]` if not); with `--latex`, a formula set apart on a scanned page, or drawn as a picture, is followed by its LaTeX in place of its lines (`[[formula (3)]] E(n)=X(2n)`) | Formulas set apart | As read ⁴ | `<maths>` |
 | `[[chemical structure (I)]]` | A chemical structure drawn here, in place of what OCR makes of its bonds and atom labels; with its label, `(I)`, if one is printed beside it or the sentence before names it (`… of formula (Ia):`), else `[[chemical structure]]`; with `--smiles`, followed by the structure as SMILES (`[[chemical structure (I)]] CC(=O)Oc1ccccc1C(=O)O`) | Scanned text pages of patents ¹² | Found by its rings; the SMILES a model's reading ¹² | `<chemistry>` |
 | `[[table]]` … `[[end table]]` | A table, as a pipe table, or an HTML table where cells span columns (first row: the header) | Ruled tables ⁵ | Cells exact ⁶ | `<tables>` |
 | `[[code]]` … `[[end code]]` | Program code, line breaks and indentation as printed | Monospace lines in born-digital PDFs; JSON and XML listings in any PDF ⁷ | As extracted | — |
@@ -69,6 +69,8 @@ The first line of every text file repeats, briefly, the meaning of the markers i
 4. Its lines are as read: symbols, sub- and superscripts, fractions and roots may be missing or
    wrong; check the PDF. With `--latex` and the formula model add-on, the LaTeX is a model's
    reading, written only when it reads the formula the same twice (as cropped and enlarged).
+   A marker with nothing after it is a formula that is a picture in a born-digital PDF: see
+   the PDF, or use `--latex`.
 5. In born-digital PDFs their borders are exact vector lines; on scanned pages the ruling lines
    are found in the image: with a table caption, also tables ruled only above and below; without
    one, full grids of filled cells on a page of text. Tables without rules (columns aligned by

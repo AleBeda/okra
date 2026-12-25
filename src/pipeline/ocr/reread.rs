@@ -36,9 +36,7 @@ pub fn needed(text: &PageText) -> bool {
 /// drawing sheets).
 fn text_page(text: &PageText) -> bool {
     use crate::pipeline::layout::{TEXT_LINE_CHARS, TEXT_LINES};
-    text.paragraphs
-        .iter()
-        .flat_map(|p| &p.lines)
+    text.lines()
         .filter(|l| {
             l.words
                 .iter()
@@ -103,12 +101,7 @@ pub fn plausible(token: &str) -> bool {
 /// The share of a reading's characters in plausible tokens (0–1).
 pub fn plausibility(text: &PageText) -> f32 {
     let (mut good, mut all) = (0usize, 0usize);
-    for w in text
-        .paragraphs
-        .iter()
-        .flat_map(|p| &p.lines)
-        .flat_map(|l| &l.words)
-    {
+    for w in text.words() {
         let n = w.text.chars().count();
         all += n;
         if plausible(&w.text) {
@@ -211,13 +204,7 @@ pub fn better_line(old: &Line, read: &str) -> Option<Line> {
 
 /// Whether the second reading is kept: it has text and is at least as plausible.
 pub fn prefer_second(first: &PageText, second: &PageText) -> bool {
-    let words = |t: &PageText| {
-        t.paragraphs
-            .iter()
-            .flat_map(|p| &p.lines)
-            .flat_map(|l| &l.words)
-            .count()
-    };
+    let words = |t: &PageText| t.words().count();
     words(second) > 0 && plausibility(second) >= plausibility(first)
 }
 

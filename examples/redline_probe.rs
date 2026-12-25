@@ -14,6 +14,7 @@ fn main() -> anyhow::Result<()> {
     let mut engines = Engines::new(arg(2, "target/debug/tessdata"), arg(3, "tests/models"));
     let render = Render::start()?;
     let image = render.image(&path, index)?;
+    let image = redline::darkened(&image).unwrap_or(image);
     let rules = redline::rules(&image);
     let text = engines.recognize(Lang::Eng, &redline::erased(&image, &rules), pipeline::DPI)?;
     for l in text.paragraphs.iter().flat_map(|p| &p.lines) {

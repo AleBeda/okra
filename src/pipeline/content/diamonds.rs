@@ -98,53 +98,7 @@ pub fn find(ink: &[bool], w: usize, h: usize) -> Vec<Diamond> {
             .map(upper_first)
             .collect(),
     );
-    let mut found: Vec<Diamond> = Vec::new();
-    for e in &back {
-        // e: the top right side, from the top corner to the right one.
-        for f in &fwd {
-            // f: the top left side, from the top corner down to the left one.
-            let Some(top) = corner(e, e.a, f, f.a) else {
-                continue;
-            };
-            for g in &fwd {
-                // g: the bottom right side, from the right corner down to the bottom one.
-                if g == f {
-                    continue;
-                }
-                let Some(right) = corner(e, e.b, g, g.a) else {
-                    continue;
-                };
-                for k in &back {
-                    // k: the bottom left side, from the left corner down to the bottom one.
-                    if k == e {
-                        continue;
-                    }
-                    let (Some(bottom), Some(left)) =
-                        (corner(g, g.b, k, k.b), corner(f, f.b, k, k.a))
-                    else {
-                        continue;
-                    };
-                    let d = Diamond {
-                        top,
-                        right,
-                        bottom,
-                        left,
-                    };
-                    let covered = |s: &Segment, p: (f32, f32), q: (f32, f32)| {
-                        s.len() >= COVER * (p.0 - q.0).hypot(p.1 - q.1)
-                    };
-                    if plausible(&d)
-                        && covered(e, top, right)
-                        && covered(g, right, bottom)
-                        && covered(k, left, bottom)
-                        && covered(f, top, left)
-                    {
-                        found.push(d);
-                    }
-                }
-            }
-        }
-    }
+    let mut found = closed(&back, &fwd);
     // Of overlapping ones (a thick outline's inner and outer edges, the same side found at
     // neighbouring slopes), the biggest.
     found.sort_by(|a, b| b.perimeter().total_cmp(&a.perimeter()));
@@ -155,6 +109,69 @@ pub fn find(ink: &[bool], w: usize, h: usize) -> Vec<Diamond> {
         }
     }
     out
+}
+
+/// Four sides that close, by their corners: which sides meet at the right, left and bottom is
+/// found once, not again for every other side (a sheet of hatching has thousands of strokes
+/// and took over a minute).
+fn closed(back: &[Segment], fwd: &[Segment]) -> Vec<Diamond> {
+    type Met<'a> = Vec<(usize, &'a Segment, (f32, f32))>;
+    let covered =
+        |s: &Segment, p: (f32, f32), q: (f32, f32)| s.len() >= COVER * (p.0 - q.0).hypot(p.1 - q.1);
+    // By their index, in order: for each `f` the `k` it meets on the left, for each `g` the
+    // `k` it meets at the bottom.
+    let lefts: Vec<Met> = fwd.iter().map(|f| meeting(f, f.b, back, |k| k.a)).collect();
+    let bottoms: Vec<Met> = fwd.iter().map(|g| meeting(g, g.b, back, |k| k.b)).collect();
+    let mut found = Vec::new();
+    for e in back {
+        // e: the top right side, from the top corner to the right one.
+        // g: the bottom right side, from the right corner down to the bottom one.
+        let rights = meeting(e, e.b, fwd, |g| g.a);
+        if rights.is_empty() {
+            continue;
+        }
+        // f: the top left side, from the top corner down to the left one.
+        for (fi, f, top) in meeting(e, e.a, fwd, |f| f.a) {
+            for &(gi, g, right) in &rights {
+                if gi == fi || !covered(e, top, right) {
+                    continue;
+                }
+                // k: the bottom left side, from the left corner down to the bottom one.
+                for &(ki, k, left) in &lefts[fi] {
+                    let Ok(b) = bottoms[gi].binary_search_by_key(&ki, |m| m.0) else {
+                        continue;
+                    };
+                    let bottom = bottoms[gi][b].2;
+                    let d = Diamond {
+                        top,
+                        right,
+                        bottom,
+                        left,
+                    };
+                    if k != e
+                        && plausible(&d)
+                        && covered(g, right, bottom)
+                        && covered(k, left, bottom)
+                        && covered(f, top, left)
+                    {
+                        found.push(d);
+                    }
+                }
+            }
+        }
+    }
+    found
+}
+
+/// The `sides` whose end `q` meets the end `p` of side `s`: index, side, corner.
+fn meeting<'a>(
+    s: &Segment,
+    p: (f32, f32),
+    sides: &'a [Segment],
+    q: impl Fn(&Segment) -> (f32, f32),
+) -> Vec<(usize, &'a Segment, (f32, f32))> {
+    let met = |(i, t): (usize, &'a Segment)| Some((i, t, corner(s, p, t, q(t))?));
+    sides.iter().enumerate().filter_map(met).collect()
 }
 
 /// Where the lines of sides `s` and `t` cross, if that is within `CORNER` of their ends `p`

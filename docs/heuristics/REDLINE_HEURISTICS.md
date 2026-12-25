@@ -47,6 +47,12 @@ heuristic tried, kept or not, and refresh the figures with each minor release.
 | 13 | **Word files read directly**: `w:del` / `w:ins` (and moves) exact, Word's list numbers rebuilt from `numbering.xml`, a wholly deleted or inserted paragraph's number marked with it; a word changed in part written as the old word struck and the new one inserted | Test file (claims in a Word list, a word replaced, a claim deleted, one inserted): numbers, marks, claims and claim tree right; no real file yet | Kept |
 | 14 | **Office and party documents too, as formatting** (ADR-0188): an examiner's communication strikes the features a citation lacks and underlines the passages it relies on, a reply underlines its headings. Their lines are found as in #4, but kept only when they end where the words they mark end, within a letter's height (a form's field lines and a table's rules run on past their words), and not under fewer than three letters; written `~~struck~~` and `<u>underlined</u>`, whatever the CriticMarkup setting | Of the 140 office and party documents of the regression, 115 read as before and 21 gained marks, each checked on its page (headings, links, quoted passages underlined; features struck in two search opinions and an annex). Open: a letter under a strike reads less well (`head` → `hoad`), an erased underline may change one (`immersive` → `immersiye`) | Kept |
 | 15 | **One role per line, by majority**: a line marks all its words the same way, struck or underlined, as most of them see it (in any document) | An underline under `may` is no longer a strike where the descender lifts the box; the marked-up description that changed lost a wrong strike (`is`, underlined on the page) | Kept |
+| 16 | #14's box test **narrowed**: the twin line that makes a line a box's edge must mark no words of its own (PLAN 55). A justified paragraph's struck lines are as long as each other and were all taken for box edges, so nothing was erased and the lines were not read at all | A search opinion's six struck lines, lost without a word before, are read and marked | Kept |
+| 17 | **Light grey print darkened for OCR** in marked-up documents: a stroke whose darkest pixel lies between 110 and 205 is stretched to black, black print and its smoothed edges stay (the Register prints coloured insertions grey, 160 of 255; OCR's one threshold a page takes them for paper) | One annotated claim set gains every inserted reference sign (`(100)`, `(140)` …), and its claims, broken at the gaps, are whole again. In another the underline of an inserted space, too short for a rule, was then read as `_` (`plate_(20)`, 13 times): taken off (`spaced`) | Narrowed by #21 |
+| 18 | #8 with **every underline's columns erased whole**, for the dots and dashes that letters standing on the line leave under a word (Tesseract dropped a whole line for them) | That line back; but where the line lies lower, the tails of semicolons went with it: `;` read `:` about 40 times on one page | Narrowed by #19 |
+| 19 | #18 **only where the underline lies at the letters' feet**: a letter's stroke ends on it in 5.5 % of its columns or more (0.07–0.09 measured there, 0.04 at most where only commas reach the line) | The line back, the semicolons as before | Kept |
+| 20 | **The bars of struck `e`s**: a strike at the height of the bar takes it along (`usor`, `imago`, `modoe`). A struck word that is not English and becomes one English word when some of its `o`s and `c`s (`oe`, `eo`) are read `e` is rewritten; of several, the one on the page; ten rare words (`tho`, `boing`) count as none. English pages only | Struck words misread on the 26 pages of PLAN 55: 15 → 7, with #16 bringing six struck lines more | Kept |
+| 21 | #17 **only on pages with light grey print**: ten letters' worth or more of connected strokes, 15 pixels high, with nothing darker than 140 in them (a struck line, whose letters hang together, counts for as many letters as it is wide); print between 110 and 140 stays as it is, OCR reads it (a coloured insertion at 133). Measured at the merge, set by set: on black and white scans #17 blackened loose dots and smoothed edges. Pages with light grey print have 20 such strokes or more, at 163; the scans 8 at most, at about 120 | Two sets with light grey print keep all they gained; one set of claims 174 → 131 words not in the dictionary and the numbers of its eight deleted claims back, another its marker of claim 9 | Kept |
 
 ## Where it stands
 
@@ -54,6 +60,10 @@ heuristic tried, kept or not, and refresh the figures with each minor release.
   matched, before the work on marked-up documents → now: 12,739 → 15,221 (+19 %); stray words
   1,630 → 235. With #1–#9 alone (pages thickened): 14,087 and 1,677 (EP 24943010 and
   EP 25914918: pages of struck claims read at all).
+- **The annotated documents of the corpus (2026-12-25, #16–#20):** stray words of the better
+  reading 694 → 632; in one claim set with light grey insertions, words of the clean copy
+  matched 1,895 → 2,016 of 2,017. In one set, 8 fewer (a claim's number, struck and replaced in
+  one token, read worse; put right by #21).
 - **Open:** real born-digital marked-up PDFs and Word files to measure #12–#13 (a PDF drawing
   many lines as one path is not read by #12; Word's tables, footnotes and style-based numbering
   not by #13); a struck word narrower than the shortest line (#7); grey struck pages partly
@@ -103,3 +113,8 @@ later changes move them).
 | 13 | 55c69ed | `src/pipeline/docx.rs:185` (`parse`), `src/pipeline/docx.rs:61` (`lists`), `src/pipeline/docx.rs:315` (`words`), `src/pipeline/mod.rs:2568` (`docx_text`) |
 | 14 | 73b50cc | `src/pipeline/content/redline.rs:164` (`fitted`), `src/pipeline/mod.rs:153` (`Plan::reads_marks`) |
 | 15 | 73b50cc | `src/pipeline/content/redline.rs:219` (`marks`) |
+| 16 | 7886e2f | `src/pipeline/content/redline.rs:228` (`fitted`, `boxed`) |
+| 17 | 7886e2f | `src/pipeline/content/redline.rs:65` (`darkened`), `src/pipeline/mod.rs:513`, `src/pipeline/content/redline.rs:360` (`spaced`) |
+| 19 | 7886e2f | `src/pipeline/content/redline.rs:168` (`erased`, `at_feet`) |
+| 20 | 7886e2f | `src/pipeline/content/redline.rs:396` (`barred`) |
+| 21 | 24f0003 | `src/pipeline/content/redline.rs:68` (`light_letters`) |

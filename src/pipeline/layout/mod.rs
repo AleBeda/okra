@@ -104,6 +104,10 @@ pub struct PageLayout {
     /// each region's box and its reading, matched to the formula marker by the writer.
     #[serde(default)]
     pub formulas: Vec<crate::pipeline::content::latex::Read>,
+    /// Display formulas set as pictures on a born-digital page (`content::formulas::pictures`,
+    /// PLAN 53): a formula marker where each stands.
+    #[serde(default)]
+    pub pictures: Vec<crate::pipeline::content::formulas::Picture>,
 }
 
 impl PageLayout {
@@ -262,7 +266,7 @@ fn describe_drawings(pages: &mut [Option<&mut PageLayout>]) {
         // A sheet label (`19/48`) in the page's header, next to a sheet: edrex prints
         // `DRAWING (07.04.2025) 19/48 → 20/48` on rotated sheets OCR can't read.
         let header_label = |i: usize| {
-            ((i > 0 && sheet(&pages[i - 1])) || pages.get(i + 1).is_some_and(&sheet))
+            ((i > 0 && sheet(&pages[i - 1])) || pages.get(i + 1).is_some_and(sheet))
                 && pages[i].as_ref().is_some_and(|l| {
                     // Not a text part's page (`CLAIMS (30.01.2026) 4 → 1/48`), nor a CN
                     // text section's (`说 明 书 4/4 页`: a page of the description; only
@@ -303,7 +307,7 @@ fn describe_drawings(pages: &mut [Option<&mut PageLayout>]) {
                                 l.body.iter().flat_map(|b| b.lines.clone()).collect();
                             l.evidence.figure_line && drawings::short_lines(&lines)
                         }) && ((i > 0 && sheet(&pages[i - 1]))
-                            || pages.get(i + 1).is_some_and(&sheet)))
+                            || pages.get(i + 1).is_some_and(sheet)))
             })
             .collect();
         if joins.is_empty() {
@@ -1151,11 +1155,28 @@ fn running_lines(pages: &mut [Option<&mut PageLayout>]) {
         });
     }
     let need = running::needed(n);
+    // Sentences among them, with how often each recurs word for word.
+    let mut sentences: HashMap<String, usize> = HashMap::new();
+    for (page, cs) in pages.iter().zip(&candidates) {
+        let Some(l) = page else { continue };
+        for (b, i, ..) in cs {
+            let t = l.body[*b].lines[*i].text();
+            if running::sentence(&t) {
+                *sentences.entry(t).or_default() += 1;
+            }
+        }
+    }
     for (page, cs) in pages.iter_mut().zip(&candidates) {
         let Some(l) = page else { continue };
         let mut moved: Vec<(usize, usize, bool)> = cs
             .iter()
-            .filter(|(.., protected, k)| !*protected && seen[k.as_str()] >= need)
+            .filter(|(b, i, _, protected, k)| {
+                !*protected
+                    && seen[k.as_str()] >= need
+                    && sentences
+                        .get(&l.body[*b].lines[*i].text())
+                        .is_none_or(|&n| n >= need)
+            })
             .map(|&(b, i, t, ..)| (b, i, t))
             .collect();
         // Remove from the end so indices stay valid.
@@ -1170,6 +1191,12 @@ fn running_lines(pages: &mut [Option<&mut PageLayout>]) {
         l.header.extend(top);
         bottom.reverse();
         l.footer.extend(bottom);
+        // A column's number passes from a block that goes to the next one.
+        for i in 1..l.body.len() {
+            if l.body[i - 1].lines.is_empty() && l.body[i].column_label.is_none() {
+                l.body[i].column_label = l.body[i - 1].column_label.take();
+            }
+        }
         l.body.retain(|b| !b.lines.is_empty());
     }
     // Page numbers from the running lines, where none was found.
@@ -1454,6 +1481,7 @@ pub fn analyze(page: &PageText) -> PageLayout {
         tables: Vec::new(),
         structures: Vec::new(),
         formulas: Vec::new(),
+        pictures: Vec::new(),
     };
     let lines: Vec<Line> = all_lines().cloned().collect();
     // A listing's last page where the claims begin: the listing's rows above them, the rest
@@ -1736,6 +1764,7 @@ pub fn analyze(page: &PageText) -> PageLayout {
         tables: Vec::new(),
         structures: Vec::new(),
         formulas: Vec::new(),
+        pictures: Vec::new(),
     }
 }
 
@@ -1777,6 +1806,7 @@ mod tests {
             tables: Vec::new(),
             structures: Vec::new(),
             formulas: Vec::new(),
+            pictures: Vec::new(),
         };
         // Claim 11 ends page 3; page 4's claim 12 had continued the running header above
         // it, removed since (`1312.`: 13 struck, 12 inserted, read as one number).
@@ -1844,6 +1874,7 @@ mod tests {
             tables: Vec::new(),
             structures: Vec::new(),
             formulas: Vec::new(),
+            pictures: Vec::new(),
         };
         reconcile(&mut [Some(&mut p)]);
         assert!(p.drawing.is_none());

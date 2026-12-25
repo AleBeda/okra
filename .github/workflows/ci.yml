@@ -13,9 +13,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
+      # The version and components of rust-toolchain.toml.
+      - run: rustup toolchain install --no-self-update
       - uses: Swatinem/rust-cache@v2
       # tesseract-rs builds Tesseract + Leptonica from source (~15 min on Windows) and keeps
       # the result in a per-user directory; cache it (ADR-0023). "release" in the key: earlier
@@ -30,6 +29,13 @@ jobs:
           restore-keys: tesseract-rs-release-${{ runner.os }}-
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
+      # The dependencies' licenses against the accepted list (ADR-0022), as in a release.
+      - if: runner.os == 'Linux'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about
+      - if: runner.os == 'Linux'
+        run: cargo about generate -c packaging/about.toml packaging/about.hbs > /dev/null
       - run: scripts/fetch-runtime.sh
         shell: bash
       - run: cargo test

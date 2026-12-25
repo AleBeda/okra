@@ -193,7 +193,7 @@ fn is_subscript(c: char) -> bool {
 }
 
 /// Boxes of the 8-connected dark components (specks of under 7 pixels dropped), by x.
-pub(super) fn components(img: &GrayImage) -> Vec<Glyph> {
+pub(crate) fn components(img: &GrayImage) -> Vec<Glyph> {
     let (w, h) = img.dimensions();
     let dark = |x: u32, y: u32| img.get_pixel(x, y)[0] < 128;
     let mut seen = vec![false; (w * h) as usize];

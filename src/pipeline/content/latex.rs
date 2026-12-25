@@ -198,7 +198,96 @@ pub fn views(models: &Path, img: &GrayImage) -> Option<[String; 2]> {
 /// formula.
 pub fn accept(a: &str, b: &str) -> Option<String> {
     let a = a.trim();
-    (a == b.trim() && formula(a)).then(|| a.to_string())
+    (bare(a) == bare(b) && formula(a)).then(|| a.to_string())
+}
+
+/// Spacing and styling commands, which the two views set differently around the same
+/// formula (`\quad(2)`, `\:{\scriptstyle(2)}`, `\eqno_{(1)}`).
+const SPACING: [&str; 10] = [
+    "\\qquad",
+    "\\quad",
+    "\\scriptstyle",
+    "\\eqno_",
+    "\\eqno",
+    "\\:",
+    "\\;",
+    "\\,",
+    "\\!",
+    "~",
+];
+
+/// `latex` without spacing, styling, blanks and the braces that group nothing (`{(2)}`, not
+/// a command's or script's argument): what the two views must share.
+fn bare(latex: &str) -> String {
+    let mut t = latex.to_string();
+    for c in SPACING {
+        t = t.replace(c, " ");
+    }
+    let mut out = String::new();
+    // Of each open brace: whether it is kept.
+    let mut open = Vec::new();
+    for c in t.chars().filter(|c| !c.is_whitespace()) {
+        let keep = match c {
+            // A brace that is printed (`\{ … \}`).
+            '{' | '}' if out.ends_with('\\') => true,
+            '{' => {
+                let argument = out
+                    .ends_with(|p: char| p.is_alphabetic() || matches!(p, '_' | '^' | '}' | ']'));
+                open.push(argument);
+                argument
+            }
+            '}' => open.pop().unwrap_or(true),
+            _ => true,
+        };
+        if keep {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// A formula picture's reading split from its printed number at the end (`… ,\quad(2)`,
+/// `\eqno_{(1)}`): the formula, and the number if there is one.
+pub fn numbered(latex: &str) -> (String, Option<String>) {
+    let t = latex.trim_end();
+    let Some(open) = t.rfind('(') else {
+        return (t.to_string(), None);
+    };
+    let tail: String = t[open..]
+        .chars()
+        .filter(|c| !c.is_whitespace() && !matches!(c, '{' | '}'))
+        .collect();
+    let n = tail.strip_prefix('(').and_then(|r| r.strip_suffix(')'));
+    let digits = n.is_some_and(|n| {
+        let d = n.trim_end_matches(|c: char| c.is_ascii_lowercase());
+        !d.is_empty()
+            && d.len() <= 4
+            && d.chars().all(|c| c.is_ascii_digit())
+            && n.len() - d.len() <= 1
+    });
+    // Only after spacing (the number set apart), not `f(2)` ending the formula.
+    let mut head = t[..open].trim_end().to_string();
+    let mut spaced = false;
+    loop {
+        let before = head.len();
+        for c in SPACING.iter().chain(&["{", "_"]) {
+            if let Some(h) = head.strip_suffix(c) {
+                head = h.trim_end().to_string();
+                spaced |= *c != "{" && *c != "_";
+            }
+        }
+        if head.len() == before {
+            break;
+        }
+    }
+    if digits && spaced {
+        (
+            head.trim_end_matches(',').trim_end().to_string(),
+            n.map(str::to_string),
+        )
+    } else {
+        (t.to_string(), None)
+    }
 }
 
 /// Relations, as LaTeX writes them.
@@ -330,5 +419,29 @@ mod tests {
         );
         assert_eq!(accept("E(n)=X(2n)", "E(n)=X(2m)"), None);
         assert_eq!(accept("2", "2"), None);
+        // Spacing and the number's style aside, the same.
+        assert_eq!(
+            accept(
+                "y(f)=H(f)\\quad s(f),\\quad{\\scriptstyle(2)}",
+                "y(f)=H(f)\\:s(f),\\quad\\scriptstyle(2)"
+            ),
+            Some("y(f)=H(f)\\quad s(f),\\quad{\\scriptstyle(2)}".into())
+        );
+        // Not without scripts or arguments: another formula.
+        assert_eq!(accept("x_{12}=y", "x_{1}2=y"), None);
+        assert_eq!(accept("x_{2}=y", "x2=y"), None);
+    }
+
+    #[test]
+    fn a_pictures_number_is_split_from_its_formula() {
+        assert_eq!(
+            numbered("s(t)=e^{j2\\pi f_{c}t},\\eqno_{(1)}"),
+            ("s(t)=e^{j2\\pi f_{c}t}".into(), Some("1".into()))
+        );
+        assert_eq!(
+            numbered("y_{2}(f)=G(f).\\quad{\\scriptstyle(3)}"),
+            ("y_{2}(f)=G(f).".into(), Some("3".into()))
+        );
+        assert_eq!(numbered("y=f(2)"), ("y=f(2)".into(), None));
     }
 }

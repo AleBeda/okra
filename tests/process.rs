@@ -1,21 +1,15 @@
 //! End-to-end: `okra process` on the synthetic sample. Needs the runtime files next to the
 //! test binary (`scripts/fetch-runtime.sh`); skipped with a message when they're missing.
 
+mod common;
+
 use std::path::Path;
 use std::process::Command;
 
 #[test]
 fn process_writes_text_layer_txt_and_md() {
     let exe = Path::new(env!("CARGO_BIN_EXE_okra"));
-    let dir = exe.parent().unwrap();
-    let has_pdfium = ["libpdfium.dylib", "pdfium.dll", "libpdfium.so"]
-        .iter()
-        .any(|lib| dir.join(lib).exists());
-    if !has_pdfium || !dir.join("tessdata/eng.traineddata").exists() {
-        eprintln!(
-            "skipped: runtime files missing in {} (run scripts/fetch-runtime.sh)",
-            dir.display()
-        );
+    if common::runtime().is_none() {
         return;
     }
     let out = std::env::temp_dir().join(format!("okra-test-{}", std::process::id()));
@@ -66,12 +60,7 @@ fn process_writes_text_layer_txt_and_md() {
 #[test]
 fn options_before_the_command_apply_to_it() {
     let exe = Path::new(env!("CARGO_BIN_EXE_okra"));
-    let dir = exe.parent().unwrap();
-    let has_pdfium = ["libpdfium.dylib", "pdfium.dll", "libpdfium.so"]
-        .iter()
-        .any(|lib| dir.join(lib).exists());
-    if !has_pdfium || !dir.join("tessdata/eng.traineddata").exists() {
-        eprintln!("skipped: runtime files missing in {}", dir.display());
+    if common::runtime().is_none() {
         return;
     }
     let out = std::env::temp_dir().join(format!("okra-test-before-{}", std::process::id()));

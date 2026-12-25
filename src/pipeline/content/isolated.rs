@@ -7,6 +7,7 @@
 //! header or page number past the margin is no neighbour). Pure: the page image's ink and
 //! the region's box; the evidence is returned.
 
+use crate::pipeline::layout::median;
 use image::GrayImage;
 
 /// A pixel darker than this is ink.
@@ -50,14 +51,6 @@ fn bands(rows: &[bool]) -> Vec<(usize, usize)> {
         out.push((s, rows.len() - 1));
     }
     out
-}
-
-fn median(mut v: Vec<f32>) -> Option<f32> {
-    if v.is_empty() {
-        return None;
-    }
-    v.sort_by(f32::total_cmp);
-    Some(v[v.len() / 2])
 }
 
 /// The page's ink as a boolean grid, with its column sums.

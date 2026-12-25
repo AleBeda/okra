@@ -7,6 +7,8 @@
 //!   merged word by word (`At2` → `Δt2`).
 //! - `runtogether`: words OCR ran together, split with the document's evidence
 //!   (`Accordingto` → `According to`, `6is` → `6 is`, `1s` → `is`).
+//! - `signs`: a list's bullets read as `»`, `=`, `+`, and short dashes read as long ones, told
+//!   by their ink.
 //! - `subscripts`: subscripts of chemical formulas read again from the image (`Ci-Cs` →
 //!   `C₁-C₆`).
 //! - `superscripts`: superscripts of R-group labels read again from the image (`R%` → `R⁵`).
@@ -18,6 +20,7 @@ pub mod formulas;
 pub mod groups;
 pub mod roman;
 pub mod runtogether;
+pub mod signs;
 pub mod spots;
 pub mod step_numbers;
 pub mod subscripts;
