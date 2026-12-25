@@ -21,6 +21,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 - Claim tree: a claim of another category whose reference to another claim stands in a later paragraph (`… using the system of claim 29`) is shown as such (`29 ⇠ 53`), not as a dependent claim.
 - Pages kept from an interrupted run are read again if the language, the kind of document or the page size okra works with is no longer the same; they were used as they were.
 - Bullets on scanned pages are read as bullets (`•`, `▪`), not as `»`, `=` or `+`, and short dashes as `–`, not `—`.
+- A line of a chemical structure's own letters is no longer written once more as text when another structure stands beside it.
 
 ## [0.20.0] — 2026-12-24
 ### Changed

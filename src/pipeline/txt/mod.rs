@@ -582,6 +582,37 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_structure_beside_another_leaves_its_lines_out() {
+        let at = |words: &[&str], y: f32| {
+            let mut l = line(words);
+            for w in &mut l.words {
+                (w.x0, w.y0, w.x1, w.y1) = (20.0, y, 80.0, y + 10.0);
+            }
+            l
+        };
+        let structure = |bbox: [f32; 4]| crate::pipeline::content::chem::Structure {
+            bbox,
+            rings: (1, 0),
+            smiles: None,
+        };
+        // Two lines read in the left structure; the right one has none and stands before the
+        // second (WO 2005/011681 A1 p. 34: that line was written once more, as text).
+        let lines = vec![at(&["O", "N"], 10.0), at(&["—", "0"], 40.0)];
+        let mut page = layout(vec![block(lines, false, None)], None);
+        page.structures = vec![
+            structure([0.0, 0.0, 100.0, 100.0]),
+            structure([120.0, 30.0, 220.0, 100.0]),
+        ];
+        // Not on the document's first page, where a drawing may be a logo.
+        let first = PageContent::Extracted("Scheme 3");
+        assert_eq!(
+            body(&[first, PageContent::Layout(&page)]),
+            "[[page 1]] Scheme 3\n\n[[page 2]] [[chemical structure]]\n\n\
+             [[chemical structure]]\n\n"
+        );
+    }
+
+    #[test]
     fn cjk_lines_join_without_spaces() {
         let page = layout(
             vec![block(

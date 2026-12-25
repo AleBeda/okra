@@ -275,11 +275,11 @@ impl<'a> Flow<'a> {
             self.close();
             // None for a formula picture after the block's last line.
             let of = lines.get(f.first..=f.last).unwrap_or_default();
-            start = if f.what.takes_none() {
+            start = start.max(if f.what.takes_none() {
                 f.first
             } else {
                 f.last + 1
-            };
+            });
             match f.what {
                 What::Heading(k) => self.heading(k, of, written),
                 What::Table(t) => {
