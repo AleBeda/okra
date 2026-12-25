@@ -1155,11 +1155,28 @@ fn running_lines(pages: &mut [Option<&mut PageLayout>]) {
         });
     }
     let need = running::needed(n);
+    // Sentences among them, with how often each recurs word for word.
+    let mut sentences: HashMap<String, usize> = HashMap::new();
+    for (page, cs) in pages.iter().zip(&candidates) {
+        let Some(l) = page else { continue };
+        for (b, i, ..) in cs {
+            let t = l.body[*b].lines[*i].text();
+            if running::sentence(&t) {
+                *sentences.entry(t).or_default() += 1;
+            }
+        }
+    }
     for (page, cs) in pages.iter_mut().zip(&candidates) {
         let Some(l) = page else { continue };
         let mut moved: Vec<(usize, usize, bool)> = cs
             .iter()
-            .filter(|(.., protected, k)| !*protected && seen[k.as_str()] >= need)
+            .filter(|(b, i, _, protected, k)| {
+                !*protected
+                    && seen[k.as_str()] >= need
+                    && sentences
+                        .get(&l.body[*b].lines[*i].text())
+                        .is_none_or(|&n| n >= need)
+            })
             .map(|&(b, i, t, ..)| (b, i, t))
             .collect();
         // Remove from the end so indices stay valid.
@@ -1174,6 +1191,12 @@ fn running_lines(pages: &mut [Option<&mut PageLayout>]) {
         l.header.extend(top);
         bottom.reverse();
         l.footer.extend(bottom);
+        // A column's number passes from a block that goes to the next one.
+        for i in 1..l.body.len() {
+            if l.body[i - 1].lines.is_empty() && l.body[i].column_label.is_none() {
+                l.body[i].column_label = l.body[i - 1].column_label.take();
+            }
+        }
         l.body.retain(|b| !b.lines.is_empty());
     }
     // Page numbers from the running lines, where none was found.

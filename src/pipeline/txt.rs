@@ -2190,26 +2190,30 @@ fn tag_claims(paragraphs: &mut Vec<Paragraph>, mermaid: bool) {
     // claim (the last claim: its first paragraph, as what follows may be another section).
     let mut trees: Vec<(usize, String, String)> = Vec::new();
     for set in &sets {
-        let deps: Vec<(u32, Vec<u32>)> = set
+        let whole: Vec<String> = set
             .iter()
             .enumerate()
-            .map(|(k, &(at, n))| {
+            .map(|(k, &(at, _))| {
                 let end = set.get(k + 1).map_or(at + 1, |&(next, _)| next);
-                let text = texts[at..end].join(" ");
-                (n, claims::references(&text, n))
+                texts[at..end].join(" ")
             })
+            .collect();
+        let deps: Vec<(u32, Vec<u32>)> = set
+            .iter()
+            .zip(&whole)
+            .map(|(&(_, n), text)| (n, claims::references(text, n)))
             .collect();
         // Independent claims of another category defined by reference (PLAN 17), with the
         // first paragraph of each claim they refer to.
         let first: std::collections::HashMap<u32, &str> =
             set.iter().map(|&(at, n)| (n, texts[at])).collect();
-        let by_reference: Vec<u32> = set
+        let by_reference: Vec<u32> = whole
             .iter()
             .zip(&deps)
-            .filter(|((at, _), (_, refs))| {
+            .filter(|(text, (_, refs))| {
                 let referenced: Vec<&str> =
                     refs.iter().filter_map(|r| first.get(r).copied()).collect();
-                !refs.is_empty() && claims::other_category(texts[*at], &referenced)
+                !refs.is_empty() && claims::other_category(text, &referenced)
             })
             .map(|(_, (n, _))| *n)
             .collect();

@@ -247,14 +247,16 @@ enum Kind {
 const FRAGMENT_INDENT: f32 = 0.05;
 
 fn kind(l: &Line, (left, right): (f32, f32)) -> Kind {
-    // A list item (`○ Amplitude = 0`, `• x = 1`) is not a formula.
-    if l.words
-        .first()
-        .is_some_and(|w| w.text.starts_with(['○', '•', '●', '▪', '◦', '■', '□', '–']))
+    let formula = formula_line(l, (left, right));
+    // A list item (`○ Amplitude = 0`, `• x = 1`) is not a formula; after a dash, a numbered
+    // line is one (`– b(ω) < … (64)`: a minus sign).
+    let first = l.words.first().map_or("", |w| &w.text);
+    if first.starts_with(['○', '•', '●', '▪', '◦', '■', '□'])
+        || first.starts_with('–') && !matches!(formula, Some(Some(_)))
     {
         return Kind::Prose;
     }
-    if let Some(n) = formula_line(l, (left, right)) {
+    if let Some(n) = formula {
         return Kind::Anchor(n);
     }
     let words = &l.words;
@@ -702,6 +704,14 @@ mod tests {
     }
 
     const COL: (f32, f32) = (0.0, 1000.0);
+
+    #[test]
+    fn a_numbered_line_after_a_dash_is_a_formula() {
+        let minus = [("–", 100.0), ("b(w)", 130.0), ("<", 200.0), ("c(w)", 230.0)];
+        assert_eq!(kind(&line(&minus), COL), Kind::Prose);
+        let numbered = [&minus[..], &[("(64)", 950.0)]].concat();
+        assert_eq!(kind(&line(&numbered), COL), Kind::Anchor(Some("64".into())));
+    }
 
     /// `l` moved down to `y` (its words 20 pixels high).
     fn at(mut l: Line, y: f32) -> Line {

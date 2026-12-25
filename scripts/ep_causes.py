@@ -9,6 +9,8 @@ Usage: python3 -I scripts/ep_causes.py pages REFS HYPS [tune|held]
            NN.txt
        python3 -I scripts/ep_causes.py pairs PAIRS.TSV
            a line a document: okra's text <TAB> reference text (scripts/ep_xml_parts.py)
+       python3 -I scripts/ep_causes.py all REFS HYPS PAIRS.TSV
+           both together
        -v before the mode lists every error (cause, reference, okra's text)
 
 An error is a run of words that differ, whatever its length; a wrong paragraph break and a run
@@ -26,9 +28,10 @@ GLYPHS = str.maketrans({'1': 'l', 'I': 'l', 'i': 'l', '|': 'l', '!': 'l', ']': '
 
 
 class Word:
-    """A word, its amendment mark (None, 'ins', 'del') and whether a paragraph starts at it."""
-    def __init__(self, text, mark, start):
-        self.text, self.mark, self.start = text, mark, start
+    """A word, its amendment mark (None, 'ins', 'del') whether a paragraph starts at it
+    and whether it is glued to the word before (a mark begins inside a printed word)."""
+    def __init__(self, text, mark, start, glued=False):
+        self.text, self.mark, self.start, self.glued = text, mark, start, glued
         self.key = text.translate(QUOTES).translate(DASHES)
 
 
@@ -42,10 +45,7 @@ def words(text):
             if piece == '~~': mark = None if mark == 'del' else 'del'; continue
             joined = piece and out and not line_start and not piece[0].isspace() and not out[-1].spaced
             for i, w in enumerate(piece.split()):
-                if i == 0 and joined and out[-1].mark == mark:
-                    out[-1].text += w; out[-1].key += Word(w, None, False).key
-                else:
-                    out.append(Word(w, mark, line_start))
+                out.append(Word(w, mark, line_start, i == 0 and bool(joined)))
                 line_start = False
                 out[-1].spaced = True
             if piece and out: out[-1].spaced = piece[-1].isspace()
@@ -55,11 +55,12 @@ def words(text):
 
 
 def okra(text):
-    """okra's text without its own markup: the header comment, markers, claim trees."""
+    """okra's text without its own markup: the header comment, markers, claim trees,
+    table rules."""
     text = re.sub(r'^<!--.*?-->', '', text, flags=re.S)
     text = re.sub(r'\[\[claim tree\]\][^\n]*', '', text)
     text = re.sub(r'</?u>', '', text)
-    return text
+    return re.sub(r'(?m)(?<!\S)(\||-{3,})(?!\S)', ' ', text)  # the cells of a table
 
 
 def markers(text):
@@ -77,7 +78,7 @@ def window(ref, hyp):
     # The runs that agree on where the page lies (an odd repeated phrase elsewhere doesn't).
     offsets = sorted(h - r for r, h in hits)
     mid = offsets[len(offsets) // 2]
-    hits = [(r, h) for r, h in hits if abs(h - r - mid) < 60]
+    hits = [(r, h) for r, h in hits if abs(h - r - mid) < 60 + len(ref) / 10]
     (r0, h0), (r1, h1) = hits[0], hits[-1]
     return max(0, h0 - r0), min(len(hyp), h1 + len(ref) - r1)
 
@@ -85,9 +86,15 @@ def window(ref, hyp):
 def bare(t): return re.sub(r'\W', '', t)
 
 
+def joined(ws, what='key'):
+    return ''.join(('' if w.glued or not i else ' ') + getattr(w, what) for i, w in enumerate(ws))
+
+
 def cause(a, b, furniture, marked):
-    """The cause of one difference: `a` the reference's words, `b` okra's."""
-    A, B = ' '.join(w.key for w in a), ' '.join(w.key for w in b)
+    """The cause of one difference: `a` the reference's words, `b` okra's; None if they differ
+    only in where the marks cut a word."""
+    A, B = joined(a), joined(b)
+    if A == B: return None
     x, y = A.replace(' ', ''), B.replace(' ', '')
     if x == y: return 'space lost or added'
     if x.replace('-', '') == y.replace('-', ''): return 'hyphen'
@@ -96,16 +103,20 @@ def cause(a, b, furniture, marked):
         return 'punctuation' if a and b else ('punctuation' if a else 'stray mark')
     if b and furniture and all(bare(w.key) in furniture for w in b if bare(w.key)) and not a:
         return 'page furniture left in'
+    if re.search('[\u0370-\u03ff△∆∑]', A): return 'symbols of a formula'
+    if re.search(r'[{}$]|":', A): return 'code listing'
+    if not b: return 'amended text dropped' if marked else 'text dropped'
     if marked: return 'amended text misread'
     if x.translate(GLYPHS).lower() == y.translate(GLYPHS).lower(): return 'glyph confusion (1/l/I, 0/O, 5/S)'
     if not a: return 'stray mark' if all(len(bare(w.key)) <= 2 for w in b) else 'text added'
-    if not b: return 'text dropped'
     if len(b) - len(a) >= 5: return 'text added'
     if len(a) - len(b) >= 5: return 'text dropped'
     return 'word misread'
 
 
 def errors(ref, hyp, furniture=frozenset(), breaks=True):
+    """The differences as (cause, reference, okra). `breaks`: the reference was typed from the
+    page, so its paragraphs, quote marks and dashes are the page's too (an XML's are not)."""
     out = []
     m = difflib.SequenceMatcher(None, [w.key for w in ref], [w.key for w in hyp], autojunk=False)
     pairs, runs = [], []
@@ -119,9 +130,11 @@ def errors(ref, hyp, furniture=frozenset(), breaks=True):
         if len(kb) >= 3 and not a and kb in gone: out.append(('reading order', '', ' '.join(kb))); continue
         if len(ka) >= 3 and not b and any(ka == tuple(w.key for w in q) for p, q in runs if not p): continue
         marked = bool(a) and any(w.mark for w in a)
-        out.append((cause(a, b, furniture, marked), ' '.join(w.text for w in a), ' '.join(w.text for w in b)))
+        why = cause(a, b, furniture, marked)
+        if why: out.append((why, joined(a, 'text'), joined(b, 'text')))
     run = False
     for i, k in pairs:
+        if breaks and ref[i].text != hyp[k].text: out.append(('quote or dash of another kind', ref[i].text, hyp[k].text))
         wrong = ref[i].mark != hyp[k].mark
         if wrong and not run:
             out.append(('amendment mark', f'{ref[i].mark or "plain"}: {ref[i].text}', f'{hyp[k].mark or "plain"}: {hyp[k].text}'))
@@ -154,27 +167,32 @@ def report(rows, total):
 
 
 rows, total = [], {}
-if ARGS[0] == 'pages':
-    refs, hyps = pathlib.Path(ARGS[1]), pathlib.Path(ARGS[2])
+mode, ARGS = ARGS[0], ARGS[1:]
+if mode in ('pages', 'all'):
+    refs, hyps = pathlib.Path(ARGS[0]), pathlib.Path(ARGS[1])
+    only = ARGS[2] if mode == 'pages' and len(ARGS) > 2 else None
     for line in (refs / 'pages.tsv').read_text().splitlines():
         f = line.split('\t')
-        if len(f) < 4 or f[0] == 'id' or (len(ARGS) > 3 and f[1] != ARGS[3]): continue
+        if len(f) < 4 or f[0] == 'id' or (only and f[1] != only): continue
         text = (refs / f'{f[0]}.txt').read_text()
-        body = '\n'.join(l for l in text.splitlines() if not l.startswith('#F'))
-        own = {bare(w.key) for w in words(body)}
         fur = {bare(w.key) for l in text.splitlines() if l.startswith('#F ') for w in words(l[3:])} - {''}
-        ref = words(body)
+        ref = words('\n'.join(l for l in text.splitlines() if not l.startswith('#F')))
         hyp = words(markers(okra((hyps / f'{f[0]}.txt').read_text())))
         a, b = window(ref, hyp)
         total[f[0]] = len(ref)
         rows += [(f[0], *e) for e in errors(ref, hyp[a:b], fur)]
-else:
-    for line in pathlib.Path(ARGS[1]).read_text().splitlines():
+if mode in ('pairs', 'all'):
+    # Printed in the document, not in the XML: headings, table and formula labels.
+    label = re.compile(r'(\[?(Table|Equation|Math|수학식|수식)\b.*|[^a-z]*[A-Z][^a-z]*|[\d,; ]+)')
+    # The filed document's paragraph numbers, and claim numbers as the applicant wrote them.
+    plain = lambda t: re.sub(r'\[Claim (\d+)\]', r'\1.', re.sub(r'\[\d{2,5}\]', ' ', t))
+    for line in pathlib.Path(ARGS[-1]).read_text().splitlines():
         if not line.strip() or line.startswith('#'): continue
         h, r = line.split('\t')
-        ref, hyp = words(pathlib.Path(r).read_text()), words(markers(okra(pathlib.Path(h).read_text())))
+        ref, hyp = words(pathlib.Path(r).read_text()), words(markers(plain(okra(pathlib.Path(h).read_text()))))
         a, b = window(ref, hyp)
         name = pathlib.Path(r).stem
         total[name] = len(ref)
-        rows += [(name, *e) for e in errors(ref, hyp[a:b], breaks=False)]
+        rows += [(name, *e) for e in errors(ref, hyp[a:b], breaks=False)
+                 if not (e[0] == 'text added' and label.fullmatch(e[2]))]
 report(rows, total)
