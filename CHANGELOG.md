@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.20.1] — 2026-12-26
 ### Changed
 - More display formulas are found on scanned pages: a formula flush left with its number right after it (German publications), the lines under a caption such as `[Equation 2]`, `[수학식 3]` or `【数4】` (numbered by the caption), formulas indented only a little, and formulas on Chinese, Japanese and Korean pages. Four scanned publications in which none was found now have theirs.
 - Display formulas that a born-digital PDF holds as pictures are marked where they stand, `[[formula (3)]]`, with their printed or captioned number; they were left out without a word before. With `--latex` they are read as LaTeX too.

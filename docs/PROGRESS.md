@@ -1,7 +1,7 @@
 # Progress
 
 **Current phase:** 9 — Hardening and non-patent literature (0.7.0 released 2026-11-30). Public since 2026-11-29 (github.com/AleBeda/okra); 0.5.0 released.
-**Next step:** (2026-12-25) the audit, PLAN 53 and 55 are merged into main. The owner's answers on the prompt audit; then PLAN 52. Waiting on the owner: PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
+**Next step:** (2026-12-26) 0.20.1 released: the audit, PLAN 53 and 55. The owner's answers on the prompt audit; then PLAN 52. Waiting on the owner: PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
 
 ## Phase checklist
 The status of every PLAN item (done, partly done, open) is in the table at the top of PLAN's Phases (since 2026-12-16; it replaced the checklist kept here).
@@ -473,5 +473,7 @@ PLAN 45 added (owner): folders reached through aliases, shortcuts and links in a
   - EP 25927573 is in the European Patent Register: its number may stay (owner).
 
 - 2026-12-25: **Merged into main** (owner; pull request 1, a merge commit): the audit, PLAN 53 and 55. CI on the pull request passed on macOS, Windows and Linux; the first Windows run stopped at a download (server error 503), the second passed.
+
+- 2026-12-26: **0.20.1** released (owner): the audit's fixes, formula pictures (PLAN 53), EP wrappers' misreadings (PLAN 55); ADR-0206 to ADR-0208. A patch release: the pages of results (PERFORMANCE, SHOWCASE, TESTING, heuristics) keep their figures of 0.20.0. The release workflow run by hand first, as `bundle.sh` now takes the pinned pdfium.
 
 **Next step:** the owner's answers on the prompt audit (`other/PROMPT_AUDIT_2026-12-24.md`); then PLAN 52. Waiting on the owner: PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
