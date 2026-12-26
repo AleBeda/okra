@@ -340,11 +340,17 @@ fn holding_while_files_are_recorded() {
     let ids: Vec<_> = files.iter().map(|f| sched.enqueue(0, f).unwrap()).collect();
     sched.set_cap(8);
     std::thread::spawn(move || {
+        let start = std::time::Instant::now();
         while !sched.status().files.is_empty() {
             for &id in &ids {
                 if sched.hold(id) == Some(true) {
                     sched.hold(id);
                 }
+            }
+            // Then only now and then: a release forgets the file's failed attempts, so on a
+            // slow computer the last file was tried again and again for ever.
+            if start.elapsed() > Duration::from_secs(2) {
+                std::thread::sleep(Duration::from_secs(1));
             }
         }
     });
