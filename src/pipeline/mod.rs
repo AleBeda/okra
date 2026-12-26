@@ -7,6 +7,7 @@ mod detect;
 pub mod docx;
 pub mod engines;
 pub mod imaging;
+mod kept;
 pub mod kind;
 pub mod lang;
 pub mod layout;

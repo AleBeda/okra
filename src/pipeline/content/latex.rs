@@ -6,12 +6,13 @@
 //! number or an arrow. Measured on 458 lone formulas of the corpus (PLAN 41): the two views
 //! agree on about 3 in 5, of which about 87% are right.
 //!
-//! The model is an add-on unpacked into the models directory (`formulanet/`), loaded on the
-//! first formula and shared by the workers; without it, formulas keep their marker and OCR
-//! text. Nothing of this runs without `--latex`.
+//! The model is an add-on unpacked into the models directory (`formulanet/`), loaded when a
+//! formula needs it, shared by the workers and let go when no formula has come for a while;
+//! without it, formulas keep their marker and OCR text. Nothing of this runs without `--latex`.
 
 use crate::addon::Addon;
 use crate::pipeline::content::{formulas, isolated};
+use crate::pipeline::kept::Kept;
 use crate::pipeline::ocr::Line;
 use anyhow::{Context, Result};
 use image::{GrayImage, Rgb, RgbImage, imageops};
@@ -19,7 +20,7 @@ use oar_ocr::processors::{FormulaPreprocessParams, FormulaPreprocessor, normaliz
 use ort::session::Session;
 use ort::value::Tensor;
 use std::path::Path;
-use std::sync::{Mutex, OnceLock};
+use std::time::Duration;
 use tokenizers::Tokenizer;
 
 /// The add-on's directory inside the models directory.
@@ -224,40 +225,37 @@ impl Reader {
     }
 }
 
+/// How long the model stays in memory after a formula: 25 times what loading it took (0.6 s on
+/// a fast Mac, so 15 s), timed at each load, so a slow computer keeps it longer; 2 minutes at
+/// the most, as a load may be slow only once. In 466 documents of the corpus, 99.6% of a
+/// document's formulas then find it loaded (ADR-0210).
+const HOLD_LOADS: u32 = 25;
+const HOLD_MOST: Duration = Duration::from_secs(120);
+
 /// The LaTeX of the lone formula in `img` (its crop from the page), or None: no add-on, the
 /// two views (as cropped and enlarged) disagree, or the reading is no formula; then the
-/// second view isn't read. The model is loaded on the first call and shared; calls wait for
-/// each other. Without the add-on, it is looked for again at the next formula, so one
-/// installed while okra runs is taken; an add-on that fails to load is not tried again.
+/// second view isn't read. The model is loaded when a formula needs it, shared, and let go a
+/// while after the last one (`HOLD_LOADS`); calls wait for each other. The add-on is looked
+/// for at every formula, so one installed while okra runs is taken; one that fails to load is
+/// tried again after `HOLD_MOST`.
 pub fn read(models: &Path, img: &GrayImage) -> Option<String> {
-    static READER: OnceLock<Mutex<Reader>> = OnceLock::new();
-    static LOADING: Mutex<bool> = Mutex::new(false);
-    if READER.get().is_none() {
-        let mut failed = LOADING.lock().ok()?;
-        if READER.get().is_none() {
-            if *failed || !available(models) {
-                return None;
-            }
-            match Reader::load(&models.join(DIR)) {
-                Ok(r) => {
-                    let _ = READER.set(Mutex::new(r));
-                }
-                Err(_) => {
-                    *failed = true;
-                    return None;
-                }
-            }
-        }
+    static READER: Kept<Reader> = Kept::new(HOLD_LOADS, HOLD_MOST);
+    if !available(models) {
+        return None;
     }
     let rgb = image::DynamicImage::ImageLuma8(img.clone()).to_rgb8();
     let second = enlarged(&rgb);
-    let mut reader = READER.get()?.lock().ok()?;
-    let a = reader.view(rgb).ok()??;
-    if !formula(a.trim()) {
-        return None;
-    }
-    let b = reader.view(second).ok()??;
-    accept(&a, &b)
+    READER.with(
+        || Reader::load(&models.join(DIR)),
+        |reader| {
+            let a = reader.view(rgb).ok()??;
+            if !formula(a.trim()) {
+                return None;
+            }
+            let b = reader.view(second).ok()??;
+            accept(&a, &b)
+        },
+    )?
 }
 
 /// The reading kept from the two views' `a` and `b`: theirs when they agree and it is a

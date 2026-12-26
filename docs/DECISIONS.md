@@ -1524,3 +1524,35 @@ Changes how ADR-0203's model is run, not what is written; supersedes its **Memor
 - **Tried, no use:** the arena off (2.3 GB), shrunk after each run, weights kept outside it, no prepacked weights, lower optimisation levels: all 2.1 GB or more.
 - **Not done:** giving the memory back when no formula has come for a while (loading takes 0.6 s); weights mapped from the file, which needs the add-on repackaged.
 - **Tested:** by the comparison above. The model is an add-on CI doesn't have, so no unit test runs it: after a new `ort`, oar-ocr or add-on, read a document with `--latex` and compare.
+
+## ADR-0210 — The formula model let go when no formula comes (PLAN 52) · Accepted · 2026-12-26
+Closes the first *not done* point of ADR-0209 (owner, 2026-12-26: free the memory when it isn't used for some time, the time judged by how likely the model is needed again, and relative to each computer's speed).
+- **Decision.** `pipeline::kept::Kept` holds the model: made when a formula needs it, dropped by a thread of its own once it has not been used for **25 times what loading it took**, 2 minutes at the most, made again at the next formula. The load is timed each time. On a fast Mac: 0.6 s, so 15 s. Not a setting.
+- **Why relative to the load.** Loading again is the price of letting go, and it depends on the computer (processor and disk), as does the time a page takes. The gaps between formulas come from the regression's 466 documents (12,738 pages; 91 scanned ones with formulas, 1,162 formulas), all in one queue, turned into time for four computers; those other than this Mac are assumed, not measured:
+
+  | Computer (a page, a load) | Hold | A document's next formula finds it loaded | Time added | In memory |
+  |---|---|---|---|---|
+  | This Mac (0.4 s, 0.6 s) | fixed 30 s | 99.9% | 0.35% | 69% |
+  | | 25 loads = 15 s | 99.6% | 0.50% | 59% |
+  | 2.5 times slower (1 s, 1.5 s) | fixed 30 s | 99.4% | 0.55% | 56% |
+  | | 25 loads = 38 s | 99.6% | 0.50% | 59% |
+  | 6 times slower (2.5 s, 3.6 s) | fixed 30 s | 98.3% | 0.71% | 48% |
+  | | 25 loads = 90 s | 99.6% | 0.49% | 58% |
+  | Fast, with a slow disk (0.4 s, 5 s) | fixed 30 s | 99.9% | 2.93% | 69% |
+  | | 2 minutes, the limit | 100% | 0.53% | 94% |
+
+  The corpus was collected for its formulas: in an everyday queue the model is needed again more rarely.
+- **Tried, no use: learning from the gaps** (owner's idea: longer when the model is needed again soon after it was let go, shorter when not). Replayed on whole batches, queues of 40 documents and queues of formula documents, taking a second of loading as worth 25 s of memory held for nothing: from 9% better to 25% worse than the plain rule. An ordinary queue of 40 documents lets the model go and needs it again about 5 times, too few to learn from; the best multiple chosen in hindsight would save 13% at the most.
+- **Given back to macOS.** Dropping the model was not enough there: macOS's allocator keeps large freed blocks for the program's next ones and counts them as the program's. Of 2.1 GB, 1.3 stayed (6 MB of it in use), and with the next load on top okra took more than before (8.2 GB instead of 7.75 in the session below). Its own calls for giving memory back (`malloc_zone_pressure_relief`) did nothing. With the variable `MallocLargeCache=0` 10 to 17 MB stay. The allocator reads it only when a program starts, so on macOS okra starts itself again at once, as the same process, with it set (`give_memory_back` in `src/main.rs`); a value set by the user is left alone. The variable is in no manual page: should a macOS no longer know it, okra only takes more memory. A process of its own for the model would do the same on any system, for much more code.
+- **Every document gains** by that setting, page images being large blocks. Four documents, three runs each, the same texts: peaks 1.7 → 1.2 GB (US 5 913 228), 3.8 → 3.3 (US 5 495 507 A, `--latex`), 3.8 → 3.4 (KR 920704230 A), 3.9 → 3.5 (HK 40068085 A); times within 0.1 s, the one with `--latex` 0.8 s shorter.
+- **One `okra watch` session** on a Mac (6 workers, `--latex`): US 5 495 507 A, a pause, KR 920704230 A, a pause:
+
+  | | Never let go | Let go | Let go, given back |
+  |---|---|---|---|
+  | First document, peak | 4.5 GB | 4.5 GB | 3.9 GB |
+  | Pause | 4.5 GB | 3.9 GB | 2.1 GB |
+  | Second document, peak | 7.8 GB | 8.2 GB | 6.4 GB |
+  | Pause | 7.8 GB | 7.2 GB | 4.6 GB |
+
+- **Not measured:** Windows and Linux. Windows usually gives blocks of 1 MB and more back as soon as they are freed; the owner put off a test there.
+- **A failed load** is tried again after 2 minutes, no longer never: with loading repeated, one failure (memory short at that moment) would have ended the reading of formulas until okra was restarted. The add-on is looked for at every formula, so formulas are no longer read once it is removed.

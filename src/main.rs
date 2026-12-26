@@ -584,7 +584,31 @@ fn cores(arg: Option<usize>) -> usize {
     arg.map_or(all, |n| n.min(all)).max(1)
 }
 
+/// Freed memory given back to macOS at once. Its allocator keeps large blocks for the
+/// program's next ones: page images, and most of the formula model after it was let go
+/// (ADR-0210). It is told not to by a variable it reads when a program starts, so okra starts
+/// itself again, as the same process, with that set. If it can't, or a later macOS no longer
+/// knows the variable, okra only takes more memory.
+#[cfg(target_os = "macos")]
+fn give_memory_back() {
+    use std::os::unix::process::CommandExt;
+    const LARGE_CACHE: &str = "MallocLargeCache";
+    if std::env::var_os(LARGE_CACHE).is_some() {
+        return;
+    }
+    let mut args = std::env::args_os();
+    if let (Ok(okra), Some(name)) = (std::env::current_exe(), args.next()) {
+        let _ = std::process::Command::new(okra)
+            .arg0(name)
+            .args(args)
+            .env(LARGE_CACHE, "0")
+            .exec();
+    }
+}
+
 fn main() -> Result<()> {
+    #[cfg(target_os = "macos")]
+    give_memory_back();
     let mut cli = Cli::parse();
     if cli.command.is_some() && (!cli.dirs.is_empty() || cli.settings.is_some()) {
         bail!(
