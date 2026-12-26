@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.20.2] — 2026-12-26
 ### Changed
 - Formulas as LaTeX (`--latex`) need much less memory: about 1.5 GB less at the peak (a 10-page scan 3.9 GB instead of 5.5, okra's OCR included). The formulas written are the same; one takes about 2.8 s to read instead of 2.4, and a reading that runs away stops after 5 to 7 seconds instead of 25. The formula add-on stays as it is.
 - The formula model is let go when no formula has come for a while (2 minutes at the most, sooner on a fast computer) and loaded again at the next one; it stayed in memory until okra was closed. Measured on a Mac, that gives back about 1.8 GB.
