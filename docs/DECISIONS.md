@@ -1503,3 +1503,24 @@ Builds on ADR-0188 (struck and underlined words in office documents), ADR-0151 (
 - **Measured** on the 26 pages with the final code, errors before → after: 170 → 101 (17.1 → 10.2 per 1,000 words); tuning pages 60 → 51, the others 110 → 50. *Caution:* the causes of lost text were found on two of the pages kept apart, so their gain there is no independent test; the rest of the gain is. The ten documents against XML: 763 → 763 errors (none of these causes in them).
 - **Narrowed at the merge** (REDLINE #21): light grey print is darkened only on pages that have some. On black and white scans the step blackened loose dots, and cost one claim set the numbers of its eight deleted claims and 43 words read right, another its marker of claim 9.
 - **Not remedied:** code listings (`$` read `S`, brackets; one document); `;` read `,` in underlined insertions (15 on one page: the line runs through the tails); straight and curly quote marks, which Tesseract mixes within a document; address blocks run together; a long citation list read as columns. Each needs a rule that could harm more text than it mends, or concerns one document.
+
+## ADR-0209 — The formula model run directly, one view at a time (PLAN 52) · Accepted · 2026-12-26
+Changes how ADR-0203's model is run, not what is written; supersedes its **Memory** point.
+- **Why** (owner, 2026-12-24): with `--latex` the formula model took 3.9 to 4.2 GB at its peak, too much beside okra's OCR on a computer with 8 GB.
+- **Where it went** (PP-FormulaNet+ L, 733 MB on disk; peak of a process that only reads formulas): 1.6 GB once loaded; the rest is the image encoder's attention, twice over because both views were read as one batch, and ONNX Runtime's memory pattern (it reserves one block for the largest run). The length of a reading hardly counts: a loop of 2,560 tokens peaks 20 MB above one of 768.
+- **What changed** (`content::latex::Reader`):
+  - One view at a time: 3.9 → 2.7 GB. The second isn't read when the first is no formula or was cut off.
+  - No memory pattern (`with_memory_pattern(false)`): 2.7 → 2.1 GB, no slower. With both views in one batch it would be 2.7 GB.
+  - At most 768 tokens a reading, twice the longest kept among the 458 graded formulas (368 tokens); one cut off is dropped. The model itself stops at 2,560, a number inside its loop, but counts from a named value (`p2o.pd_op.full.633.0`) that ONNX Runtime lets the program set: started at 1,792, it stops after 768. No new add-on is needed for it. Should another model lack that name, the readings are only longer.
+- **Run through `ort`**, as the chemistry model is (ADR-0170): PaddleOCR's wrapper (oar-ocr) offers neither the cap nor a way to tell a cut-off reading. Its image preparation and LaTeX clean-up are still used. `tokenizers` (Apache-2.0), which oar-ocr already builds, becomes a direct dependency: the same version and features, nothing new in the bundle.
+- **Measured** (M-series Mac, 14 cores): 545 crops (the 458 graded formulas of ADR-0203 and 87 others), each accepted or refused as before, the same LaTeX. A formula 2.8 s instead of 2.4 (24 crops, one after the other); the three runaway readings 5 to 7 s instead of 25. Whole documents against 0.20.1 with `--latex`, texts and Markdown identical:
+
+  | Document | Peak before | Peak now | Time before | Time now |
+  |---|---|---|---|---|
+  | US 5 495 507 A, 10 scanned pages | 5.5 GB | 3.9 GB | 33.6 s | 38.9 s |
+  | KR 10-2829175 B1, 25 pages, formulas as pictures | 6.7 GB | 5.1 GB | 34.3 s | 35.9 s |
+  | KR 920704230 A, 16 scanned pages | 7.6 GB | 6.1 GB | 32.9 s | 36.1 s |
+
+- **Tried, no use:** the arena off (2.3 GB), shrunk after each run, weights kept outside it, no prepacked weights, lower optimisation levels: all 2.1 GB or more.
+- **Not done:** giving the memory back when no formula has come for a while (loading takes 0.6 s); weights mapped from the file, which needs the add-on repackaged.
+- **Tested:** by the comparison above. The model is an add-on CI doesn't have, so no unit test runs it: after a new `ort`, oar-ocr or add-on, read a document with `--latex` and compare.

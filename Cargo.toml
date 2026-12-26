@@ -27,6 +27,9 @@ ratatui = "0.30.2"
 rusqlite = { version = "0.43", features = ["bundled"] }
 serde = { version = "1.0.229", features = ["derive"] }
 tesseract-rs = "0.4.0"
+# The formula model's tokens as text (`--latex`, PLAN 52): the version and features PaddleOCR
+# (oar-ocr) uses already.
+tokenizers = { version = "0.23", default-features = false, features = ["onig"] }
 toml = "1.2.3"
 unicode-normalization = "0.1.26"
 whatlang = "0.18.0"

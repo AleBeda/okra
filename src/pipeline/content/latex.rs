@@ -1,5 +1,5 @@
 //! Lone display formulas read as LaTeX (PLAN 41, ADR-0203; `--latex`): PaddleOCR's formula
-//! model PP-FormulaNet+ L (Apache-2.0), run through oar-ocr as PaddleOCR's text models are.
+//! model PP-FormulaNet+ L (Apache-2.0), prepared and decoded as oar-ocr does.
 //! A formula region set apart by white space (`content::isolated`) is cropped from the page
 //! and read twice, as cropped and enlarged with a wider margin; a reading is kept only when
 //! the two agree and it is a formula (a relation or a structure, and a letter), not a page
@@ -13,10 +13,14 @@
 use crate::addon::Addon;
 use crate::pipeline::content::{formulas, isolated};
 use crate::pipeline::ocr::Line;
+use anyhow::{Context, Result};
 use image::{GrayImage, Rgb, RgbImage, imageops};
-use oar_ocr::predictors::{FormulaModelKind, FormulaRecognitionPredictor};
+use oar_ocr::processors::{FormulaPreprocessParams, FormulaPreprocessor, normalize_latex};
+use ort::session::Session;
+use ort::value::Tensor;
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
+use tokenizers::Tokenizer;
 
 /// The add-on's directory inside the models directory.
 pub const DIR: &str = "formulanet";
@@ -151,19 +155,82 @@ fn enlarged(img: &RgbImage) -> RgbImage {
     out
 }
 
-/// The LaTeX of the lone formula in `img` (its crop from the page), or None: no add-on, the
-/// two views disagree, or the reading is no formula. The model is loaded on the first call
-/// and shared; calls wait for each other. Without the add-on, it is looked for again at the
-/// next formula, so one installed while okra runs is taken; an add-on that fails to load is
-/// not tried again.
-pub fn read(models: &Path, img: &GrayImage) -> Option<String> {
-    let [a, b] = views(models, img)?;
-    accept(&a, &b)
+/// The longest reading, in tokens: twice the longest of those kept on 458 lone formulas of
+/// the corpus (368; PLAN 52). The model alone stops at 2560, and a reading that runs away
+/// gets there in 20 seconds.
+const MAX_TOKENS: u32 = 768;
+/// The value in the model its count of tokens starts from, and the count it stops at: started
+/// higher, it stops sooner.
+const COUNT_FROM: &str = "p2o.pd_op.full.633.0";
+const COUNT_TO: u32 = 2560;
+
+/// The model, run in the ONNX Runtime environment PaddleOCR shares (one per process), and
+/// what goes before and after it. Read one view at a time and without ONNX Runtime's memory
+/// pattern it needs 2.1 GB; PaddleOCR's own reader, both views in one batch, 3.9 (PLAN 52).
+struct Reader {
+    session: Session,
+    preprocessor: FormulaPreprocessor,
+    tokenizer: Tokenizer,
+    end: i64,
 }
 
-/// The two views' readings of `img`, as cropped and enlarged (`read`).
-pub fn views(models: &Path, img: &GrayImage) -> Option<[String; 2]> {
-    static READER: OnceLock<Mutex<FormulaRecognitionPredictor>> = OnceLock::new();
+impl Reader {
+    fn load(dir: &Path) -> Result<Reader> {
+        let env = oar_ocr::core::inference::initialize_ort_environment()?;
+        let from = Tensor::from_array((Vec::<i64>::new(), vec![(COUNT_TO - MAX_TOKENS) as f32]))?;
+        let session = Session::builder(&env)?
+            .with_memory_pattern(false)
+            .map_err(ort::Error::<()>::from)?
+            .with_initializer(COUNT_FROM, from.into_dyn())
+            .map_err(ort::Error::<()>::from)?
+            .commit_from_file(dir.join(FILES[0]))?;
+        let tokenizer = Tokenizer::from_file(dir.join(FILES[1])).map_err(anyhow::Error::msg)?;
+        let end = tokenizer.token_to_id("</s>").context("no end token")?;
+        // As PaddleOCR prepares its images for this model.
+        let preprocessor = FormulaPreprocessor::new(FormulaPreprocessParams {
+            target_size: (768, 768),
+            crop_threshold: 200,
+            padding_multiple: 16,
+            normalize_mean: [0.7931; 3],
+            normalize_std: [0.1738; 3],
+        });
+        Ok(Reader {
+            session,
+            preprocessor,
+            tokenizer,
+            end: end.into(),
+        })
+    }
+
+    /// The LaTeX read in `img`; None if the reading was cut off at its longest.
+    fn view(&mut self, img: RgbImage) -> Result<Option<String>> {
+        let x = self.preprocessor.preprocess_batch(&[img])?;
+        let shape = x.shape().to_vec();
+        let x = Tensor::from_array((shape, x.into_raw_vec_and_offset().0))?;
+        let out = self.session.run(ort::inputs!["x" => x])?;
+        let (_, ids) = out[0].try_extract_tensor::<i64>()?;
+        let Some(end) = ids.iter().position(|&i| i == self.end) else {
+            return Ok(None);
+        };
+        let ids: Vec<u32> = ids[..end]
+            .iter()
+            .filter_map(|&i| i.try_into().ok())
+            .collect();
+        let text = self
+            .tokenizer
+            .decode(&ids, true)
+            .map_err(anyhow::Error::msg)?;
+        Ok(Some(normalize_latex(&text)))
+    }
+}
+
+/// The LaTeX of the lone formula in `img` (its crop from the page), or None: no add-on, the
+/// two views (as cropped and enlarged) disagree, or the reading is no formula; then the
+/// second view isn't read. The model is loaded on the first call and shared; calls wait for
+/// each other. Without the add-on, it is looked for again at the next formula, so one
+/// installed while okra runs is taken; an add-on that fails to load is not tried again.
+pub fn read(models: &Path, img: &GrayImage) -> Option<String> {
+    static READER: OnceLock<Mutex<Reader>> = OnceLock::new();
     static LOADING: Mutex<bool> = Mutex::new(false);
     if READER.get().is_none() {
         let mut failed = LOADING.lock().ok()?;
@@ -171,14 +238,9 @@ pub fn views(models: &Path, img: &GrayImage) -> Option<[String; 2]> {
             if *failed || !available(models) {
                 return None;
             }
-            let dir = models.join(DIR);
-            match FormulaRecognitionPredictor::builder()
-                .model_kind(FormulaModelKind::PPFormulaNet)
-                .tokenizer_path(dir.join(FILES[1]))
-                .build(dir.join(FILES[0]).as_path())
-            {
-                Ok(p) => {
-                    let _ = READER.set(Mutex::new(p));
+            match Reader::load(&models.join(DIR)) {
+                Ok(r) => {
+                    let _ = READER.set(Mutex::new(r));
                 }
                 Err(_) => {
                     *failed = true;
@@ -189,9 +251,13 @@ pub fn views(models: &Path, img: &GrayImage) -> Option<[String; 2]> {
     }
     let rgb = image::DynamicImage::ImageLuma8(img.clone()).to_rgb8();
     let second = enlarged(&rgb);
-    let reader = READER.get()?.lock().ok()?;
-    let mut result = reader.predict(vec![rgb, second]).ok()?.formulas.into_iter();
-    Some([result.next()?, result.next()?])
+    let mut reader = READER.get()?.lock().ok()?;
+    let a = reader.view(rgb).ok()??;
+    if !formula(a.trim()) {
+        return None;
+    }
+    let b = reader.view(second).ok()??;
+    accept(&a, &b)
 }
 
 /// The reading kept from the two views' `a` and `b`: theirs when they agree and it is a

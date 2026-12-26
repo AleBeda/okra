@@ -2923,6 +2923,7 @@ dependencies = [
  "serde_json",
  "similar",
  "tesseract-rs",
+ "tokenizers",
  "toml",
  "unicode-normalization",
  "whatlang",

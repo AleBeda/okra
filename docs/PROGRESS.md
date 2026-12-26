@@ -1,7 +1,7 @@
 # Progress
 
 **Current phase:** 9 — Hardening and non-patent literature (0.7.0 released 2026-11-30). Public since 2026-11-29 (github.com/AleBeda/okra); 0.5.0 released.
-**Next step:** (2026-12-26) 0.20.1 released: the audit, PLAN 53 and 55. The owner's answers on the prompt audit; then PLAN 52. Waiting on the owner: PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
+**Next step:** (2026-12-26) PLAN 52 done on branch `plan-52`, the manual's change for the owner to read. The owner's answers on the prompt audit; then PLAN 56 or the owner's pick. Waiting on the owner: PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
 
 ## Phase checklist
 The status of every PLAN item (done, partly done, open) is in the table at the top of PLAN's Phases (since 2026-12-16; it replaced the checklist kept here).
@@ -476,4 +476,6 @@ PLAN 45 added (owner): folders reached through aliases, shortcuts and links in a
 
 - 2026-12-26: **0.20.1** released (owner): the audit's fixes, formula pictures (PLAN 53), EP wrappers' misreadings (PLAN 55); ADR-0206 to ADR-0208. A patch release: the pages of results (PERFORMANCE, SHOWCASE, TESTING, heuristics) keep their figures of 0.20.0. The release workflow run by hand first, as `bundle.sh` now takes the pinned pdfium.
 
-**Next step:** the owner's answers on the prompt audit (`other/PROMPT_AUDIT_2026-12-24.md`); then PLAN 52. Waiting on the owner: PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
+- 2026-12-26: CI's download of the language files is tried again after a server error (it had failed twice on Windows). **PLAN 52 done** (owner: work on #52; ADR-0209): the formula model run directly, one view at a time, without memory pattern, readings capped at 768 tokens: 1.5 GB less at the peak, the same formulas (545 crops, three documents), 0.4 s more a formula. On branch `plan-52`, the manual's sentence on memory for the owner to read before it is pushed.
+
+**Next step:** the owner reads the manual's change and the change is pushed; the owner's answers on the prompt audit (`other/PROMPT_AUDIT_2026-12-24.md`). Then PLAN 56, or another item the owner picks. Waiting on the owner: PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
