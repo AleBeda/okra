@@ -1,5 +1,5 @@
-//! Regression on public documents (Phase 9, ADR-0064): the owner's own patents in
-//! `tests/public/`, cleared for publication, run through `okra process` on every CI machine
+//! Regression on public documents (Phase 9, ADR-0064): the documents in `tests/public/` (its
+//! README: publications cleared for this, and made-up documents), run through `okra process` on every CI machine
 //! (macOS and Windows) and compared with the expected text files in `tests/public/expected/`
 //! (all but the first line, which names okra's version). After an intended change:
 //! `OKRA_BLESS=1 cargo test --release --test public` rewrites the expected files; review the
@@ -11,7 +11,8 @@
 //! mermaid charts must be the same and the words must agree to 99 % (ADR-0064). On Linux
 //! (experimental) a document's chart count may differ by one: a borderline drawing read
 //! slightly differently there passes or fails the chart test (ADR-0096). Needs PaddleOCR's
-//! Latin line model for the non-prose spots (ADR-0105; `fetch-runtime.sh` gets it).
+//! Latin line model for the non-prose spots (ADR-0105) and its models for Chinese, Japanese
+//! and Korean (PLAN 56); `fetch-runtime.sh` gets them.
 
 /// The comparison is exact where the expected files were made.
 const EXACT: bool = cfg!(all(target_os = "macos", target_arch = "aarch64"));
@@ -62,13 +63,22 @@ fn structure(text: &str) -> (Vec<String>, usize) {
     (markers, text.matches("```mermaid").count())
 }
 
-/// Word F1 of `got` against `expected` (bags of words).
+/// Word F1 of `got` against `expected` (bags of words). A Chinese, Japanese or Korean character
+/// is a word of its own (PLAN 56): sentences there have no spaces, or spaces OCR gets wrong.
 fn word_f1(got: &str, expected: &str) -> f64 {
+    use okra::pipeline::layout::digital::cjk;
     use std::collections::HashMap;
     fn bag(t: &str) -> HashMap<&str, usize> {
         let mut m = HashMap::new();
         for w in t.split_whitespace() {
-            *m.entry(w).or_default() += 1;
+            for part in w.split_inclusive(cjk) {
+                // The characters before a CJK one, then that one.
+                let at = part.char_indices().next_back().filter(|&(_, c)| cjk(c));
+                let (before, own) = part.split_at(at.map_or(part.len(), |(i, _)| i));
+                for x in [before, own].into_iter().filter(|x| !x.is_empty()) {
+                    *m.entry(x).or_default() += 1;
+                }
+            }
         }
         m
     }
@@ -97,6 +107,10 @@ fn structure_and_word_f1() {
     assert_eq!(c, 1);
     assert_eq!(word_f1("a b c", "a b c"), 1.0);
     assert!((word_f1("a b c d", "a b c e") - 0.75).abs() < 1e-9);
+    // By character: one of four differs; a space more or less is no difference.
+    assert!((word_f1("水位検知", "水位検出") - 0.75).abs() < 1e-9);
+    assert_eq!(word_f1("ポンプ５を 動かす", "ポンプ５を動かす"), 1.0);
+    assert_eq!(word_f1("(22)出願日2097.7.1", "(22) 出願日 2097.7.1"), 1.0);
 }
 
 #[test]

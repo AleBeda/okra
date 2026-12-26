@@ -58,6 +58,25 @@ Documents: FR 3 147 484 A1; FR 2 276 260 A2 and FR 2 418 222 A2 (page excerpts).
 Source: Institut national de la propriété industrielle (INPI). The INPI makes French patent
 publications available for reuse under its reuse licence, with attribution of the source.
 
+## Taiwan: TIPO
+
+Documents: TW I611548 B (page excerpt).
+
+Source: Intellectual Property Office, Ministry of Economic Affairs, Taiwan (TIPO), patent
+publication of 2018. TIPO releases its patent gazettes and specifications as open data (data.gov.tw,
+datasets 15983 and 15998) under the Open Government Data License, version 1.0
+(<https://data.gov.tw/en/license>), which allows copying and redistribution provided the source is
+named. The licence covers what TIPO owns or may sublicense and grants no patent rights.
+
+## China, Japan and Korea
+
+No publication of the Chinese (CNIPA), Japanese (JPO) or Korean (KIPO) patent office is included: we
+found no terms that clearly allow redistributing one. The files `CN299000001A_made-up.pdf`,
+`JP2099000001A_made-up.pdf` and `KR109999999B1_made-up.pdf` in `tests/public/` follow the layout of
+these offices' publications, but their content is invented and every page is marked as a sample. So
+is `SAMPLE-1703-European_search_opinion_made-up.pdf`, which follows the layout of a European search
+opinion. None of the four comes from, or is endorsed by, a patent office.
+
 ## Corrections
 
 If you hold rights in any of these documents and object to its use here, please open an issue on

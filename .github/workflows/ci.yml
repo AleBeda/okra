@@ -27,6 +27,11 @@ jobs:
             ~/.local/share/tesseract-rs
           key: tesseract-rs-release-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: tesseract-rs-release-${{ runner.os }}-
+      # PaddleOCR's models for the public test (109 MB, PLAN 56).
+      - uses: actions/cache@v6
+        with:
+          path: target/runtime/models
+          key: ocr-models-${{ hashFiles('packaging/runtime.sha256', 'scripts/fetch-runtime.sh') }}
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       # The dependencies' licenses against the accepted list (ADR-0022), as in a release.

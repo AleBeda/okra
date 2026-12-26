@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Puts the runtime files next to the dev binaries (target/debug, target/release), the same
 # layout as the portable bundle (ADR-0023): the pdfium library, tessdata/ and, if the Paddle
-# models are in tests/models (not fetched here, ~170 MB), a models/ link to them.
+# models are in tests/models (all of them, ~170 MB), a models/ link to them.
 # Usage: scripts/fetch-runtime.sh   (re-run after `cargo clean`)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -12,13 +12,17 @@ fetch() { [[ -f $cache/tessdata/$1.traineddata ]] || curl -sSfL --retry 3 -o "$c
 fetch eng tessdata; fetch deu tessdata_best; fetch fra tessdata_best
 # osd: script detection for the language decision (ADR-0021)
 fetch osd tessdata
-# Without tests/models (CI): PaddleOCR's Latin line model alone (8 MB), for the non-prose spots
-# (ADR-0105) every Latin document passes through; checked against packaging/runtime.sha256.
+# Without tests/models (CI): the PaddleOCR models the public test needs (109 MB): the Latin line
+# model, for the non-prose spots (ADR-0105) every Latin document passes through, and those for
+# Japanese, Chinese and Korean (PLAN 56); checked against packaging/runtime.sha256.
 models=tests/models
 if [[ ! -d $models ]]; then
   models=$cache/models; mkdir -p "$models"
   ms="https://www.modelscope.cn/api/v1/models/greatv/oar-ocr/repo?Revision=master&FilePath="
-  for f in latin_pp-ocrv5_mobile_rec.onnx ppocrv5_latin_dict.txt; do
+  for f in latin_pp-ocrv5_mobile_rec.onnx ppocrv5_latin_dict.txt \
+    pp-ocrv6_medium_det.onnx pp-ocrv6_small_rec.onnx ppocrv6_dict.txt \
+    pp-ocrv6_tiny_rec.onnx ppocrv6_tiny_dict.txt \
+    korean_pp-ocrv5_mobile_rec.onnx ppocrv5_korean_dict.txt; do
     [[ -f $models/$f ]] || curl -sSfL --retry 3 -o "$models/$f" "$ms$f"
     want=$(tr -d '\r' < packaging/runtime.sha256 | awk -v f="models/$f" '$2 == f {print $1}')
     got=$( (shasum -a 256 "$models/$f" 2>/dev/null || sha256sum "$models/$f") | cut -d' ' -f1)
