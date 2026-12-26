@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 cache=target/runtime; mkdir -p "$cache/tessdata"
 pdfium=$(scripts/fetch-pdfium.sh "$cache")
 # eng: standard model; deu/fra: best models (ADR-0004)
-fetch() { [[ -f $cache/tessdata/$1.traineddata ]] || curl -sSfL -o "$cache/tessdata/$1.traineddata" "https://github.com/tesseract-ocr/$2/raw/main/$1.traineddata"; }
+fetch() { [[ -f $cache/tessdata/$1.traineddata ]] || curl -sSfL --retry 3 -o "$cache/tessdata/$1.traineddata" "https://github.com/tesseract-ocr/$2/raw/main/$1.traineddata"; }
 fetch eng tessdata; fetch deu tessdata_best; fetch fra tessdata_best
 # osd: script detection for the language decision (ADR-0021)
 fetch osd tessdata
