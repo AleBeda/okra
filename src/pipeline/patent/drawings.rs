@@ -54,20 +54,10 @@ const TERM_WORDS: usize = 4;
 /// for the abstract (`【指定代表圖】` over `圖2`: TW I611548 B's abstract page, read in Chinese,
 /// had become a drawing sheet) is not the page's own.
 pub fn text_like(lines: &[Line]) -> bool {
-    let texts: Vec<String> = lines.iter().map(Line::text).collect();
-    let representative = |i: usize| {
-        texts[i.saturating_sub(2)..=i].iter().any(|t| {
-            let t = t.to_lowercase();
-            REPRESENTATIVE.iter().any(|h| t.contains(h))
-        })
-    };
-    if lines
-        .iter()
-        .enumerate()
-        .any(|(i, l)| figure_line(l) && !representative(i))
-    {
+    if has_figure_line(lines) {
         return false;
     }
+    let texts: Vec<String> = lines.iter().map(Line::text).collect();
     let table = texts.iter().any(|t| {
         let mut w = t.split_whitespace();
         let (first, second) = (w.next().unwrap_or(""), w.next().unwrap_or(""));
@@ -207,7 +197,8 @@ pub fn margin_numbers(lines: &[Line]) -> Vec<(u32, u32)> {
 /// The sheet as read from the words of a non-text page; `None` if it doesn't look like a
 /// drawing sheet (no sheet label, no figure label and fewer than 2 numerals).
 pub fn sheet(lines: &[Line]) -> Option<Sheet> {
-    if text_like(lines) {
+    let abstract_page = !has_figure_line(lines) && lines.iter().any(figure_line);
+    if text_like(lines) || super::inid::front_page(lines) || abstract_page {
         return None;
     }
     let s = sheet_of(lines);
@@ -897,6 +888,7 @@ pub fn is_sheet_page(lines: &[Line]) -> bool {
         .collect();
     counts.sort_unstable();
     figure_line
+        && !super::inid::front_page(lines)
         && counts
             .get(counts.len() / 2)
             .is_some_and(|&m| m <= LABEL_WORDS)
@@ -1032,9 +1024,19 @@ pub fn has_caption(lines: &[Line]) -> bool {
     })
 }
 
-/// Whether a line holds nothing but a figure label (`FIG. 1`).
+/// Whether a line holds nothing but a figure label (`FIG. 1`), and one of the page's own: not
+/// the number of the abstract's figure (`names_abstract_figure`).
 pub fn has_figure_line(lines: &[Line]) -> bool {
-    lines.iter().any(figure_line)
+    (0..lines.len()).any(|i| figure_line(&lines[i]) && !names_abstract_figure(lines, i))
+}
+
+/// Whether line `i`, a figure label, stands under a heading naming the figure chosen for the
+/// abstract (`【指定代表圖】` over `圖8`).
+fn names_abstract_figure(lines: &[Line], i: usize) -> bool {
+    lines[i.saturating_sub(2)..=i].iter().any(|l| {
+        let t = l.text().to_lowercase();
+        REPRESENTATIVE.iter().any(|h| t.contains(h))
+    })
 }
 
 /// Whether a line is a figure label and nothing else (`FIG. 3`, `圖2`).
@@ -1112,6 +1114,58 @@ mod tests {
         assert!(!text_like(&page), "one number could be a label");
         page.push(lone("【００７７】", 100.0, 900.0));
         assert!(text_like(&page) && sheet(&page).is_none());
+    }
+
+    #[test]
+    fn a_front_page_is_no_drawing_sheet() {
+        // JP 2024-177045 A, a scan: short fields, each line one word to OCR, and `【図１】`
+        // above the abstract's figure.
+        let fields = [
+            "(19)日本国特許庁(JP)",
+            "(51)Int.Cl.",
+            "(21)出願番号",
+            "(22)出願日",
+            "(71)出願人",
+            "公司",
+            "INA",
+            "（54）【発明の名称】工事指向",
+            "【図１】",
+            "22",
+            "5",
+        ];
+        let page = |texts: &[&str]| -> Vec<Line> {
+            let line = |(k, t): (usize, &&str)| lone(t, 100.0, 100.0 * k as f32);
+            texts.iter().enumerate().map(line).collect()
+        };
+        assert!(!is_sheet_page(&page(&fields)));
+        assert_eq!(sheet(&page(&fields)), None);
+        // Numerals in brackets on a drawing.
+        let labels = ["FIG. 1", "(11)", "(12)", "(21)", "(22)", "(51)", "(54)"];
+        assert!(is_sheet_page(&page(&labels)) && sheet(&page(&labels)).is_some());
+    }
+
+    #[test]
+    fn an_abstract_page_without_reference_signs_is_no_drawing_sheet() {
+        // TW 202014437 A p. 2: `【指定代表圖】` over `圖8`, `無` (none) under the list of signs.
+        let texts = [
+            "【發明摘要】",
+            "【中文發明名稱】",
+            "使用抗體之癌症治療",
+            "【中文】",
+            "癌症。本發明亦提供一種用於此用途的套組及產品。",
+            "【指定代表圖】",
+            "圖8",
+            "【代表圖之符號簡單說明】",
+            "無",
+        ];
+        let line = |(k, t): (usize, &&str)| lone(t, 100.0, 100.0 * k as f32);
+        let mut page: Vec<Line> = texts.iter().enumerate().map(line).collect();
+        assert!(!has_figure_line(&page) && !is_sheet_page(&page) && sheet(&page).is_none());
+        // With a figure of its own, reference signs above its label, it is one.
+        for (k, t) in ["10", "12", "14", "圖1"].iter().enumerate() {
+            page.push(lone(t, 400.0, 2000.0 + 100.0 * k as f32));
+        }
+        assert!(has_figure_line(&page) && is_sheet_page(&page) && sheet(&page).is_some());
     }
 
     #[test]

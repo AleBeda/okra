@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Fixed
+- Front pages with the abstract's figure on them are no longer taken for drawing sheets now and then, which left their text out: the title, the numbers, the dates, the applicant and the abstract (seen on scans of Japanese, Taiwanese and WIPO publications). The same goes for the abstract page of Taiwanese publications.
 
 ## [0.20.2] — 2026-12-26
 ### Changed

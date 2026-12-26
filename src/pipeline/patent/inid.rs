@@ -5,6 +5,9 @@
 //! German and French front pages); where it does, the field's label names the code
 //! (`Appl. No.` 21, `Anmeldetag` 22, `Date de dépôt` 22). Pure functions.
 
+use crate::pipeline::ocr::Line;
+use std::collections::HashSet;
+
 /// The code of a token printed with both brackets (`(51)`, `[56]`): a field's code as
 /// printed, not OCR's guess at one.
 pub fn printed(token: &str) -> Option<u32> {
@@ -35,6 +38,26 @@ pub fn code_token(token: &str) -> Option<u32> {
         .then(|| inner.parse().ok())
         .flatten()
         .filter(|&n| valid(n))
+}
+
+/// Fewest different codes on a front page.
+const FRONT_CODES: usize = 5;
+
+/// Whether the lines are a front page's: several of them open with different codes, each with
+/// its field after it (`(22) Filing date`, `(22)出願日`, one word to OCR). A numeral in
+/// brackets on a drawing stands alone.
+pub fn front_page(lines: &[Line]) -> bool {
+    let codes: HashSet<u32> = lines
+        .iter()
+        .filter_map(|l| {
+            let text = l.text().replace('（', "(").replace('）', ")");
+            let (code, field) = text.trim_start().split_at_checked(4)?;
+            (field.chars().filter(|c| c.is_alphabetic()).count() >= 2)
+                .then(|| printed(code))
+                .flatten()
+        })
+        .collect();
+    codes.len() >= FRONT_CODES
 }
 
 /// Field labels and the INID code they name (lower case, as printed after the code), in

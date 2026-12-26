@@ -76,6 +76,7 @@ Fields per layout: columns · line numbers · paragraph numbers · page number �
 - Header "(4) JP 2024-177045 A 2024.12.19"; page marker in parentheses "(4)".
 - Born-digital text has no ToUnicode on some fonts (pdffonts "uni no"), but pdftotext still extracts correctly.
 - **0.6.0:** `【0001】` and full-width digits accepted; right-margin line numbers removed. Gates `jpd_a` (born-digital, 1.000) and `jpp_a` (raster copy with PaddleOCR, 0.963). Vertical JP text: not handled (Phase 4 leftover).
+- Front page as a scan: short fields and `【図１】` above the abstract's figure, once taken for a drawing sheet; five INID codes with their fields make a front page (ADR-0211).
 
 ### `tw-b` — TW B (samples: TW_I611548_B (EPO copy) and TW_I611548_B_tipo (TIPO copy), 58 pp.; same scan, different packaging: EPO = indexed images, TIPO = CCITT bilevel)
 - **Single column** horizontal zh-Hant; no paragraph numbers or line numbers in this sample.
