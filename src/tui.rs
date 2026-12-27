@@ -2031,10 +2031,11 @@ fn settings_key(key: KeyEvent, sel: usize, v: &mut View) -> Option<Prompt> {
 }
 
 /// The settings overlay, centred: groups with their rows (key, label, value), the selected
-/// row marked, a changed value flashing.
+/// row marked, a changed value flashing; scrolled to the selected row when they don't all fit.
 fn draw_settings(f: &mut Frame, v: &View, sel: usize) {
     let flash = flash_on(v);
     let mut lines: Vec<Line> = Vec::new();
+    let mut sel_line = 0;
     // The values line up after the longest label.
     let width = ROWS
         .iter()
@@ -2067,12 +2068,16 @@ fn draw_settings(f: &mut Frame, v: &View, sel: usize) {
         ]);
         if i == sel {
             line = line.style(Style::new().add_modifier(Modifier::UNDERLINED));
+            sel_line = lines.len();
         }
         lines.push(line);
     }
     let area = f.area();
     let w = area.width.saturating_sub(4).min(60);
-    let h = (lines.len() as u16 + 2).min(area.height.saturating_sub(2));
+    let len = lines.len();
+    let h = (len as u16 + 2).min(area.height.saturating_sub(2));
+    let shown = h.saturating_sub(2) as usize;
+    let top = (sel_line + 1).saturating_sub(shown);
     let popup = Rect {
         x: area.x + (area.width - w) / 2,
         y: area.y + (area.height.saturating_sub(h)) / 2,
@@ -2081,7 +2086,7 @@ fn draw_settings(f: &mut Frame, v: &View, sel: usize) {
     };
     f.render_widget(Clear, popup);
     f.render_widget(
-        Paragraph::new(lines).block(
+        Paragraph::new(lines).scroll((top as u16, 0)).block(
             Block::new()
                 .borders(Borders::ALL)
                 .border_style(Style::new().fg(Color::Cyan))
@@ -2090,6 +2095,7 @@ fn draw_settings(f: &mut Frame, v: &View, sel: usize) {
         ),
         popup,
     );
+    scrollbar(f, popup, top, shown, len);
 }
 
 /// The status bar's style: light text on dark grey (owner: set off from the key lines).
@@ -2990,6 +2996,19 @@ mod tests {
         (0..h)
             .map(|y| (0..w).map(|x| buf[(x, y)].symbol()).collect())
             .collect()
+    }
+
+    #[test]
+    fn every_setting_can_be_seen_in_a_small_window() {
+        let mut v = view();
+        for (w, h) in [MIN_WINDOW, (80, 24)] {
+            for (i, row) in ROWS.iter().enumerate() {
+                v.prompt = Some(Prompt::Settings(i));
+                let all = screen(&v, w, h).join("\n");
+                let selected = format!("▶ {:<4}{}", row.key(), row.label());
+                assert!(all.contains(&selected), "{w} × {h}, {row:?}:\n{all}");
+            }
+        }
     }
 
     #[test]
