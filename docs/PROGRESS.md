@@ -1,7 +1,7 @@
 # Progress
 
 **Released:** 0.20.3 (2026-12-27); public since 2026-11-29 (github.com/AleBeda/okra). Open work: the status table in `docs/PLAN.md`.
-**Next step:** (2026-12-27) 0.20.3 released (PLAN 56 to 59, the brochure). At the next full regression run, accept the front pages found again (ADR-0211). Waiting on the owner: the rule on `rm` in scripts (prompt audit, flag 12), whether to measure the memory on Windows (ADR-0210), PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
+**Next step:** (2026-12-27) 0.20.3 released (PLAN 56 to 59, the brochure). At the next full regression run, accept the front pages found again (ADR-0211). Waiting on the owner: whether to measure the memory on Windows (ADR-0210), PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
 
 ## Phase checklist
 The status of every PLAN item (done, partly done, open) is in the table at the top of PLAN's Phases (since 2026-12-16; it replaced the checklist kept here).
@@ -499,6 +499,8 @@ PLAN 45 added (owner): folders reached through aliases, shortcuts and links in a
 - 2026-12-27: **0.20.3** (owner): PLAN 59 and the brochure to `main`, then released with PLAN 56 to 58: front pages no longer lost, and less memory for the PaddleOCR engines and the chemistry model. A patch release: the pages of results keep their figures of 0.20.0.
 
 - 2026-12-27: **Prompt audit, the edits agreed** (owner): `CLAUDE.md` names the lint command CI runs (`--all-targets`), Linux among the systems, and asks for the end-of-session steps only when the project changed. Found while answering the flags left: at 110 × 34, okra's smallest window, the settings screen shows 30 of its 33 lines, so stitch by recipes, set aside stitched and check for updates could not be seen. The list scrolls now (ADR-0215).
-- 2026-12-27: **Prompt audit, flags 8 to 11 and 13** (owner): `CLAUDE.md` has a section for every release (both add-ons attached) and a shorter reading list for the start of a session; the memory notes brought up to date. Left: `rm` in scripts (flag 12).
+- 2026-12-27: **Prompt audit, flags 8 to 11 and 13** (owner): `CLAUDE.md` has a section for every release (both add-ons attached) and a shorter reading list for the start of a session; the memory notes brought up to date.
+
+- 2026-12-27: **`rm` in scripts** (owner; prompt audit, flag 12): a script deletes only what it names. The path starts, as written, inside `dist/`, `target/` or `tests/derived/`, and a variable may only finish the name and stops the script when empty; anything else is renamed to `*.TO_BE_DELETED`. `tests/scripts.rs` checks it at each `cargo test`; the nine lines that broke it are changed. Run in a copy with old files planted: `bundle.sh`, `fetch-runtime.sh`, `layout_eval.sh`, `bench_round2.sh` (Tesseract only); the same results as before. The release workflow lost an `rm` of a folder that never exists there; it runs at the next release.
 
 **Next step:** see the top of this file.

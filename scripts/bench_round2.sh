@@ -19,6 +19,9 @@ SETS=(
   "us|$C/us/US_9977536_B2.pdf||$(seq -s ' ' 34 55)|eng|"
 )
 CROP=${CROP:-0}
+STAMP=$(date +%Y%m%d-%H%M%S)
+# Nothing is deleted (owner): an earlier result is renamed for the owner to delete.
+set_aside() { if [[ -d $1 ]]; then mv "$1" "$1-$STAMP.TO_BE_DELETED"; fi; }
 
 # Split a 2-column page at the gutter: the widest run of near-blank pixel columns
 # in the central 40–60% of the width. Writes <out>_L.png and <out>_R.png.
@@ -58,7 +61,7 @@ for set in "${SETS[@]}"; do
     [[ $name == kr ]] && continue
     src=$O/$name/img; name=${name}_crop
   fi
-  d=$O/$name; rm -rf "$d/gt"; mkdir -p "$d/img" "$d/gt"   # no stale reference pages
+  d=$O/$name; set_aside "$d/gt"; mkdir -p "$d/img" "$d/gt"   # no stale reference pages
   imgs=()
   for p in $pages; do
     if [[ $CROP == 1 ]]; then
@@ -80,7 +83,7 @@ for set in "${SETS[@]}"; do
   esac
   [[ -n ${ENGINES:-} ]] && read -ra engines <<<"$ENGINES"
   for e in "${engines[@]}"; do
-    out=$d/$e; rm -rf "$out"; mkdir -p "$out"
+    out=$d/$e; set_aside "$out"; mkdir -p "$out"
     case $e in
       tess)     cpu=$(OMP_THREAD_LIMIT=1 timed bash -c 'for i in "$@"; do b=$(basename "$i" .png); tesseract "$i" "'"$out"'/$b" -l '"$tlang"' --psm 3; done; for f in "'"$out"'"/*.txt; do mv "$f" "${f%.txt}.md"; done' _ "${imgs[@]}") ;;
       tessbest) cpu=$(OMP_THREAD_LIMIT=1 timed bash -c 'for i in "$@"; do b=$(basename "$i" .png); tesseract "$i" "'"$out"'/$b" --tessdata-dir "'"$M"'/tessdata_best" -l '"$tlang"' --psm 3; done; for f in "'"$out"'"/*.txt; do mv "$f" "${f%.txt}.md"; done' _ "${imgs[@]}") ;;

@@ -14,12 +14,13 @@ cd "$(dirname "$0")/.."
 C=tests/corpus; O=tests/derived; R=$O/layoutref
 cargo build -q --release --example layout_eval
 EVAL=target/release/examples/layout_eval
+rm -rf tests/derived/layoutref   # made again below, whole
 
 # Page-aligned reference from a born-digital PDF, without number-only lines (line and page
 # numbers) and lines matching the running header/footer regex $3.
 ref_pages() { # $1 set, $2 gt pdf, $3 header regex
   local d=$R/$1 n p
-  rm -rf "$d"; mkdir -p "$d"
+  mkdir -p "$d"
   n=$(pdfinfo "$2" | awk '/^Pages/{print $2}')
   for ((p = 1; p <= n; p++)); do
     pdftotext -f $p -l $p "$2" - | grep -vE '^[[:space:]]*[0-9]{1,3}[[:space:]]*$' | grep -vE "$3" \
@@ -47,7 +48,7 @@ python3 -I scripts/docx_text.py "$C/dither/EP4695665A1_Description_20261127_0101
 # "S". Its line-end hyphens are dropped ("embodi ment"), which caps the scores.
 ref_columns() { # $1 set, $2 pdf, $3 gutter x (pt), $4 header regex
   local d=$R/$1 n p w h
-  rm -rf "$d"; mkdir -p "$d"
+  mkdir -p "$d"
   n=$(pdfinfo "$2" | awk '/^Pages/{print $2}')
   read -r w h < <(pdfinfo "$2" | awk '/^Page size/{print int($3 + 1), int($5 + 1)}')
   for ((p = 1; p <= n; p++)); do

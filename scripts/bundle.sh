@@ -18,7 +18,7 @@ case "$(uname -s)-$(uname -m)" in
 esac
 name=okra-$version-$platform
 dist=dist; b=$dist/$name; work=$dist/work
-rm -rf "${b:?}" "${work:?}"; mkdir -p "$b/tessdata" "$b/models" "$work"
+rm -rf dist/work "dist/okra-${version:?}-${platform:?}"; mkdir -p "$b/tessdata" "$b/models" "$work"
 
 cp "target/release/$exe" "$b/"
 
@@ -91,12 +91,13 @@ cp tests/public/US5937170.pdf tests/public/DE10313645B4.pdf "$b/samples/"
   cat packaging/licenses/scowl-LICENSE.txt
 } > "$b/THIRD-PARTY-NOTICES.txt"
 
-rm -rf "${work:?}"
+rm -rf dist/work
 if [[ $platform == linux-* ]]; then
   archive=$name.tar.gz
   (cd "$dist" && tar czf "$archive" "$name")
 else
   archive=$name.zip
-  (cd "$dist" && rm -f "$archive" && if [[ $platform == windows-x64 ]]; then 7z a -tzip -bso0 "$archive" "$name"; else ditto -c -k --keepParent "$name" "$archive"; fi)
+  rm -f "dist/okra-${version:?}-${platform:?}.zip"
+  (cd "$dist" && if [[ $platform == windows-x64 ]]; then 7z a -tzip -bso0 "$archive" "$name"; else ditto -c -k --keepParent "$name" "$archive"; fi)
 fi
 echo "$dist/$archive ($(du -h "$dist/$archive" | cut -f1))"

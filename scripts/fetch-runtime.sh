@@ -29,8 +29,9 @@ if [[ ! -d $models ]]; then
     [[ $got == "$want" ]] || { echo "checksum mismatch: $f" >&2; mv "$models/$f" "$models/$f.TO_BE_DELETED"; exit 1; }
   done
 fi
+rm -rf target/debug/tessdata target/release/tessdata
 for d in target/debug target/release; do
-  mkdir -p "$d"; rm -rf "$d/tessdata"; cp -R "$cache/tessdata" "$d/"
+  mkdir -p "$d"; cp -R "$cache/tessdata" "$d/"
   # Moved into place, not copied over the old one: macOS kills a program that loads a library
   # overwritten in place (it remembers the old signature), and running okras use the old one.
   lib=$d/$(basename "$pdfium"); cp "$pdfium" "$lib.new"; mv -f "$lib.new" "$lib"

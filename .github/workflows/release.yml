@@ -68,7 +68,7 @@ jobs:
       - name: Smoke test from the unpacked bundle
         run: |
           set -eux
-          t=$RUNNER_TEMP/smoke; rm -rf "$t"; mkdir -p "$t"
+          t=$RUNNER_TEMP/smoke; mkdir -p "$t"
           if [[ $RUNNER_OS == Linux ]]; then
             tar xzf dist/okra-*-${{ matrix.platform }}.tar.gz -C "$t"
           else
