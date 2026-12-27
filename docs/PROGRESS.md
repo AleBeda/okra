@@ -505,4 +505,6 @@ PLAN 45 added (owner): folders reached through aliases, shortcuts and links in a
 
 - 2026-12-27: **Model add-ons only on the newest okra release** (owner: five copies of 743 MB on GitHub, which has no links between files): taken off 0.20.0, 0.20.1 and 0.20.2, whose notes now start with direct links to the add-ons' own releases, from which okra downloads them. `CLAUDE.md` (Every release) says so.
 
+- 2026-12-27: **Seven features considered, none taken up** (owner's question: what is still missing for okra's audience; not convinced that any would bring a significant benefit): comparing claim versions, line numbers for citing, running in the background from login, translation, a connection for AI tools, PDF bookmarks, archive search. Written with their counts and estimates in PLAN's Future directions; no code changed.
+
 **Next step:** see the top of this file.
