@@ -197,7 +197,8 @@ g) comparing a third portion of said address to a stored address;
   ],
   stat(accents.at(5).at(0), accents.at(5).at(1), [1 → ∞], [convert once, use everywhere])[
     Plain Markdown works with any LLM, chat or agent, any search index or retrieval
-    pipeline, and your own scripts. And okra itself never sends your documents anywhere.
+    pipeline, and your own scripts. `okra stitch` puts the documents of a case into one
+    file. And okra itself never sends your documents anywhere.
   ],
 )
 
@@ -238,7 +239,7 @@ g) comparing a third portion of said address to a stored address;
   width: 100%,
 )[
   #text(size: 11pt, weight: "bold")[okra needs no AI to run.]
-  #text(size: 9pt)[It uses no AI service and no internet connection: its OCR runs on your
+  #text(size: 9pt)[It uses no AI service and needs no internet connection: its OCR runs on your
     computer, and your documents never leave it. The AI is yours, used afterwards on okra's
     files -- or not at all: the searchable PDFs and text files are useful on their own.]
 ]
@@ -249,8 +250,8 @@ g) comparing a third portion of said address to a stored address;
 
 #text(size: 17pt, weight: "bold", fill: dark)[What okra reads]
 #v(-2pt)
-#text(size: 9.5pt, fill: grey)[Patent publications from any office -- US, EP, WO, DE, FR, JP, KR, CN and more -- and
-  the papers, books and datasheets cited in them.]
+#text(size: 9.5pt, fill: grey)[Patent publications from any office (US, EP, WO, DE, FR, JP, KR, CN and more), the
+  papers, books and datasheets cited in them, office communications and replies, and Word files.]
 #v(3pt)
 
 #grid(
@@ -266,18 +267,20 @@ g) comparing a third portion of said address to a stored address;
     description uses.],
   tile(4, [Flowcharts as charts])[Flowcharts and block diagrams redrawn as Mermaid charts, which
     many editors draw.],
-  tile(5, [Tables])[Written as real tables, even when they run over several pages.],
+  tile(5, [Tables])[Written as real tables, even when they run over several pages; sequence listings
+    row by row.],
   tile(0, [Formulas and chemistry])[Subscripts restored (C#sub[1]-C#sub[20] alkoxy, not
     "C,-C,, alkoxy"); lone formulas as LaTeX with the free formula add-on.],
-  tile(1, [Chemical structures])[Marked where drawn, and read as SMILES with the free chemistry
-    add-on.],
+  tile(1, [Chemical structures])[Marked where drawn, and read as SMILES, stereochemistry included, with the
+    free chemistry add-on.],
   tile(2, [Seven languages])[English, German, French, Japanese, Korean, and Chinese (simplified and
     traditional).],
   tile(3, [Old and damaged scans])[Straightened and cleaned; low-resolution, JPEG and fax-like scans
     still read well.],
-  tile(4, [Amendments])[Struck and inserted text of marked-up claims and description kept as such.],
-  tile(5, [Hands-off batches])[Watches your folders and works on its own, with a terminal UI to
-    follow it.],
+  tile(4, [Amendments])[Struck and inserted text of marked-up claims and description kept as such, Word's
+    tracked changes too.],
+  tile(5, [Hands-off batches])[Watches your folders, with a terminal UI to follow it; a file interrupted
+    half-way goes on from there.],
   tile(0, [Scriptable])[`okra process X.pdf` from shell, Python or any script; every option is a
     command-line flag.],
   tile(1, [Clean running text])[Margin line numbers removed, hyphenated words joined, paragraphs run
@@ -356,7 +359,7 @@ OC1=CC=C(NC(=O)C2(C(=O)NC3=CC=C(F)C=C3)CC2)C=C1
       #text(size: 12pt, weight: "bold", fill: dark)[Try it on your own documents.] \
       #text(size: 9pt)[Free and open source (MIT licence). macOS and Windows -- no installer, no
         administrator rights -- and Linux (experimental). Unpack, run `okra`, add a folder; or
-        call `okra process` from your scripts.]
+        see `okra demo` read two sample patents first.]
     ],
     [
       #set text(size: 8.6pt)

@@ -1,7 +1,7 @@
 # Progress
 
 **Current phase:** 9 — Hardening and non-patent literature (0.7.0 released 2026-11-30). Public since 2026-11-29 (github.com/AleBeda/okra); 0.5.0 released.
-**Next step:** (2026-12-27) PLAN 59 done on the local branch `paddle-memory` (ADR-0214): to `main` when the owner agrees; with PLAN 56 to 58 (on `main`) in the next release. The owner's answers on the prompt audit. Waiting on the owner: whether to measure the memory on Windows (ADR-0210), PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
+**Next step:** (2026-12-27) PLAN 59 done on the local branch `paddle-memory` (ADR-0214): to `main` when the owner agrees; with PLAN 56 to 58 (on `main`) in the next release. The brochure's additions, on the same branch: the owner reviews them first. The owner's answers on the prompt audit. Waiting on the owner: whether to measure the memory on Windows (ADR-0210), PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
 
 ## Phase checklist
 The status of every PLAN item (done, partly done, open) is in the table at the top of PLAN's Phases (since 2026-12-16; it replaced the checklist kept here).
@@ -493,5 +493,7 @@ PLAN 45 added (owner): folders reached through aliases, shortcuts and links in a
 - 2026-12-27: **PLAN 57 on `main`** (owner's yes). **PLAN 58: less memory for the chemistry model** (owner; ADR-0213), on the local branch `chem-memory`. Without ONNX Runtime's memory pattern the model of `--smiles` takes 0.3 GB instead of 0.5, as fast; let go when idle (`Kept`, about 12 s here, a load takes 0.5 s). A session with a chemistry patent: 0.67 GB instead of 1.10 when waiting, the peak 0.2 GB lower, the same time and texts. `cargo test`, the public test and quick accuracy (none lower) passed; the SMILES of the four chemistry samples are the same. The macOS job of PLAN 57's CI run was given up by GitHub before it started (no machine free) and was started again; Windows and Linux passed. Measuring scripts were in the scratchpad, not kept.
 
 - 2026-12-27: **PLAN 58 on `main`** (owner's yes), CI passed on the three systems (PLAN 57's own run had no macOS machine; this one covers it). **PLAN 59: less memory for the PaddleOCR engines** (owner's yes; ADR-0214), on the local branch `paddle-memory`: without ONNX Runtime's memory pattern an engine takes 0.4 to 0.7 GB instead of 0.6 to 1.0. A Korean, Japanese, Chinese or Taiwanese scan peaks at 2.3 to 2.7 GB instead of 3.3 to 3.6; the session in four languages at 5.5 GB instead of 7.4; the same times and texts. `cargo test`, the public test and quick accuracy (none lower) passed. Measuring scripts were in the scratchpad, not kept.
+
+- 2026-12-27: **Brochure** (owner: the important features it lacked, with few changes and no longer): office communications and replies, Word files and their tracked changes, `okra stitch`, sequence listings, stereochemistry, going on with an interrupted file, `okra demo`, in lines that were free; and "needs no internet connection" (the update check and the add-on download use one when asked). Same boxes, two pages.
 
 **Next step:** see the top of this file.
