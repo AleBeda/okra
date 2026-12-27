@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.20.3] — 2026-12-27
 ### Changed
 - Much less memory for Chinese, Japanese and Korean documents when several are read one after another: the OCR engines of a language are let go about a second after their last page (later on a slow computer) and loaded again when needed, which takes a moment; they stayed in memory until okra was closed. Six scans in four languages, read in one session on a Mac: 5.5 GB at the peak instead of 12.7, and 0.6 GB instead of 12 once okra waits for new files, at the same speed. The texts are the same.
 - A single Chinese, Japanese or Korean scan needs less memory too: 2.3 to 2.7 GB at the peak instead of 3.3 to 3.6 (four scans, on a Mac), at the same speed.
