@@ -2,9 +2,9 @@
 //! created on first use; and Tesseract OSD for the script of a page (ADR-0021).
 //!
 //! Tesseract engines are per worker (small). PaddleOCR engines are shared by all workers in a
-//! `PaddlePool` (ADR-0065): each holds ~0.9 GB of ONNX Runtime working memory after its
-//! first page, so one per worker made a CJK file use 12–14 GB. One not used for a while is
-//! let go (ADR-0212).
+//! `PaddlePool` (ADR-0065): each holds 0.4 to 0.7 GB of ONNX Runtime working memory after its
+//! first page (ADR-0214), too much for one per worker. One not used for a while is let go
+//! (ADR-0212).
 
 use crate::pipeline::chartcache;
 use crate::pipeline::kept::{HOLD_LOADS, HOLD_MOST};

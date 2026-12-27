@@ -40,6 +40,16 @@ pub fn models(lang: &str) -> Option<(&'static str, &'static str, &'static str)> 
     }
 }
 
+/// ONNX Runtime's settings for a model: `threads` (`None`: its default, all cores), and no
+/// memory pattern: as fast, and about 0.3 GB less per engine (ADR-0214).
+fn session(threads: Option<usize>) -> OrtSessionConfig {
+    let config = OrtSessionConfig::new().with_memory_pattern(false);
+    match threads {
+        Some(n) => config.with_intra_threads(n),
+        None => config,
+    }
+}
+
 pub struct Paddle {
     ocr: OAROCR,
 }
@@ -59,12 +69,9 @@ impl Paddle {
                 path(f).display()
             );
         }
-        let mut builder =
-            OAROCRBuilder::new(path(det), path(rec), path(dict)).return_word_box(true);
-        if let Some(n) = threads {
-            builder = builder.ort_session(OrtSessionConfig::new().with_intra_threads(n));
-        }
-        let ocr = builder
+        let ocr = OAROCRBuilder::new(path(det), path(rec), path(dict))
+            .return_word_box(true)
+            .ort_session(session(threads))
             .build()
             .with_context(|| format!("PaddleOCR init ({lang})"))?;
         Ok(Self { ocr })
@@ -116,11 +123,9 @@ impl LineReader {
         for f in [&rec, &dict] {
             anyhow::ensure!(f.exists(), "Paddle model file missing: {}", f.display());
         }
-        let mut builder = oar_ocr::predictors::TextRecognitionPredictor::builder().dict_path(&dict);
-        if let Some(n) = threads {
-            builder = builder.with_ort_config(OrtSessionConfig::new().with_intra_threads(n));
-        }
-        let rec = builder
+        let rec = oar_ocr::predictors::TextRecognitionPredictor::builder()
+            .dict_path(&dict)
+            .with_ort_config(session(threads))
             .build(rec.as_path())
             .context("PaddleOCR line reader init")?;
         Ok(Self { rec })

@@ -1621,4 +1621,34 @@ The last large model that stayed in memory until okra was closed (ADR-0170): 0.4
 - **A failed load** is tried again after 2 minutes, no longer never, and the add-on is looked for at every structure, as in ADR-0210.
 - **Not measured:** Windows and Linux.
 - **Still kept until okra is closed:** each worker's Tesseract engines.
-- **Found on the way, not done:** the PaddleOCR engines run with the memory pattern too. A trial without it, two or three pages each: Japanese 0.88 → 0.61 GB per engine, Korean 0.78 → 0.50, simplified Chinese 0.97 → 0.65, at the same speed.
+- **Found on the way** (done since, ADR-0214): the PaddleOCR engines run with the memory pattern too. A trial without it, two or three pages each: Japanese 0.88 → 0.61 GB per engine, Korean 0.78 → 0.50, simplified Chinese 0.97 → 0.65, at the same speed.
+
+## ADR-0214 — PaddleOCR engines without the memory pattern (PLAN 59) · Accepted · 2026-12-27
+What ADR-0209 and ADR-0213 found for the formula and chemistry models holds for PaddleOCR too: ONNX Runtime's memory pattern makes a session larger from its second run on and no faster.
+- **Decision.** Every PaddleOCR session (engines and line readers) is made with `with_memory_pattern(false)`, through one function, `session` in `ocr::paddle`. Not a setting.
+- **Per engine**, this Mac, four threads, 300 dpi pages, the third or fourth page:
+
+  | Engine | A page | Memory before | Now |
+  |---|---|---|---|
+  | Korean | 1.9 to 2.0 s | 0.79 GB | 0.51 GB |
+  | Japanese | 2.0 s | 0.89 GB | 0.62 GB |
+  | Simplified Chinese | 0.7 s | 0.98 GB | 0.66 GB |
+  | Traditional Chinese | 0.5 s | 0.63 GB | 0.39 GB |
+  | Latin (second reading) | 0.7 s | 0.57 GB | 0.42 GB |
+  | Line reader | | 0.14 GB | 0.10 GB |
+  | Line reader, `--preset accurate` | | 0.31 GB | 0.25 GB |
+
+  The time of a page is the same to 0.04 s. The first page takes the same memory as before.
+- **One document at a time**, two runs each, the same texts:
+
+  | | Time | CPU time | Peak before | Now |
+  |---|---|---|---|---|
+  | KR 2006-0039825 A | 10.2, 10.1 s | 117, 116 s | 3.38 GB | 2.59 GB |
+  | JP H06-66707 B2 | 10.9, 10.9 s | 135, 134 s | 3.40 GB | 2.44 GB |
+  | CN 85201789 U | 4.3, 4.3 s | 25, 25 s | 3.34 GB | 2.31 GB |
+  | TW M670463 U | 8.9, 8.9 s | 108, 108 s | 3.58 GB | 2.70 GB |
+  | US 5 913 228, `--preset accurate` | 6.2, 6.2 s | 56, 56 s | 1.37 GB | 1.33 GB |
+  | US 8 867 847 | 16.4, 16.4 s | 183, 183 s | 1.39 GB | 1.42 GB |
+
+- **The `okra watch` session of ADR-0212** (six scans in four languages, three runs each, the same texts): peak 7.2 to 7.5 → 5.3 to 5.8 GB, mean 4.5 → 3.4 GB, 0.6 GB when waiting, as before. In 0.20.2 the peak was 12 to 13 GB.
+- **Not measured:** Windows and Linux.

@@ -4,7 +4,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 ### Changed
-- Much less memory for Chinese, Japanese and Korean documents when several are read one after another: the OCR engines of a language are let go about a second after their last page (later on a slow computer) and loaded again when needed, which takes a moment; they stayed in memory until okra was closed. Six scans in four languages, read in one session on a Mac: 7.6 GB at the peak instead of 12.7, and 0.6 GB instead of 12 once okra waits for new files, at the same speed. The texts are the same.
+- Much less memory for Chinese, Japanese and Korean documents when several are read one after another: the OCR engines of a language are let go about a second after their last page (later on a slow computer) and loaded again when needed, which takes a moment; they stayed in memory until okra was closed. Six scans in four languages, read in one session on a Mac: 5.5 GB at the peak instead of 12.7, and 0.6 GB instead of 12 once okra waits for new files, at the same speed. The texts are the same.
+- A single Chinese, Japanese or Korean scan needs less memory too: 2.3 to 2.7 GB at the peak instead of 3.3 to 3.6 (four scans, on a Mac), at the same speed.
 - Chemical structures as SMILES (`--smiles`): the chemistry model takes 0.3 GB of memory instead of 0.5, and is let go when no structure has come for a while (2 minutes at the most, sooner on a fast computer); it stayed in memory until okra was closed. The speed and the SMILES are the same.
 
 ### Fixed
