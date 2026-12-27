@@ -1,13 +1,13 @@
 # okra — instructions for LLM sessions
 
-Batch OCR of patent-publication PDFs appearing in monitored directories. Rust; TUI (ratatui); macOS 26 + Windows 11 (user mode, no admin).
+Batch OCR of patent-publication PDFs appearing in monitored directories. Rust; TUI (ratatui); macOS 26, Windows 11 (user mode, no admin) and Linux x86-64 (experimental).
 
 ## Start of every session
 1. Read `docs/PROGRESS.md` (current phase, last entry, **Next step**).
 2. Read `docs/PLAN.md` for the phase you are on, and `docs/DECISIONS.md` before changing any design choice.
 3. Requirements: `docs/REQUIREMENTS.md`. Architecture: `docs/ARCHITECTURE.md`. Layout catalogue: `docs/LAYOUTS.md`.
 
-## End of every session (mandatory)
+## End of every session that changed the project
 - Append a dated entry to `docs/PROGRESS.md` (what was done, what's verified, what's open) and update **Next step**.
 - When a PLAN item changes status, update its row in the status table at the top of PLAN's Phases and the status word after its title.
 - Record new design decisions as an ADR in `docs/DECISIONS.md`. Never silently reverse an existing ADR; supersede it.
@@ -24,7 +24,7 @@ The pages that report results go stale between releases (owner, 2026-12-13). Wit
 - The user's manual (owner, 2026-12-13): if the UI changed since the last release (keys, screens, settings, help), `docs/MANUAL.md`, its screenshots (`cargo run --example manual_screens -- docs/manual`), the help text (`src/help.rs`) and `packaging/README.txt` match it, and every settings-file entry is in the manual's appendix. Every option has a settings-file entry and a command-line flag (owner, 2026-12-13: no settings-file-only options, so scripts can set every option without a settings file); rarely needed ones also have a row in the settings screen's Advanced group (owner, 2026-12-19, ADR-0171). Better still, update them in the commit that changes the UI or adds a setting.
 
 ## Conventions
-- `cargo fmt`, `cargo clippy -- -D warnings` and `cargo test` must pass before committing (CI enforces this on macOS and Windows).
+- `cargo fmt`, `cargo clippy --all-targets -- -D warnings` and `cargo test` must pass before committing (CI enforces this on macOS, Windows and Linux).
 - A plain `cargo test` skips the public-documents test locally (no runtime files in `target/debug`). After any change to okra's output, run `cargo test --release --test public`; if the differences are intended, `OKRA_BLESS=1 cargo test --release --test public`, review the diff and commit it with the change.
 - Before pushing a change to the pipeline (OCR, layout, what is written), run `scripts/quick_accuracy.sh` (about 5 minutes, PLAN 35): it reads image-only copies, which the regression does not. A score marked lower is a regression unless intended; then `ACCEPT=1`.
 - Keep the dependency licenses MIT-compatible: no AGPL/GPL (e.g. no MuPDF). Check before adding a crate and note it in DECISIONS.md.

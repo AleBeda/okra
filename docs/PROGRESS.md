@@ -1,7 +1,7 @@
 # Progress
 
 **Current phase:** 9 — Hardening and non-patent literature (0.7.0 released 2026-11-30). Public since 2026-11-29 (github.com/AleBeda/okra); 0.5.0 released.
-**Next step:** (2026-12-27) 0.20.3 released (PLAN 56 to 59, the brochure). At the next full regression run, accept the front pages found again (ADR-0211). The owner's answers on the prompt audit. Waiting on the owner: whether to measure the memory on Windows (ADR-0210), PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
+**Next step:** (2026-12-27) 0.20.3 released (PLAN 56 to 59, the brochure). At the next full regression run, accept the front pages found again (ADR-0211). In a window of 110 × 34 the settings screen cuts off its last three rows (`A`, `E`, `U`; ADR-0171): fix proposed. Waiting on the owner: the flags left of the prompt audit, whether to measure the memory on Windows (ADR-0210), PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
 
 ## Phase checklist
 The status of every PLAN item (done, partly done, open) is in the table at the top of PLAN's Phases (since 2026-12-16; it replaced the checklist kept here).
@@ -497,5 +497,7 @@ PLAN 45 added (owner): folders reached through aliases, shortcuts and links in a
 - 2026-12-27: **Brochure** (owner: the important features it lacked, with few changes and no longer): office communications and replies, Word files and their tracked changes, `okra stitch`, sequence listings, stereochemistry, going on with an interrupted file, `okra demo`, in lines that were free; and "needs no internet connection" (the update check and the add-on download use one when asked). Same boxes, two pages.
 
 - 2026-12-27: **0.20.3** (owner): PLAN 59 and the brochure to `main`, then released with PLAN 56 to 58: front pages no longer lost, and less memory for the PaddleOCR engines and the chemistry model. A patch release: the pages of results keep their figures of 0.20.0.
+
+- 2026-12-27: **Prompt audit, the edits agreed** (owner): `CLAUDE.md` names the lint command CI runs (`--all-targets`), Linux among the systems, and asks for the end-of-session steps only when the project changed. Found while answering the flags left: at 110 × 34, okra's smallest window, the settings screen shows 30 of its 33 lines, so stitch by recipes, set aside stitched and check for updates can't be seen (the keys work); not fixed yet.
 
 **Next step:** see the top of this file.
