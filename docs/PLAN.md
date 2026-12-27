@@ -113,6 +113,7 @@ tests/ examples/ docs/ build.rs
 | 54 | Formulas the regions miss | Done |
 | 55 | Top causes of mis-transcription in EP file wrappers | Done 2026-12-25 (ADR-0208) |
 | 56 | CJK and office documents in the CI test | Done 2026-12-26 (ADR-0211) |
+| 57 | PaddleOCR engines let go when idle | Done 2026-12-27 (ADR-0212) |
 - **0. Scaffold [Sonnet]** — *Done.* cargo init (0.1.0), build.rs build timestamp, .gitignore, MIT LICENSE (provisional), README, a project-level CLAUDE.md (how to resume work, conventions), and docs/{PLAN, PROGRESS, DECISIONS, ARCHITECTURE, LAYOUTS}.md, CHANGELOG.md. Git init, push to the existing private repo, and add a GitHub Actions CI matrix for macOS and Windows (fmt, clippy, test). *Done 2026-11-25.*
 - **1. Corpus and benchmark [Opus]** — *Done; closed 2026-12-23* (owner: close what is left open; the exact references for French and traditional Chinese came with PLAN 36, against the offices' XML (ADR-0184, ADR-0191); Japanese is measured against the born-digital publications' own text, an exact reference already, PERFORMANCE). catalogue the sample layouts in LAYOUTS.md, write ground-truth .txt for about 10–20 pages, and build an evaluation harness (CER, paragraph-number accuracy, column-order check, line-number leakage). Benchmark Tesseract against PaddleOCR (EN first, then DE/FR/CJK) and record the result as an ADR. Final license audit.
 - **2. Core pipeline v1 [Opus design, Sonnet impl]** — *Done.* raster → preprocess → OCR → text-layer PDF writer → txt, for single-column English. CLI `okra process FILE`.
@@ -234,6 +235,7 @@ tests/ examples/ docs/ build.rs
   - **Office document:** not a real one, whose pages name examiners and attorneys. A made-up communication of two pages (invented application, parties and names, marked as a sample), with the features the rules look at: form header and footer, section numbers, bullets, struck and underlined text.
   - `docs/PATENT_SOURCES.md` has no section for the Korean, Taiwanese, Chinese and Japanese offices yet: what each says about reuse, before anything is committed.
   - `scripts/fetch-runtime.sh` gets the CJK models the documents need (4 to 80 MB each), CI caches them; Windows and Linux may read a few characters differently (ADR-0064), which for CJK needs a measure by character, not by word.
+- **57. PaddleOCR engines let go when idle [Opus]** — *Done 2026-12-27 (ADR-0212).* (owner, 2026-12-27; follows PLAN 52.) The PaddleOCR engines, up to four per language at 0.6 to 1.0 GB each, stayed in memory until okra was closed, those of one language beside those of the next. Let them go by the rule of the formula model.
 
 Progress tracking: docs/PROGRESS.md holds a checklist per phase with dated entries and a "next step" line. Every session reads CLAUDE.md, then PROGRESS.md, and updates both before it ends. ADRs go in DECISIONS.md.
 

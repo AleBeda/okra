@@ -1,7 +1,7 @@
 # Progress
 
 **Current phase:** 9 — Hardening and non-patent literature (0.7.0 released 2026-11-30). Public since 2026-11-29 (github.com/AleBeda/okra); 0.5.0 released.
-**Next step:** (2026-12-26) 0.20.2 released; PLAN 56 on `main` (ADR-0211), in the next release. Proposed next: the PaddleOCR engines let go when idle. The owner's answers on the prompt audit. Waiting on the owner: whether to measure the memory on Windows (ADR-0210), PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
+**Next step:** (2026-12-27) PLAN 57 done on the local branch `idle-engines` (ADR-0212): to `main` when the owner agrees; with PLAN 56 (on `main`) in the next release. Proposed next: the chemistry model let go by the same rule. The owner's answers on the prompt audit. Waiting on the owner: whether to measure the memory on Windows (ADR-0210), PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
 
 ## Phase checklist
 The status of every PLAN item (done, partly done, open) is in the table at the top of PLAN's Phases (since 2026-12-16; it replaced the checklist kept here).
@@ -486,4 +486,8 @@ PLAN 45 added (owner): folders reached through aliases, shortcuts and links in a
 
 - 2026-12-26: **A test that could run for ever.** On the release commit of 0.20.2 the Windows job of CI hung three times in a row in `holding_while_files_are_recorded` (`tests/scheduler.rs`), after five passes. Not okra, which was still at work (the test fails after 2 minutes without an event; it ran up to 36), on the slowest of the eight machines: the test holds and releases every file without pause, a release forgets a file's failed attempts, and on a slow machine the last file was tried again and again (on this Mac's efficiency cores 2,000 times in 16 s). The test now pauses between rounds after 2 s: 6 of 6 runs there within 2.3 s (before: up to 21 s), and with the old freeze put back in a scratch copy it still fails, as it should. Windows then passed, and 0.20.2 was tagged on that commit (0f6de25).
 
-**Next step:** PLAN 56 to `main` when the owner agrees, and CI watched on all three systems (first run with the CJK models and the new documents). Then, proposed: let the PaddleOCR engines go when idle, as the formula model (about 0.9 GB each). Waiting on the owner: the answers on the prompt audit (`other/PROMPT_AUDIT_2026-12-24.md`), whether to measure the memory on Windows (ADR-0210), PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
+- 2026-12-27: **0.20.2 released** (tag on 0f6de25: the release commit, the test fix and a MANUAL sentence), both add-ons attached, the macOS package tried. **PLAN 56 on `main`**, CI passed on the three systems; the five new documents gave the same text on all of them.
+
+- 2026-12-27: **PLAN 57: PaddleOCR engines let go when idle** (owner's yes; ADR-0212), on the local branch `idle-engines`. Loading an engine takes 0.04 s and the first page is no slower, so by the rule of the formula model it goes after about a second. Six scans in four languages in one session: peak 7.6 GB instead of 12.7, 0.6 GB instead of 12 to 13 when waiting, the same time and texts. `Pool` in `engines.rs`; `HOLD_LOADS` and `HOLD_MOST` moved to `kept.rs`. The pool's tests no longer depend on the computer's speed. `cargo test`, the public test and quick accuracy (none lower) passed. Measuring scripts were in the scratchpad, not kept.
+
+**Next step:** see the top of this file.

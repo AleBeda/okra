@@ -12,7 +12,7 @@
 
 use crate::addon::Addon;
 use crate::pipeline::content::{formulas, isolated};
-use crate::pipeline::kept::Kept;
+use crate::pipeline::kept::{HOLD_LOADS, HOLD_MOST, Kept};
 use crate::pipeline::ocr::Line;
 use anyhow::{Context, Result};
 use image::{GrayImage, Rgb, RgbImage, imageops};
@@ -20,7 +20,6 @@ use oar_ocr::processors::{FormulaPreprocessParams, FormulaPreprocessor, normaliz
 use ort::session::Session;
 use ort::value::Tensor;
 use std::path::Path;
-use std::time::Duration;
 use tokenizers::Tokenizer;
 
 /// The add-on's directory inside the models directory.
@@ -224,13 +223,6 @@ impl Reader {
         Ok(Some(normalize_latex(&text)))
     }
 }
-
-/// How long the model stays in memory after a formula: 25 times what loading it took (0.6 s on
-/// a fast Mac, so 15 s), timed at each load, so a slow computer keeps it longer; 2 minutes at
-/// the most, as a load may be slow only once. In 466 documents of the corpus, 99.6% of a
-/// document's formulas then find it loaded (ADR-0210).
-const HOLD_LOADS: u32 = 25;
-const HOLD_MOST: Duration = Duration::from_secs(120);
 
 /// The LaTeX of the lone formula in `img` (its crop from the page), or None: no add-on, the
 /// two views (as cropped and enlarged) disagree, or the reading is no formula; then the

@@ -1,9 +1,18 @@
 //! Something that takes much memory, made when it is needed and let go once it has not been
-//! used for a while (ADR-0210): the formula model (`content::latex`).
+//! used for a while (ADR-0210): the formula model (`content::latex`). The PaddleOCR engines
+//! are let go by the same rule (`engines`, ADR-0212).
 
 use anyhow::Result;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
+
+/// How long a model stays in memory after its last use: 25 times what loading it took, timed
+/// at each load, so a slow computer keeps it longer, and loading again adds at most 4% to the
+/// time it was not needed; 2 minutes at the most, as a load may be slow only once. On a fast
+/// Mac: the formula model 15 s (in 466 documents of the corpus, 99.6% of a document's
+/// formulas then find it loaded, ADR-0210), a PaddleOCR engine 1 s.
+pub const HOLD_LOADS: u32 = 25;
+pub const HOLD_MOST: Duration = Duration::from_secs(120);
 
 pub struct Kept<T> {
     /// How long it is kept after its last use: this many times what making it took, so that a

@@ -1567,3 +1567,30 @@ Until now `tests/public` had US, WO, FR and DE publications only: CI read no Chi
 - **Found by the first made-up page: front pages lost.** The front page of the Japanese sample, and then of an image-only copy of the real JP 2024-177045 A, was taken for a drawing sheet, so its bibliographic data and abstract were left out: its fields are short lines like a drawing's labels, and the abstract's figure brings a figure label. A page on which five different INID codes or more open a line, each with its field after it, is now a front page and never a drawing sheet (`inid::front_page`; a numeral in brackets on a drawing stands alone). And a figure's number under a heading that names the abstract's figure (`【指定代表圖】` over `圖8`) is no figure label of the page in any of the checks (`drawings::has_figure_line`), not only in the one for lists of reference signs: Taiwanese abstract pages without such a list were lost.
 - **Checked** on the first two pages of 563 publications and other documents of the corpus, before and after: four changed, all lost front pages now read (WO 2018/192582 A1, WO 2024/222003 A1, TW 202014437 A with its abstract page, TW 201517998 A). In full, 52 Taiwanese and Japanese publications (1,519 pages): only the last two of these changed.
 - **Left open.** Two section numbers in a row that both lost their dot (`21`, `22` for `2.1`, `2.2`) are not repaired: each needs a sound neighbour (ADR-0201). The cross-section of TW I611548 B's page 2 is taken for a flowchart; that page is not in the excerpt.
+
+## ADR-0212 — PaddleOCR engines let go when idle (PLAN 57) · Accepted · 2026-12-27
+ADR-0065 limited the PaddleOCR engines to four per language, but each stayed until okra was closed: after a queue in several languages, those of every language were in memory at once.
+- **Decision.** An engine or line reader that has been idle for **25 times what loading it took** is dropped, 2 minutes at the most, and made again at the next page that needs one: the rule of the formula model (ADR-0210), its two constants now shared in `pipeline::kept`. A thread of the pool does it (`Pool::let_go` in `engines.rs`) and ends when none is idle. The engine given back last is lent first, so those not needed go even while a language is still being read. Not a setting.
+- **Loading is cheap.** This Mac, four threads per engine, 300 dpi pages, three rounds each:
+
+  | Engine | Load | First page | Later pages | Memory held | After dropping it |
+  |---|---|---|---|---|---|
+  | Korean | 0.04 s | 1.7 s | 1.9 to 2.0 s | 0.8 GB | 51 MB |
+  | Japanese | 0.04 s | 1.9 s | 1.8 to 2.0 s | 0.9 GB | 51 MB |
+  | Simplified Chinese | 0.03 s | 0.65 s | 0.7 s | 1.0 GB | 50 MB |
+  | Traditional Chinese | 0.04 s | 0.8 s | 0.5 to 0.65 s | 0.6 GB | 50 MB |
+  | Latin (second reading) | 0.04 s | 0.8 s | 0.7 to 0.75 s | 0.6 GB | 49 MB |
+  | Line reader | 0.02 s | | | 0.1 GB | 46 MB |
+
+  The probe itself takes 36 MB. So an engine is kept for about a second here. Loading again adds at most a 25th of the time the engine was not needed.
+- **One `okra watch` session** on a Mac (14 workers; two Chinese, a Japanese, a Taiwanese, a Korean and a US scan, 82 pages; three runs each, the same texts):
+
+  | | Time | Peak | Mean | Waiting for files |
+  |---|---|---|---|---|
+  | Kept | 40.6 to 41.8 s | 12 to 13 GB | 8.3 GB | 12 to 13 GB |
+  | Let go | 40.7 to 40.9 s | 7.4 to 7.8 GB | 4.6 GB | 0.6 GB |
+
+- **One document at a time**: no difference in time, CPU time or peak beyond 0.1 s, 1% and 0.1 GB (two US scans, one of them with two cores; one also with `--preset accurate`; eight pages of a WO publication; a Japanese scan). The peak of a single document stays: its four engines are in use.
+- **No leak**: 300 line readers and 150 Korean engines made, used and dropped in a row: 22 and 25 MB from the first to the last.
+- **Not measured:** Windows and Linux, as in ADR-0210. The load is timed on each computer.
+- **Still kept until okra is closed:** the chemistry model (`--smiles`) and each worker's Tesseract engines.

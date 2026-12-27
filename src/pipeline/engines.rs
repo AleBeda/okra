@@ -3,9 +3,11 @@
 //!
 //! Tesseract engines are per worker (small). PaddleOCR engines are shared by all workers in a
 //! `PaddlePool` (ADR-0065): each holds ~0.9 GB of ONNX Runtime working memory after its
-//! first page, so one per worker made a CJK file use 12–14 GB.
+//! first page, so one per worker made a CJK file use 12–14 GB. One not used for a while is
+//! let go (ADR-0212).
 
 use crate::pipeline::chartcache;
+use crate::pipeline::kept::{HOLD_LOADS, HOLD_MOST};
 use crate::pipeline::lang::{Lang, Script};
 use crate::pipeline::ocr::{
     OcrEngine, PageText,
@@ -18,48 +20,70 @@ use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::hash::Hash;
 use std::path::PathBuf;
-use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
+use std::time::{Duration, Instant};
 
 /// At most this many PaddleOCR engines per language, shared by all workers; each gets the
 /// cores divided among them as ONNX Runtime threads (ADR-0065).
 pub const PADDLE_ENGINES: usize = 4;
 
 /// Things costly to make, lent to one worker at a time: at most `max` per key, made on first
-/// use; a worker takes one, or waits while all are lent.
-struct Pool<K: Copy + Eq + Hash, T> {
+/// use; a worker takes one, or waits while all are lent. One that has been idle for a while
+/// is dropped (`Made::hold`).
+struct Pool<K: Key, T: Send + 'static> {
     max: usize,
-    /// Per key: the idle ones, and how many exist.
-    made: Mutex<HashMap<K, (Vec<T>, usize)>>,
+    made: Mutex<Shelf<K, T>>,
     /// One given back, or its place freed. All waiting workers are woken: each may wait for
     /// another key.
     freed: Condvar,
 }
 
-/// One lent by a `Pool`, given back when dropped.
-struct Loan<'a, K: Copy + Eq + Hash, T> {
-    pool: &'a Pool<K, T>,
-    key: K,
-    /// `None` while it is being made.
-    thing: Option<T>,
+trait Key: Copy + Eq + Hash + Send + 'static {}
+impl<K: Copy + Eq + Hash + Send + 'static> Key for K {}
+
+struct Shelf<K, T> {
+    /// Per key: the idle ones, the last given back at the end, and how many exist.
+    things: HashMap<K, (Vec<Made<T>>, usize)>,
+    /// A thread waits to drop the idle ones (`Pool::let_go`).
+    watched: bool,
 }
 
-impl<K: Copy + Eq + Hash, T> Pool<K, T> {
-    fn new(max: usize) -> Self {
-        Self {
+struct Made<T> {
+    thing: T,
+    /// How long it is kept when idle, by the time making it took (`HOLD_LOADS`).
+    hold: Duration,
+    /// Idle until then, it is dropped.
+    until: Instant,
+}
+
+/// One lent by a `Pool`, given back when dropped.
+struct Loan<'a, K: Key, T: Send + 'static> {
+    pool: &'a Arc<Pool<K, T>>,
+    key: K,
+    /// `None` while it is being made.
+    made: Option<Made<T>>,
+}
+
+impl<K: Key, T: Send + 'static> Pool<K, T> {
+    fn new(max: usize) -> Arc<Self> {
+        Arc::new(Self {
             max: max.max(1),
-            made: Mutex::new(HashMap::new()),
+            made: Mutex::new(Shelf {
+                things: HashMap::new(),
+                watched: false,
+            }),
             freed: Condvar::new(),
-        }
+        })
     }
 
-    fn lock(&self) -> MutexGuard<'_, HashMap<K, (Vec<T>, usize)>> {
+    fn lock(&self) -> MutexGuard<'_, Shelf<K, T>> {
         self.made.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// The result of `work` on one for `key`: an idle one, a new one while fewer than `max`
     /// exist, else the next one given back.
     fn with<R>(
-        &self,
+        self: &Arc<Self>,
         key: K,
         make: impl FnOnce() -> Result<T>,
         work: impl FnOnce(&mut T) -> Result<R>,
@@ -67,22 +91,30 @@ impl<K: Copy + Eq + Hash, T> Pool<K, T> {
         let mut loan = Loan {
             pool: self,
             key,
-            thing: self.wait_for(key),
+            made: self.wait_for(key),
         };
-        let thing = match &mut loan.thing {
-            Some(t) => t,
-            none => none.insert(make()?),
+        let made = match &mut loan.made {
+            Some(m) => m,
+            none => {
+                let start = Instant::now();
+                let thing = make()?;
+                none.insert(Made {
+                    thing,
+                    hold: HOLD_MOST.min(start.elapsed() * HOLD_LOADS),
+                    until: start,
+                })
+            }
         };
-        work(thing)
+        work(&mut made.thing)
     }
 
     /// An idle one for `key`, or `None` with a place taken for a new one.
-    fn wait_for(&self, key: K) -> Option<T> {
+    fn wait_for(&self, key: K) -> Option<Made<T>> {
         let mut made = self.lock();
         loop {
-            let (idle, count) = made.entry(key).or_default();
-            if let Some(t) = idle.pop() {
-                return Some(t);
+            let (idle, count) = made.things.entry(key).or_default();
+            if let Some(m) = idle.pop() {
+                return Some(m);
             }
             if *count < self.max {
                 *count += 1;
@@ -91,20 +123,55 @@ impl<K: Copy + Eq + Hash, T> Pool<K, T> {
             made = self.freed.wait(made).unwrap_or_else(|e| e.into_inner());
         }
     }
+
+    /// Drops the idle ones when their time comes, until none is idle or the pool is gone.
+    fn let_go(pool: Weak<Self>) {
+        while let Some(wait) = pool.upgrade().and_then(|p| p.check(Instant::now())) {
+            std::thread::sleep(wait);
+        }
+    }
+
+    /// Drops those idle for too long at `now`; how long until the next one's time, or `None`
+    /// if none is idle.
+    fn check(&self, now: Instant) -> Option<Duration> {
+        // Dropped last, after the lock: that takes a moment.
+        let mut old = Vec::new();
+        let mut made = self.lock();
+        for (idle, count) in made.things.values_mut() {
+            let before = old.len();
+            old.extend(idle.extract_if(.., |m| m.until <= now));
+            *count -= old.len() - before;
+        }
+        let next = made.things.values().flat_map(|(idle, _)| idle);
+        let next = next.map(|m| m.until).min();
+        made.watched = next.is_some();
+        next.map(|t| t - now)
+    }
 }
 
-impl<K: Copy + Eq + Hash, T> Drop for Loan<'_, K, T> {
+impl<K: Key, T: Send + 'static> Drop for Loan<'_, K, T> {
     fn drop(&mut self) {
-        {
+        let watched = {
             let mut made = self.pool.lock();
-            let (idle, count) = made.entry(self.key).or_default();
-            match self.thing.take() {
+            let (idle, count) = made.things.entry(self.key).or_default();
+            match self.made.take() {
                 // Not after a panic in its work, which may have left it half-way.
-                Some(t) if !std::thread::panicking() => idle.push(t),
+                Some(mut m) if !std::thread::panicking() => {
+                    m.until = Instant::now() + m.hold;
+                    idle.push(m);
+                }
                 _ => *count -= 1,
             }
-        }
+            std::mem::replace(&mut made.watched, true)
+        };
         self.pool.freed.notify_all();
+        if !watched {
+            let pool = Arc::downgrade(self.pool);
+            // Without the thread they only stay longer.
+            let _ = std::thread::Builder::new()
+                .name("let-go".into())
+                .spawn(|| Pool::let_go(pool));
+        }
     }
 }
 
@@ -113,9 +180,9 @@ pub struct PaddlePool {
     models: PathBuf,
     /// ONNX Runtime threads per engine (`None`: its default, all cores).
     threads: Option<usize>,
-    engines: Pool<Lang, Paddle>,
+    engines: Arc<Pool<Lang, Paddle>>,
     /// Line readers (recognition only) for the spots of Latin pages, by model (`accurate`).
-    readers: Pool<bool, LineReader>,
+    readers: Arc<Pool<bool, LineReader>>,
 }
 
 impl PaddlePool {
@@ -381,7 +448,12 @@ impl Engines {
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
-    use std::time::Duration;
+
+    /// Made in 0.1 s, so kept for 2.5 s when idle: longer than a test takes.
+    fn slowly<T>(thing: T) -> Result<T> {
+        std::thread::sleep(Duration::from_millis(100));
+        Ok(thing)
+    }
 
     #[test]
     fn a_pool_lends_at_most_max_per_key_and_wakes_every_key() {
@@ -394,7 +466,7 @@ mod tests {
             for i in 0..12 {
                 let (pool, made, busy) = (&pool, &made, &busy[i % 2]);
                 s.spawn(move || {
-                    let make = || Ok(made.fetch_add(1, SeqCst));
+                    let make = || slowly(made.fetch_add(1, SeqCst));
                     pool.with((i % 2) as u8, make, |_| {
                         assert!(busy.fetch_add(1, SeqCst) < 2, "more than two lent");
                         std::thread::sleep(Duration::from_millis(5));
@@ -408,6 +480,48 @@ mod tests {
         assert!(made.load(SeqCst) <= 4);
     }
 
+    #[test]
+    fn an_idle_one_is_let_go_and_its_place_is_free() {
+        let pool = Pool::<u8, usize>::new(2);
+        let made = AtomicUsize::new(0);
+        let number = |key| {
+            pool.with(key, || slowly(made.fetch_add(1, SeqCst)), |n| Ok(*n))
+                .unwrap()
+        };
+        // Two at once: the one given back last is taken again, the other stays idle.
+        let both = pool.with(0, || slowly(9), |a| Ok((*a, number(0)))).unwrap();
+        assert_eq!((both, number(0), number(1)), ((9, 0), 9, 1));
+        let now = Instant::now();
+        assert!(pool.check(now).unwrap() <= HOLD_MOST);
+        assert_eq!(pool.lock().things[&0].1, 2);
+        assert_eq!(pool.check(now + HOLD_MOST), None);
+        assert!(pool.lock().things.values().all(|(_, count)| *count == 0));
+        assert_eq!(number(0), 2);
+    }
+
+    #[test]
+    fn an_idle_one_is_let_go_by_itself_but_not_while_it_is_lent() {
+        let pool = Pool::<u8, ()>::new(1);
+        let exist = || pool.lock().things[&0].1;
+        for _ in 0..2 {
+            // Made at once, it is kept for next to no time.
+            let lent = pool.with(
+                0,
+                || Ok(()),
+                |_| {
+                    std::thread::sleep(Duration::from_millis(50));
+                    Ok(exist())
+                },
+            );
+            assert_eq!(lent.unwrap(), 1);
+            let start = Instant::now();
+            while exist() > 0 {
+                assert!(start.elapsed() < HOLD_MOST, "never let go");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+    }
+
     /// A place not given back would leave the next worker waiting for ever.
     #[test]
     fn a_panic_or_a_failed_start_frees_the_place() {
@@ -419,7 +533,7 @@ mod tests {
         }));
         assert!(panicked.is_err());
         // A new one, not the one whose work panicked.
-        assert_eq!(pool.with(0, || Ok(2), |n| Ok(*n)).unwrap(), 2);
+        assert_eq!(pool.with(0, || slowly(2), |n| Ok(*n)).unwrap(), 2);
         assert_eq!(pool.with(0, || Ok(3), |n| Ok(*n)).unwrap(), 2);
     }
 }
