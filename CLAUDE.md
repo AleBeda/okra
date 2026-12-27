@@ -3,8 +3,8 @@
 Batch OCR of patent-publication PDFs appearing in monitored directories. Rust; TUI (ratatui); macOS 26, Windows 11 (user mode, no admin) and Linux x86-64 (experimental).
 
 ## Start of every session
-1. Read `docs/PROGRESS.md` (current phase, last entry, **Next step**).
-2. Read `docs/PLAN.md` for the phase you are on, and `docs/DECISIONS.md` before changing any design choice.
+1. Read the top of `docs/PROGRESS.md` (down to `## Log`: **Next step**, open items) and the last few entries at its end.
+2. Read the PLAN item you work on (`docs/PLAN.md`: the status table, then the item). Before changing a design choice, search `docs/DECISIONS.md` for it and read the ADRs found, and any that supersede them.
 3. Requirements: `docs/REQUIREMENTS.md`. Architecture: `docs/ARCHITECTURE.md`. Layout catalogue: `docs/LAYOUTS.md`.
 
 ## End of every session that changed the project
@@ -14,12 +14,15 @@ Batch OCR of patent-publication PDFs appearing in monitored directories. Rust; T
 - Update `CHANGELOG.md` for user-visible changes. Bump semver in `Cargo.toml` when releasing.
 - Commit and push to `origin main` (https://github.com/AleBeda/okra, public since 2026-11-29; the old private repo is `okra-archive`).
 
+## Every release (patch releases too)
+- Attach both current model add-ons, so they show on the release's page (owner, 2026-12-24: nobody reads the notes' links): `gh release upload vX.Y.Z dist/okra-chem-models-<N>.zip dist/okra-formula-models-<N>.zip`, after checking their sha256 against the add-on releases.
+- The add-ons have numbers of their own (`VERSION` in `src/pipeline/content/smiles.rs`, PLAN 49, and in `src/pipeline/content/latex.rs`, ADR-0203). Build a new one only when its models change: raise the number, run `scripts/molscribe/package.sh` or `scripts/formulanet/package.sh`, publish the zip on a release `chem-models-<N>` or `formula-models-<N>` created with `--latest=false` (the update check reads the latest release), and put the number in the MANUAL.
+
 ## Minor release (x.Y.0, not patch releases)
 The pages that report results go stale between releases (owner, 2026-12-13). With each minor release:
 - Run `scripts/release_data.sh` on an idle machine (hours; `QUICK=1`: regression, figures and showcase only). It writes `tests/derived/release/<version>-<date>/`.
 - From its data, update `docs/PERFORMANCE.md`, `docs/SHOWCASE.md`, `docs/TESTING.md` and every `docs/heuristics/*_HEURISTICS.md` (and the table of `docs/heuristics/README.md`, the intro, whose figures name the release): figures, "where it stands" sections, rows for heuristics tried since the last update, and the appendix of commits and code locations.
-- PERFORMANCE, SHOWCASE and TESTING are public pages: the owner reviews them locally before they are pushed.
-- The chemistry add-on has its own number (`VERSION` in `src/pipeline/content/smiles.rs`, PLAN 49): nothing to upload with an okra release. Only when its models change: raise the number, `scripts/molscribe/package.sh`, and publish `dist/okra-chem-models-<N>.zip` on a release `chem-models-<N>` created with `--latest=false` (the update check reads the latest release); the MANUAL names the number. The formula add-on likewise (`VERSION` in `src/pipeline/content/latex.rs`, ADR-0203): `scripts/formulanet/package.sh`, release `formula-models-<N>`. Also attach both current add-on zips to every okra release, so they show on its page (owner, 2026-12-24: nobody reads the notes' links): `gh release upload vX.Y.Z dist/okra-chem-models-<N>.zip dist/okra-formula-models-<N>.zip`, after checking their sha256 against the add-on releases.
+- PERFORMANCE, SHOWCASE and TESTING are public pages: the owner reviews them locally before they are pushed, unless only the version or a date changed.
 - The brochure (owner, 2026-12-20): `scripts/brochure.sh` rebuilds `docs/brochure/okra-brochure.pdf` (Typst) with the release's version and date; check its claims still hold (features, figures from the release data) and that it stays on two A4 pages. Commit it with the release.
 - The user's manual (owner, 2026-12-13): if the UI changed since the last release (keys, screens, settings, help), `docs/MANUAL.md`, its screenshots (`cargo run --example manual_screens -- docs/manual`), the help text (`src/help.rs`) and `packaging/README.txt` match it, and every settings-file entry is in the manual's appendix. Every option has a settings-file entry and a command-line flag (owner, 2026-12-13: no settings-file-only options, so scripts can set every option without a settings file); rarely needed ones also have a row in the settings screen's Advanced group (owner, 2026-12-19, ADR-0171). Better still, update them in the commit that changes the UI or adds a setting.
 
