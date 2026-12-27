@@ -16,6 +16,7 @@ Batch OCR of patent-publication PDFs appearing in monitored directories. Rust; T
 
 ## Every release (patch releases too)
 - Attach both current model add-ons, so they show on the release's page (owner, 2026-12-24: nobody reads the notes' links): `gh release upload vX.Y.Z dist/okra-chem-models-<N>.zip dist/okra-formula-models-<N>.zip`, after checking their sha256 against the add-on releases.
+- Only the newest okra release keeps them (owner, 2026-12-27: 743 MB a copy, and GitHub has no links between files). Once they are on the new release, put the "**Downloads:**" line with the direct links at the top of the previous release's notes (as on v0.20.2), then `gh release delete-asset` the two files there, by name. Never delete them from the add-ons' own releases: okra downloads them from there.
 - The add-ons have numbers of their own (`VERSION` in `src/pipeline/content/smiles.rs`, PLAN 49, and in `src/pipeline/content/latex.rs`, ADR-0203). Build a new one only when its models change: raise the number, run `scripts/molscribe/package.sh` or `scripts/formulanet/package.sh`, publish the zip on a release `chem-models-<N>` or `formula-models-<N>` created with `--latest=false` (the update check reads the latest release), and put the number in the MANUAL.
 
 ## Minor release (x.Y.0, not patch releases)

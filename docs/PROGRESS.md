@@ -503,4 +503,6 @@ PLAN 45 added (owner): folders reached through aliases, shortcuts and links in a
 
 - 2026-12-27: **`rm` in scripts** (owner; prompt audit, flag 12): a script deletes only what it names. The path starts, as written, inside `dist/`, `target/` or `tests/derived/`, and a variable may only finish the name and stops the script when empty; anything else is renamed to `*.TO_BE_DELETED`. `tests/scripts.rs` checks it at each `cargo test`; the nine lines that broke it are changed. Run in a copy with old files planted: `bundle.sh`, `fetch-runtime.sh`, `layout_eval.sh`, `bench_round2.sh` (Tesseract only); the same results as before. The release workflow lost an `rm` of a folder that never exists there; it runs at the next release.
 
+- 2026-12-27: **Model add-ons only on the newest okra release** (owner: five copies of 743 MB on GitHub, which has no links between files): taken off 0.20.0, 0.20.1 and 0.20.2, whose notes now start with direct links to the add-ons' own releases, from which okra downloads them. `CLAUDE.md` (Every release) says so.
+
 **Next step:** see the top of this file.
