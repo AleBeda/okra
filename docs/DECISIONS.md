@@ -1593,4 +1593,32 @@ ADR-0065 limited the PaddleOCR engines to four per language, but each stayed unt
 - **One document at a time**: no difference in time, CPU time or peak beyond 0.1 s, 1% and 0.1 GB (two US scans, one of them with two cores; one also with `--preset accurate`; eight pages of a WO publication; a Japanese scan). The peak of a single document stays: its four engines are in use.
 - **No leak**: 300 line readers and 150 Korean engines made, used and dropped in a row: 22 and 25 MB from the first to the last.
 - **Not measured:** Windows and Linux, as in ADR-0210. The load is timed on each computer.
-- **Still kept until okra is closed:** the chemistry model (`--smiles`) and each worker's Tesseract engines.
+- **Still kept until okra is closed:** the chemistry model (`--smiles`; let go since ADR-0213) and each worker's Tesseract engines.
+
+## ADR-0213 — The chemistry model let go when idle, and read without the memory pattern (PLAN 58) · Accepted · 2026-12-27
+The last large model that stayed in memory until okra was closed (ADR-0170): 0.47 GB after a few structures.
+- **Decision.** `content::smiles` holds its model in `pipeline::kept::Kept`, by the rule of the other two (ADR-0210, ADR-0212): dropped once it has not been used for **25 times what loading it took**, 2 minutes at the most, and loaded again at the next structure. Its four sessions run **without ONNX Runtime's memory pattern** (`with_memory_pattern(false)`), as the formula model does (ADR-0209). Neither is a setting.
+- **The settings tried**, on this Mac, 20 structures cut from the chemistry samples, two rounds each, the same SMILES with all:
+
+  | ONNX Runtime | 20 structures | Memory held | Peak |
+  |---|---|---|---|
+  | As before | 3.98 to 4.00 s | 0.47 GB | 0.47 GB |
+  | **Without memory pattern** | 3.96 to 3.97 s | 0.29 GB | 0.30 GB |
+  | Without arena | 4.54 to 4.57 s | 0.10 GB | 0.27 GB |
+  | Without both | 4.81 s | 0.10 GB | 0.26 GB |
+
+  The arena stays: without it reading takes 14 to 21% longer, for 0.03 GB at the peak.
+- **Letting go.** A load takes 0.5 s, so the model is kept for about 12 s here; 17 to 19 MB stay after it is dropped. Structures come close together: in the regression's 466 documents (12,738 pages; 11 scanned ones with structures, 256 structures), all in one queue, the next structure of a document always finds the model loaded, at the speed of this Mac as at 2.5 and 6 times slower (assumed, not measured). In a mixed queue it is loaded about 11 times in all, 0.1% of the time, and in memory 4% of it instead of nearly always.
+- **One `okra watch` session** with `--smiles` on a Mac (14 workers; US 12 116 349 and a scan without structures; three runs each, the same texts):
+
+  | | Time | Peak | Waiting for files |
+  |---|---|---|---|
+  | Before | 15.8 to 16.4 s | 1.64 to 1.72 GB | 1.10 GB |
+  | Now | 16.1 s | 1.44 to 1.54 GB | 0.66 to 0.68 GB |
+
+- **One document at a time**, the same texts: US 12 304 903 B2 16.8 s and 137 s of CPU time before and now, peak 1.68 → 1.52 GB; US 12 128 039 13.7 and 13.6 s, 121 s, peak 1.67 → 1.50 GB; WO 2005/011681 A1 20.9 s and 186 s, peak 1.76 GB both times (it is reached outside the reading of structures).
+- **No leak**: the model loaded, used and dropped 40 times in a row: 16 MB after the first, 15 after the last.
+- **A failed load** is tried again after 2 minutes, no longer never, and the add-on is looked for at every structure, as in ADR-0210.
+- **Not measured:** Windows and Linux.
+- **Still kept until okra is closed:** each worker's Tesseract engines.
+- **Found on the way, not done:** the PaddleOCR engines run with the memory pattern too. A trial without it, two or three pages each: Japanese 0.88 → 0.61 GB per engine, Korean 0.78 → 0.50, simplified Chinese 0.97 → 0.65, at the same speed.

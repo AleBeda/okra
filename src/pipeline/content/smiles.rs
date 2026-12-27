@@ -6,17 +6,18 @@
 //! RDKit. Stereo: the decoder's marks, a stereocentre's set again from the drawing where the
 //! bond predictor sees a wedge at it (ADR-0178, ADR-0179).
 //!
-//! The model is an add-on unpacked into the models directory (`molscribe/`, 136 MB), loaded on
-//! the first structure and shared by the workers; without it, structures keep their marker
-//! alone. The add-on has a number of its own (`VERSION`, PLAN 49, ADR-0199), published on a
-//! release of its own and again only when the models change.
+//! The model is an add-on unpacked into the models directory (`molscribe/`, 136 MB), loaded
+//! when a structure needs it, shared by the workers and let go when none comes (ADR-0213);
+//! without it, structures keep their marker alone. The add-on has a number of its own
+//! (`VERSION`, PLAN 49, ADR-0199), published on a release of its own and again only when the
+//! models change.
 
+use crate::pipeline::kept::{HOLD_LOADS, HOLD_MOST, Kept};
 use anyhow::{Context, Result};
 use image::{GrayImage, Luma, imageops};
 use ort::session::Session;
 use ort::value::Tensor;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
 
 /// The add-on's directory inside the models directory.
 pub const DIR: &str = "molscribe";
@@ -83,32 +84,19 @@ pub fn problem(models: &Path) -> Option<Vec<String>> {
 }
 
 /// The SMILES of the structure drawn in `img` (a structure's box cropped from the page), or
-/// None: no add-on, or a reading that is no well-formed SMILES. The model is loaded on the
-/// first call and shared; calls wait for each other. Without the add-on, it is looked for
-/// again at the next structure, so one installed while okra runs is taken (PLAN 51); an
-/// add-on that fails to load is not tried again.
+/// None: no add-on, or a reading that is no well-formed SMILES. The model is loaded when a
+/// structure needs it, shared, and let go a while after the last one (`HOLD_LOADS`); calls
+/// wait for each other. The add-on is looked for at every structure, so one installed while
+/// okra runs is taken (PLAN 51); one that fails to load is tried again after `HOLD_MOST`.
 pub fn read(models: &Path, img: &GrayImage) -> Option<String> {
-    static READER: OnceLock<Mutex<Reader>> = OnceLock::new();
-    static LOADING: Mutex<bool> = Mutex::new(false);
-    if READER.get().is_none() {
-        let mut failed = LOADING.lock().ok()?;
-        if READER.get().is_none() {
-            if *failed || !available(models) {
-                return None;
-            }
-            match Reader::load(&models.join(DIR)) {
-                Ok(r) => {
-                    let _ = READER.set(Mutex::new(r));
-                }
-                Err(_) => {
-                    *failed = true;
-                    return None;
-                }
-            }
-        }
+    static READER: Kept<Reader> = Kept::new(HOLD_LOADS, HOLD_MOST);
+    if !available(models) {
+        return None;
     }
-    let mut reader = READER.get()?.lock().ok()?;
-    reader.read(img).ok().flatten()
+    READER.with(
+        || Reader::load(&models.join(DIR)),
+        |reader| reader.read(img).ok().flatten(),
+    )?
 }
 
 /// MolScribe's tokens: symbols, then x and y coordinate bins.
@@ -555,7 +543,8 @@ fn input(img: &GrayImage) -> Vec<f32> {
     out
 }
 
-/// The model: encoder, the memory's keys and values, one decoder step.
+/// The model: encoder, the memory's keys and values, one decoder step. Run without ONNX
+/// Runtime's memory pattern: as fast, and 0.3 GB instead of 0.5 (ADR-0213).
 pub struct Reader {
     vocab: Vocab,
     encoder: Session,
@@ -572,6 +561,8 @@ impl Reader {
         let session = |name: &str| -> Result<Session> {
             let path: PathBuf = dir.join(name);
             Session::builder(&env)?
+                .with_memory_pattern(false)
+                .map_err(ort::Error::<()>::from)?
                 .commit_from_file(&path)
                 .with_context(|| format!("loading {}", path.display()))
         };

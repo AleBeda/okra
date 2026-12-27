@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 ## [Unreleased]
 ### Changed
 - Much less memory for Chinese, Japanese and Korean documents when several are read one after another: the OCR engines of a language are let go about a second after their last page (later on a slow computer) and loaded again when needed, which takes a moment; they stayed in memory until okra was closed. Six scans in four languages, read in one session on a Mac: 7.6 GB at the peak instead of 12.7, and 0.6 GB instead of 12 once okra waits for new files, at the same speed. The texts are the same.
+- Chemical structures as SMILES (`--smiles`): the chemistry model takes 0.3 GB of memory instead of 0.5, and is let go when no structure has come for a while (2 minutes at the most, sooner on a fast computer); it stayed in memory until okra was closed. The speed and the SMILES are the same.
 
 ### Fixed
 - Front pages with the abstract's figure on them are no longer taken for drawing sheets now and then, which left their text out: the title, the numbers, the dates, the applicant and the abstract (seen on scans of Japanese, Taiwanese and WIPO publications). The same goes for the abstract page of Taiwanese publications.

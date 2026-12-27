@@ -58,7 +58,7 @@ src/
     assemble.rs      the document as a whole: the PDF, the texts, the summary
     options.rs       the options of how pages are read and written
     engines.rs       OCR engines by language, made on first use; the PaddleOCR engines shared by the workers (ADR-0004) and let go when idle (ADR-0212)
-    kept.rs          what takes much memory, let go when not used for a while (ADR-0210)
+    kept.rs          what takes much memory, let go when not used for a while (ADR-0210, ADR-0213)
     lang.rs          language detection: every language heuristic (ADR-0021)
     kind.rs          the document's kind: patent, non-patent literature … (ADR-0056)
     txt/             the text file, and the paragraphs both texts are made from (ADR-0032)

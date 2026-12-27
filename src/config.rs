@@ -43,11 +43,11 @@ pub struct Settings {
     pub npl_figure_charts: bool,
     /// Chemical structures drawn on scanned pages of patents read as SMILES (ADR-0170), with
     /// the chemistry model add-on in the models directory: about 0.2 s a structure, the model
-    /// in memory once loaded. Advanced, rarely needed (ADR-0171): key `S` in the settings.
+    /// in memory while needed. Advanced, rarely needed (ADR-0171): key `S` in the settings.
     pub smiles: bool,
     /// Lone display formulas on scanned pages read as LaTeX (PLAN 41, ADR-0203), with the
     /// formula model add-on in the models directory: about 3 s a formula, the model in
-    /// memory once loaded. Advanced, rarely needed (ADR-0171): key `X` in the settings.
+    /// memory while needed. Advanced, rarely needed (ADR-0171): key `X` in the settings.
     pub latex: bool,
     /// Struck and inserted text of marked-up documents as CriticMarkup (`{--…--}`,
     /// `{++…++}`) instead of `~~…~~` and `<ins>…</ins>` (ADR-0139). Advanced, rarely needed

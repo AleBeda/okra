@@ -1,6 +1,7 @@
 //! Something that takes much memory, made when it is needed and let go once it has not been
-//! used for a while (ADR-0210): the formula model (`content::latex`). The PaddleOCR engines
-//! are let go by the same rule (`engines`, ADR-0212).
+//! used for a while (ADR-0210): the formula model (`content::latex`) and the chemistry model
+//! (`content::smiles`, ADR-0213). The PaddleOCR engines are let go by the same rule
+//! (`engines`, ADR-0212).
 
 use anyhow::Result;
 use std::sync::Mutex;
