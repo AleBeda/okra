@@ -1,7 +1,7 @@
 # Progress
 
 **Released:** 0.20.4 (2026-12-29); public since 2026-11-29 (github.com/AleBeda/okra). Open work: the status table in `docs/PLAN.md`.
-**Next step:** (2026-12-29) 0.20.4 released (the settings list scrolls). At the next full regression run, accept the front pages found again (ADR-0211). Waiting on the owner: a sentence of TESTING (ADR-0216), whether to measure the memory on Windows (ADR-0210), PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
+**Next step:** (2026-12-29) 0.20.4 released (the settings list scrolls). At the next full regression run, accept the front pages found again (ADR-0211). Waiting on the owner: whether to measure the memory on Windows (ADR-0210), PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
 
 ## Phase checklist
 The status of every PLAN item (done, partly done, open) is in the table at the top of PLAN's Phases (since 2026-12-16; it replaced the checklist kept here).
@@ -507,6 +507,6 @@ PLAN 45 added (owner): folders reached through aliases, shortcuts and links in a
 
 - 2026-12-27: **Seven features considered, none taken up** (owner's question: what is still missing for okra's audience; not convinced that any would bring a significant benefit): comparing claim versions, line numbers for citing, running in the background from login, translation, a connection for AI tools, PDF bookmarks, archive search. Written with their counts and estimates in PLAN's Future directions; no code changed.
 
-- 2026-12-29: **0.20.4** (owner): the settings list scrolls (ADR-0215). The first release without GitHub's macOS runners (ADR-0216, the owner's rule): CI on Windows and Linux only; the tag makes a draft with their bundles, `scripts/release_macos.sh` builds and tests the macOS one here and adds it, then the draft is published. **Open:** `docs/TESTING.md` still says CI runs on macOS too: the owner reviews that page before a push.
+- 2026-12-29: **0.20.4** (owner): the settings list scrolls (ADR-0215). The first release without GitHub's macOS runners (ADR-0216, the owner's rule): CI on Windows and Linux only; the tag makes a draft with their bundles, `scripts/release_macos.sh` builds and tests the macOS one here and adds it, then the draft is published. `docs/TESTING.md` says so too (owner reviewed).
 
 **Next step:** see the top of this file.
