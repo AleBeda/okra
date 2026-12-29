@@ -1658,3 +1658,11 @@ Amends ADR-0171, which moved the advanced options to a screen of their own past 
 - **Why:** there are eight now, and the list has 33 lines. In a window of 110 × 34, the smallest okra asks for, 30 fit: `A` stitch by recipes, `E` set aside stitched and `U` check for updates were cut off, with nothing to say so (found in the prompt audit, 2026-12-27).
 - **Decision:** the list scrolls to the selected row, with the scrollbar of the other panes when it doesn't fit. The Advanced group stays at its bottom, however many rows it gets: a second screen would hide the options again, which ADR-0171 set out to end.
 - **Test:** every row, selected, is on the screen at 110 × 34 and at 80 × 24.
+
+## ADR-0216 — No macOS runners: the Mac checks and builds macOS, releases start as drafts · Accepted · 2026-12-29 (owner)
+Amends ADR-0035 (workflow) and ADR-0095 (CI).
+- **Why (owner):** GitHub's macOS runners are often not available (the macOS part of 0.20.3 started a quarter of an hour after the others), and what can run on the Mac needn't run there.
+- **CI** (`ci.yml`), for pushes and pull requests: Windows and Linux, clippy and the tests. The formatting and everything on macOS are checked on the Mac before the push. The public set (`tests/public.rs`), which CI ran on macOS too, is skipped there by a plain `cargo test`: `cargo test --release --test public` before a release.
+- **Releases:** the tag makes `release.yml` build and smoke-test Windows and Linux and make a draft. `scripts/release_macos.sh`, on the Mac, takes only the tagged commit without changes, builds, runs the same smoke test from the unpacked zip, refuses an executable that needs a library macOS doesn't have, and adds the zip to the draft. The draft is published by hand once complete, so nobody downloads half a release.
+- **Older macOS:** the Mac runs macOS 27, okra supports 26. The build is made for macOS 11 and newer whatever the system it is made on (Rust's default, which the C and C++ parts follow). Compared for 0.20.3: the runner's executable (SDK 26.5) and the Mac's (SDK 27.2) need the same libraries and the same 661 system functions. Not run on macOS 26.
+- **Rejected:** a macOS runner for releases only: the Mac can do all of it.

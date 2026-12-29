@@ -1,6 +1,7 @@
-# Release (ADR-0035): on a tag vX.Y.Z, builds the portable bundles on macOS (Apple Silicon),
-# Windows (x64) and Linux (x64, experimental), smoke-tests them from the unpacked folder, and
-# publishes a GitHub release with the archives and the CHANGELOG section. Run by hand
+# Release (ADR-0035, ADR-0216): on a tag vX.Y.Z, builds the portable bundles on Windows (x64)
+# and Linux (x64, experimental), smoke-tests them from the unpacked folder, and makes a draft
+# GitHub release with the archives and the CHANGELOG section. scripts/release_macos.sh adds the
+# macOS bundle, built on the Mac; the draft is then published by hand. Run by hand
 # (workflow_dispatch) it builds and tests the bundles and keeps them as workflow artifacts,
 # without a release.
 name: release
@@ -15,9 +16,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
-            platform: macos-arm64
-            exe: okra
           - os: windows-latest
             platform: windows-x64
             exe: okra.exe
@@ -60,10 +58,8 @@ jobs:
             vs=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath)
             dumpbin=$(find "$vs/VC/Tools/MSVC" -path "*Hostx64/x64/dumpbin.exe" | head -1)
             "$dumpbin" -nologo -dependents "$b/${{ matrix.exe }}"
-          elif [[ $RUNNER_OS == Linux ]]; then
-            ldd "$b/${{ matrix.exe }}"
           else
-            otool -L "$b/${{ matrix.exe }}"
+            ldd "$b/${{ matrix.exe }}"
           fi
       - name: Smoke test from the unpacked bundle
         run: |
@@ -72,8 +68,7 @@ jobs:
           if [[ $RUNNER_OS == Linux ]]; then
             tar xzf dist/okra-*-${{ matrix.platform }}.tar.gz -C "$t"
           else
-            zip=$(ls dist/okra-*-${{ matrix.platform }}.zip)
-            if [[ $RUNNER_OS == Windows ]]; then 7z x -bso0 -o"$t" "$zip"; else ditto -x -k "$zip" "$t"; fi
+            7z x -bso0 -o"$t" dist/okra-*-${{ matrix.platform }}.zip
           fi
           okra=$(ls -d "$t"/okra-*)/${{ matrix.exe }}
           cp tests/data/sample.pdf "$t/"
@@ -109,6 +104,6 @@ jobs:
           v=${GITHUB_REF_NAME#v}
           awk -v v="$v" '$0 ~ "^## \\[" v "\\]" {on=1; next} on && /^## \[/ {exit} on' CHANGELOG.md > notes.md
           test -s notes.md || { echo "no CHANGELOG section for $v"; exit 1; }
-      - run: gh release create "$GITHUB_REF_NAME" dist/okra-*.zip dist/okra-*.tar.gz --title "okra ${GITHUB_REF_NAME#v}" --notes-file notes.md
+      - run: gh release create "$GITHUB_REF_NAME" --draft dist/okra-*.zip dist/okra-*.tar.gz --title "okra ${GITHUB_REF_NAME#v}" --notes-file notes.md
         env:
           GH_TOKEN: ${{ github.token }}

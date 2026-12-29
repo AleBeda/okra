@@ -47,7 +47,7 @@ target/release/okra process input.pdf --text txt      # in place, + input.txt on
 scripts/bundle.sh                 # portable bundle in dist/ (needs cargo-about)
 ```
 
-Release: bump `version` in `Cargo.toml`, move the CHANGELOG's Unreleased section under `## [X.Y.Z] — date`, commit, then `git tag vX.Y.Z && git push origin vX.Y.Z`. The `release` workflow builds, smoke-tests and publishes the bundles (ADR-0035).
+Release: bump `version` in `Cargo.toml`, move the CHANGELOG's Unreleased section under `## [X.Y.Z] — date`, commit, then `git tag vX.Y.Z && git push origin vX.Y.Z`. The `release` workflow builds and smoke-tests the Windows and Linux bundles and makes a draft release; `scripts/release_macos.sh vX.Y.Z`, on a Mac, builds, tests and adds the macOS one; then the draft is published (ADR-0035, ADR-0216).
 
 Docs: [PLAN](docs/PLAN.md) · [PROGRESS](docs/PROGRESS.md) · [DECISIONS](docs/DECISIONS.md) · [ARCHITECTURE](docs/ARCHITECTURE.md) · [LAYOUTS](docs/LAYOUTS.md) · [TESTING](docs/TESTING.md)
 

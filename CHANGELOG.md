@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.20.4] — 2026-12-29
 ### Fixed
 - The settings list scrolls when the window is too small for it. At 110 × 34 characters, the size okra asks for, its last three rows (stitch by recipes, set aside stitched, check for updates) were cut off.
 
