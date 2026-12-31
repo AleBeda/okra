@@ -38,7 +38,8 @@ pub fn label(text: &str) -> Option<(u32, usize)> {
 }
 
 /// Whether a line starts with a paragraph number that has its text right after it, without a
-/// space (`[0042]S301`, `【0003】炉壁`): four or five digits, and no citation (`[0016], …`).
+/// space (`[0042]S301`, `【0003】炉壁`): four or five digits, and no citation (`[0016], …`,
+/// `[0123]-[0125]`).
 pub fn glued_label(token: &str) -> bool {
     let Some(close) = token.find([']', '】']) else {
         return false;
@@ -48,6 +49,8 @@ pub fn glued_label(token: &str) -> bool {
     token.starts_with(['[', '【'])
         && label(token).is_some_and(|(_, width)| width >= 4)
         && next.is_some_and(|c| !",.;:)]、。，；".contains(c))
+        && !rest.contains("-[")
+        && !rest.contains("–[")
 }
 
 /// Chinese, Japanese or Korean text.
@@ -342,6 +345,7 @@ mod tests {
         assert_eq!(page.lines().nth(2).unwrap().words[0].text, "[0303]");
         assert!(glued_label("[0042]S301") && glued_label("【0003】炉壁"));
         assert!(!glued_label("[0042]") && !glued_label("[0016],") && !glued_label("[42]a"));
+        assert!(!glued_label("[0123]-[0125];") && glued_label("[0137]-化学清洁"));
         assert_eq!(bare_start("0045バンドパス"), Some((4, 45, 4)));
         assert_eq!(bare_start("0045th"), None);
     }

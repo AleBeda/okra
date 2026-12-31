@@ -47,15 +47,13 @@ pub(super) fn recognize(
     let Some(labels) = read_labels(engines, plan, lang, image)? else {
         return engines.recognize(lang, image, DPI);
     };
-    let labelled = |t: &PageText| {
-        let drawing = layout::analyze(t).drawing;
-        drawing.map(|d| d.label.is_some() || !d.figures.is_empty())
-    };
-    if labelled(&labels) == Some(true) {
+    if let Some(d) = layout::analyze(&labels).drawing
+        && (!d.figures.is_empty() || drawings::label_at_edge(&labels))
+    {
         return Ok(labels);
     }
     let text = engines.recognize(lang, image, DPI)?;
-    Ok(match labelled(&text) {
+    Ok(match layout::analyze(&text).drawing {
         Some(_) => ocr::merge_new_words(&text, &labels),
         None => text,
     })

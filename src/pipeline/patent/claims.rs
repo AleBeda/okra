@@ -559,9 +559,9 @@ const PRECEDING: &[&str] = &[
     "前記いずれかの請求項",
 ];
 
-/// Whether a line opens a dependent claim (`11. The method of claim 9 or 10, wherein …`).
-pub fn opens_dependent(line: &str) -> bool {
-    line.split_once(". ").is_some_and(|(n, text)| {
+/// Whether a text opens as a dependent claim does (`11. The method of claim 9 or 10, …`).
+pub fn opens_dependent(text: &str) -> bool {
+    text.split_once(". ").is_some_and(|(n, text)| {
         n.len() <= 3 && n.parse().is_ok_and(|n| !references(text, n).is_empty())
     })
 }

@@ -4,7 +4,7 @@
 //! description gives them: `12 first detection unit`) and their other words. Pure
 //! functions over OCR words and paragraph texts.
 
-use crate::pipeline::ocr::Line;
+use crate::pipeline::ocr::{Line, PageText};
 use std::collections::HashMap;
 
 /// What the text files say about a drawing sheet.
@@ -509,11 +509,13 @@ pub fn figure(tokens: &[&str]) -> Option<(String, usize)> {
             return Some((format!("FIG. {n}"), 1));
         }
     }
-    let upper = first.to_uppercase();
-    let rest = upper
-        .strip_prefix("FIGS")
-        .or_else(|| upper.strip_prefix("FIG"))?;
-    let rest = rest.trim_start_matches(['.', ' ']);
+    // Also written out (`Figure 1`, `FIGURE 1`, German `Figur 24`), in brackets (`[Fig. 1]`)
+    // and with a dash (`Fig-1`).
+    let upper = first.trim_start_matches('[').to_uppercase();
+    let rest = ["FIGURE", "FIGUR", "FIGS", "FIG"]
+        .iter()
+        .find_map(|p| upper.strip_prefix(p))?;
+    let rest = rest.trim_start_matches(['.', ' ', '-']);
     // The same part of the token as printed (`FIG.10(b)`, `FIG.4d`: case kept, owner).
     let rest = first
         .get(first.len().saturating_sub(rest.len())..)
@@ -525,7 +527,7 @@ pub fn figure(tokens: &[&str]) -> Option<(String, usize)> {
         // A suffix in parentheses, kept as printed (`10(a)`, `3(ii)`: owner); OCR's cent
         // sign for `c` (`12(¢)`) repaired.
         let fixed = t.replace("(¢)", "(c)");
-        let bare = fixed.trim_end_matches(['.', ',', ':']);
+        let bare = fixed.trim_end_matches(['.', ',', ':', ']']);
         if let Some(open) = bare.find('(') {
             let (n, suffix) = bare.split_at(open);
             let inner = suffix.strip_prefix('(')?.strip_suffix(')')?;
@@ -535,7 +537,7 @@ pub fn figure(tokens: &[&str]) -> Option<(String, usize)> {
                 && inner.chars().all(|c| c.is_ascii_alphanumeric());
             return ok.then(|| bare.to_string());
         }
-        let t = t.trim_end_matches(['.', ',', ':', ')']);
+        let t = t.trim_end_matches(['.', ',', ':', ')', ']']);
         let digits = t.chars().take_while(char::is_ascii_digit).count();
         let suffix = &t[digits..];
         let ok = (1..=3).contains(&digits)
@@ -869,6 +871,22 @@ fn has_sheet_header(lines: &[Line]) -> bool {
     })
 }
 
+/// Whether a sheet label (`3/7`) stands at an edge of the page, where drawing sheets have it: a
+/// patent class in a search report's table (`A01N 9/22`) is none.
+pub fn label_at_edge(page: &PageText) -> bool {
+    let (w, h) = (page.width as f32, page.height as f32);
+    page.lines().any(|l| {
+        let tokens: Vec<&str> = l.words.iter().map(|w| w.text.as_str()).collect();
+        sheet_label(&tokens).is_some_and(|(_, _, at)| {
+            let b = &l.words[at.start];
+            b.x0 < EDGE * w || b.x1 > (1.0 - EDGE) * w || b.y0 < EDGE * h || b.y1 > (1.0 - EDGE) * h
+        })
+    })
+}
+
+/// How far from the page's edge, as a share of its size, a sheet label may begin.
+const EDGE: f32 = 0.12;
+
 /// Most words per line (median) on a page of drawing labels.
 const LABEL_WORDS: usize = 4;
 
@@ -1102,6 +1120,21 @@ mod tests {
     }
 
     #[test]
+    fn sheet_labels_are_at_the_pages_edge() {
+        let page = |x: f32, y: f32| PageText {
+            width: 2480,
+            height: 3508,
+            paragraphs: vec![crate::pipeline::ocr::Paragraph {
+                lines: vec![lone("9/22", x, y)],
+            }],
+            ..Default::default()
+        };
+        assert!(label_at_edge(&page(1200.0, 150.0)) && label_at_edge(&page(2300.0, 1700.0)));
+        // EP 0 000 017 A1's search report: the class `A01N 9/22` in its table.
+        assert!(!label_at_edge(&page(1900.0, 900.0)));
+    }
+
+    #[test]
     fn paragraph_numbers_are_on_no_drawing_sheet() {
         // JP 7 443 652 B2 p. 14: formulas as pictures, margin numbers in tens.
         let mut page = vec![
@@ -1267,6 +1300,13 @@ mod tests {
         );
         assert_eq!(figure(&["Fig.", "3(ii)."]), Some(("FIG. 3(ii)".into(), 2)));
         assert_eq!(figure(&["FIG.", "10(a"]), None);
+        // Written out, in brackets, with a dash.
+        assert_eq!(figure(&["Figure", "1"]), Some(("FIG. 1".into(), 2)));
+        assert_eq!(figure(&["Figur", "24"]), Some(("FIG. 24".into(), 2)));
+        assert_eq!(figure(&["[Fig.", "2]"]), Some(("FIG. 2".into(), 2)));
+        assert_eq!(figure(&["Fig-3"]), Some(("FIG. 3".into(), 1)));
+        assert_eq!(figure(&["Figures", "3"]), None);
+        assert_eq!(figure(&["Figuren", "3"]), None);
         assert_eq!(figure(&["FIG.", "12(¢)"]), Some(("FIG. 12(c)".into(), 2)));
         assert_eq!(
             figure(&["FIG.", "10", "shows"]),

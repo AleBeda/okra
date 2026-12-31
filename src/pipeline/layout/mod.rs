@@ -1440,6 +1440,7 @@ pub fn analyze(page: &PageText) -> PageLayout {
             .collect(),
     )
     .unwrap_or(30.0);
+    let lines: Vec<String> = all_lines().map(Line::text).collect();
     let mut ev = Evidence {
         line_height,
         text_page: all_lines()
@@ -1454,18 +1455,15 @@ pub fn analyze(page: &PageText) -> PageLayout {
             >= TEXT_LINES
             // A printed paragraph number starting a line of text: a description page, however
             // little text it has above a table (EP 4 024 803 A1 p. 10: `[0064]`, `[0065]`
-            // above Tableau 2, read as a drawing sheet). Or a dependent claim: the claims' last
-            // page, before the first drawing sheet.
-            || all_lines().any(|l| {
-                let text: String = l
-                    .words
-                    .iter()
-                    .map(|w| w.text.as_str())
-                    .collect::<Vec<_>>()
-                    .join(" ");
+            // above Tableau 2, read as a drawing sheet). Or a dependent claim, its reference
+            // within three lines: the claims' last page, before the first drawing sheet.
+            || lines.iter().enumerate().any(|(i, text)| {
                 text.chars().count() >= TEXT_LINE_CHARS
-                    && (crate::pipeline::patent::numbering::label(&text).is_some()
-                        || crate::pipeline::patent::claims::opens_dependent(&text))
+                    && (crate::pipeline::patent::numbering::label(text).is_some()
+                        || text.starts_with(|c: char| c.is_ascii_digit())
+                            && crate::pipeline::patent::claims::opens_dependent(
+                                &lines[i..lines.len().min(i + 3)].join(" "),
+                            ))
             })
             // An EPO file's typed header naming a text page (`DESCRIPTION … 1(a) → 2`), however
             // little text the page holds (an inserted page of two lines).
@@ -1894,6 +1892,40 @@ mod tests {
         assert!(p.drawing.is_none());
         let starts: Vec<String> = p.body.iter().map(|b| b.lines[0].text()).collect();
         assert_eq!(starts, ["A10=5.4053137×10-5", "【0484】", "【0485】"]);
+    }
+
+    #[test]
+    fn a_page_with_a_dependent_claim_is_text() {
+        // The claims' last page, its reference on the second line.
+        let page = |texts: &[&str]| PageText {
+            width: 2480,
+            height: 3508,
+            paragraphs: vec![crate::pipeline::ocr::Paragraph {
+                lines: (0..)
+                    .zip(texts)
+                    .map(|(k, t)| Line {
+                        words: (0..)
+                            .zip(t.split(' '))
+                            .map(|(i, w)| Word {
+                                text: w.into(),
+                                x0: 300.0 + 150.0 * i as f32,
+                                y0: 300.0 + 60.0 * k as f32,
+                                x1: 430.0 + 150.0 * i as f32,
+                                y1: 340.0 + 60.0 * k as f32,
+                                style: Style::default(),
+                            })
+                            .collect(),
+                    })
+                    .collect(),
+            }],
+            ..Default::default()
+        };
+        let claim = [
+            "6. Verfahren zur Herstellung von Mitteln, dadurch gekennzeichnet, daß",
+            "man Salze gemäß Anspruch 1 mit Streckmitteln vermischt.",
+        ];
+        assert!(analyze(&page(&claim)).evidence.text_page);
+        assert!(!analyze(&page(&claim[..1])).evidence.text_page);
     }
 
     #[test]
