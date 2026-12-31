@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.20.8] — 2027-01-01
 ### Changed
 - Many more drawing sheets have their figure numbers: sheets printed sideways under an upright header are read turned. In digital PDFs whose drawings are pictures the page itself stays as it is (`--turn-sheets` turns it, as before), and the drawing's words can be searched in the PDF too. Small drawings alone on a page of such PDFs are read as well.
 - Figure labels that OCR damaged (`FI1G.9A`, `F/G 6`) and German ones (`Abb. 6`) are marked `[[FIG. N]]` like the others.

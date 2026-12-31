@@ -1,7 +1,7 @@
 # Progress
 
-**Released:** 0.20.7 (2026-12-31); public since 2026-11-29 (github.com/AleBeda/okra). Open work: the status table in `docs/PLAN.md`.
-**Next step:** (2027-01-01) figure numbers, sheet numbers, claims and terms (PLAN 61, ADR-0221) are ready on the local branch `terms`: the owner reviews the results, then merge, push, release as 0.20.8. 0.20.7 released 2026-12-31 (PLAN 60, ADR-0219, ADR-0220). At the next full regression run, accept the front pages found again (ADR-0211), the lists, the signs and the paragraph numbers. Waiting on the owner: whether to measure the memory on Windows (ADR-0210), PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
+**Released:** 0.20.8 (2027-01-01); public since 2026-11-29 (github.com/AleBeda/okra). Open work: the status table in `docs/PLAN.md`.
+**Next step:** (2027-01-01) 0.20.8 released (figure numbers, sheet numbers, claims, German and French terms; PLAN 61, ADR-0221). At the next full regression run, accept the front pages found again (ADR-0211), the lists, the signs and the paragraph numbers. Waiting on the owner: whether to measure the memory on Windows (ADR-0210), PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
 
 ## Phase checklist
 The status of every PLAN item (done, partly done, open) is in the table at the top of PLAN's Phases (since 2026-12-16; it replaced the checklist kept here).
@@ -535,5 +535,7 @@ PLAN 45 added (owner): folders reached through aliases, shortcuts and links in a
   - *The comparison found two errors of the new rules, both fixed:* the last claims page of DE 10 2023 124 586 A1 made a sheet (its label counts all pages), and a page with a sideways table a sheet by `… illustrated in Figure 2.`. It also showed older ones: German lists of cited documents and last claims pages, and publications without drawings, taken for sheets.
   - *Time* with `fast`: 25 documents of all kinds from scratch, instructions −1.9 % against 0.20.6 and +0.2 % against 0.20.7, elapsed time as before (+0.02 % and +0.2 %); the cost is in digital publications with drawings: nine of them (every ninth of the corpus), +3 % instructions and +1 to 2 % elapsed time against either, single ones up to +62 % (a utility model of twelve pages, eight of them drawings: 0.9 → 1.2 s). A first version read every digital sheet turned and cost those nine 50 %.
   - *Rejected:* the figures missing between a sheet's neighbours (ADR-0221).
+
+- 2027-01-01: **0.20.8** (owner): PLAN 61 (ADR-0221) to `main` and released. A patch release: the pages of results keep their figures of 0.20.0, but for the section on reference signs.
 
 **Next step:** see the top of this file.
