@@ -183,8 +183,11 @@ pub fn claim_sets(texts: &[&str]) -> Vec<Vec<(usize, u32)>> {
                                         && opener(texts[k]) == opener(texts[j])))
                         })
                         .collect();
-                    if n > expected && fill.len() == (n - expected) as usize {
+                    let missing = (n - expected) as usize;
+                    if missing > 0 && fill.len() == missing {
                         run.extend(fill.into_iter().zip(expected..));
+                    } else if missing > 0 {
+                        run.extend(misread_labels(texts, &numbers, from..j, expected..n));
                     }
                     run.push((j, n))
                 }
@@ -200,6 +203,13 @@ pub fn claim_sets(texts: &[&str]) -> Vec<Vec<(usize, u32)>> {
                     run.push((j, expected))
                 }
                 None if comma_number(texts[j]) == Some(expected) => run.push((j, expected)),
+                // `25, A breath pressure actuated …` after 23: claim 25, not the next one (US
+                // 4 038 895).
+                None if loose_number(texts[j])
+                    .is_some_and(|n| (expected..=expected + MISSING).contains(&n)) =>
+                {
+                    run.extend(loose_number(texts[j]).map(|n| (j, n)))
+                }
                 // The number lost entirely (owner): after a finished claim, a paragraph that
                 // opens like the run's dependent claims (`The display … of claim 21`) and
                 // refers back is the next claim.
@@ -252,6 +262,99 @@ pub fn claim_sets(texts: &[&str]) -> Vec<Vec<(usize, u32)>> {
         }
     }
     sets
+}
+
+/// The claims missing in a gap (`gap`: their numbers; `at`: the paragraphs between the claims
+/// around it), by labels OCR spoilt, or as the only unnumbered paragraphs there.
+fn misread_labels(
+    texts: &[&str],
+    numbers: &[Option<u32>],
+    at: std::ops::Range<usize>,
+    gap: std::ops::Range<u32>,
+) -> Vec<(usize, u32)> {
+    let mut found: Vec<(usize, u32)> = Vec::new();
+    let mut from = at.start;
+    for n in gap.clone() {
+        let spoilt = |k: &usize| match numbers[*k] {
+            None => loose_number(texts[*k]) == Some(n) || texts[*k].trim() == format!("{n}."),
+            Some(read) => extra_digit(n, read) && refers_back(texts[*k]),
+        };
+        if let Some(k) = (from..at.end).find(spoilt) {
+            found.push((k, n));
+            from = k + 1;
+        }
+    }
+    if !found.is_empty() {
+        return found;
+    }
+    // One missing, and one dependent claim there with letters or a sign for its number (`S. A
+    // device … as claimed in claim 1` for 5, `§. The article of claim 4`, `l6.` for 16).
+    let lettered = |k: &usize| {
+        let mut words = texts[*k].split_whitespace();
+        let label = words.next().unwrap_or_default();
+        numbers[*k].is_none()
+            && label.chars().count() <= 4
+            && label.ends_with(['.', ','])
+            && !label.starts_with('(')
+            && words
+                .next()
+                .is_some_and(|w| w.starts_with(char::is_uppercase))
+            && refers_back(texts[*k])
+    };
+    let mut only = at.clone().filter(lettered);
+    if let (1, Some(k), None) = (gap.len(), only.next(), only.next()) {
+        return vec![(k, gap.start)];
+    }
+    // As many unnumbered paragraphs after finished claims as numbers missing, one of them
+    // referring to a missing claim: `A non-human animal …`, `The animal of claim 24 …`
+    // between 23 and 26 (EP 0 730 648 B1).
+    let plain: Vec<usize> = at
+        .filter(|&k| {
+            texts[k - 1].trim_end().ends_with(['.', '。'])
+                && texts[k].chars().next().is_some_and(char::is_uppercase)
+        })
+        .collect();
+    let to_missing = plain.iter().any(|&k| {
+        references(texts[k], gap.end)
+            .iter()
+            .any(|r| gap.contains(r))
+    });
+    if plain.len() == gap.len() && to_missing && plain.iter().all(|&k| numbers[k].is_none()) {
+        return plain.into_iter().zip(gap).collect();
+    }
+    Vec::new()
+}
+
+/// The number of a dependent claim's label with marks in it, after it, or a comma for its
+/// full stop (`25, A breath …`, `7. - A method …`, `1'7. The first device …`). A mark
+/// apart before it (`~ 11.`) is `split_run_together_claims`'s, which drops it.
+fn loose_number(text: &str) -> Option<u32> {
+    let t = text.trim_start_matches(['\'', '’', '‘']);
+    let end = t.find(|c: char| !(c.is_ascii_digit() || "'’‘.,-–".contains(c)))?;
+    let (label, rest) = t.split_at(end);
+    let digits: String = label.chars().filter(char::is_ascii_digit).collect();
+    let rest = rest.trim_start_matches(|c: char| !c.is_alphanumeric());
+    ((1..=3).contains(&digits.len())
+        && label.contains(['.', ','])
+        && rest.chars().next()?.is_uppercase()
+        && refers_back(text))
+    .then(|| digits.parse().ok())?
+}
+
+/// Whether OCR read one digit too many (`217.` for 27, `23.` for 3).
+fn extra_digit(expected: u32, read: u32) -> bool {
+    dropped_digit(read, expected)
+}
+
+/// Whether a claim's opening refers back to another claim.
+pub fn dependent_opening(text: &str) -> bool {
+    let end = text.char_indices().nth(160).map_or(text.len(), |(i, _)| i);
+    refers_back(&text[..end])
+}
+
+/// Whether two claims open with the same two words.
+pub fn open_alike(a: &str, b: &str) -> bool {
+    opener(a).is_some() && opener(a) == opener(b)
 }
 
 /// The possible new numbers of a marked-up claim's label, and whether the label pairs two
@@ -1841,5 +1944,45 @@ mod tests {
             "3. The method of claim 2.",
         ];
         assert_eq!(claim_starts(&texts), [Some(1), Some(2), Some(3)]);
+    }
+
+    #[test]
+    fn numbers_ocr_spoilt_or_lost() {
+        let one = "1. A device comprising a body.";
+        let two = "2. The device of claim 1, wherein the body is round.";
+        let four = "4. The device of claim 3, wherein the body is hollow.";
+        for label in ["3,", "3. -", "3.-", "'3'.", "3'.", "33.", "13."] {
+            let three = format!("{label} The device of claim 2, which is blue.");
+            assert_eq!(
+                claim_starts(&[one, two, &three, four]),
+                [Some(1), Some(2), Some(3), Some(4)],
+                "{label}"
+            );
+        }
+        // Without a reference back it may be a list's item or a quantity.
+        assert_eq!(
+            claim_starts(&[one, two, "3. - Bodies of steel", four])[2],
+            None
+        );
+        // Letters or a sign for the number; the number alone.
+        for three in [
+            "S. The device of claim 2.",
+            "§. The device of claim 2.",
+            "3.",
+        ] {
+            assert_eq!(
+                claim_starts(&[one, two, three, four])[2],
+                Some(3),
+                "{three}"
+            );
+        }
+        // Two numbers lost: an independent claim and the one that refers to it.
+        let animal = "A non-human animal wherein the gene is mutant.";
+        let next = "The animal of claim 3 wherein the gene is human.";
+        let five = "5. The animal of claim 4, which is a mouse.";
+        assert_eq!(
+            claim_starts(&[one, two, animal, next, five]),
+            [1, 2, 3, 4, 5].map(Some)
+        );
     }
 }

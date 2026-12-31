@@ -503,11 +503,47 @@ fn split_run_together_claims(paragraphs: &mut Vec<Paragraph>) {
                     .flatten()
             })
         });
+        let found = found.or_else(|| sets.iter().find_map(|s| unnumbered_claim(paragraphs, s)));
         let Some((at, (start, end, label))) = found else {
             return;
         };
         split_paragraph(paragraphs, at, start, end, &label);
     }
+}
+
+/// A claim whose number OCR lost, run on into the claim before (`… which is labelled. The DNA
+/// molecule of claim 1, 2 or 3 which …`, EP 0 730 648 B1): one claim missing between two of a
+/// set, and one sentence there that opens like the claim before or after and refers back. Its
+/// paragraph, and its first word as `claim_label_inside` gives a label.
+fn unnumbered_claim(
+    paragraphs: &[Paragraph],
+    set: &[(usize, u32)],
+) -> Option<(usize, (usize, usize, String))> {
+    set.windows(2).find_map(|w| {
+        let ((i, n), (j, m)) = (w[0], w[1]);
+        if m != n + 2 {
+            return None;
+        }
+        let opens = |k: usize| visible_text(&paragraphs[k].text).trim_start().to_string();
+        let (before, after) = (opens(i), opens(j));
+        let mut found = Vec::new();
+        for (k, p) in paragraphs.iter().enumerate().take(j).skip(i) {
+            for (dot, _) in p.text.match_indices(". ") {
+                let start = dot + 2;
+                let sentence = &p.text[start..];
+                // Not the claim's own first words after its number.
+                if visible_text(&p.text[..start]).trim().chars().count() > 20
+                    && (claims::open_alike(sentence, &before)
+                        || claims::open_alike(sentence, &after))
+                    && claims::dependent_opening(sentence)
+                {
+                    let word = sentence.split(' ').next().unwrap_or_default();
+                    found.push((k, (start, start + word.len(), word.to_string())));
+                }
+            }
+        }
+        (found.len() == 1).then(|| found.remove(0))
+    })
 }
 
 /// Where claim `k`'s label stands inside `text` (not at its start): byte range of the label
@@ -568,7 +604,8 @@ fn claim_label_inside(text: &str, k: u32) -> Option<(usize, usize, String)> {
                 || (prev.is_none() && noise_only))
             && tokens
                 .get(t + 1)
-                .and_then(|n| n.chars().next())
+                // `17. (Canceled.)`
+                .and_then(|n| n.trim_start_matches('(').chars().next())
                 .is_some_and(|c| {
                     c.is_uppercase()
                         || ('\u{3040}'..='\u{9FFF}').contains(&c)
@@ -601,6 +638,51 @@ fn claim_label_inside(text: &str, k: u32) -> Option<(usize, usize, String)> {
         skipped = 0;
         if !word.is_empty() && !markers_only {
             prev = Some(word);
+        }
+    }
+    // `N.` in the middle of a sentence OCR did not end (`a liquid tight container, 19. An
+    // article as claimed in claim 1`), before a dependent claim; not `claim 19. An …`.
+    const NUMBERED: &[&str] = &[
+        "claim",
+        "claims",
+        "fig",
+        "figs",
+        "no",
+        "nos",
+        "nr",
+        "table",
+        "and",
+        "or",
+        "to",
+        "anspruch",
+        "ansprüche",
+        "ansprüchen",
+        "und",
+        "oder",
+        "bis",
+        "revendication",
+        "revendications",
+        "et",
+        "ou",
+        "à",
+    ];
+    let mut offset = 0;
+    for (t, token) in tokens.iter().enumerate() {
+        let (word, start) = (token.trim_end(), offset);
+        offset += token.len();
+        let before = tokens[..t].iter().rev().map(|w| {
+            w.trim_matches(|c: char| !c.is_alphanumeric())
+                .to_lowercase()
+        });
+        if word == label
+            && before
+                .into_iter()
+                .find(|w| !w.is_empty())
+                .is_some_and(|w| !NUMBERED.contains(&w.as_str()))
+            && text[offset..].starts_with(char::is_uppercase)
+            && claims::dependent_opening(&text[offset..])
+        {
+            return Some((start, start + word.len(), label));
         }
     }
     None
@@ -1021,6 +1103,20 @@ mod tests {
             "4. The terminal of claim 3.",
         ]);
         assert_eq!(t[2], "3. The terminal of claim 2.");
+        // In a sentence OCR did not end (EP95931822 NWB1), not after a reference; the number
+        // lost too (EP 0 730 648 B1).
+        let t = split(&[
+            "1. An article made of starch.",
+            "2. An article as claimed in claim 1, a cup or a container, 3. An article as claimed in claim 1, a box.",
+            "4. An article as claimed in claim 1, a plate.",
+        ]);
+        assert_eq!(t[2], "3. An article as claimed in claim 1, a box.");
+        let t = split(&[
+            "1. A molecule of DNA.",
+            "2. The molecule of claim 1 which is labelled. The molecule of claim 1 or 2 which is long.",
+            "4. The molecule of claim 3.",
+        ]);
+        assert_eq!(t[2], "The molecule of claim 1 or 2 which is long.");
         // KR: `청구항 N` with a space, deleted claims on one line (KR 10-1444091 B1).
         let t = split(&[
             "청구항 1 이동 단말기.",
