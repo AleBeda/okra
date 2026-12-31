@@ -198,7 +198,7 @@ pub fn margin_numbers(lines: &[Line]) -> Vec<(u32, u32)> {
 /// drawing sheet (no sheet label, no figure label and fewer than 2 numerals).
 pub fn sheet(lines: &[Line]) -> Option<Sheet> {
     let abstract_page = !has_figure_line(lines) && lines.iter().any(figure_line);
-    if text_like(lines) || super::inid::front_page(lines) || abstract_page {
+    if text_like(lines) || super::inid::front_page(lines) || office_form(lines) || abstract_page {
         return None;
     }
     let s = sheet_of(lines);
@@ -891,6 +891,15 @@ fn has_sheet_header(lines: &[Line]) -> bool {
     })
 }
 
+/// Whether the page is an office's form, by its form number (`Form PCT/ISA/210`): a search report
+/// citing `figure 1` on a line of its own is no drawing sheet.
+fn office_form(lines: &[Line]) -> bool {
+    let words = lines
+        .iter()
+        .flat_map(|l| l.words.iter().map(|w| w.text.as_str()));
+    super::forms::form_number(words).is_some()
+}
+
 /// Whether a sheet label (`3/7`) stands at an edge of the page, where drawing sheets have it: a
 /// patent class in a search report's table (`A01N 9/22`) is none.
 pub fn label_at_edge(page: &PageText) -> bool {
@@ -915,6 +924,9 @@ const LABEL_WORDS: usize = 4;
 /// short lines (box labels; in running text, where a wrapped line can be just `FIG. 8B`,
 /// lines have about ten words).
 pub fn is_sheet_page(lines: &[Line]) -> bool {
+    if office_form(lines) {
+        return false;
+    }
     if has_sheet_header(lines) {
         return true;
     }
@@ -1152,6 +1164,25 @@ mod tests {
         assert!(label_at_edge(&page(1200.0, 150.0)) && label_at_edge(&page(2300.0, 1700.0)));
         // EP 0 000 017 A1's search report: the class `A01N 9/22` in its table.
         assert!(!label_at_edge(&page(1900.0, 900.0)));
+    }
+
+    #[test]
+    fn a_search_report_is_no_drawing_sheet() {
+        // WO 2012/139641 A1: a cited document's `Figur 1` on a line of its own.
+        let form = |t: &str| {
+            let words = t.split(' ').map(|w| lone(w, 100.0, 3000.0).words.remove(0));
+            Line {
+                words: words.collect(),
+            }
+        };
+        let mut page: Vec<Line> = ["Figur 1", "A", "1-11", "12", "14"]
+            .iter()
+            .enumerate()
+            .map(|(k, t)| lone(t, 100.0, 100.0 * k as f32))
+            .collect();
+        assert!(is_sheet_page(&page) && sheet(&page).is_some());
+        page.push(form("Form PCT/ISA/210 (second sheet) (April 2005)"));
+        assert!(!is_sheet_page(&page) && sheet(&page).is_none());
     }
 
     #[test]

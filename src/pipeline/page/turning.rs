@@ -252,10 +252,14 @@ pub(super) fn turn(
         .and_then(|b| why_turn(&trial, &upright, &Look::at(&b.2), drawings_document));
     let (why, turned) = match (why, best, by_numerals) {
         (Some(why), Some(best), _) => (why, best),
+        // A drawing sheet, or any page OSD is sure is sideways: Tesseract reads a page of text
+        // on its side too, and an upright table of gene sequences showed more sure numbers so
+        // (WO 2018/175733 p. 88: OSD 0° at 1.4; its sideways tables, p. 326: 270° at 14).
         (None, _, Some(b))
             if b.3 >= 3
                 && b.3 >= 2 * upright_numerals.max(1)
-                && b.3 >= 2 * other_numerals.max(1) =>
+                && b.3 >= 2 * other_numerals.max(1)
+                && (halftone || trial.sure || layout::analyze(&b.2).drawing.is_some()) =>
         {
             (Why::Numerals, b)
         }

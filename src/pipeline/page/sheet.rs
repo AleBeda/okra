@@ -54,7 +54,9 @@ pub(super) fn recognize(
     }
     let text = engines.recognize(lang, image, DPI)?;
     Ok(match layout::analyze(&text).drawing {
-        Some(_) => ocr::merge_new_words(&text, &labels),
+        // Its numerals alone: it may be a page of text whose chemical structures would leave
+        // their letters among the paragraphs (US 2018/0028694 A1).
+        Some(_) => ocr::merge_new_words(&text, &numerals_only(&labels)),
         None => text,
     })
 }

@@ -47,7 +47,7 @@ pub fn glued_label(token: &str) -> bool {
     let rest = &token[close..];
     let next = rest.chars().nth(1);
     token.starts_with(['[', '【'])
-        && label(token).is_some_and(|(_, width)| width >= 4)
+        && label(token).is_some_and(|(n, width)| n > 0 && width >= 4)
         && next.is_some_and(|c| !",.;:)]、。，；".contains(c))
         && !rest.contains("-[")
         && !rest.contains("–[")
@@ -82,6 +82,10 @@ pub fn mended_label(token: &str, braces: bool) -> Option<String> {
         _ => false,
     };
     if !brackets || !(4..=6).contains(&digits.len()) || !digits.starts_with('0') {
+        return None;
+    }
+    // Paragraphs count from 1 (`[0000], [XO00]`: a memory's contents, US 11 962 371 B2).
+    if digits.chars().all(|c| c == '0') {
         return None;
     }
     let japanese = open.contains('【') || close.contains('】');
@@ -316,6 +320,7 @@ mod tests {
             "【0003】炉壁",
             "[1998]",
             "[",
+            "(0000]",
         ] {
             assert_eq!(mended_label(t, false), None, "{t}");
         }

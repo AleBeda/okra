@@ -148,9 +148,10 @@ pub fn attach_hanging(mut blocks: Vec<Block>) -> (Vec<Block>, usize) {
                 !is_claim_number(&n.text) || n.x1 <= text_left + h || l.words[0].x0 - n.x1 < h
             });
             // A paragraph number on a line of its own in a column of text (JP: `【0001】` above
-            // `【発明の属する技術分野】`) does not number the other column's line beside it.
+            // `【発明の属する技術分野】`) does not number the other column's line beside it. A
+            // front page's field code does stand far from its value (`[22]`, US 4 038 895).
             let target = target.filter(|&(_, _, l)| {
-                !n.text.starts_with(['[', '【'])
+                !crate::pipeline::patent::numbering::label(&n.text).is_some_and(|(_, w)| w >= 4)
                     || l.words[0].x0 - n.x1 < 3.0 * h
                     || text_starts
                         .iter()
@@ -1153,6 +1154,16 @@ mod tests {
             line(&["る脱スケール方法も"], 900.0, 220.0),
         ];
         assert_eq!(attach_hanging(vec![left, right]).1, 0);
+        // US 4 038 895's front page: a field code, its value a tab away, the names' lines below
+        // starting at the codes' edge.
+        let codes = vec![
+            line(&["[22]"], 100.0, 100.0),
+            line(&["Primary", "Examiner"], 100.0, 160.0),
+            line(&["Assistant", "Examiner"], 100.0, 220.0),
+            line(&["Attorney,", "Agent"], 100.0, 280.0),
+        ];
+        let values = vec![line(&["July", "2,", "1976"], 300.0, 100.0)];
+        assert_eq!(attach_hanging(vec![codes, values]).1, 1);
     }
 
     #[test]
