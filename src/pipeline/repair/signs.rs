@@ -70,8 +70,11 @@ const READ_AS: &[&str] = &[
 /// A bullet's height and width, as shares of its line's height; a ring's at most.
 const SIZE: std::ops::RangeInclusive<f32> = 0.12..=0.6;
 const RING_SIZE: f32 = 0.4;
-/// The share of its box a disc fills (0.79) or a square (1), less a scan's rough edges.
-const FILLED: f32 = 0.7;
+/// The share of its box a disc fills (0.79; the smallest, 9 pixels wide, 0.68) or a square (1).
+const FILLED: f32 = 0.67;
+/// Where a bullet's middle stands in its line, from the top (0.38 to 0.5 as a rule). A printed
+/// asterisk stands higher, at 0.25 or less.
+const MIDDLE: std::ops::RangeInclusive<f32> = 0.3..=0.8;
 
 /// A bullet's ink: from `x0` to `x1` on the page.
 #[derive(Clone, Copy)]
@@ -104,7 +107,7 @@ fn bullet(image: &GrayImage, [x0, y0, x1, y1]: [f32; 4]) -> Option<Ink> {
     let round = SIZE.contains(&(bw / height))
         && SIZE.contains(&(bh / height))
         && (0.75..=1.33).contains(&(bw / bh))
-        && (0.25..=0.8).contains(&middle);
+        && MIDDLE.contains(&middle);
     // A ring: nothing in its middle, ink on all four sides of it.
     let ring = || {
         let (cx, cy) = ((left + right) / 2, (top + bottom) / 2);
@@ -145,14 +148,20 @@ fn band(words: &[Word]) -> (f32, f32) {
 /// Rewrites the page's misread bullets and puts back those OCR missed; returns how many.
 pub fn bullets(image: &GrayImage, text: &mut PageText) -> usize {
     let mut found: Vec<Ink> = Vec::new();
-    for l in text.paragraphs.iter_mut().flat_map(|p| &mut p.lines) {
+    let quoted = quoted(&text.lines().collect::<Vec<_>>());
+    let lines = text.paragraphs.iter_mut().flat_map(|p| &mut p.lines);
+    for (l, quoted) in lines.zip(quoted) {
         let [first, rest @ ..] = &mut l.words[..] else {
             continue;
         };
         let Some(next) = rest.first() else { continue };
         let (y0, y1) = band(rest);
         let height = y1 - y0;
-        if !READ_AS.contains(&&*first.text) || next.x0 - first.x1 < 0.2 * height {
+        let words = rest.iter().any(|w| w.text.contains(char::is_alphabetic));
+        if quoted || !words || !READ_AS.contains(&&*first.text) {
+            continue;
+        }
+        if next.x0 - first.x1 < 0.2 * height {
             continue;
         }
         if let Some(b) = bullet(image, [first.x0 - 0.2 * height, y0, next.x0 - 3.0, y1]) {
@@ -169,6 +178,19 @@ pub fn bullets(image: &GrayImage, text: &mut PageText) -> usize {
         .count()
 }
 
+/// For each line, whether it starts with the asterisk of a search report's passage
+/// (`* page 3, line 4 - page 5, line 6 *`), closed on the line or one of the next few.
+fn quoted(lines: &[&Line]) -> Vec<bool> {
+    let opens = |l: &Line| l.words.first().is_some_and(|w| w.text == "*");
+    let closes = |l: &Line| l.words.len() > 1 && l.words[l.words.len() - 1].text.ends_with('*');
+    (0..lines.len())
+        .map(|i| {
+            let next = lines[i + 1..].iter().take(5).take_while(|l| !opens(l));
+            opens(lines[i]) && (closes(lines[i]) || next.into_iter().any(|l| closes(l)))
+        })
+        .collect()
+}
+
 /// Puts back a bullet OCR missed, read as another sign (`-`), or took for a part of the line's
 /// first word (`auser` for `• a user`): ink like a bullet's straight below or above one `found`
 /// on the page, before two words or more (not the dot of a drawing's line at its numeral).
@@ -180,6 +202,10 @@ fn missed(image: &GrayImage, line: &mut Line, found: &[Ink]) -> Option<()> {
     }
     let (y0, y1) = band(&line.words);
     let height = y1 - y0;
+    let inked = |x: u32| {
+        (y0.max(0.0) as u32..(y1.max(0.0) as u32).min(image.height()))
+            .any(|y| image.get_pixel(x, y).0[0] < 128)
+    };
     let ink = found.iter().find_map(|b| {
         // The text starts at the bullet or a little to its right.
         if !(-0.3 * height..3.0 * height).contains(&(first.x0 - b.x0)) {
@@ -188,7 +214,10 @@ fn missed(image: &GrayImage, line: &mut Line, found: &[Ink]) -> Option<()> {
         let margin = 0.2 * height;
         let ink = bullet(image, [b.x0 - margin, y0, b.x1 + margin, y1])?;
         let size = (ink.x1 - ink.x0) / (b.x1 - b.x0);
-        (ink.sign == b.sign && (0.7..=1.4).contains(&size)).then_some(ink)
+        // Clear space after it, or it is the first letter of a word.
+        let after = ink.x1 as u32..((ink.x1 + margin) as u32).min(image.width());
+        let alone = !after.into_iter().any(inked);
+        (alone && ink.sign == b.sign && (0.7..=1.4).contains(&size)).then_some(ink)
     })?;
     let mut sign = first.clone();
     (sign.x0, sign.x1, sign.text) = (ink.x0, ink.x1, ink.sign.into());
@@ -201,10 +230,6 @@ fn missed(image: &GrayImage, line: &mut Line, found: &[Ink]) -> Option<()> {
     // The first word without the bullet: from its own ink on, and without the sign the bullet
     // was read as.
     if word.x0 < ink.x1 {
-        let inked = |x: u32| {
-            (y0.max(0.0) as u32..(y1.max(0.0) as u32).min(image.height()))
-                .any(|y| image.get_pixel(x, y).0[0] < 128)
-        };
         let end = (word.x1.max(0.0) as u32).min(image.width());
         word.x0 = (ink.x1 as u32..end).find(|&x| inked(x))? as f32;
         let read = word.text.trim_start_matches([
@@ -340,6 +365,38 @@ mod tests {
                 "then user panel"
             ]
         );
+    }
+
+    #[test]
+    fn signs_that_are_no_bullets() {
+        let disc = |cx: i32, cy: i32| move |x: i32, y: i32| (x - cx).pow(2) + (y - cy).pow(2) <= 30;
+        let line = |words: &[&str], y0: f32| {
+            let words = words.iter().enumerate();
+            words
+                .map(|(i, t)| word(t, 24.0 + 60.0 * i as f32, 36.0 + 60.0 * i as f32, y0))
+                .collect::<Vec<_>>()
+        };
+        // An asterisk, raised; one that opens a search report's passage; a page number's signs.
+        let raised = page(disc(30, 21), vec![line(&["*", "Form", "1200"], 15.0)]);
+        assert_eq!(raised, ["* Form 1200"]);
+        let passage = vec![
+            line(&["*", "page", "3", "-"], 15.0),
+            line(&["page", "5", "*"], 45.0),
+        ];
+        assert_eq!(page(disc(30, 30), passage)[0], "* page 3 -");
+        assert_eq!(
+            page(disc(30, 30), vec![line(&["°", "12", "°"], 15.0)]),
+            ["° 12 °"]
+        );
+        // A word's first letter under a bullet: ink goes on right after it.
+        let ink = |x: i32, y: i32| {
+            disc(30, 30)(x, y) || disc(30, 60)(x, y) || (37..90).contains(&x) && y == 60
+        };
+        let lines = vec![
+            line(&["»", "first", "item"], 15.0),
+            line(&["and", "the", "rest"], 45.0),
+        ];
+        assert_eq!(page(ink, lines), ["• first item", "and the rest"]);
     }
 
     #[test]

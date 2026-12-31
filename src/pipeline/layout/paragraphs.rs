@@ -258,10 +258,17 @@ fn items_hang(blocks: &[Block]) -> bool {
     hanging > 0
 }
 
-/// Whether `next` is the text after the list, on a page whose items hang: it stands left of the
-/// bullet of the item `prev`, or is a first line set in, with the line `after` it there. Not
-/// inside a sentence.
-fn leaves_item(prev: &[&Line], next: &Line, after: Option<&Line>) -> bool {
+/// Whether `next` is the text after the list: it stands left of the bullet of the item `prev`,
+/// though its first word would have fitted on the line before, short of the column's right
+/// `edge`. On a page whose items `hang`, also after any line, or as a first line set in with the
+/// line `after` it there, but not inside a sentence.
+fn leaves_item(
+    prev: &[&Line],
+    next: &Line,
+    after: Option<&Line>,
+    hang: bool,
+    edge: impl Fn() -> f32,
+) -> bool {
     let (Some([bullet, text, ..]), Some(word)) =
         (prev.first().map(|l| &l.words[..]), next.words.first())
     else {
@@ -271,10 +278,16 @@ fn leaves_item(prev: &[&Line], next: &Line, after: Option<&Line>) -> bool {
     let out = |l: &Line| l.words.first().is_some_and(|w| w.x0 < bullet.x0 - near);
     let ended = prev.last().is_some_and(|l| ends_clause(l));
     let set_in = (word.x0 - text.x0).abs() > near;
+    let fits = || {
+        let last = prev.last().map_or(f32::MAX, |l| line_right(l));
+        last + word.x1 - word.x0 < edge() - (word.y1 - word.y0)
+    };
+    // `b)` starts an item of its own.
+    let sentence = !ended && line_start(next) == Start::Lower && !word.text.ends_with(')');
     if out(next) {
-        ended || line_start(next) != Start::Lower
+        !sentence && (hang || fits() && (ended || !word.text.starts_with(char::is_numeric)))
     } else {
-        ended && set_in && after.is_some_and(out)
+        hang && ended && set_in && after.is_some_and(out)
     }
 }
 
@@ -321,8 +334,9 @@ fn list_starts(blocks: &[Block]) -> Vec<Vec<bool>> {
         let lines = blocks.iter().flatten().filter(before);
         lines.map(line_right).fold(f32::MIN, f32::max)
     };
-    // The lines of the item open, and where the last bullet stands.
+    // The lines of the item open, its block, and where the last bullet stands.
     let mut item: Vec<&Line> = Vec::new();
+    let mut block = 0;
     let mut bullet = 0.0;
     let mut out = Vec::new();
     for (bi, b) in blocks.iter().enumerate() {
@@ -339,11 +353,23 @@ fn list_starts(blocks: &[Block]) -> Vec<Vec<bool>> {
                 bullet = l.words[0].x0;
             }
             let opens = opens || !item.is_empty() && opens_sub_item(bullet, &item, l, || edge(l));
-            let leaves = !opens && hang && !item.is_empty() && leaves_item(&item, l, after);
+            // Past the item's block its lines are other text, whose edge says nothing of the item.
+            let last_block = if li > 0 { bi } else { bi.saturating_sub(1) };
+            let edge = || {
+                if last_block == block {
+                    edge(l)
+                } else {
+                    f32::MIN
+                }
+            };
+            let leaves = !opens && !item.is_empty() && leaves_item(&item, l, after, hang, edge);
             if opens || leaves {
                 item.clear();
             }
             if opens || !item.is_empty() {
+                if item.is_empty() {
+                    block = bi;
+                }
                 item.push(l);
             }
             starts.push(opens || leaves);
@@ -847,6 +873,25 @@ mod tests {
             line(&["●", "裝備內，"], 60.0, 200.0),
         ];
         assert_eq!(split_at_numbers(vec![page]).0.len(), 1);
+    }
+
+    #[test]
+    fn text_after_a_list_whose_items_do_not_hang() {
+        let page = |second: &[&str]| {
+            vec![
+                line(
+                    &["If", "the", "flatness", "is", "high,", "one", "of"],
+                    100.0,
+                    100.0,
+                ),
+                line(&["•", "a", "compensation,"], 160.0, 150.0),
+                line(second, 100.0, 200.0),
+            ]
+        };
+        let starts = |second: &[&str]| split_at_numbers(vec![page(second)]).0.len() == 3;
+        assert!(starts(&["where", "H", "is", "the"]));
+        // The next word would not have fitted: the item goes on at the margin.
+        assert!(!starts(&["counterclockwise-rotating", "H"]));
     }
 
     #[test]
