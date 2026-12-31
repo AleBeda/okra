@@ -261,7 +261,8 @@ fn items_hang(blocks: &[Block]) -> bool {
 /// Whether `next` is the text after the list: it stands left of the bullet of the item `prev`,
 /// though its first word would have fitted on the line before, short of the column's right
 /// `edge`. On a page whose items `hang`, also after any line, or as a first line set in with the
-/// line `after` it there, but not inside a sentence.
+/// line `after` it there, but not inside a sentence. Or at the bullet, after a full stop and
+/// where its first word would have fitted.
 fn leaves_item(
     prev: &[&Line],
     next: &Line,
@@ -284,10 +285,15 @@ fn leaves_item(
     };
     // `b)` starts an item of its own.
     let sentence = !ended && line_start(next) == Start::Lower && !word.text.ends_with(')');
+    let stop = || prev.last().is_some_and(|l| l.text().ends_with('.'));
     if out(next) {
         !sentence && (hang || fits() && (ended || !word.text.starts_with(char::is_numeric)))
     } else {
         hang && ended && set_in && after.is_some_and(out)
+            || (word.x0 - bullet.x0).abs() <= near
+                && stop()
+                && line_start(next) != Start::Lower
+                && fits()
     }
 }
 
@@ -324,10 +330,66 @@ fn line_right(l: &Line) -> f32 {
     l.words.last().map_or(f32::MIN, |w| w.x1)
 }
 
+/// The left edges of the page's lists made of dashes: where two or more dashes, one with a word
+/// after it, start a line and the line before has ended (or a block starts), or three where no
+/// other line starts (`true`: there a dash is an item whatever comes before). One alone may be a
+/// dash inside a sentence.
+fn dash_columns(blocks: &[Block]) -> Vec<(f32, bool)> {
+    // Where each stands, whether the line before has ended, whether a word follows.
+    let mut dashes: Vec<(f32, bool, bool)> = Vec::new();
+    let mut others: Vec<f32> = Vec::new();
+    let mut height = 0.0f32;
+    for b in blocks {
+        for (i, l) in b.iter().enumerate() {
+            let Some(x) = l.words.first().map(|w| w.x0) else {
+                continue;
+            };
+            let word = signs::dash_item(&l.text()).is_some();
+            if word || dash_number(l) {
+                dashes.push((x, i == 0 || ends_item(&b[i - 1]), word));
+                height = height.max(l.words[1].y1 - l.words[1].y0);
+            } else {
+                others.push(x);
+            }
+        }
+    }
+    let near = |a: f32, b: f32| (a - b).abs() < 0.5 * height;
+    dashes
+        .iter()
+        .filter(|d| d.2)
+        .filter_map(|&(x, ..)| {
+            let beside = || dashes.iter().filter(|d| near(d.0, x));
+            let alone = beside().count() > 2 && !others.iter().any(|&o| near(o, x));
+            (alone || beside().filter(|d| d.1).count() > 1).then_some((x, alone))
+        })
+        .collect()
+}
+
+/// Whether the line starts with a dash and a number (`- 100 t/h`): an item only in a list.
+fn dash_number(l: &Line) -> bool {
+    matches!(&l.words[..], [dash, n, ..]
+        if matches!(&*dash.text, "-" | "–" | "—") && n.text.starts_with(char::is_numeric))
+}
+
+/// Whether the line may end a list's item: a clause, or the `and` before the last one.
+fn ends_item(line: &Line) -> bool {
+    let and = |w: &Word| matches!(&*w.text, "and" | "or" | "et" | "ou" | "und" | "oder");
+    ends_clause(line) || line.words.last().is_some_and(and)
+}
+
 /// For each line of the page's blocks, whether a list item, an item under it, or the text after
 /// a list starts there (ADR-0217).
 fn list_starts(blocks: &[Block]) -> Vec<Vec<bool>> {
     let hang = items_hang(blocks);
+    let dashes = dash_columns(blocks);
+    let opens_dash = |prev: &[Line], l: &Line| {
+        let ended = prev.last().is_none_or(ends_item);
+        (signs::dash_item(&l.text()).is_some() || dash_number(l))
+            && dashes.iter().any(|&(x, alone)| {
+                let near = 0.5 * (l.words[1].y1 - l.words[1].y0);
+                (alone || ended) && (x - l.words[0].x0).abs() < near
+            })
+    };
     // The right edge of a line's column: of the lines that start left of its end.
     let edge = |line: &Line| {
         let before = |l: &&Line| l.words.first().is_some_and(|w| w.x0 < line_right(line));
@@ -352,7 +414,9 @@ fn list_starts(blocks: &[Block]) -> Vec<Vec<bool>> {
             if opens {
                 bullet = l.words[0].x0;
             }
-            let opens = opens || !item.is_empty() && opens_sub_item(bullet, &item, l, || edge(l));
+            let opens = opens
+                || !item.is_empty() && opens_sub_item(bullet, &item, l, || edge(l))
+                || opens_dash(prev, l);
             // Past the item's block its lines are other text, whose edge says nothing of the item.
             let last_block = if li > 0 { bi } else { bi.saturating_sub(1) };
             let edge = || {
@@ -763,7 +827,12 @@ pub fn continues_page(prev: &[Line], next: &[Line]) -> bool {
         return false;
     };
     let start = line_start(&next[0]);
-    if start == Start::Bracket || is_paragraph_number(&first.text) || opens_item(prev, &next[0]) {
+    let dash = || signs::dash_item(&next[0].text()).is_some() && prev.last().is_some_and(ends_item);
+    if start == Start::Bracket
+        || is_paragraph_number(&first.text)
+        || opens_item(prev, &next[0])
+        || dash()
+    {
         return false;
     }
     // A claim starts a paragraph (HK40075306B: the claims page is not the end of the CN
@@ -873,6 +942,50 @@ mod tests {
             line(&["●", "裝備內，"], 60.0, 200.0),
         ];
         assert_eq!(split_at_numbers(vec![page]).0.len(), 1);
+    }
+
+    #[test]
+    fn lists_made_of_dashes() {
+        let splits = |lines: &[(&str, f32)]| {
+            let page = lines.iter().enumerate().map(|(i, &(text, x0))| {
+                let words: Vec<&str> = text.split(' ').collect();
+                line(&words, x0, 100.0 + 50.0 * i as f32)
+            });
+            let (blocks, _) = split_at_numbers(vec![page.collect()]);
+            texts(&blocks)
+        };
+        // A number after the dash of the first; the text after the list stands at the dashes.
+        assert_eq!(
+            splits(&[
+                ("The charge is fed as follows:", 100.0),
+                ("- 100 t/h at a", 100.0),
+                ("temperature of 90 degrees;", 100.0),
+                ("- water, ethanol and", 100.0),
+                ("butanol.", 100.0),
+                ("The product is recycled now", 100.0),
+            ]),
+            [
+                "The charge is fed as follows:",
+                "- 100 t/h at a / temperature of 90 degrees;",
+                "- water, ethanol and / butanol.",
+                "The product is recycled now"
+            ]
+        );
+        // No punctuation, but nothing else starts where the dashes do.
+        let items = [
+            ("The effect has", 100.0),
+            ("- frequency", 160.0),
+            ("- waveform", 160.0),
+            ("- intensity", 160.0),
+        ];
+        assert_eq!(splits(&items).len(), 4);
+        // Dashes inside sentences.
+        let sentence = [
+            ("The first bank", 100.0),
+            ("– shown in the figure", 100.0),
+            ("– and the second one", 100.0),
+        ];
+        assert_eq!(splits(&sentence).len(), 1);
     }
 
     #[test]

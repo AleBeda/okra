@@ -3,6 +3,7 @@
 mod born_digital;
 mod charts;
 mod contents;
+mod lost;
 mod margins;
 mod reading;
 mod rereading;
@@ -18,7 +19,7 @@ use super::imaging::{deskew, dither, pdfwrite};
 use super::lang::Lang;
 use super::layout::{self, PageLayout, digital, order};
 use super::ocr::{self, PageText};
-use super::repair::{fixups, signs};
+use super::repair::{articles, fixups, signs};
 use super::{DPI, Normalized, Overlay, Page, Plan, kind, patent};
 use anyhow::Result;
 use image::GrayImage;
@@ -64,6 +65,9 @@ fn scan(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -> Re
     if lang.is_latin() {
         signs::bullets(&image, &mut text);
         signs::dashes(&image, &mut text);
+    }
+    if lang == Lang::Eng {
+        articles::cut(&image, &mut text);
     }
 
     let (mut layout, overlay, own_labels) = if kind == PageKind::Overlay {
@@ -178,6 +182,7 @@ fn read_parts_again(
         if let Some(extra) = margins::margin_labels(engines, lang, image, text)? {
             *text = margins::attach_labels(text, &extra);
         }
+        lost::lines(engines, lang, image, text)?;
         // Paragraphs in another Latin language than the page (an English B1's German and
         // French claims, on the same pages): read again with their own model (owner).
         if !plan.forced {

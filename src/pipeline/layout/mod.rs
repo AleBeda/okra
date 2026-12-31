@@ -551,8 +551,11 @@ fn join_unnumbered(pages: &mut [Option<&mut PageLayout>]) -> usize {
                 (seen_number, in_list) = (true, false);
                 continue;
             }
-            if signs::opens_item(&b.lines[0]) || in_list && !was_open {
-                in_list = b.continues || signs::opens_item(&b.lines[0]);
+            // A block of its own that starts with a dash is an item too (`paragraphs::list_starts`).
+            let item = signs::opens_item(&b.lines[0])
+                || !b.continues && signs::dash_item(&b.lines[0].text()).is_some();
+            if item || in_list && !was_open {
+                in_list = b.continues || item;
                 continue;
             }
             // Mid-sentence, a block continues whatever its first word looks like: a line

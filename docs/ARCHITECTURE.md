@@ -52,6 +52,7 @@ src/
       reading.rs     a scan read: its language, Tesseract, the doubtful parts by PaddleOCR
       turning.rs     landscape drawing sheets scanned sideways: whether to turn them (ADR-0020)
       margins.rs     claim and paragraph numbers left of the text, sideways form numbers (ADR-0071)
+      lost.rs        short last lines OCR dropped, found by their ink and read again (ADR-0218)
       rereading.rs   parts read again: other languages, CJK quotes, symbols, subscripts, sequences
       contents.rs    tables and chemical structures on a scan
       charts.rs      charts on drawing sheets and NPL figures (ADR-0042)
@@ -86,6 +87,7 @@ src/
       fixups.rs      recurring misreads, hyphens, Korean spacing (ADR-0033, ADR-0204)
       spots.rs       non-prose spots read again with PaddleOCR (ADR-0105)
       runtogether.rs words run together
+      articles.rs    an `a` joined to the next word, parted where the ink shows the space (ADR-0218)
       signs.rs       bullets and short dashes, told by their ink; what opens a list item (ADR-0208, ADR-0217)
       cjk_quotes.rs  Chinese, Japanese or Korean quoted in a Latin text
       roman.rs       roman numerals

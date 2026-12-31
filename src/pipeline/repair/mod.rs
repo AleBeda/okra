@@ -1,5 +1,6 @@
 //! Text repairs after OCR (owner: heuristics grouped by purpose): small, context-checked
 //! corrections of what OCR gets wrong, each a pure function with its tests.
+//! - `articles`: an `a` joined to the word after it, told by its ink (`auser` → `a user`).
 //! - `fixups`: recurring Tesseract misreads in patents and the evidence for keeping real
 //!   hyphens at line ends (ADR-0033).
 //! - `formulas`: small-formula repairs (`log,(4` → `log₂(4`).
@@ -13,6 +14,7 @@
 //!   `C₁-C₆`).
 //! - `superscripts`: superscripts of R-group labels read again from the image (`R%` → `R⁵`).
 
+pub mod articles;
 pub mod chemnames;
 pub mod cjk_quotes;
 pub mod fixups;

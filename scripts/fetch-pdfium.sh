@@ -18,7 +18,7 @@ esac
 dir=$1/pdfium-$build
 if [[ ! -f $dir/$lib ]]; then
   mkdir -p "$dir"
-  curl -sSfL --retry 3 -o "$dir/pdfium.tgz" \
+  curl -sSfL --retry 3 --retry-all-errors -o "$dir/pdfium.tgz" \
     "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F$build/pdfium-$p.tgz"
   got=$( (shasum -a 256 "$dir/pdfium.tgz" 2>/dev/null || sha256sum "$dir/pdfium.tgz") | cut -d' ' -f1)
   [[ $got == "$sum" ]] || { echo "checksum mismatch: pdfium-$p.tgz of build $build" >&2; exit 1; }

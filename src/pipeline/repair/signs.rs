@@ -281,6 +281,9 @@ fn missed(image: &GrayImage, line: &mut Line, found: &[Ink]) -> Option<()> {
 /// The longest `–`, as a share of the height of the word beside it: half an em against a
 /// capital's 0.7 em is 0.7 to 0.8, `—` 1.3 or more.
 const SHORT_DASH: f32 = 1.05;
+/// And as a share of the mean width of the line's letters: `–` 1.0 to 1.5, `—` 1.8 to 2.2 (the
+/// `—` of a US front page's narrow type is only as long as its capitals are high).
+const NARROW_DASH: f32 = 1.7;
 
 /// Rewrites `—` standing alone as `–` where its ink is that short; returns how many.
 pub fn dashes(image: &GrayImage, text: &mut PageText) -> usize {
@@ -296,6 +299,14 @@ pub fn dashes(image: &GrayImage, text: &mut PageText) -> usize {
         ) else {
             continue;
         };
+        let (width, letters) = l
+            .words
+            .iter()
+            .filter(|w| w.text.chars().any(char::is_alphanumeric))
+            .fold((0.0, 0), |(width, n), w| {
+                (width + w.x1 - w.x0, n + w.text.chars().count())
+            });
+        let short = (SHORT_DASH * height).min(NARROW_DASH * width / letters as f32);
         for word in l.words.iter_mut().filter(|w| w.text == "—") {
             let columns = |x: u32| {
                 (word.y0.max(0.0) as u32..(word.y1.max(0.0) as u32 + 1).min(h))
@@ -307,7 +318,7 @@ pub fn dashes(image: &GrayImage, text: &mut PageText) -> usize {
             );
             let inked: Vec<u32> = (x0..x1).filter(|&x| columns(x)).collect();
             if let (Some(a), Some(b)) = (inked.first(), inked.last())
-                && ((b - a + 1) as f32) < SHORT_DASH * height
+                && ((b - a + 1) as f32) < short
             {
                 word.text = "–".into();
                 n += 1;

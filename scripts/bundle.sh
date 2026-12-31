@@ -28,7 +28,7 @@ cp "$pdfium" "$b/"
 pdfium_dir=$(dirname "$(dirname "$pdfium")")
 
 # OCR models: eng standard, deu/fra best (ADR-0004), osd (ADR-0021); PaddleOCR (ADR-0028).
-fetch() { curl -sSfL --retry 3 -o "$b/$1" "$2"; }
+fetch() { curl -sSfL --retry 3 --retry-all-errors -o "$b/$1" "$2"; }
 fetch tessdata/eng.traineddata https://github.com/tesseract-ocr/tessdata/raw/main/eng.traineddata
 fetch tessdata/osd.traineddata https://github.com/tesseract-ocr/tessdata/raw/main/osd.traineddata
 fetch tessdata/deu.traineddata https://github.com/tesseract-ocr/tessdata_best/raw/main/deu.traineddata

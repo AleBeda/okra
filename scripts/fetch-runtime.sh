@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 cache=target/runtime; mkdir -p "$cache/tessdata"
 pdfium=$(scripts/fetch-pdfium.sh "$cache")
 # eng: standard model; deu/fra: best models (ADR-0004)
-fetch() { [[ -f $cache/tessdata/$1.traineddata ]] || curl -sSfL --retry 3 -o "$cache/tessdata/$1.traineddata" "https://github.com/tesseract-ocr/$2/raw/main/$1.traineddata"; }
+fetch() { [[ -f $cache/tessdata/$1.traineddata ]] || curl -sSfL --retry 3 --retry-all-errors -o "$cache/tessdata/$1.traineddata" "https://github.com/tesseract-ocr/$2/raw/main/$1.traineddata"; }
 fetch eng tessdata; fetch deu tessdata_best; fetch fra tessdata_best
 # osd: script detection for the language decision (ADR-0021)
 fetch osd tessdata
@@ -23,7 +23,7 @@ if [[ ! -d $models ]]; then
     pp-ocrv6_medium_det.onnx pp-ocrv6_small_rec.onnx ppocrv6_dict.txt \
     pp-ocrv6_tiny_rec.onnx ppocrv6_tiny_dict.txt \
     korean_pp-ocrv5_mobile_rec.onnx ppocrv5_korean_dict.txt; do
-    [[ -f $models/$f ]] || curl -sSfL --retry 3 -o "$models/$f" "$ms$f"
+    [[ -f $models/$f ]] || curl -sSfL --retry 3 --retry-all-errors -o "$models/$f" "$ms$f"
     want=$(tr -d '\r' < packaging/runtime.sha256 | awk -v f="models/$f" '$2 == f {print $1}')
     got=$( (shasum -a 256 "$models/$f" 2>/dev/null || sha256sum "$models/$f") | cut -d' ' -f1)
     [[ $got == "$want" ]] || { echo "checksum mismatch: $f" >&2; mv "$models/$f" "$models/$f.TO_BE_DELETED"; exit 1; }
