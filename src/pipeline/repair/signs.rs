@@ -25,15 +25,15 @@ fn bullet_sign(c: char) -> Option<&'static str> {
 }
 
 /// A list item's text as okra's bullet and the rest, also printed without a space (`●Curve`).
-/// After a `·` or a ring only a space and a word of two letters: `· 5` may be a product, `○ ×`
-/// a table's marks.
+/// After a `·` or a ring only a space and a word of two letters (after a ring also `A housing`):
+/// `· 5` may be a product, `○ ×` a table's marks.
 pub fn item(text: &str) -> Option<(&'static str, &str)> {
     let first = text.chars().next()?;
     let sign = bullet_sign(first)?;
     let rest = &text[first.len_utf8()..];
     let next = rest.split_whitespace().next()?;
     let sure = sign == BULLET && first != '·' && next.contains(char::is_alphanumeric);
-    let word = next.chars().filter(|c| c.is_alphabetic()).count() >= 2;
+    let word = letters(next) >= 2 || sign == RING && starts_text(rest);
     (sure || word && rest.starts_with(' ')).then_some((sign, rest.trim_start()))
 }
 
@@ -41,6 +41,41 @@ pub fn item(text: &str) -> Option<(&'static str, &str)> {
 /// `o` of a word processor's second bullet.
 pub fn sub_sign(t: &str) -> bool {
     matches!(t, "-" | "–" | "—" | "o")
+}
+
+fn letters(word: &str) -> usize {
+    word.chars().filter(|c| c.is_alphabetic()).count()
+}
+
+/// Whether the text starts with a word of two letters, or one of a letter and such a word
+/// (`A housing`).
+fn starts_text(text: &str) -> bool {
+    let mut words = text.split_whitespace();
+    words.next().is_some_and(|w| {
+        letters(w) >= 2
+            || letters(w) == w.chars().count() && words.next().is_some_and(|w| letters(w) >= 2)
+    })
+}
+
+/// The text of a paragraph that starts with a dash as a list item does (`- a hinge`, not
+/// `- 10 -`).
+pub fn dash_item(text: &str) -> Option<&str> {
+    let (sign, item) = text.split_once(' ')?;
+    (matches!(sign, "-" | "–" | "—") && starts_text(item)).then_some(item)
+}
+
+/// In a PDF's own text the ring of a list in a list is often typed as the letter `o` (Word's
+/// second bullet): alone at a line's start, with much more than a space after it.
+pub fn typed_rings(lines: &mut [Line]) {
+    for l in lines {
+        if let [first, next, ..] = &mut l.words[..]
+            && first.text == "o"
+            && next.x0 - first.x1 > 0.7 * (next.y1 - next.y0)
+            && next.text.starts_with(char::is_alphabetic)
+        {
+            first.text = RING.into();
+        }
+    }
 }
 
 /// Whether the word is a filled bullet alone.
@@ -368,6 +403,23 @@ mod tests {
     }
 
     #[test]
+    fn rings_typed_as_a_letter() {
+        let line = |gap: f32, next: &str| Line {
+            words: vec![
+                word("o", 0.0, 12.0, 0.0),
+                word(next, 12.0 + gap, 200.0, 0.0),
+            ],
+        };
+        let mut lines = [
+            line(40.0, "Arithmetic"),
+            line(8.0, "acqua"),
+            line(40.0, "2"),
+        ];
+        typed_rings(&mut lines);
+        assert_eq!(lines.map(|l| l.text()), ["◦ Arithmetic", "o acqua", "o 2"]);
+    }
+
+    #[test]
     fn signs_that_are_no_bullets() {
         let disc = |cx: i32, cy: i32| move |x: i32, y: i32| (x - cx).pow(2) + (y - cy).pow(2) <= 30;
         let line = |words: &[&str], y0: f32| {
@@ -408,7 +460,10 @@ mod tests {
         // A product, a table's marks, a bullet alone.
         assert_eq!(item("· 5"), None);
         assert_eq!(item("○ × ○"), None);
+        assert_eq!(item("◦ A housing"), Some((RING, "A housing")));
         assert_eq!(item("• "), None);
+        assert_eq!(dash_item("– a hinge"), Some("a hinge"));
+        assert_eq!(dash_item("- 10 -"), None);
     }
 
     #[test]

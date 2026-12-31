@@ -5,6 +5,7 @@
 //! order (line numbers and headers come first or last; the layout removes them anyway).
 
 use crate::pipeline::ocr::{Line, PageText, Paragraph, Style, Word};
+use crate::pipeline::repair::signs;
 
 /// A character with its box in rendered-image pixels (top-left origin).
 #[derive(Debug, Clone, PartialEq)]
@@ -440,14 +441,13 @@ pub fn page_text_oriented(glyphs: &[Glyph], width: u32, height: u32) -> PageText
 }
 
 pub fn page_text(glyphs: &[Glyph], width: u32, height: u32) -> PageText {
+    let mut lines = lines(&attach_accents(glyphs));
+    signs::typed_rings(&mut lines);
     PageText {
         confidence: None,
         width,
         height,
-        paragraphs: blocks(hanging_numbers(
-            lines(&attach_accents(glyphs)),
-            width as f32,
-        )),
+        paragraphs: blocks(hanging_numbers(lines, width as f32)),
     }
 }
 

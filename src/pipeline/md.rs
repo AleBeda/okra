@@ -2,7 +2,7 @@
 //! and column markers in backticks (`` `[[page 5]]` ``): set off as code when rendered,
 //! never read as wiki links (Obsidian), and the same search string `[[page 5]]` as in the
 //! `.txt`. Text that Markdown would read as formatting is escaped. A list item starts with
-//! `- `, whatever bullet is printed, its markers after it (ADR-0217).
+//! `- `, whatever bullet or dash is printed, its markers after it (ADR-0217).
 
 use crate::pipeline::repair::signs;
 use crate::pipeline::txt::{Marker, Options, PageContent, declaration, paragraphs};
@@ -159,7 +159,7 @@ mod tests {
                 item(200.0, &["—", "of", "claim", "12"]),
                 item(160.0, &["●", "#2"]),
                 item(100.0, &["Text"]),
-                item(200.0, &["—", "no", "list"]),
+                item(200.0, &["—", "a", "hinge"]),
             ],
             None,
         );
@@ -168,7 +168,7 @@ mod tests {
         assert_eq!(
             body(render(&pages, "X.pdf", &Options::default())),
             "`[[page 1]]` Terms:\n\n- the first\n\n  - of claim 11\n\n  - `[[page 2]]` of claim 12\n\n\
-             - \\#2\n\nText\n\n— no list\n\n"
+             - \\#2\n\nText\n\n- a hinge\n\n"
         );
         assert_eq!(
             body(crate::pipeline::txt::render(
@@ -177,7 +177,7 @@ mod tests {
                 &Options::default()
             )),
             "[[page 1]] Terms:\n\n• the first\n\n  — of claim 11\n\n  [[page 2]] — of claim 12\n\n\
-             • #2\n\nText\n\n— no list\n\n"
+             • #2\n\nText\n\n— a hinge\n\n"
         );
     }
 

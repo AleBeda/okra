@@ -1,7 +1,7 @@
 # Progress
 
 **Released:** 0.20.4 (2026-12-29); public since 2026-11-29 (github.com/AleBeda/okra). Open work: the status table in `docs/PLAN.md`.
-**Next step:** (2026-12-29) 0.20.4 released (the settings list scrolls). At the next full regression run, accept the front pages found again (ADR-0211). Waiting on the owner: whether to measure the memory on Windows (ADR-0210), PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
+**Next step:** (2026-12-31) Lists (ADR-0217) done on the local branch `bullets`: waiting for the owner's yes to merge and push. At the next full regression run, accept the front pages found again (ADR-0211) and the lists. Waiting on the owner: whether to measure the memory on Windows (ADR-0210), PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
 
 ## Phase checklist
 The status of every PLAN item (done, partly done, open) is in the table at the top of PLAN's Phases (since 2026-12-16; it replaced the checklist kept here).
@@ -18,6 +18,7 @@ The status of every PLAN item (done, partly done, open) is in the table at the t
 - **edrex leftover (ADR-0037):** drawing sheets keep their edrex header in the PDF layer (text files describe sheets, so harmless). EP25168970 checked end to end 2026-11-29 (ADR-0057).
 - **`log,(` for `log₂(` (us_a, ADR-0033):** repaired since 2026-11-29 (ADR-0047, `repair::formulas`); the owner confirmed the guess 2026-12-21 (CHEMISTRY #4).
 - **Korean line joins (ADR-0032):** Korean lines are joined without a space, which glues two words when the line breaks between words (`순서도` + `도 6은` → `순서도도 6은`); Korean breaks lines both inside and between words. Needs evidence beyond the text (e.g. line fill, a dictionary); low priority.
+- **Found with the lists (2026-12-31), not repaired:** the dash of `Attorney, Agent, or Firm —` on US front pages comes out as `–` or `—` (its length is at the limit of `signs::dashes`, since 0.20.1); the items of a list made only of dashes often stay in one paragraph; a word joined to the one before by OCR (`auser`, `atray`); punch holes read as `●` in a Taiwanese scan.
 - **Nice to have (owner, 2026-11-26):** Edge highlights in the text layer are still slightly off after the word/space fix (Acrobat perfect). Likely Edge's own highlight geometry (pdfium boxes match within 0.03 pt); try font metrics (Ascent/Descent, baseline position) with the owner checking in Edge, keeping Acrobat perfect. Tools: `examples/layer_check.rs`, `tests/data/viewer-check.pdf`.
 
 ## Log
@@ -508,5 +509,7 @@ PLAN 45 added (owner): folders reached through aliases, shortcuts and links in a
 - 2026-12-27: **Seven features considered, none taken up** (owner's question: what is still missing for okra's audience; not convinced that any would bring a significant benefit): comparing claim versions, line numbers for citing, running in the background from login, translation, a connection for AI tools, PDF bookmarks, archive search. Written with their counts and estimates in PLAN's Future directions; no code changed.
 
 - 2026-12-29: **0.20.4** (owner): the settings list scrolls (ADR-0215). The first release without GitHub's macOS runners (ADR-0216, the owner's rule): CI on Windows and Linux only; the tag makes a draft with their bundles, `scripts/release_macos.sh` builds and tests the macOS one here and adds it, then the draft is published. `docs/TESTING.md` says so too (owner reviewed).
+
+- 2026-12-31: **Lists** (owner: the bullets of one search opinion began with `*`, `+` or `»`; one sign everywhere, and lists in lists; ADR-0217), on the local branch `bullets`. In Markdown every item starts with `- `; in `.txt` and a scan's text layer with `•`, or `◦` for a ring. Each item is a paragraph, lists in lists are set in, bullets OCR lost are found by their ink, Word lists nest. Compared with 0.20.4 on the whole corpus (1,961 documents, 30,051 pages; the normal set with fresh OCR, the long extended documents with the readings kept from December 6): 136 documents differed in the first run, all read; what was wrong (asterisks of search reports, page numbers of a typescript, a sentence cut after a list) corrected and run again. Bullets left inside a paragraph 1,970 → 151, those in table cells, a publisher's line of cities and one scan's punch holes. `cargo test`, the public test (two documents with lists changed, as intended) and quick accuracy (none lower) passed.
 
 **Next step:** see the top of this file.

@@ -4,7 +4,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 ### Changed
-- Lists look the same everywhere: every item starts with `- ` in the Markdown file and with `•` in the text file and in the PDF's text (`◦` for a ring). On scans the items of one list could start with `*`, `+` or `»`.
+- Lists look the same everywhere: every item starts with `- ` in the Markdown file (printed dashes too, which were written `\-`), and with `•` in the text file and in the PDF's text (`◦` for a ring; dashes as printed). On scans the items of one list could start with `*`, `+` or `»`.
 - Each list item is a paragraph of its own, and so is the text after the list; they were often run together. Lists inside lists are set in, two spaces a level, in the Markdown and text files, Word files included.
 
 ### Fixed

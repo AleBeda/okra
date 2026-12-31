@@ -180,8 +180,8 @@ impl Paragraph {
     }
 
     /// The bullet a line opens with, after its markers, as one of okra's two (ADR-0217), set in
-    /// by two spaces for each item it is under. For Markdown (`md`) always the first, moved
-    /// before the markers, where a list item's sign must stand.
+    /// by two spaces for each item it is under. For Markdown (`md`) always the first, also for a
+    /// printed dash, moved before the markers, where a list item's sign must stand.
     pub(crate) fn one_bullet(&mut self, md: bool) {
         if self.raw || self.verbatim() {
             return;
@@ -196,7 +196,9 @@ impl Paragraph {
             let marks = marks.trim_start().replace(UNDER, "");
             let item = signs::item(rest).or_else(|| {
                 let (sign, item) = rest.split_once(' ')?;
-                (!indent.is_empty() && signs::sub_sign(sign)).then_some((sign, item))
+                let listed = !indent.is_empty() && signs::sub_sign(sign)
+                    || md && signs::dash_item(rest).is_some();
+                listed.then_some((sign, item))
             });
             match item {
                 Some((_, item)) if md => format!("{indent}{} {marks}{item}", signs::BULLET),
