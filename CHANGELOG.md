@@ -3,6 +3,12 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Changed
+- Lists look the same everywhere: every item starts with `- ` in the Markdown file and with `•` in the text file and in the PDF's text (`◦` for a ring). On scans the items of one list could start with `*`, `+` or `»`.
+- Each list item is a paragraph of its own, and so is the text after the list; they were often run together. Lists inside lists are set in, two spaces a level, in the Markdown and text files, Word files included.
+
+### Fixed
+- Bullets that OCR did not read, or joined to the first word, are found again when the list has others.
 
 ## [0.20.4] — 2026-12-29
 ### Fixed

@@ -86,7 +86,7 @@ src/
       fixups.rs      recurring misreads, hyphens, Korean spacing (ADR-0033, ADR-0204)
       spots.rs       non-prose spots read again with PaddleOCR (ADR-0105)
       runtogether.rs words run together
-      signs.rs       bullets and short dashes, told by their ink (ADR-0208)
+      signs.rs       bullets and short dashes, told by their ink; what opens a list item (ADR-0208, ADR-0217)
       cjk_quotes.rs  Chinese, Japanese or Korean quoted in a Latin text
       roman.rs       roman numerals
       subscripts.rs, superscripts.rs, groups.rs, formulas.rs, chemnames.rs   chemistry and small formulas

@@ -6,6 +6,7 @@
 
 use crate::pipeline::ocr::{Line, Word};
 use crate::pipeline::patent::paranum::{is_claim_label, is_paragraph_number};
+use crate::pipeline::repair::signs;
 
 pub type Block = Vec<Line>;
 
@@ -68,7 +69,8 @@ fn join_claim_labels(blocks: &mut [Block]) {
 }
 
 /// Hanging paragraph numbers (KR, WO, FR: a margin column of numbers left of the text):
-/// a line holding only a paragraph number is moved to the front of the text line beside
+/// a line holding only a paragraph number (or a bullet, set a little off its text's line in some
+/// PDFs) is moved to the front of the text line beside
 /// it (vertical overlap of at least half its height, to its right), and that line then
 /// starts a block. Numbers with no line beside them stay where they are. Returns the
 /// number of numbers moved.
@@ -86,6 +88,7 @@ pub fn attach_hanging(mut blocks: Vec<Block>) -> (Vec<Block>, usize) {
         .collect();
     let lone = |l: &Line| -> Option<Word> {
         lone_label(l).cloned().or_else(|| match &l.words[..] {
+            [w] if signs::lone_bullet(&w.text) => Some(w.clone()),
             [w] if is_bare_number(&w.text)
                 && label_xs.iter().any(|&x| (x - w.x0).abs() < w.y1 - w.y0) =>
             {
@@ -128,6 +131,11 @@ pub fn attach_hanging(mut blocks: Vec<Block>) -> (Vec<Block>, usize) {
             // A claim number `N.` hangs in the margin (left of where text lines begin) or at
             // a first-line indent with its text right after it; a word `100.` wrapped alone
             // at the end of a left column is a column gap away from the right column's line.
+            // A bullet stands close to its text; a table's `●` does not, or has no text.
+            let target = target.filter(|&(_, _, l)| {
+                !signs::lone_bullet(&n.text)
+                    || l.words[0].x0 - n.x1 < 3.0 * h && l.text().contains(char::is_alphabetic)
+            });
             let target = target.filter(|&(_, _, l)| {
                 !is_claim_number(&n.text) || n.x1 <= text_left + h || l.words[0].x0 - n.x1 < h
             });
@@ -213,25 +221,159 @@ fn starts_item(line: &Line) -> bool {
     starts_with_number(line) || line.words.first().is_some_and(|w| w.text.starts_with('【'))
 }
 
+/// Whether `next` starts a list item after the lines `prev` (ADR-0217). Not inside a Chinese,
+/// Japanese or Korean sentence, its last line full and without punctuation: there a `●` is a
+/// punch hole in the margin (TW I264943 B).
+fn opens_item(prev: &[Line], next: &Line) -> bool {
+    if !signs::opens_item(next) {
+        return false;
+    }
+    let Some(last) = prev.last().and_then(|l| l.words.last()) else {
+        return true;
+    };
+    let edge = prev.iter().map(line_right).fold(f32::MIN, f32::max);
+    let full = last.x1 >= edge - 2.0 * (last.y1 - last.y0);
+    let sentence = last.text.chars().last().is_some_and(super::digital::cjk)
+        && last.text.ends_with(char::is_alphanumeric);
+    !(full && sentence)
+}
+
+/// Whether the page's list items hang: more of them go on under their text than at the margin.
+fn items_hang(blocks: &[Block]) -> bool {
+    let lines: Vec<&Line> = blocks.iter().flatten().collect();
+    let mut hanging = 0i32;
+    for p in lines.windows(2) {
+        let ([bullet, text, ..], [next, ..]) = (&p[0].words[..], &p[1].words[..]) else {
+            continue;
+        };
+        if signs::opens_item(p[0]) && !signs::opens_item(p[1]) {
+            let near = 0.5 * (text.y1 - text.y0);
+            if (next.x0 - text.x0).abs() < near {
+                hanging += 1;
+            } else if next.x0 < bullet.x0 - near && line_start(p[1]) == Start::Lower {
+                hanging -= 1;
+            }
+        }
+    }
+    hanging > 0
+}
+
+/// Whether `next` is the text after the list, on a page whose items hang: it stands left of the
+/// bullet of the item `prev`, or is a first line set in, with the line `after` it there. Not
+/// inside a sentence.
+fn leaves_item(prev: &[&Line], next: &Line, after: Option<&Line>) -> bool {
+    let (Some([bullet, text, ..]), Some(word)) =
+        (prev.first().map(|l| &l.words[..]), next.words.first())
+    else {
+        return false;
+    };
+    let near = 0.5 * (word.y1 - word.y0);
+    let out = |l: &Line| l.words.first().is_some_and(|w| w.x0 < bullet.x0 - near);
+    let ended = prev.last().is_some_and(|l| ends_clause(l));
+    let set_in = (word.x0 - text.x0).abs() > near;
+    if out(next) {
+        ended || line_start(next) != Start::Lower
+    } else {
+        ended && set_in && after.is_some_and(out)
+    }
+}
+
+/// Whether the line ends with `.`, `;`, `:`, `,`, `!` or `?`, a bracket or quote mark after it.
+fn ends_clause(line: &Line) -> bool {
+    line.words.last().is_some_and(|w| {
+        w.text
+            .trim_end_matches([')', ']', '”', '"', '’'])
+            .ends_with(['.', ';', ':', ',', '!', '?'])
+    })
+}
+
+/// Whether `next` is an item under the item `prev` marked with a dash or a small `o`
+/// (`signs::sub_sign`), not a dash inside a sentence: right of the list's `bullet`, like the item
+/// under it before, or after a line that ends; set in from that item's text, also after a line
+/// well short of the column's right `edge`.
+fn opens_sub_item(bullet: f32, prev: &[&Line], next: &Line, edge: impl Fn() -> f32) -> bool {
+    let ([sign, _, ..], Some([mark, text, ..]), Some(last)) = (
+        &next.words[..],
+        prev.first().map(|l| &l.words[..]),
+        prev.last(),
+    ) else {
+        return false;
+    };
+    let height = sign.y1 - sign.y0;
+    let sibling = mark.text == sign.text && (mark.x0 - sign.x0).abs() < 0.5 * height;
+    let short = || sign.x0 > text.x0 + 0.25 * height && line_right(last) < edge() - 2.0 * height;
+    signs::sub_sign(&sign.text)
+        && sign.x0 > bullet + 0.5 * height
+        && (sibling || ends_clause(last) || short())
+}
+
+fn line_right(l: &Line) -> f32 {
+    l.words.last().map_or(f32::MIN, |w| w.x1)
+}
+
+/// For each line of the page's blocks, whether a list item, an item under it, or the text after
+/// a list starts there (ADR-0217).
+fn list_starts(blocks: &[Block]) -> Vec<Vec<bool>> {
+    let hang = items_hang(blocks);
+    // The right edge of a line's column: of the lines that start left of its end.
+    let edge = |line: &Line| {
+        let before = |l: &&Line| l.words.first().is_some_and(|w| w.x0 < line_right(line));
+        let lines = blocks.iter().flatten().filter(before);
+        lines.map(line_right).fold(f32::MIN, f32::max)
+    };
+    // The lines of the item open, and where the last bullet stands.
+    let mut item: Vec<&Line> = Vec::new();
+    let mut bullet = 0.0;
+    let mut out = Vec::new();
+    for (bi, b) in blocks.iter().enumerate() {
+        let mut starts = Vec::new();
+        for (li, l) in b.iter().enumerate() {
+            let prev = if li > 0 {
+                &b[..li]
+            } else {
+                blocks[..bi].last().map_or(&[][..], |p| p)
+            };
+            let after = b.get(li + 1).or_else(|| blocks.get(bi + 1)?.first());
+            let opens = opens_item(prev, l);
+            if opens {
+                bullet = l.words[0].x0;
+            }
+            let opens = opens || !item.is_empty() && opens_sub_item(bullet, &item, l, || edge(l));
+            let leaves = !opens && hang && !item.is_empty() && leaves_item(&item, l, after);
+            if opens || leaves {
+                item.clear();
+            }
+            if opens || !item.is_empty() {
+                item.push(l);
+            }
+            starts.push(opens || leaves);
+        }
+        out.push(starts);
+    }
+    out
+}
+
 /// Splits blocks before every line (other than the first) that starts with a paragraph
-/// number or a JP section heading, or with a claim number (`10 .根据…`, `3. The method`)
-/// right after a sentence end (ADR-0043). Returns the number of splits.
+/// number, a JP section heading or a bullet, or with a claim number (`10 .根据…`, `3. The method`)
+/// right after a sentence end (ADR-0043). Returns the number of splits at numbers.
 pub fn split_at_numbers(blocks: Vec<Block>) -> (Vec<Block>, usize) {
     let mut out = Vec::new();
     let mut splits = 0;
+    let lists = list_starts(&blocks);
     let ended = |l: &Line| {
         l.words
             .last()
             .is_some_and(|w| w.text.ends_with(['.', '。', '．', ';', '；', ':', '：']))
     };
-    for b in blocks {
+    for (b, lists) in blocks.into_iter().zip(lists) {
         let mut cur: Block = Vec::new();
-        for l in b {
+        for (l, list) in b.into_iter().zip(lists) {
             let claim = cur.last().is_some_and(ended)
                 && crate::pipeline::patent::claims::leading_number(&l.text()).is_some();
-            if (starts_item(&l) || claim) && !cur.is_empty() {
+            let number = starts_item(&l) || claim;
+            if (number || list) && !cur.is_empty() {
                 out.push(std::mem::take(&mut cur));
-                splits += 1;
+                splits += usize::from(number);
             }
             cur.push(l);
         }
@@ -508,7 +650,7 @@ fn line_start(line: &Line) -> Start {
 }
 
 /// For each block, whether it continues the previous block (never if it starts with a
-/// bracket item, `line_start`). Two cases, where `hyphen` = the previous block ends in a hyphen,
+/// bracket item, `line_start`, or a list item, or comes after a list). Two cases, where `hyphen` = the previous block ends in a hyphen,
 /// `lower` = this block starts in lowercase, `open` = the previous block ends without
 /// sentence punctuation on a full-width line:
 /// - column break, on two-column pages only: the first block of the right column after a
@@ -523,10 +665,11 @@ pub fn continuations(
 ) -> Vec<bool> {
     let mut out = vec![false; blocks.len()];
     let two = two_columns(blocks, page_width);
+    let lists = list_starts(blocks);
     for i in 1..blocks.len() {
         let (prev, next) = (&blocks[i - 1], &blocks[i]);
         let start = line_start(&next[0]);
-        if start == Start::Bracket {
+        if start == Start::Bracket || lists[i][0] {
             continue;
         }
         let Some(end) = text_end(prev) else { continue };
@@ -588,13 +731,13 @@ pub fn continuations(
 /// (a paragraph running over the page break): as at a column break, unless `next` starts
 /// with a bracket or a paragraph number, `prev` ends with a hyphen, `next` starts in lower
 /// case, or `prev`'s last line runs to the block's right edge (of two lines or more)
-/// without terminal punctuation (Latin or CJK).
+/// without terminal punctuation (Latin or CJK). A list item never does.
 pub fn continues_page(prev: &[Line], next: &[Line]) -> bool {
     let Some(first) = next.first().and_then(|l| l.words.first()) else {
         return false;
     };
     let start = line_start(&next[0]);
-    if start == Start::Bracket || is_paragraph_number(&first.text) {
+    if start == Start::Bracket || is_paragraph_number(&first.text) || opens_item(prev, &next[0]) {
         return false;
     }
     // A claim starts a paragraph (HK40075306B: the claims page is not the end of the CN
@@ -661,6 +804,58 @@ mod tests {
             .iter()
             .map(|b| b.iter().map(Line::text).collect::<Vec<_>>().join(" / "))
             .collect()
+    }
+
+    #[test]
+    fn list_items_are_paragraphs() {
+        let page = vec![
+            line(
+                &["The", "following", "terms", "lack", "support:"],
+                100.0,
+                100.0,
+            ),
+            line(&["•", "the", "first", "term", "in"], 160.0, 150.0),
+            line(&["claim", "10;"], 187.0, 200.0),
+            line(&["•", "the", "other", "terms"], 160.0, 250.0),
+            line(&["–", "of", "claim", "11;"], 200.0, 300.0),
+            line(&["–", "of", "claim", "12."], 200.0, 350.0),
+            line(&["In", "view", "of", "this,", "all"], 100.0, 400.0),
+            line(&["claims", "are", "unclear."], 100.0, 450.0),
+        ];
+        let (blocks, numbers) = split_at_numbers(vec![page]);
+        assert_eq!(
+            texts(&blocks),
+            [
+                "The following terms lack support:",
+                "• the first term in / claim 10;",
+                "• the other terms",
+                "– of claim 11;",
+                "– of claim 12.",
+                "In view of this, all / claims are unclear."
+            ]
+        );
+        assert_eq!(numbers, 0);
+        assert!(!continuations(&blocks, 1000.0, 30.0, 40.0).contains(&true));
+        // A dash inside an item's sentence, and a punch hole beside a Chinese one.
+        let page = vec![
+            line(&["•", "the", "first", "term", "of", "the"], 160.0, 150.0),
+            line(&["–", "amended", "–", "claim"], 187.0, 200.0),
+        ];
+        assert_eq!(split_at_numbers(vec![page]).0.len(), 1);
+        let page = vec![
+            line(&["影像裝置安裝於電子"], 100.0, 150.0),
+            line(&["●", "裝備內，"], 60.0, 200.0),
+        ];
+        assert_eq!(split_at_numbers(vec![page]).0.len(), 1);
+    }
+
+    #[test]
+    fn a_bullet_off_its_line_joins_it() {
+        let blocks = vec![
+            vec![line(&["•"], 100.0, 104.0)],
+            vec![line(&["une", "commande"], 130.0, 100.0)],
+        ];
+        assert_eq!(texts(&attach_hanging(blocks).0), ["• une commande"]);
     }
 
     #[test]

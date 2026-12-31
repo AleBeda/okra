@@ -9,6 +9,7 @@
 use crate::pipeline::content::redline::Mark;
 use crate::pipeline::layout::{Block, Evidence, PageLayout};
 use crate::pipeline::ocr::{Line, Style, Word};
+use crate::pipeline::repair::signs;
 use crate::pipeline::{Summary, kind, lang, md, patent, report, txt};
 use anyhow::{Context, Result};
 use quick_xml::Reader;
@@ -273,7 +274,12 @@ pub fn parse(document: &str, numbering: Option<&str>) -> Vec<Para> {
                             for v in c.iter_mut().skip(l + 1) {
                                 *v = 0;
                             }
-                            let mut s = levels[l].text.clone();
+                            // A bullet is a character of a symbol font, or the letter `o`; set
+                            // in by its level (`page`).
+                            let mut s = match &*levels[l].format {
+                                "bullet" => "  ".repeat(l) + signs::BULLET,
+                                _ => levels[l].text.clone(),
+                            };
                             for (k, level) in levels.iter().enumerate().take(l + 1) {
                                 let n = if c[k] == 0 { level.start } else { c[k] };
                                 s = s.replace(
@@ -365,7 +371,7 @@ pub fn page(paras: &[Para]) -> PageLayout {
         .enumerate()
         .filter_map(|(i, p)| {
             let y = 100.0 * i as f32;
-            let mut x = 0.0;
+            let mut x = p.first().map_or(0, |(t, _)| t.len() - t.trim_start().len()) as f32 * 10.0;
             let words: Vec<Word> = words(p)
                 .into_iter()
                 .map(|(text, mark)| {
@@ -541,6 +547,36 @@ mod tests {
     }
     fn ins(t: &str) -> String {
         format!(r#"<w:ins w:id="2" w:author="A">{}</w:ins>"#, r(t))
+    }
+
+    #[test]
+    fn bulleted_lists() {
+        // Bullets of a symbol font and the letter `o`, on two levels.
+        let level = |l: u32, sign: &str| {
+            format!(
+                r#"<w:lvl w:ilvl="{l}"><w:numFmt w:val="bullet"/><w:lvlText w:val="{sign}"/></w:lvl>"#
+            )
+        };
+        let numbering = format!(
+            r#"<w:numbering xmlns:w="w"><w:abstractNum w:abstractNumId="1">{}{}</w:abstractNum>
+            <w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num></w:numbering>"#,
+            level(0, "\u{f0b7}"),
+            level(1, "o")
+        );
+        let doc = format!(
+            r#"<w:document xmlns:w="w"><w:body>{}{}{}{}</w:body></w:document>"#,
+            p(None, &r("Features:")),
+            p(Some((2, 0)), &r("a housing")),
+            p(Some((2, 1)), &r("with a lid")),
+            p(Some((2, 0)), &r("a hinge")),
+        );
+        let page = page(&parse(&doc, Some(&numbering)));
+        let options = txt::Options {
+            paged: false,
+            ..Default::default()
+        };
+        let md = md::render(&[txt::PageContent::Layout(&page)], "X.docx", &options);
+        assert!(md.ends_with("Features:\n\n- a housing\n\n  - with a lid\n\n- a hinge\n\n"));
     }
 
     #[test]

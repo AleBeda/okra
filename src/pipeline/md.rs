@@ -1,8 +1,10 @@
 //! The Markdown output (ADR-0024, ADR-0032): the same text as the `.txt`, with the page
 //! and column markers in backticks (`` `[[page 5]]` ``): set off as code when rendered,
 //! never read as wiki links (Obsidian), and the same search string `[[page 5]]` as in the
-//! `.txt`. Text that Markdown would read as formatting is escaped.
+//! `.txt`. Text that Markdown would read as formatting is escaped. A list item starts with
+//! `- `, whatever bullet is printed, its markers after it (ADR-0217).
 
+use crate::pipeline::repair::signs;
 use crate::pipeline::txt::{Marker, Options, PageContent, declaration, paragraphs};
 use std::path::{Path, PathBuf};
 
@@ -10,7 +12,8 @@ use std::path::{Path, PathBuf};
 pub fn render(pages: &[PageContent], source: &str, opts: &Options) -> String {
     let paragraphs = paragraphs(pages, opts);
     let mut out = declaration(source, &paragraphs, true) + "\n\n";
-    for p in paragraphs {
+    for mut p in paragraphs {
+        p.one_bullet(true);
         out += &p.render(escape, |m: &Marker| match m {
             // A fenced block, so code is shown as written (`<complexType>` is not HTML).
             Marker::Code => format!("`{}`\n```", m.text()),
@@ -63,8 +66,13 @@ impl MdName {
 }
 
 /// Escapes inline markup characters, and (`line_start`) line starts that would make a
-/// heading, quote, list item or rule.
+/// heading, quote, list item or rule. A bullet there becomes Markdown's `- `.
 fn escape(line: &str, line_start: bool) -> String {
+    let text = line.trim_start_matches(' ');
+    if line_start && let Some(item) = text.strip_prefix(signs::BULLET) {
+        let indent = &line[..line.len() - text.len()];
+        return format!("{indent}- {}", escape(item.trim_start(), true));
+    }
     let out = escape_markup(line, line_start);
     // Figure tags in drawing-sheet lines (`[[FIG. 3]]`) in backticks like the other tags.
     if !out.contains("[[FIG. ") {
@@ -126,6 +134,50 @@ mod tests {
         assert_eq!(
             MdName::UnderscoreMdTxt.path(pdf),
             Path::new("dir/US123.ocr_md.txt")
+        );
+    }
+
+    #[test]
+    fn lists_and_lists_in_them() {
+        let item = |x: f32, words: &[&str]| {
+            let mut l = line(words);
+            for w in &mut l.words {
+                (w.x0, w.x1, w.y1) = (x, x + 1.0, 30.0);
+            }
+            block(vec![l], false, None)
+        };
+        let first = layout(
+            vec![
+                item(100.0, &["Terms:"]),
+                item(160.0, &["▪", "the", "first"]),
+                item(200.0, &["—", "of", "claim", "11"]),
+            ],
+            None,
+        );
+        let second = layout(
+            vec![
+                item(200.0, &["—", "of", "claim", "12"]),
+                item(160.0, &["●", "#2"]),
+                item(100.0, &["Text"]),
+                item(200.0, &["—", "no", "list"]),
+            ],
+            None,
+        );
+        let pages = [PageContent::Layout(&first), PageContent::Layout(&second)];
+        let body = |t: String| t.split_once("\n\n").unwrap().1.to_string();
+        assert_eq!(
+            body(render(&pages, "X.pdf", &Options::default())),
+            "`[[page 1]]` Terms:\n\n- the first\n\n  - of claim 11\n\n  - `[[page 2]]` of claim 12\n\n\
+             - \\#2\n\nText\n\n— no list\n\n"
+        );
+        assert_eq!(
+            body(crate::pipeline::txt::render(
+                &pages,
+                "X.pdf",
+                &Options::default()
+            )),
+            "[[page 1]] Terms:\n\n• the first\n\n  — of claim 11\n\n  [[page 2]] — of claim 12\n\n\
+             • #2\n\nText\n\n— no list\n\n"
         );
     }
 

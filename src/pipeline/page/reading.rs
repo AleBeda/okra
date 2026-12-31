@@ -8,7 +8,7 @@ use crate::pipeline::imaging::raster::PageKind;
 use crate::pipeline::lang::{self, Lang};
 use crate::pipeline::layout;
 use crate::pipeline::ocr::{self, PageText, reread};
-use crate::pipeline::repair::{self, fixups};
+use crate::pipeline::repair::fixups;
 use crate::pipeline::{DPI, Plan, Preset};
 use anyhow::Result;
 use image::GrayImage;
@@ -59,10 +59,6 @@ pub(super) fn read(
         }
     }
     fixups::ocr(&mut text);
-    if lang.is_latin() {
-        repair::signs::bullets(image, &mut text);
-        repair::signs::dashes(image, &mut text);
-    }
     // A patent's front page: lines read across its column gutter split (PLAN 29).
     if index == 0 && plan.kind.patent() {
         layout::order::split_gutter(&mut text);

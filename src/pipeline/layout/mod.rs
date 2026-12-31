@@ -16,6 +16,7 @@ pub mod running;
 
 use crate::pipeline::ocr::{Line, PageText, Paragraph, Word};
 use crate::pipeline::patent::{drawings, paranum};
+use crate::pipeline::repair::signs;
 use std::collections::HashMap;
 
 /// A text page needs at least this many lines of at least `TEXT_LINE_CHARS` characters
@@ -526,6 +527,8 @@ fn join_unnumbered(pages: &mut [Option<&mut PageLayout>]) -> usize {
     }
     let mut joined = 0;
     let mut seen_number = false;
+    // In a list: its items and the text after it are paragraphs of their own (ADR-0217).
+    let mut in_list = false;
     // The block before ended mid-sentence: a full line of prose (eight words or more) without
     // a sentence end. Not a heading (`Claims`, `Revendications`) nor a CJK line.
     let mut open = false;
@@ -545,7 +548,11 @@ fn join_unnumbered(pages: &mut [Option<&mut PageLayout>]) -> usize {
                         .ends_with(['.', ':', ';', '!', '?', '。', '：', '；', '！', '？', '．'])
             });
             if paranum::is_paragraph_number(&w) {
-                seen_number = true;
+                (seen_number, in_list) = (true, false);
+                continue;
+            }
+            if signs::opens_item(&b.lines[0]) || in_list && !was_open {
+                in_list = b.continues || signs::opens_item(&b.lines[0]);
                 continue;
             }
             // Mid-sentence, a block continues whatever its first word looks like: a line

@@ -4,12 +4,13 @@
 use super::drawings::{ChartRepair, chart_paragraphs, describe, figure_of_chart};
 use super::inserts::{Inserts, What};
 use super::wording::Wording;
-use super::{MARK, Marker, Options, PageContent, Paragraph, description};
+use super::{MARK, Marker, Options, PageContent, Paragraph, UNDER, description};
 use super::{marked_line, marks, place, sanitize};
 use crate::pipeline::content::{chem, code, footnotes, sections, tables};
 use crate::pipeline::layout::{Block, PageLayout};
 use crate::pipeline::ocr::Line;
 use crate::pipeline::patent::numbering;
+use crate::pipeline::repair::signs;
 
 pub(super) struct Flow<'a> {
     opts: &'a Options,
@@ -27,11 +28,54 @@ pub(super) struct Flow<'a> {
     notes: Vec<(usize, Paragraph)>,
     /// In the bibliography: no footnotes there.
     in_refs: bool,
+    lists: Lists,
+    /// The left edge of the column being written.
+    left: f32,
     /// The last table written (index into `out`, columns), for tables running on.
     last_table: Option<(usize, usize)>,
     /// The code listing last written (its region on its page, index into `out`), for a
     /// listing running on in the next block or onto the next page (PLAN 24).
     open_code: Option<(usize, usize)>,
+}
+
+/// The lists open: where the bullets of their items stand, the outermost first, from the left
+/// edge of their column.
+#[derive(Default)]
+struct Lists(Vec<f32>);
+
+impl Lists {
+    /// How many items the item whose first line is `line` is under; `None`: no item, and the
+    /// lists end.
+    fn depth(&mut self, line: &Line, left: f32) -> Option<usize> {
+        let first = line.words.first()?;
+        let (x, near) = (first.x0 - left, 0.5 * (first.y1 - first.y0));
+        let sub = signs::sub_sign(&first.text)
+            && line.words.len() > 1
+            && self.0.first().is_some_and(|&b| x > b + near);
+        if !sub && !signs::opens_item(line) {
+            self.0.clear();
+            return None;
+        }
+        self.0.retain(|&b| b <= x + near);
+        if self.0.last().is_none_or(|&b| b < x - near) {
+            self.0.push(x);
+        }
+        Some(self.0.len() - 1)
+    }
+}
+
+/// The left edge of the block's column.
+fn column_left(layout: &PageLayout, block: &Block) -> f32 {
+    let x0 = |b: &Block| {
+        let words = b.lines.iter().filter_map(|l| l.words.first());
+        words.map(|w| w.x0).fold(f32::MAX, f32::min)
+    };
+    let middle = 0.45 * layout.width as f32;
+    let right = layout.evidence.columnar && x0(block) >= middle;
+    let edges = layout.body.iter().map(x0);
+    edges
+        .filter(|&x| !right || x >= middle)
+        .fold(f32::MAX, f32::min)
 }
 
 /// What of a page's inserts is written already.
@@ -71,6 +115,8 @@ impl<'a> Flow<'a> {
             pending: Vec::new(),
             notes: Vec::new(),
             in_refs: false,
+            lists: Lists::default(),
+            left: 0.0,
             last_table: None,
             open_code: None,
         }
@@ -240,6 +286,7 @@ impl<'a> Flow<'a> {
                 footnotes::trailing(&b.lines, &inserts.blocks, inserts.body_size, height)
             };
             let (lines, note) = b.lines.split_at(b.lines.len() - k);
+            self.left = column_left(layout, b);
             self.block(bi, lines, b.continues, &inserts, &mut written);
             if !note.is_empty() {
                 self.footnote(note);
@@ -307,6 +354,7 @@ impl<'a> Flow<'a> {
 
     /// Running text; `continues`: it goes on with the paragraph open, if there is one.
     fn text(&mut self, lines: &[Line], continues: bool) {
+        let first = &lines[0];
         let mut lines: Vec<String> = lines.iter().map(marked_line).collect();
         let m = marks(self.pending.len());
         if continues && let Some(prev) = self.open.last() {
@@ -315,7 +363,9 @@ impl<'a> Flow<'a> {
             }
         } else {
             self.close();
-            lines[0] = format!("{m} {}", lines[0]).trim_start().to_string();
+            let depth = self.lists.depth(first, self.left).unwrap_or(0);
+            let under = UNDER.to_string().repeat(depth);
+            lines[0] = format!("{m} {under}{}", lines[0]).trim_start().to_string();
         }
         self.open_markers.append(&mut self.pending);
         self.open.extend(lines);

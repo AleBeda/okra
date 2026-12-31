@@ -28,6 +28,7 @@ use flow::Flow;
 use crate::pipeline::content::sections;
 use crate::pipeline::kind::Kind;
 use crate::pipeline::layout::{PageLayout, digital::cjk, pages::PageNumber};
+use crate::pipeline::repair::signs;
 
 /// A page for the text writers: laid out (OCR'd or born-digital), or raw extracted text.
 pub enum PageContent<'a> {
@@ -178,6 +179,49 @@ impl Paragraph {
         }
     }
 
+    /// The bullet a line opens with, after its markers, as one of okra's two (ADR-0217), set in
+    /// by two spaces for each item it is under. For Markdown (`md`) always the first, moved
+    /// before the markers, where a list item's sign must stand.
+    pub(crate) fn one_bullet(&mut self, md: bool) {
+        if self.raw || self.verbatim() {
+            return;
+        }
+        let line = |line: &str| {
+            let lead = line
+                .find(|c: char| !matches!(c, MARK | DEL_OPEN | INS_OPEN | UNDER | ' '))
+                .unwrap_or(line.len());
+            let (marks, rest) = line.split_at(lead);
+            let spaces = marks.len() - marks.trim_start_matches(' ').len();
+            let indent = " ".repeat(spaces + 2 * marks.matches(UNDER).count());
+            let marks = marks.trim_start().replace(UNDER, "");
+            let item = signs::item(rest).or_else(|| {
+                let (sign, item) = rest.split_once(' ')?;
+                (!indent.is_empty() && signs::sub_sign(sign)).then_some((sign, item))
+            });
+            match item {
+                Some((_, item)) if md => format!("{indent}{} {marks}{item}", signs::BULLET),
+                Some((sign, item)) => {
+                    let sign = if sign == "o" { signs::RING } else { sign };
+                    format!("{indent}{marks}{sign} {item}")
+                }
+                None => line.to_string(),
+            }
+        };
+        self.text = self
+            .text
+            .split('\n')
+            .map(line)
+            .collect::<Vec<_>>()
+            .join("\n");
+    }
+
+    /// Code and tables are written as they are: no escaping.
+    fn verbatim(&self) -> bool {
+        self.markers.contains(&Marker::Code)
+            || self.markers.contains(&Marker::Table)
+            || self.markers.contains(&Marker::Sequences)
+    }
+
     /// The paragraph with each run of text passed through `text` (with whether it starts
     /// a line) and each marker through `marker`.
     pub fn render(
@@ -188,10 +232,7 @@ impl Paragraph {
         if self.raw {
             return self.text.clone();
         }
-        // Code and tables are written as they are: no escaping.
-        let verbatim = self.markers.contains(&Marker::Code)
-            || self.markers.contains(&Marker::Table)
-            || self.markers.contains(&Marker::Sequences);
+        let verbatim = self.verbatim();
         let mut out = String::new();
         let mut markers = self.markers.iter();
         for (i, line) in self.text.split('\n').enumerate() {
@@ -233,10 +274,18 @@ const DEL_CLOSE: char = '\u{E002}';
 const INS_OPEN: char = '\u{E003}';
 const INS_CLOSE: char = '\u{E004}';
 
+/// Stands before a list item's bullet, once for each item it is under (`flow::Lists`).
+const UNDER: char = '\u{E005}';
+
 /// A paragraph's text as the rules read it: without marker stand-ins.
 fn visible_text(text: &str) -> String {
     text.chars()
-        .filter(|&c| !matches!(c, MARK | DEL_OPEN | DEL_CLOSE | INS_OPEN | INS_CLOSE))
+        .filter(|&c| {
+            !matches!(
+                c,
+                MARK | DEL_OPEN | DEL_CLOSE | INS_OPEN | INS_CLOSE | UNDER
+            )
+        })
         .collect()
 }
 
@@ -360,6 +409,7 @@ pub fn paragraphs(pages: &[PageContent], opts: &Options) -> Vec<Paragraph> {
     }
     let mut out = flow.finish();
     rules::apply(&mut out, pages, opts);
+    out.iter_mut().for_each(|p| p.one_bullet(false));
     out
 }
 

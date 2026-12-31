@@ -18,7 +18,7 @@ use super::imaging::{deskew, dither, pdfwrite};
 use super::lang::Lang;
 use super::layout::{self, PageLayout, digital, order};
 use super::ocr::{self, PageText};
-use super::repair::fixups;
+use super::repair::{fixups, signs};
 use super::{DPI, Normalized, Overlay, Page, Plan, kind, patent};
 use anyhow::Result;
 use image::GrayImage;
@@ -61,6 +61,10 @@ fn scan(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -> Re
         label: upright_label,
     } = turning::turn(engines, plan, index, osd, lang, image, text)?;
     read_parts_again(engines, plan, lang, &image, &mut text)?;
+    if lang.is_latin() {
+        signs::bullets(&image, &mut text);
+        signs::dashes(&image, &mut text);
+    }
 
     let (mut layout, overlay, own_labels) = if kind == PageKind::Overlay {
         let (layout, overlay, labels) = with_own_text(render, plan, index, &text, rotated)?;
