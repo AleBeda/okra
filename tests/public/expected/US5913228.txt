@@ -1,4 +1,4 @@
-<!-- US5913228.pdf as text, by okra 0.20.0. [[page N]] marks where printed page N begins and [[col. N]] where printed column N begins; paragraphs and hyphenated words run on across them. [[drawing sheet N/M]] is a drawing sheet: its figures ([[FIG. N]]), its reference signs with the terms the description gives them, and its other words. [[claim N]] marks where claim N begins. [[INID NN]] marks a bibliographic field of the front page by its INID code (WIPO ST.9: 21 application number, 22 filing date, 72 inventor …), restored from the field's label where OCR garbled the printed code. [[claim tree]] before a claim set gives its dependencies (`1 ← 2, 3` means claims 2 and 3 refer back to claim 1; a claim never right of an arrow is independent; `1 ⇠ 8`: claim 8, an independent claim of another category, is defined by reference to claim 1). [[formula (N)]] marks a display formula (numbered N if printed): its line(s) are as read, so symbols, sub- and superscripts, fractions and roots may be missing or wrong; check the PDF. -->
+<!-- US5913228.pdf as text, by okra 0.20.6. [[page N]] marks where printed page N begins and [[col. N]] where printed column N begins; paragraphs and hyphenated words run on across them. [[drawing sheet N/M]] is a drawing sheet: its figures ([[FIG. N]]), its reference signs with the terms the description gives them, and its other words. [[claim N]] marks where claim N begins. [[INID NN]] marks a bibliographic field of the front page by its INID code (WIPO ST.9: 21 application number, 22 filing date, 72 inventor …), restored from the field's label where OCR garbled the printed code. [[claim tree]] before a claim set gives its dependencies (`1 ← 2, 3` means claims 2 and 3 refer back to claim 1; a claim never right of an arrow is independent; `1 ⇠ 8`: claim 8, an independent claim of another category, is defined by reference to claim 1). [[formula (N)]] marks a display formula (numbered N if printed): its line(s) are as read, so symbols, sub- and superscripts, fractions and roots may be missing or wrong; check the PDF. -->
 
 [[page 1]] AR D YO0 0l
 
@@ -69,7 +69,7 @@ v — ®
 
 [[drawing sheet 1/9]] [[FIG. 1]] (Prior Art). Other numerals: 100, 102. Words: Memory Total Space
 
-[[drawing sheet 2/9]] [[FIG. 2]] (Prior Art). Other numerals: 200, 206. Words: Memory Non-Cacheable Space Space
+[[drawing sheet 2/9]] [[FIG. 2]] (Prior Art). Reference signs: 204 cacheable space. Other numerals: 202, 200, 206. Words: Memory Non-Cacheable Space Space
 
 [[drawing sheet 3/9]] [[FIG. 3]] (Prior Art). Reference signs: 302 cacheable rom cache space; 300 addressable space; 301 cache memory; 304 cacheable ram cache space. Other numerals: 16, 306, 240. Words: Memory ROM Space Unused Space RAM Space
 
@@ -77,11 +77,25 @@ v — ®
 
 [[drawing sheet 5/9]] [[FIG. 5]]. Reference signs: 502 line; 506 column. Other numerals: 504, 500, 8, 64, 48, 512, 7, 1024, 6, 2048, 5, 9, 128, 112, 10, 240, 11, 496, 12, 1008, 13, 2032, 14, 4096, 4080. Words: Size Tag admask tagmask
 
-[[drawing sheet 6/9]] Reference signs: 600 address signal; 601 function; 604 tagmask register. Other numerals: 29, 28, 27, 24, 3210, 6y
+[[drawing sheet 6/9]] [[FIG. 6]]. Reference signs: 600 address signal; 601 function; 602 admask register; 604 tagmask register; 606 gate; 610 gate; 614 comparator; 618 comparator; 620 inverter; 608 gate; 616 comparator; 612 mux. Other numerals: 3210, 1, 27, 24, 6, 7, 3130, 2928. Words: admask tagmask
 
-[[drawing sheet 7/9]] [[FIG. 7]]. Reference signs: 601 function; 706 comparator. Other numerals: 703, 701, 700, 4. Words: address from system bus tag TAG index RAM cacheable tag valid bit tag cache controller logic
+```mermaid
+flowchart TD
+    %% okra: uncertain machine reading of a flowchart drawing (5 boxes, 3 arrows, boxes 1 without an arrow, 1 without readable text); box texts are OCR, arrows may be missing or wrong, loops back are usually missing; check the drawing
+    n3130["3130"]
+    n6["111110"]
+    n7["0000111"]
+    b18(["610"])
+    b24(["612"])
+    bus1(("bus1"))
+    n3130 --> b18
+    n6 --- bus1
+    n7 --> b18
+```
 
-[[drawing sheet 8/9]] Other numerals: 804, 806, 808, 816, 812, 824, 1, 826. Words: Receive Address Signal From System Bus Extract Desired Bits Extract Desired Bits for Operation Tagmask Operation Invert Received Mask Out Undesired Mask Out Undesired Desired,Bits for Bits with Admask Bits with Tagmask AdmaskOperation Mask Out Undesired Bits with Admask Admask the Same the Desired Inverted Bits Values the Tagmask the Same the Desired Bits Step Are the Bit Values the Admask the Same the Desired Bits Step Signal Non-Cacheable Controller Logic Signal Controller Logic
+[[drawing sheet 7/9]] [[FIG. 7]]. Reference signs: 704 tag ram; 601 function; 706 comparator; 707 gate; 708 gate; 600 address signal. Other numerals: 703, 701, 700. Words: address from system bus tag TAG index RAM cacheable tag valid bit tag match hit ghit cache controller logic
+
+[[drawing sheet 8/9]] Other numerals: 816, 812, 1, 826, 820, 824, 814, 818, 802, 810, 806, 804, 822, 808. Words: Receive Address Signal From System Bus Extract Desired Bits Extract Desired Bits for Operation Tagmask Operation Invert Received Mask Out Undesired Mask Out Undesired Desired,Bits for Bits with Admask Bits with Tagmask AdmaskOperation Mask Out Undesired Bits with Admask Admask the Same the Desired Inverted Bits Values the Tagmask the Same the Desired Bits Step Are the Bit Values the Admask the Same the Desired Bits Step Signal Non-Cacheable Controller Logic Signal Controller Logic
 
 ```mermaid
 flowchart TD
@@ -90,25 +104,25 @@ flowchart TD
     n804["804: Receive Address Signal From System Bus"]
     n806["806: Extract Desired Bits for Admask( Operation"]
     n808["808: Extract Desired Bits ¢, Tagmask Operation"]
-    b5["Mask Out Undesired Bits with Admask"]
-    ns12["s12: Mask Out Undesired Bits with Tagmask"]
-    n810["810: Invert Received Desired,Bits for AdmaskOperation"]
-    b8["Mask Out Undesired Bits with Admask"]
+    n810["810: Mask Out Undesired Bits with Admask"]
+    n812["812: Mask Out Undesired Bits with Tagmask"]
+    n814["814: Invert Received Desired,Bits for AdmaskOperation"]
+    n816["816: Mask Out Undesired Bits with Admask"]
     n818{"818: Values of the Tagmask the Same as the Desired Bits of Step 812"}
-    n820{"820: ‘Admask the Same as the Desired Inverted Bits of"}
-    n822{"822: Are the Bit Values of the Admask the Same as the Desired Bits of Step"}
+    n820{"820: ‘Admask the Same as the Desired Inverted Bits of 816"}
+    n822{"822: Are the Bit Values of the Admask the Same as the Desired Bits of Step 810"}
     n824["824: Signal Non-Cacheable to Cache Controller Logic"]
     n826["826: Signal Cacheable to Cache Controller Logic"]
     n802 --> n804
     n804 --> n806
     n804 --> n808
-    n806 --> b5
     n806 --> n810
-    n808 --> ns12
-    b5 --> n818
-    ns12 --> n818
-    n810 --> b8
-    b8 --> n818
+    n806 --> n814
+    n808 --> n812
+    n810 --> n818
+    n812 --> n818
+    n814 --> n816
+    n816 --> n818
     n818 -->|No| n820
     n818 -->|Yes| n822
     n820 -->|No| n824
@@ -117,7 +131,7 @@ flowchart TD
     n822 -->|Yes| n826
 ```
 
-[[drawing sheet 9/9]] [[FIG. 8B]]. Other numerals: 828, 4, 830, 832, 838, 842, 9, 844, 846. Words: Extract Desired Index Bits From the Address Signal Use Index Bits Corresponding Tag Bits and Valid Bit Stored Tag RAM Extract Desired Tag Bits From Address Signal Bits From Address Signal the Same Tag Bits Stored Tag Signal Hit Signal Miss the Hit Signal and Signal Qualified Miss Yes Controller Logic Qualified Hit Controller Logic
+[[drawing sheet 9/9]] [[FIG. 8B]]. Other numerals: 828, 4, 830, 832, 838, 842, 9, 844, 846, 840, 834, 836, 835. Words: Extract Desired Index Bits From the Address Signal Use Index Bits Corresponding Tag Bits and Valid Bit Stored Tag RAM Extract Desired Tag Bits From Address Signal Bits From Address Signal the Same Tag Bits Stored Tag Signal Hit Signal Miss the Hit Signal and Signal Qualified Miss Yes Controller Logic Qualified Hit Controller Logic
 
 ```mermaid
 flowchart TD

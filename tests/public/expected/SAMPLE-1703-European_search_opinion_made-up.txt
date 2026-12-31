@@ -1,4 +1,4 @@
-<!-- SAMPLE-1703-European_search_opinion_made-up.pdf as text, by okra 0.20.5. [[page N]] marks where printed page N begins; paragraphs and hyphenated words run on across them. -->
+<!-- SAMPLE-1703-European_search_opinion_made-up.pdf as text, by okra 0.20.6. [[page N]] marks where printed page N begins; paragraphs and hyphenated words run on across them. -->
 
 [[page 1]] The examination is being carried out on the following application documents:
 
