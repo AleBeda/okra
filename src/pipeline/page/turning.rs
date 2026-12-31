@@ -30,6 +30,8 @@ struct Look {
     figures: usize,
     /// A line is a figure label and nothing else.
     figure_line: bool,
+    /// The word `FIG.` stands level: wider than tall.
+    level_label: bool,
     text_page: bool,
     drawing_sheet: bool,
     /// The sheet's label (`3/8`).
@@ -45,6 +47,9 @@ impl Look {
             words: real_words(text),
             figures: l.drawing.as_ref().map_or(0, |d| d.figures.len()),
             figure_line: l.evidence.figure_line,
+            level_label: text
+                .words()
+                .any(|w| patent::drawings::fig_word(&w.text) && w.x1 - w.x0 > w.y1 - w.y0),
             text_page: l.evidence.text_page,
             drawing_sheet: l.drawing.is_some(),
             sheet_label: l.drawing.as_ref().and_then(|d| d.label),
@@ -110,8 +115,34 @@ enum Why {
     VerySure,
     /// The upright page reads as garbage, the turned one plainly better.
     Clearer,
+    /// A figure label read in one turn only, and none upright.
+    OnlyLabel,
     /// The reference numerals read only turned.
     Numerals,
+}
+
+/// The turn, of those read (`looks`, with their sure numerals), whose figure label decides: the
+/// only reading that has one, and no fewer sure numerals than the others (`Fig. 2` printed a
+/// second time across the sheet: EP 1 430 624 B1). Its words need not be
+/// more: turned the wrong way a sheet gives more of them, all garbage (US 2015/0090439 A1
+/// sheet 3: 25 against 13 with `FIGURE 2C`), and upright its header has more than a drawing with
+/// reference signs alone (US 9 041 087 B2 sheets 1 to 13).
+fn by_label(upright: &Look, upright_numerals: usize, looks: &[(Look, usize)]) -> Option<usize> {
+    if upright.figures > 0 || upright.figure_line {
+        return None;
+    }
+    // Level, or Tesseract turned the page back to read it (US 11 477 434 B2 sheet 15).
+    let mut labelled =
+        (0..looks.len()).filter(|&i| looks[i].0.figures > 0 && looks[i].0.level_label);
+    match (labelled.next(), labelled.next()) {
+        // One or two numerals the other way are noise.
+        (Some(i), None)
+            if looks[i].1 >= upright_numerals && looks.iter().all(|l| l.1 <= looks[i].1.max(2)) =>
+        {
+            Some(i)
+        }
+        _ => None,
+    }
 }
 
 /// Whether the page is turned, from its two readings; `drawings_document`: every page of the
@@ -156,9 +187,9 @@ fn why_turn(t: &Trial, upright: &Look, turned: &Look, drawings_document: bool) -
 }
 
 /// A landscape drawing sheet of a patent read turned 90° each way (`trial`), and turned when a
-/// turn shows more (`why_turn`). Overlay pages keep their orientation (their own text sits on
-/// them), except with `turn_sheets` (PLAN 20): the turn changes only how the page is shown, its
-/// text and the layer stay in place.
+/// turn shows more (`why_turn`). Overlay pages too (a drawing under the office's header, the
+/// usual digital EP sheet): there only the reading turns, the page itself with `turn_sheets`
+/// alone (PLAN 20; `assemble`).
 pub(super) fn turn(
     engines: &mut Engines,
     plan: &Plan,
@@ -181,8 +212,7 @@ pub(super) fn turn(
         label: None,
     };
     let kind = plan.info.kinds[index];
-    let turnable =
-        kind == PageKind::Scan || (plan.options.turn_sheets && kind == PageKind::Overlay);
+    let turnable = matches!(kind, PageKind::Scan | PageKind::Overlay);
     let Some(trial) = (turnable && plan.kind.patent())
         .then(|| trial(osd, &upright))
         .flatten()
@@ -213,6 +243,8 @@ pub(super) fn turn(
     } else {
         upright_numerals
     };
+    let mut looks: Vec<(Look, usize)> = Vec::new();
+    let mut labelled: Option<(u32, GrayImage, PageText, usize)> = None;
     let mut by_numerals: Option<(u32, GrayImage, PageText, usize)> = None;
     let mut other_numerals = 0;
     for &turn in &trial.turns {
@@ -231,6 +263,10 @@ pub(super) fn turn(
         } else {
             (sure_numerals(&t), t.clone())
         };
+        looks.push((Look::at(&read), k));
+        if by_label(&upright, upright_numerals, &looks) == Some(looks.len() - 1) {
+            labelled = Some((turn, img.clone(), read.clone(), k));
+        }
         if by_numerals.as_ref().is_none_or(|b| k > b.3) {
             other_numerals = by_numerals.as_ref().map_or(0, |b| b.3);
             by_numerals = Some((turn, img.clone(), read, k));
@@ -250,7 +286,9 @@ pub(super) fn turn(
     let why = best
         .as_ref()
         .and_then(|b| why_turn(&trial, &upright, &Look::at(&b.2), drawings_document));
+    let labelled = labelled.filter(|_| by_label(&upright, upright_numerals, &looks).is_some());
     let (why, turned) = match (why, best, by_numerals) {
+        _ if labelled.is_some() => (Why::OnlyLabel, labelled.expect("just seen")),
         (Some(why), Some(best), _) => (why, best),
         // A drawing sheet, or any page OSD is sure is sideways: Tesseract reads a page of text
         // on its side too, and an upright table of gene sequences showed more sure numbers so
@@ -353,7 +391,7 @@ pub(super) fn numerals_only(text: &PageText) -> PageText {
 
 /// `text` in the frame of its page turned clockwise by `turn` (0, 90 or 270; the image turned
 /// by `rotate90` or `rotate270`): each word's box moved, the reading order kept.
-pub(super) fn turned(mut text: PageText, turn: u32) -> PageText {
+pub(in crate::pipeline) fn turned(mut text: PageText, turn: u32) -> PageText {
     let (w, h) = (text.width as f32, text.height as f32);
     if turn != 90 && turn != 270 {
         return text;
@@ -384,6 +422,33 @@ fn real_words(t: &PageText) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_figure_label_in_one_turn_decides() {
+        let upright = Look {
+            sheet_label: Some((3, 21)),
+            ..sheet(6, 0)
+        };
+        let (label, garbage) = (
+            Look {
+                level_label: true,
+                ..sheet(1, 2)
+            },
+            sheet(25, 0),
+        );
+        assert_eq!(by_label(&upright, 0, &[(label, 1), (garbage, 0)]), Some(0));
+        assert_eq!(by_label(&upright, 0, &[(garbage, 0), (label, 1)]), Some(1));
+        // Labels both ways, one upright, more signs another way, `FIG.` on its side.
+        assert_eq!(by_label(&upright, 0, &[(label, 1), (label, 1)]), None);
+        assert_eq!(by_label(&sheet(6, 1), 0, &[(label, 1), (garbage, 0)]), None);
+        assert_eq!(by_label(&upright, 2, &[(label, 1), (garbage, 0)]), None);
+        assert_eq!(by_label(&upright, 0, &[(label, 0), (garbage, 5)]), None);
+        assert_eq!(by_label(&upright, 0, &[(label, 0), (garbage, 2)]), Some(0));
+        assert_eq!(
+            by_label(&upright, 0, &[(sheet(1, 2), 3), (garbage, 0)]),
+            None
+        );
+    }
 
     fn osd(degrees: i32, degrees_confidence: f32) -> Option<Osd> {
         Some(Osd {

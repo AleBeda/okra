@@ -220,7 +220,7 @@ fn figure_regions(text: &PageText, w: u32, h: u32) -> Vec<(String, [u32; 4])> {
                 let ws = &line.words[i..i + n];
                 let b = ocr::bounds(ws).unwrap_or_default();
                 // CJK labels head their figure (JP, KR, CN publications).
-                let above = !tokens[i].to_uppercase().starts_with("FIG");
+                let above = !patent::drawings::fig_word(tokens[i]);
                 if !labels.iter().any(|l| l.0 == fig) {
                     labels.push((fig, b, above));
                 }

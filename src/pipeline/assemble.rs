@@ -9,7 +9,9 @@ use super::lang::Lang;
 use super::layout::{self, PageLayout};
 use super::ocr::{self, PageText};
 use super::txt::{self, PageContent};
-use super::{Normalized, Overlay, Page, Plan, Summary, chartcache, md, patent, repair, report};
+use super::{
+    Normalized, Overlay, Page, Plan, Summary, chartcache, md, page, patent, repair, report,
+};
 use anyhow::Result;
 use std::path::Path;
 
@@ -190,6 +192,33 @@ fn split_hangul_words(line: &mut ocr::Line, spacing: &repair::fixups::HangulSpac
     line.words = words;
 }
 
+/// The text of a page read turned clockwise by `turn` but shown as it was: the PDF's own words
+/// in the page's frame, and those OCR read (they have a confidence) in the turned one.
+fn own_and_read(mut text: PageText, turn: u32) -> (PageText, PageText) {
+    let own = text.words().filter(|w| w.style.conf.is_none()).cloned();
+    let own = PageText {
+        paragraphs: vec![ocr::Paragraph {
+            lines: vec![ocr::Line {
+                words: own.collect(),
+            }],
+        }],
+        ..text.clone()
+    };
+    let mut own = page::turned(own, 360 - turn);
+    // Into lines again: turned, the header and the page number stand on one.
+    let words = own.words().map(|w| ocr::Line {
+        words: vec![w.clone()],
+    });
+    own.paragraphs = layout::order::merge_baselines(words.collect(), |_, _| true)
+        .into_iter()
+        .map(|l| ocr::Paragraph { lines: vec![l] })
+        .collect();
+    for l in text.lines_mut() {
+        l.words.retain(|w| w.style.conf.is_some());
+    }
+    (own, text)
+}
+
 /// Stage 3: the document-level pass (ADR-0017/0019/0027), the PDF with its text layer and
 /// the text outputs.
 pub fn assemble(
@@ -240,31 +269,39 @@ pub fn assemble(
         .collect();
     series::repair(&mut words);
 
-    // Per OCR'd page: number, text layer, overlay, new page image, turn.
+    // Per OCR'd page: number, text layer, overlay, new page image, turn; and what was read
+    // sideways on a page that isn't turned.
     type PageOut<'a> = (
         u32,
         PageText,
         Option<&'a Overlay>,
         Option<&'a Normalized>,
         u32,
+        Option<(PageText, u32)>,
     );
     let texts: Vec<PageOut> = pages
         .iter()
         .enumerate()
         .filter_map(|(i, p)| match p {
-            Page::Ocr(l, _, o, n) => Some((
-                i as u32 + 1,
-                l.to_page_text(!plan.options.reorder_pdf),
-                o.as_ref(),
-                n.as_deref(),
-                l.evidence.rotated,
-            )),
+            Page::Ocr(l, _, o, n) => {
+                let mut text = l.to_page_text(!plan.options.reorder_pdf);
+                let mut turn = l.evidence.rotated;
+                // A page with text of its own stays as it is without `turn_sheets` (ADR-0160).
+                let mut sideways = None;
+                if turn != 0 && o.is_some() && !plan.options.turn_sheets {
+                    let (own, read) = own_and_read(text, turn);
+                    text = own;
+                    sideways = Some((read, turn));
+                    turn = 0;
+                }
+                Some((i as u32 + 1, text, o.as_ref(), n.as_deref(), turn, sideways))
+            }
             Page::Digital(_) | Page::Extracted(_) => None,
         })
         .collect();
     let mut layers: Vec<pdfwrite::Layer> = texts
         .iter()
-        .map(|(n, t, o, z, r)| pdfwrite::Layer {
+        .map(|(n, t, o, z, r, s)| pdfwrite::Layer {
             page: *n,
             text: t,
             marks: o.map_or(&[][..], |o| &o.marks[..]),
@@ -272,6 +309,7 @@ pub fn assemble(
             numbers: &[],
             page_image: z.map(|z| (&z.image, z.size)),
             rotate: *r,
+            sideways: s.as_ref().map(|(t, turn)| (t, *turn)),
         })
         .collect();
     let ocr_pages = layers.len();
@@ -314,6 +352,7 @@ pub fn assemble(
             numbers: masks,
             page_image: None,
             rotate,
+            sideways: None,
         });
     }
     for &(index, rotate) in &digital_turns {
@@ -328,6 +367,7 @@ pub fn assemble(
             numbers: &[],
             page_image: None,
             rotate,
+            sideways: None,
         });
     }
     let turned_pages = digital_turns.len();
@@ -434,4 +474,50 @@ pub fn assemble(
         kind: plan.kind,
         kind_evidence: plan.kind_evidence.clone(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// EP 3 934 120 A1 sheet 28: the header and the page number upright, the drawing sideways.
+    #[test]
+    fn a_page_read_sideways_keeps_its_own_words_upright() {
+        let word = |text: &str, x0: f32, y0: f32, conf: Option<f32>| ocr::Word {
+            text: text.into(),
+            x0,
+            y0,
+            x1: x0 + 40.0,
+            y1: y0 + 20.0,
+            style: ocr::Style {
+                conf,
+                ..Default::default()
+            },
+        };
+        let page_of = |words: Vec<ocr::Word>| PageText {
+            confidence: None,
+            width: 600,
+            height: 800,
+            paragraphs: vec![ocr::Paragraph {
+                lines: vec![ocr::Line { words }],
+            }],
+        };
+        let printed = page_of(vec![
+            word("EP", 250.0, 40.0, None),
+            word("A1", 300.0, 40.0, None),
+            word("60", 280.0, 760.0, None),
+        ]);
+        let mut turned = page::turned(printed, 90);
+        assert_eq!((turned.width, turned.height), (800, 600));
+        let read = word("FIG.", 350.0, 100.0, Some(95.0));
+        turned.paragraphs[0].lines[0].words.push(read.clone());
+        let (own, sideways) = own_and_read(turned, 90);
+        assert_eq!((own.width, own.height), (600, 800));
+        let lines: Vec<String> = own.lines().map(|l| l.text()).collect();
+        assert_eq!(lines, ["EP A1", "60"]);
+        let ep = own.words().next().unwrap();
+        assert_eq!((ep.x0, ep.y0, ep.x1, ep.y1), (250.0, 40.0, 290.0, 60.0));
+        let words: Vec<&ocr::Word> = sideways.words().collect();
+        assert_eq!(words, [&read]);
+    }
 }

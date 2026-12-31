@@ -283,6 +283,17 @@ fn sheet_of(lines: &[Line]) -> Sheet {
         let end = start + l.words.len();
         let mut i = start;
         while i < end {
+            // `Fig.` and its number read as two lines, the number just right of it.
+            if let Some(k) = number_beside(&tokens, &boxes, i).filter(|k| i + 1 == end && !used[*k])
+                && let Some((fig, _)) = figure(&[tokens[i], tokens[k]])
+            {
+                if !s.figures.contains(&fig) {
+                    s.figures.push(fig.clone());
+                }
+                placed.push((fig, boxes[i]));
+                (used[i], used[k]) = (true, true);
+                break;
+            }
             if let Some((fig, len)) = figure(&tokens[i..end]) {
                 // A cross-reference to another sheet (`Detect a first operation → TO FIG.
                 // 11(b)`, owner): a `TO`, `FROM` or `SEE` just above the label, overlapping it
@@ -380,6 +391,7 @@ fn sheet_of(lines: &[Line]) -> Sheet {
             }
         } else if !is_numeral(t)
             && !t.to_uppercase().starts_with("FIG")
+            && !matches!(t.trim_end_matches('.'), "Abb" | "ABB" | "Abbildung")
             && t.chars().filter(|c| c.is_alphabetic()).count() >= 3
         {
             s.words.push(t.to_string());
@@ -536,12 +548,13 @@ pub fn figure(tokens: &[&str]) -> Option<(String, usize)> {
             return Some((format!("FIG. {n}"), 1));
         }
     }
-    // Also written out (`Figure 1`, `FIGURE 1`, German `Figur 24`), in brackets (`[Fig. 1]`)
-    // and with a dash (`Fig-1`).
+    // Also written out (`Figure 1`, `FIGURE 1`, German `Figur 24`), as German `Abb. 6`, in
+    // brackets (`[Fig. 1]`) and with a dash (`Fig-1`).
     let upper = first.trim_start_matches('[').to_uppercase();
-    let rest = ["FIGURE", "FIGUR", "FIGS", "FIG"]
+    let rest = FIG_WORDS
         .iter()
-        .find_map(|p| upper.strip_prefix(p))?;
+        .find_map(|p| upper.strip_prefix(p))
+        .or_else(|| damaged_fig(&upper))?;
     let rest = rest.trim_start_matches(['.', ' ', '-']);
     // The same part of the token as printed (`FIG.10(b)`, `FIG.4d`: case kept, owner).
     let rest = first
@@ -661,6 +674,49 @@ pub fn repair_figure_letters(labels: &[String]) -> Vec<String> {
             l.clone()
         })
         .collect()
+}
+
+/// How a figure label starts in Latin script, the longer forms first.
+const FIG_WORDS: [&str; 6] = ["FIGURE", "FIGUR", "FIGS", "FIG", "ABBILDUNG", "ABB"];
+
+/// Whether a word is or starts a figure label (`FIG.`, `Figure`, `FIG.4d`, `FI1G.9A`).
+pub fn fig_word(t: &str) -> bool {
+    let t = t.trim_start_matches('[').to_uppercase();
+    FIG_WORDS.iter().any(|w| t.starts_with(w)) || damaged_fig(&t).is_some()
+}
+
+/// Right of a lone `Fig.` (token `i`), level with it and no further than two and a half times its
+/// height, the token that is its number.
+fn number_beside(tokens: &[&str], boxes: &[[f32; 4]], i: usize) -> Option<usize> {
+    let word = tokens[i].trim_end_matches('.').to_uppercase();
+    if word == "FIGS" || !FIG_WORDS.contains(&word.as_str()) {
+        return None;
+    }
+    let b = boxes[i];
+    let h = b[3] - b[1];
+    (0..tokens.len()).find(|&k| {
+        let n = boxes[k];
+        let middle = (n[1] + n[3]) / 2.0;
+        k != i
+            && middle > b[1]
+            && middle < b[3]
+            && n[0] >= b[2]
+            && n[0] - b[2] < 2.5 * h
+            && n[3] - n[1] < 2.0 * h
+            && figure(&[tokens[i], tokens[k]]).is_some()
+    })
+}
+
+/// What follows a `FIG.` OCR spoilt: strokes for its `I`, one or two (`FI1G.9A`, `FlG.2`, `F1G. 3`,
+/// `F/G 6`, `F\G. 15`, `F1IG.8`), an `R` (`Frg. 7`), a `C` for its `G` (`FIC. 5`). With the
+/// strokes it needs its full stop or one of the letters right, as `F16` may be a sign.
+fn damaged_fig(upper: &str) -> Option<&str> {
+    let t = upper.strip_prefix('F')?;
+    let strokes = t.chars().take_while(|c| "I1L|/\\!R".contains(*c)).count();
+    let rest = &t[strokes..];
+    let after = rest.strip_prefix(['G', 'C'])?;
+    let sure = rest.starts_with('G') || after.starts_with('.');
+    ((1..=2).contains(&strokes) && sure).then_some(after)
 }
 
 /// Words that end a reference-sign term when reading back from its numeral.
@@ -1740,6 +1796,24 @@ mod tests {
         );
         assert_eq!(figure(&["Fig.", "3(ii)."]), Some(("FIG. 3(ii)".into(), 2)));
         assert_eq!(figure(&["FIG.", "10(a"]), None);
+        assert_eq!(figure(&["Abb.", "6"]), Some(("FIG. 6".into(), 2)));
+        assert_eq!(figure(&["Abbildung", "3b"]), Some(("FIG. 3b".into(), 2)));
+        assert_eq!(figure(&["Abbildungen", "3"]), None);
+        // Spoilt by OCR (US 7 106 627 B2, US 2012/0063813 A1, US 9 041 087 B2), with several
+        // letters after the number; signs that only look alike.
+        for (t, n) in [
+            ("FI1G.9A", "9A"),
+            ("FlG.2", "2"),
+            ("F1IG.8", "8"),
+            ("F\\G.15b", "15b"),
+        ] {
+            assert_eq!(figure(&[t]), Some((format!("FIG. {n}"), 1)), "{t}");
+        }
+        assert_eq!(figure(&["F/G", "6AB"]), Some(("FIG. 6AB".into(), 2)));
+        assert_eq!(figure(&["FIC.", "5"]), Some(("FIG. 5".into(), 2)));
+        for t in ["F16", "FIC", "FC", "FLC", "F1"] {
+            assert_eq!(figure(&[t, "7"]), None, "{t}");
+        }
         // Written out, in brackets, with a dash.
         assert_eq!(figure(&["Figure", "1"]), Some(("FIG. 1".into(), 2)));
         assert_eq!(figure(&["Figur", "24"]), Some(("FIG. 24".into(), 2)));

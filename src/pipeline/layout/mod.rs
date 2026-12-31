@@ -68,7 +68,8 @@ pub struct Evidence {
     /// Read again with PaddleOCR (`--preset accurate`): whether its reading was kept.
     pub reread: Option<bool>,
     /// Clockwise degrees the scan was turned to read it upright (a landscape drawing
-    /// sheet, ADR-0020): the output page gets that `/Rotate`.
+    /// sheet, ADR-0020): the output page gets that `/Rotate`, one with text of its own only
+    /// with `turn_sheets` (ADR-0160).
     pub rotated: u32,
     /// Horizontal rules at least half the page wide: their y (pixels, top down). A rule
     /// recurring near the top or bottom separates a running header or footer (forms).

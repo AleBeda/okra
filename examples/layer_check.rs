@@ -40,6 +40,7 @@ fn main() -> anyhow::Result<()> {
             masks: &[],
             page_image: None,
             rotate: 0,
+            sideways: None,
         }],
         &out,
     )?;

@@ -37,6 +37,9 @@ pub struct Layer<'a> {
     /// Clockwise degrees to turn the page as shown (a landscape drawing read upright,
     /// ADR-0020): added to its `/Rotate`; the text layer is in the turned page's frame.
     pub rotate: u32,
+    /// Text read with the page turned clockwise by these degrees, in that frame, the page shown
+    /// as it was: laid along the printed words (a sideways drawing under an upright header).
+    pub sideways: Option<(&'a PageText, u32)>,
 }
 
 /// Copies `input` to `output`, adding a text layer to each listed page. Old invisible
@@ -88,7 +91,10 @@ pub fn write(input: &Path, layers: &[Layer], output: &Path) -> Result<usize> {
             let masks = [layer.masks, &numbers[..]].concat();
             draw_overlay(&mut doc, page_id, layer.marks, &masks)?;
         }
-        add_layer(&mut doc, page_id, font, layer.text)?;
+        add_layer(&mut doc, page_id, font, layer.text, 0)?;
+        if let Some((text, turn)) = layer.sideways {
+            add_layer(&mut doc, page_id, font, text, turn)?;
+        }
     }
     add_marker(&mut doc)?;
     doc.compress();
@@ -620,11 +626,19 @@ fn display_to_user(b: [f32; 4], rotate: i64) -> ([f32; 6], f32, f32) {
     }
 }
 
-fn add_layer(doc: &mut Document, page_id: ObjectId, font: ObjectId, text: &PageText) -> Result<()> {
+/// Adds `text` as the page's invisible layer; `turn`: the text's frame is the page as shown,
+/// turned clockwise by these degrees.
+fn add_layer(
+    doc: &mut Document,
+    page_id: ObjectId,
+    font: ObjectId,
+    text: &PageText,
+    turn: u32,
+) -> Result<()> {
     let rotate = inherited(doc, page_id, b"Rotate")
         .and_then(|o| resolve(doc, o).as_i64().ok())
         .unwrap_or(0);
-    let (m, dw, dh) = display_to_user(page_box(doc, page_id)?, rotate);
+    let (m, dw, dh) = display_to_user(page_box(doc, page_id)?, rotate + i64::from(turn));
     let content = layer_content(text, m, dw, dh);
 
     let layer = doc.add_object(Stream::new(dictionary! {}, content.into_bytes()));
@@ -844,6 +858,24 @@ mod tests {
         assert_eq!(names, ["q", "rg", "Q", "rg", "Tj", "rg", "g", "Tj"]);
         // Without marks to redraw, nothing is removed.
         assert!(!filter_text(ops, false, false).1);
+    }
+
+    #[test]
+    fn a_sideways_layer_leaves_the_page_as_shown() {
+        let mut doc = Document::load_mem(&marked_pdf(false)).unwrap();
+        let page = *doc.get_pages().get(&1).unwrap();
+        let font = add_font(&mut doc);
+        let text = PageText {
+            confidence: None,
+            width: 842,
+            height: 595,
+            paragraphs: Vec::new(),
+        };
+        add_layer(&mut doc, page, font, &text, 90).unwrap();
+        assert!(inherited(&doc, page, b"Rotate").is_none());
+        let content = String::from_utf8(doc.get_page_content(page)).unwrap();
+        // From the bottom right corner upwards, as on a page with `/Rotate 90`.
+        assert!(content.contains("0 1 -1 0 595 0 cm"), "{content}");
     }
 
     #[test]

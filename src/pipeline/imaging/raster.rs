@@ -366,6 +366,10 @@ const SCAN_IMAGE_SHARE: f32 = 0.8;
 /// images 23–58% of the page): OCR'd like an overlay page, for its labels (ADR-0041).
 const SHEET_IMAGE_SHARE: f32 = 0.2;
 const SHEET_MAX_CHARS: usize = 200;
+/// With no more text than the office's header and a page number, a smaller drawing is enough
+/// (EP 1 725 046 B1 Fig. 22: 16 % of the page, EP 3 827 300 B1 Fig. 7).
+const HEADER_MAX_CHARS: usize = 60;
+const SMALL_DRAWING_SHARE: f32 = 0.05;
 
 pub fn page_kind(page: &PdfPage) -> PageKind {
     let (chars, largest, total) = page_content(page);
@@ -382,6 +386,7 @@ fn kind(chars: usize, image_share: f32, images_share: f32) -> PageKind {
         PageKind::Scan
     } else if image_share >= SCAN_IMAGE_SHARE
         || (images_share >= SHEET_IMAGE_SHARE && chars < SHEET_MAX_CHARS)
+        || (images_share >= SMALL_DRAWING_SHARE && chars < HEADER_MAX_CHARS)
     {
         PageKind::Overlay
     } else {
@@ -717,6 +722,8 @@ mod tests {
     fn page_kinds() {
         assert_eq!(kind(4427, 0.0, 0.0), PageKind::Digital); // EP description page
         assert_eq!(kind(34, 0.58, 0.58), PageKind::Overlay); // EP drawing sheet: header, drawing
+        assert_eq!(kind(15, 0.16, 0.16), PageKind::Overlay); // EP sheet with a small drawing
+        assert_eq!(kind(15, 0.02, 0.02), PageKind::Digital); // a logo
         assert_eq!(kind(1843, 0.09, 0.09), PageKind::Digital); // EP front page with a small figure
         assert_eq!(kind(900, 0.3, 0.3), PageKind::Digital); // text page with a figure
         assert_eq!(kind(40, 1.0, 1.0), PageKind::Overlay); // edrex: header over a scan

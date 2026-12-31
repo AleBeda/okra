@@ -25,6 +25,7 @@ use super::{DPI, Normalized, Overlay, Page, Plan, Preset, kind, patent};
 use anyhow::Result;
 use image::GrayImage;
 use reading::Reading;
+pub(super) use turning::turned;
 use turning::{Turned, halftone, numerals_only};
 
 /// Stage 2: page `index` (0-based): OCR and layout, or layout of its own text.
@@ -222,8 +223,8 @@ fn with_own_text(
 ) -> Result<(PageLayout, Overlay, Vec<ocr::Word>)> {
     let path = &plan.path;
     let (glyphs, w, h) = render.glyphs(path, index)?;
-    // A sheet turned (`turn_sheets`, PLAN 20): the PDF's own text into the turned frame.
-    let own = turning::turned(digital::page_text(&glyphs, w, h), rotated);
+    // A sheet read turned: the PDF's own text into the turned frame.
+    let own = turned(digital::page_text(&glyphs, w, h), rotated);
     let labels = own
         .words()
         .filter(|w| patent::drawings::figure(&[w.text.as_str()]).is_some())

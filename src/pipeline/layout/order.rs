@@ -156,7 +156,10 @@ fn order_columns(paras: Vec<Paragraph>, x: f32) -> Vec<Paragraph> {
 
 /// Merges lines whose vertical extents overlap by at least half the smaller height, if
 /// they're on the same side (`same_side`), into one line ordered by x.
-fn merge_baselines(mut lines: Vec<Line>, same_side: impl Fn(&Line, &Line) -> bool) -> Vec<Line> {
+pub fn merge_baselines(
+    mut lines: Vec<Line>,
+    same_side: impl Fn(&Line, &Line) -> bool,
+) -> Vec<Line> {
     lines.sort_by(|a, b| extent(a).1.total_cmp(&extent(b).1));
     let mut out: Vec<Line> = Vec::new();
     'next: for l in lines {
