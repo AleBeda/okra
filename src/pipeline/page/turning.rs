@@ -192,7 +192,8 @@ fn why_turn(t: &Trial, upright: &Look, turned: &Look, drawings_document: bool) -
 /// A landscape drawing sheet of a patent read turned 90° each way (`trial`), and turned when a
 /// turn shows more (`why_turn`). Overlay pages too (a drawing under the office's header, the
 /// usual digital EP sheet): there only the reading turns, the page itself with `turn_sheets`
-/// alone (PLAN 20; `assemble`).
+/// alone (PLAN 20; `assemble`). `own`: the PDF's own text on such a page.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn turn(
     engines: &mut Engines,
     plan: &Plan,
@@ -201,6 +202,7 @@ pub(super) fn turn(
     lang: Lang,
     image: GrayImage,
     text: PageText,
+    own: Option<&PageText>,
 ) -> Result<Turned> {
     let debug = std::env::var_os("OKRA_DEBUG_TURN").is_some();
     let page = index + 1;
@@ -227,6 +229,18 @@ pub(super) fn turn(
     // little text (ADR-0219).
     let upright_numerals = sure_numerals(&text);
     if !trial.sure && upright.figures > 0 && upright_numerals >= 3 {
+        return Ok(as_it_is(image, text));
+    }
+    // A page that stays as it is in the PDF is read turned for the figure label it lacks, in the
+    // picture and in the PDF's own text (`도면1`): of 26 such readings in five publications, 23
+    // were of sheets that had theirs, for half as much time again.
+    if !trial.sure
+        && !plan.options.turn_sheets
+        && own.is_some_and(|own| {
+            let drawing = layout::analyze(own).drawing;
+            upright.figures > 0 || drawing.is_some_and(|d| !d.figures.is_empty())
+        })
+    {
         return Ok(as_it_is(image, text));
     }
     let mut best: Option<(u32, GrayImage, PageText, usize)> = None;

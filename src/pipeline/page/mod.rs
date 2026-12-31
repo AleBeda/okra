@@ -57,13 +57,20 @@ fn scan(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -> Re
         low_confidence,
         reread,
     } = reading::read(engines, plan, index, &image)?;
+    // The PDF's own text over the scan.
+    let own = if kind == PageKind::Overlay {
+        let (glyphs, w, h) = render.glyphs(&plan.path, index)?;
+        Some(digital::page_text(&glyphs, w, h))
+    } else {
+        None
+    };
     let Turned {
         image,
         mut text,
         rotated,
         label: upright_label,
         figures: upright_figures,
-    } = turning::turn(engines, plan, index, osd, lang, image, text)?;
+    } = turning::turn(engines, plan, index, osd, lang, image, text, own.as_ref())?;
     read_parts_again(engines, plan, lang, &image, &mut text)?;
     sheet::skipped_signs(engines, plan, lang, &image, &mut text)?;
     if lang.is_latin() {
@@ -74,8 +81,10 @@ fn scan(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -> Re
         articles::cut(&image, &mut text);
     }
 
-    let (mut layout, overlay, own_labels) = if kind == PageKind::Overlay {
-        let (layout, overlay, labels) = with_own_text(render, plan, index, &text, rotated)?;
+    let (mut layout, overlay, own_labels) = if let Some(own) = own {
+        // A sheet read turned: the PDF's own text into the turned frame.
+        let own = turned(own, rotated);
+        let (layout, overlay, labels) = with_own_text(render, plan, index, &text, &own)?;
         (layout, Some(overlay), labels)
     } else {
         let layout = with_sparse_labels(engines, plan, lang, &image, &mut text)?;
@@ -225,12 +234,9 @@ fn with_own_text(
     plan: &Plan,
     index: usize,
     text: &PageText,
-    rotated: u32,
+    own: &PageText,
 ) -> Result<(PageLayout, Overlay, Vec<ocr::Word>)> {
     let path = &plan.path;
-    let (glyphs, w, h) = render.glyphs(path, index)?;
-    // A sheet read turned: the PDF's own text into the turned frame.
-    let own = turned(digital::page_text(&glyphs, w, h), rotated);
     let labels = own
         .words()
         .filter(|w| patent::drawings::figure(&[w.text.as_str()]).is_some())
@@ -240,14 +246,14 @@ fn with_own_text(
         marks: render.marks(path, index)?,
         masks: render.text_masks(path, index)?,
     };
-    let mut layout = layout::analyze(&order::overlay(text, &own));
+    let mut layout = layout::analyze(&order::overlay(text, own));
     // A drawing sheet whose figures are scanned images under the PDF's own labels
     // (JP7674683B2: `【図９】` over four scanned flowcharts): the figures' OCR'd text makes
     // the merged page look like text; the PDF's own text says it is a drawing sheet.
     // Only with figure labels in the PDF's text: a header alone (an edrex page's
     // `AMENDED` and page number) reads as a sparse sheet too, on every text page.
     if layout.drawing.is_none()
-        && let Some(sheet) = layout::analyze(&own).drawing
+        && let Some(sheet) = layout::analyze(own).drawing
         && !sheet.figures.is_empty()
     {
         layout.drawing = Some(sheet);
