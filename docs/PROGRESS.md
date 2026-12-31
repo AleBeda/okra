@@ -1,7 +1,7 @@
 # Progress
 
-**Released:** 0.20.5 (2026-12-31); public since 2026-11-29 (github.com/AleBeda/okra). Open work: the status table in `docs/PLAN.md`.
-**Next step:** (2026-12-31) 0.20.5 released (lists, ADR-0217). The four points it left (ADR-0218: dash lists, a joined `a`, lost lines, the front-page dash) are done on the local branch `leftovers`: waiting for the owner's yes to merge and push. At the next full regression run, accept the front pages found again (ADR-0211) and the lists. Waiting on the owner: whether to measure the memory on Windows (ADR-0210), PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
+**Released:** 0.20.6 (2026-12-31); public since 2026-11-29 (github.com/AleBeda/okra). Open work: the status table in `docs/PLAN.md`.
+**Next step:** (2026-12-31) 0.20.6 released (lists, ADR-0217; dash lists, a joined `a`, lost lines, the front-page dash, ADR-0218). At the next full regression run, accept the front pages found again (ADR-0211) and the lists. Waiting on the owner: whether to measure the memory on Windows (ADR-0210), PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
 
 ## Phase checklist
 The status of every PLAN item (done, partly done, open) is in the table at the top of PLAN's Phases (since 2026-12-16; it replaced the checklist kept here).
@@ -516,5 +516,7 @@ PLAN 45 added (owner): folders reached through aliases, shortcuts and links in a
 
 - 2026-12-31: **Release 0.20.5.** The first run of `release.yml` failed on Windows: a download of `scripts/bundle.sh` broke off (curl 18, which `--retry` alone does not repeat); its second run passed. The three scripts that download now retry after any error (`--retry-all-errors`).
 - 2026-12-31: **What the lists left** (owner: "try to fix the 4 items"; ADR-0218), on the local branch `leftovers`: lists made of dashes parted, an `a` joined to the next word, short lines OCR dropped, the dash of US front pages. The whole corpus (1,961 documents) against 0.20.5 from stored readings: 213 documents differ, dashes' lengths aside; 1,460 dash items in 144 documents are paragraphs now, 73 articles parted, lines found again in 27 documents (a claim's lines, an inventor, a citation, a chemical claim's last `H.`), a claim 2 recognised after a list; of 49 front-page dashes that varied one is still short. No measurable time.
+
+- 2026-12-31: **0.20.6** (owner): what the lists left (ADR-0218) to `main` and released. A patch release: the pages of results keep their figures of 0.20.0.
 
 **Next step:** see the top of this file.

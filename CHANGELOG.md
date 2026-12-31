@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.20.6] — 2026-12-31
 ### Changed
 - The items of a list made only of dashes are paragraphs of their own too, as bulleted ones are since 0.20.5; also where a list runs over a page.
 
