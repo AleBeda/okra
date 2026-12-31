@@ -4,7 +4,7 @@ A record of every heuristic tried for reading paragraph numbers, claim numbers a
 embodiments in patent documents, in the order tried, with its measured effect and whether it was
 kept (owner, 2026-12-04). Compiled from the decision records (ADR-0006, ADR-0011, ADR-0019,
 ADR-0043, ADR-0058, ADR-0071, ADR-0072, ADR-0103, ADR-0108, ADR-0112, ADR-0113, ADR-0135, ADR-0136, ADR-0208,
-ADR-0220) and PROGRESS. Keep
+ADR-0220, ADR-0221) and PROGRESS. Keep
 it up to date: add a row for every heuristic tried, kept or not.
 
 ## Scope and how effects were measured
@@ -101,6 +101,9 @@ it up to date: add a row for every heuristic tried, kept or not.
 | 74 | **A number on a line of its own stays in its column**: where lines of text begin at its place and the line beside it is more than three line heights away, it is no margin number | Japanese publications in two columns, with `【0001】` above its heading: 41 documents, numbers missing 115 → 21, out of order 30 → 7; word F1 of the Japanese sample 0.969 → 0.975 | Kept |
 | 75 | **The lists of cited documents at the end of EP patents** (`… cited in the description`, German, French): a number after an entry belongs to the entry | Numbers opening a paragraph there: 129 → 21 | Kept |
 | 76 | **#59 reads the whole claim**, not its first paragraph (release 0.20.1, before #70; ADR-0208): since a claim's features are paragraphs of their own (SCAN #25), its reference may stand in a later one (`… using the system of claim 29`) | An EP claim set: `29 ⇠ 53` instead of a dependent claim | Kept |
+| 77 | **A claim number misread** by a digit or two, or with a stray digit before or after it (ADR-0221), is taken where the claims after it carry on from it | With #78 and #79, the 67 documents of the corpus with gaps in their claims: claims marked 2,143 → 2,213, missing 126 → 67; three wrong numbers corrected (US 4 038 895 A claim 24) | Kept |
+| 78 | **A claim without its number** fills a gap of one: a paragraph that opens as a dependent claim does (`The method according to claim 3, …`) or as its neighbours do | See #77. The claims found again were read one by one: all genuine | Kept |
+| 79 | **A claim run into the one before** is split where the number fits the gap and a claim opens after it, after a comma too (`… container, 19. An article as claimed …`), and `17. (Canceled.)` | See #77 | Kept |
 
 ## Where the corpus stands
 
@@ -148,66 +151,69 @@ changes move them).
 | 6 | cddf5c8 | `src/pipeline/layout/paragraphs.rs:240` |
 | 7 | 27bd854 | `src/pipeline/layout/paragraphs.rs:58` |
 | 8 | 27bd854 | `src/pipeline/patent/claims.rs:54` |
-| 9 | 2461544 | `src/pipeline/layout/mod.rs:475` |
-| 10 | 2461544 | `src/pipeline/patent/claims.rs:525` |
+| 9 | 2461544 | `src/pipeline/layout/mod.rs:551` |
+| 10 | 2461544 | `src/pipeline/patent/claims.rs:628` |
 | 11 | 12cff7c | `src/pipeline/page/margins.rs:35` |
 | 12 | 12cff7c | `src/pipeline/page/margins.rs:94` |
 | 13 | 12cff7c | `src/pipeline/layout/paragraphs.rs:44` |
 | 14 | 12cff7c | `src/pipeline/patent/claims.rs:54` |
 | 16 | 325f6bf | `src/pipeline/layout/paragraphs.rs:798` |
-| 17 | 12cff7c | `src/pipeline/patent/claims.rs:232` |
+| 17 | 12cff7c | `src/pipeline/patent/claims.rs:242` |
 | 18 | 12cff7c | `src/pipeline/patent/claims.rs:54` |
 | 19 | 0271be1 | `src/pipeline/repair/fixups.rs:64` |
-| 21 | de5ff6e | `src/pipeline/layout/mod.rs:800` |
+| 21 | de5ff6e | `src/pipeline/layout/mod.rs:876` |
 | 22 | 1d128c0 | `src/pipeline/page/margins.rs:35` |
 | 23 | 1d128c0 | `src/pipeline/page/rereading.rs:688` |
 | 24 | 1d128c0 | `src/pipeline/txt/rules.rs:487` |
 | 25 | 1d128c0 | `src/pipeline/patent/claims.rs:18` |
-| 26 | b10d272 | `src/pipeline/layout/mod.rs:889` |
+| 26 | b10d272 | `src/pipeline/layout/mod.rs:965` |
 | 27 | b10d272 | `src/pipeline/patent/numbering.rs:202` |
 | 28 | b10d272 | `src/pipeline/txt/rules.rs:246` |
 | 29 | b10d272 | `src/pipeline/txt/rules.rs:371` |
 | 30 | b10d272 | `src/pipeline/txt/rules.rs:188` |
 | 31 | b10d272 | `src/pipeline/layout/digital.rs:154` |
-| 32 | b10d272 | `src/pipeline/patent/claims.rs:532` |
+| 32 | b10d272 | `src/pipeline/patent/claims.rs:635` |
 | 33 | b10d272 | `src/pipeline/txt/rules.rs:187` |
 | 34 | b10d272 | `src/pipeline/patent/embodiments.rs:187` |
 | 35 | e4469cb | `src/pipeline/layout/margins.rs:40` |
-| 36 | e4469cb | `src/pipeline/layout/mod.rs:876` |
-| 38 | e4469cb | `src/pipeline/layout/mod.rs:490` |
-| 39 | e4469cb | `src/pipeline/layout/mod.rs:548` |
-| 40 | e09718f | `src/pipeline/layout/mod.rs:1448` |
+| 36 | e4469cb | `src/pipeline/layout/mod.rs:952` |
+| 38 | e4469cb | `src/pipeline/layout/mod.rs:566` |
+| 39 | e4469cb | `src/pipeline/layout/mod.rs:624` |
+| 40 | e09718f | `src/pipeline/layout/mod.rs:1524` |
 | 41 | e09718f | `src/pipeline/layout/margins.rs:171` |
 | 42 | e09718f | `src/pipeline/layout/paragraphs.rs:210` |
-| 43 | e09718f | `src/pipeline/txt/rules.rs:661` |
+| 43 | e09718f | `src/pipeline/txt/rules.rs:743` |
 | 44 | e09718f | `src/pipeline/txt/flow.rs:407` |
 | 45 | e09718f | `src/pipeline/layout/paragraphs.rs:98` |
-| 47 | e09718f | `src/pipeline/layout/mod.rs:1126` |
+| 47 | e09718f | `src/pipeline/layout/mod.rs:1202` |
 | 48 | 09b6528 | `src/pipeline/txt/rules.rs:452` |
 | 49 | 09b6528 | `src/pipeline/txt/rules.rs:465` |
 | 50 | 09b6528 | `src/pipeline/txt/rules.rs:469` |
 | 51 | 09b6528 | `src/pipeline/txt/rules.rs:493` |
 | 52 | e505417 | `src/pipeline/patent/claims.rs:66` |
-| 53 | e505417 | `src/pipeline/patent/claims.rs:252` |
-| 54 | e505417 | `src/pipeline/patent/claims.rs:287`, `src/pipeline/txt/rules.rs:530` |
-| 55 | e505417 | `src/pipeline/patent/claims.rs:270`, `src/pipeline/patent/claims.rs:665` |
-| 56 | 6b9f530 | `src/pipeline/patent/claims.rs:262`, `src/pipeline/patent/claims.rs:315` |
-| 58 | e25ee1f | `src/pipeline/patent/claims.rs:498` |
-| 59 | e25ee1f | `src/pipeline/patent/claims.rs:821`, `src/pipeline/patent/claims.rs:893` |
-| 60 | 990a9f6 | `src/pipeline/layout/mod.rs:949`, `src/pipeline/patent/paranum.rs:12` |
-| 61 | 990a9f6 | `src/pipeline/patent/claims.rs:747` |
+| 53 | e505417 | `src/pipeline/patent/claims.rs:262` |
+| 54 | e505417 | `src/pipeline/patent/claims.rs:390`, `src/pipeline/txt/rules.rs:566` |
+| 55 | e505417 | `src/pipeline/patent/claims.rs:373`, `src/pipeline/patent/claims.rs:768` |
+| 56 | 6b9f530 | `src/pipeline/patent/claims.rs:365`, `src/pipeline/patent/claims.rs:418` |
+| 58 | e25ee1f | `src/pipeline/patent/claims.rs:601` |
+| 59 | e25ee1f | `src/pipeline/patent/claims.rs:924`, `src/pipeline/patent/claims.rs:996` |
+| 60 | 990a9f6 | `src/pipeline/layout/mod.rs:1025`, `src/pipeline/patent/paranum.rs:12` |
+| 61 | 990a9f6 | `src/pipeline/patent/claims.rs:850` |
 | 62 | 44ab4b9 | `src/pipeline/layout/digital.rs:474` (`hanging_numbers`) |
-| 63 | 55732f1 | `src/pipeline/layout/mod.rs:600` (`join_pages`), `src/pipeline/layout/paragraphs.rs:888` (`continues_page`) |
-| 64 | 55732f1 | `src/pipeline/patent/claims.rs:298` (`label_candidates`) |
-| 65 | eb2d24f | `src/pipeline/patent/claims.rs:1059` (`leading_number`), `src/pipeline/patent/claims.rs:538` (`CLAIM_WORDS`) |
+| 63 | 55732f1 | `src/pipeline/layout/mod.rs:676` (`join_pages`), `src/pipeline/layout/paragraphs.rs:888` (`continues_page`) |
+| 64 | 55732f1 | `src/pipeline/patent/claims.rs:401` (`label_candidates`) |
+| 65 | eb2d24f | `src/pipeline/patent/claims.rs:1162` (`leading_number`), `src/pipeline/patent/claims.rs:641` (`CLAIM_WORDS`) |
 | 66 | 65dce6f | `src/pipeline/layout/margins.rs:110` (`joined`) |
 | 67 | dfd5985 | `src/pipeline/content/communications.rs:71` (`renumber`), `src/pipeline/txt/rules.rs:80` (`communication_sections`) |
 | 68 | dfd5985 | `src/pipeline/content/communications.rs:97` (`run_in`), `src/pipeline/txt/rules.rs:80` (`communication_sections`) |
-| 69 | dfd5985 | `src/pipeline/layout/margins.rs:247` (`edrex_label`), `src/pipeline/layout/margins.rs:222` (`inserted`), `src/pipeline/layout/pages.rs:135` (`inserted`), `src/pipeline/layout/mod.rs:1429` (`edrex_text_page`) |
+| 69 | dfd5985 | `src/pipeline/layout/margins.rs:247` (`edrex_label`), `src/pipeline/layout/margins.rs:222` (`inserted`), `src/pipeline/layout/pages.rs:135` (`inserted`), `src/pipeline/layout/mod.rs:1505` (`edrex_text_page`) |
 | 70 | dfc9ebe | `src/pipeline/patent/numbering.rs:98` (`mend_labels`), `src/pipeline/patent/numbering.rs:65` (`mended_label`) |
 | 71 | dfc9ebe | `src/pipeline/patent/numbering.rs:43` (`glued_label`) |
-| 72 | dfc9ebe | `src/pipeline/txt/rules.rs:390` (`split_damaged_labels`), `src/pipeline/txt/rules.rs:613` (`find_damaged`) |
+| 72 | dfc9ebe | `src/pipeline/txt/rules.rs:390` (`split_damaged_labels`), `src/pipeline/txt/rules.rs:695` (`find_damaged`) |
 | 73 | dfc9ebe | `src/pipeline/patent/paranum.rs:84` (`repair_sequence`) |
 | 74 | dfc9ebe | `src/pipeline/layout/paragraphs.rs:78` (`attach_hanging`) |
 | 75 | dfc9ebe | `src/pipeline/txt/rules.rs:292` (`join_cited_paragraphs`) |
-| 76 | 7886e2f | `src/pipeline/txt/rules.rs:816` (`tag_claims`) |
+| 76 | 7886e2f | `src/pipeline/txt/rules.rs:898` (`tag_claims`) |
+| 77 | 9dc83bd | `src/pipeline/patent/claims.rs:269` (`misread_labels`), `src/pipeline/patent/claims.rs:345` (`extra_digit`) |
+| 78 | 9dc83bd | `src/pipeline/patent/claims.rs:350` (`dependent_opening`), `src/pipeline/patent/claims.rs:356` (`open_alike`) |
+| 79 | 9dc83bd | `src/pipeline/txt/rules.rs:480` (`split_run_together_claims`), `src/pipeline/txt/rules.rs:551` (`claim_label_inside`) |

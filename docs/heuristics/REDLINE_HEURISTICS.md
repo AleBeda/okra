@@ -108,7 +108,7 @@ later changes move them).
 | 7 | 594fc9a | `src/pipeline/content/redline.rs:41` (`MIN_RUN`) |
 | 8 | 594fc9a | `src/pipeline/content/redline.rs:195` (`erased`) |
 | 9 | 594fc9a | `src/pipeline/txt/mod.rs:296` (`marked_line`), `src/pipeline/txt/mod.rs:334` (`finish_marks`), `src/pipeline/txt/mod.rs:283` (`visible_text`) |
-| 11 | 594fc9a | `src/pipeline/page/mod.rs:46` (`dithered`, not for `plan.marked_up`) |
+| 11 | 594fc9a | `src/pipeline/page/mod.rs:47` (`dithered`, not for `plan.marked_up`) |
 | 12 | 55c69ed | `src/pipeline/content/redline.rs:230` (`vector_rules`), `src/pipeline/page/born_digital.rs:65` |
 | 13 | 55c69ed | `src/pipeline/docx.rs:187` (`parse`), `src/pipeline/docx.rs:63` (`lists`), `src/pipeline/docx.rs:322` (`words`), `src/pipeline/docx.rs:444` (`docx_text`) |
 | 14 | 73b50cc | `src/pipeline/content/redline.rs:255` (`fitted`), `src/pipeline/mod.rs:137` (`Plan::reads_marks`) |

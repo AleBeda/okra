@@ -101,7 +101,7 @@ Fields per layout: columns · line numbers · paragraph numbers · page number �
 Seen in EP17830981 and EP19193791 (EPO register downloads, with `toc.xml` listing date/type/file):
 - **DESC / CLMS / EDREX / EDREXFINAL** (applicant-typed texts): single column, often `[0001]` paragraph numbers inline, sometimes with a page number at the top. Fairly regular, the best candidates for a later template.
 - **HWA / ABEX** (amended text with annotations): underlining and strike-through. Struck-through text will be OCR'd like normal text (accepted limitation for generic OCR).
-- **DRAW**: drawing sheets (figure labels, reference numerals; may be rotated 90°). Labels as the applicant wrote them: `Fig. 1`, `Figure 1`, `Figur 1`, `[Fig. 1]`, `Fig-1` (ADR-0219).
+- **DRAW**: drawing sheets (figure labels, reference numerals; may be rotated 90°). Labels as the applicant wrote them: `Fig. 1`, `Figure 1`, `Figur 1`, `[Fig. 1]`, `Fig-1` (ADR-0219), `Abb. 1` (ADR-0221).
 - **1503 / 1703 / ISRTRAN / IPRPTRAN / 2001 / 2906**: EPO forms and communications (tables, boxed fields, small fonts).
 - **WOREPLY / EXRE3**: attorney letters (letterhead, single column).
 - **PRIODOC**: priority document (here a Korean application with a KIPO certificate page and seals).

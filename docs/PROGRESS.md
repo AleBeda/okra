@@ -19,7 +19,8 @@ The status of every PLAN item (done, partly done, open) is in the table at the t
 - **`log,(` for `log₂(` (us_a, ADR-0033):** repaired since 2026-11-29 (ADR-0047, `repair::formulas`); the owner confirmed the guess 2026-12-21 (CHEMISTRY #4).
 - **Korean line joins (ADR-0032):** Korean lines are joined without a space, which glues two words when the line breaks between words (`순서도` + `도 6은` → `순서도도 6은`); Korean breaks lines both inside and between words. Needs evidence beyond the text (e.g. line fill, a dictionary); low priority.
 - **Found with the lists (2026-12-31), not repaired:** punch holes read as `●` in a Taiwanese scan; a hairline `—` on one US front page (US 8 676 707) still read as `–`; the first item of a dash list printed inside the line before it stays there.
-- **Found with the reference signs (2026-12-31), not repaired:** articles in German and French terms (`31 der grundplatte`, `35 de la paroi latérale`); signs of a letter and digits (`D1`); one German WO publication whose claims are not marked, their margin numbers read `1 1.`; French margin numbers run into one line (`[0086] [0087 [0088`); EP 3 543 697 B1's list of cited documents, without bullets; a page of TW I611548 B read as a flowchart.
+- **Found with the figure numbers (2026-12-31), not repaired:** handwritten and italic figure labels, and labels OCR drops altogether; German and French terms with a verb or an adjective in them (`36 sélectionné parmi`); a page with a sideways table and upright text is read one way only, so one of the two is lost.
+- **Found with the reference signs (2026-12-31), not repaired:** signs of a letter and digits (`D1`); one German WO publication whose claims are not marked, their margin numbers read `1 1.`; French margin numbers run into one line (`[0086] [0087 [0088`); EP 3 543 697 B1's list of cited documents, without bullets; a page of TW I611548 B read as a flowchart.
 - **Nice to have (owner, 2026-11-26):** Edge highlights in the text layer are still slightly off after the word/space fix (Acrobat perfect). Likely Edge's own highlight geometry (pdfium boxes match within 0.03 pt); try font metrics (Ascent/Descent, baseline position) with the owner checking in Edge, keeping Acrobat perfect. Tools: `examples/layer_check.rs`, `tests/data/viewer-check.pdf`.
 
 ## Log
@@ -528,5 +529,11 @@ PLAN 45 added (owner): folders reached through aliases, shortcuts and links in a
   - *Documentation:* the heuristics pages have rows for all of this and for what 0.20.1 to 0.20.6 had left out; the references to the code in their appendices are moved to where it is since the audit split `pipeline/mod.rs` and `txt.rs`. The flowchart page's reference scores had come from 15 of its 22 charts; corrected. New sections in PERFORMANCE: reference signs, memory.
 
 - 2026-12-31: **0.20.7** (owner): PLAN 60 (ADR-0219, ADR-0220) to `main` and released. A patch release: the pages of results keep their figures of 0.20.0, but for the new sections on reference signs and memory.
+
+- 2026-12-31: **Sheets without a figure number, wrong sheet numbers, lost claims, articles in terms** (owner; PLAN 61, ADR-0221), on the local branch `terms` until the owner has seen the results.
+  - *Checked* on the whole corpus (1,961 documents, stored readings) against 0.20.7: 302 documents differ. Sheets with a figure number 4,416 → 5,066 of 6,199; signs listed 64.6 → 69.1 %, digital documents in Latin script 48 → 77 %; terms that start with an article 729 → 9; 71 claims marked again, one label gone that had been wrong; no paragraph number lost; sheet numbers put right in 31 of 43 documents where they were not in one run (most of the others print them so).
+  - *The comparison found two errors of the new rules, both fixed:* the last claims page of DE 10 2023 124 586 A1 made a sheet (its label counts all pages), and a page with a sideways table a sheet by `… illustrated in Figure 2.`. It also showed older ones: German lists of cited documents and last claims pages, and publications without drawings, taken for sheets.
+  - *Time* with `fast`: @TIME@
+  - *Rejected:* the figures missing between a sheet's neighbours (ADR-0221).
 
 **Next step:** see the top of this file.

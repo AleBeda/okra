@@ -42,7 +42,7 @@ ADR-0145, ADR-0208, ADR-0217, ADR-0218) and PROGRESS. Keep it up to date: add a 
 | 19 | **A front page's columns split at the gutter**: on a patent's first page, a gap at 40–60 % of the width (three line heights wide) beside at least two lines of prose (four words or more, most lowercase) splits Tesseract's lines in two | Ten front pages read field by field, then the abstract (`(21) Appl. No.: 14/582,404 if audio is to be played …` before); no word lost. A first version without the prose test cut a grant's two columns of references cited and a figure's labels | Kept |
 | 20 | #14 **in the direction OSD gives when it is sure**: only that turn tried; and a turn that reads a new figure label wins if it reads more words or more plausible text | Text upside down passes for words (`AHOW3W 3JNvHA`): EP 1 725 046 B1 sheets 2 and 47 turned the wrong way or not at all, EP 4 112 079 A1's two charts turned upside down; now right or left alone. Corpus: figure labels 35 → 43 (US 4 041 467), 49 → 57 (WO 96/05309 A2), 41 → 44 (US 2024/0313554 A1) | Kept |
 | 21 | **A turned sheet keeps the sheet label read upright** (printed upright in the header, it is read sideways in the turned image) | `3/8` no longer read `2/308` (a clean copy for grant, sheet 3) | Kept |
-| 22 | **Born-digital drawing sheets turned** (`--turn-sheets`, off by default): a page drawn as its own text by its characters' angles (sideways at least 10 and twice the upright ones), a drawing image under the office's header by #20's test; only `/Rotate` written; signed PDFs left alone | EP 1 725 046 B1: 9 sheets turned, all upright; 2 sideways sheets with figure labels not found | Kept |
+| 22 | **Born-digital drawing sheets turned** (`--turn-sheets`, off by default): a page drawn as its own text by its characters' angles (sideways at least 10 and twice the upright ones), a drawing image under the office's header by #20's test; only `/Rotate` written; signed PDFs left alone (since ADR-0221 the second kind is read turned with the option off too, the page left as it is: [KIND #42](KIND_HEURISTICS.md)) | EP 1 725 046 B1: 9 sheets turned, all upright; 2 sideways sheets with figure labels not found | Kept |
 | 23 | **A Latin first-line indent starts a paragraph** in text read by PaddleOCR (`--preset accurate`) and on born-digital pages, as a CJK one did: indented 0.4 to 4.5 line heights, the next line back at the previous line's edge, and the line before ending its paragraph (a sentence's end, or short). A line ending in `:` or opening with a bullet or INID code keeps the indented line after it | FR 2 276 260 A2 (`accurate`): a typewritten page no longer one paragraph (`Ledit élément …`, `L'invention a donc …` start theirs) | Kept |
 | 24 | #20 **when OSD is very sure** (twice its threshold): a turn is also taken when the turned reading finds a figure label the upright one lacks, or reads as many words and is still a drawing sheet. With it, lines level with the sheet label count as the sheet's header | EP 1 725 046 B1 with `--turn-sheets`: Fig. 16 and Fig. 49 turned and read (47 drawing sheets, was 46); US 6 049 854 sheet 6/11 turned, its reference signs found; not US 4 041 467's sheet 23/118, whose turned diagram reads as more garbage | Kept |
 | 25 | **Paragraphs OCR joined, parted by the space between them** (PLAN 55; the features of a claim, a heading and its text): lines 1.2 times the page's usual distance apart, the lower one indented, or the upper one short and ending with `.` `;` `:`, or a short heading before a capital; at the usual distance only when short, ended and indented together. A line ending with `,` `and` `or` only before an indented one in lower case; in a hanging indent only after a finished line; two rows of a table never. First versions without these conditions cut ragged lines at `and`, names in citations, the inventors of front pages and a table. A block of one line, always "full" up to its own right edge, is held against its column. Scanned text pages, Latin script; a line ending with a hyphen runs on | 26 pages of EP file wrappers: paragraphs joined 49 → 27 (addresses and `further comprising` + feature among those left), no new wrong split; in the corpus the claims, headings and front-page fields of US, WO, CA and AU scans too | Kept |
@@ -81,19 +81,19 @@ changes move them).
 | 4 | e3f067c | `src/pipeline/ocr/reread.rs:102`, `src/pipeline/ocr/reread.rs:206` |
 | 6 | e3f067c | `src/pipeline/ocr/reread.rs:37` |
 | 8 | e3f067c | `src/pipeline/ocr/reread.rs:22` |
-| 10 | c1d3500 | `src/pipeline/layout/order.rs:172` |
+| 10 | c1d3500 | `src/pipeline/layout/order.rs:175` |
 | 11 | e3f067c | `src/pipeline/page/reading.rs:52` |
-| 14 | 77c7f5f | `src/pipeline/page/turning.rs:57` |
+| 14 | 77c7f5f | `src/pipeline/page/turning.rs:65` |
 | 15 | f7f7f5e | `src/pipeline/repair/fixups.rs:14` |
-| 16 | f7f7f5e | `src/pipeline/page/mod.rs:315` |
+| 16 | f7f7f5e | `src/pipeline/page/mod.rs:322` |
 | 17 | 990a9f6 | `src/pipeline/imaging/deskew.rs:21` |
-| 18 | 990a9f6 | `src/pipeline/page/mod.rs:156` |
+| 18 | 990a9f6 | `src/pipeline/page/mod.rs:163` |
 | 19 | 990a9f6 | `src/pipeline/layout/order.rs:43` |
-| 20 | e8b04be | `src/pipeline/page/turning.rs:96`, `src/pipeline/page/turning.rs:137` |
-| 21 | e8b04be | `src/pipeline/page/turning.rs:281`, `src/pipeline/page/mod.rs:88` |
-| 22 | e8b04be | `src/pipeline/layout/digital.rs:341`, `src/pipeline/page/born_digital.rs:34`, `src/pipeline/page/turning.rs:356`, `src/pipeline/imaging/pdfwrite.rs:102` |
+| 20 | e8b04be | `src/pipeline/page/turning.rs:104`, `src/pipeline/page/turning.rs:171` |
+| 21 | e8b04be | `src/pipeline/page/turning.rs:331`, `src/pipeline/page/mod.rs:90` |
+| 22 | e8b04be | `src/pipeline/layout/digital.rs:341`, `src/pipeline/page/born_digital.rs:34`, `src/pipeline/page/turning.rs:407`, `src/pipeline/imaging/pdfwrite.rs:108` |
 | 23 | 6c3a2cc | `src/pipeline/layout/digital.rs:154` (`blocks`) |
-| 24 | 6c3a2cc | `src/pipeline/page/turning.rs:146` (`very_sure`) |
+| 24 | 6c3a2cc | `src/pipeline/page/turning.rs:180` (`very_sure`) |
 | 25 | 7886e2f | `src/pipeline/layout/paragraphs.rs:508` (`paragraph_break`), `src/pipeline/layout/paragraphs.rs:563` (`split_at_spaces`) |
 | 26 | 7886e2f | `src/pipeline/repair/signs.rs:184` (`bullets`) |
 | 27 | 7886e2f | `src/pipeline/repair/signs.rs:290` (`dashes`) |

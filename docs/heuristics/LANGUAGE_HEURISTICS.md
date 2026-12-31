@@ -112,4 +112,4 @@ changes move them).
 | 19 | cc8ac05, a1642bb | `src/pipeline/repair/cjk_quotes.rs:43` (`garbage`), `src/pipeline/repair/cjk_quotes.rs:70` (`runs`), `src/pipeline/repair/cjk_quotes.rs:120` (`accept`), `src/pipeline/page/rereading.rs:15` (`cjk_quotes`) |
 | 20 | c285f1b | `src/pipeline/repair/fixups.rs:158` (`hangul_words`), `src/pipeline/repair/fixups.rs:191` (`hangul_space`), `src/pipeline/txt/wording.rs:94` (`join_lines`); `scripts/kr_spacing.py` |
 | 21 | eb2d24f | `src/pipeline/lang.rs:194` (`offices_in_name`) |
-| 22 | 0333f16 | `src/pipeline/repair/fixups.rs:223` (`hangul_spacing`), `src/pipeline/repair/fixups.rs:260` (`hangul_split`), `src/pipeline/assemble.rs:169` (`split_hangul_words`); `scripts/kr_spacing.py` |
+| 22 | 0333f16 | `src/pipeline/repair/fixups.rs:223` (`hangul_spacing`), `src/pipeline/repair/fixups.rs:260` (`hangul_split`), `src/pipeline/assemble.rs:171` (`split_hangul_words`); `scripts/kr_spacing.py` |

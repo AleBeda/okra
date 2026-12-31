@@ -190,7 +190,7 @@ appendix; later changes move them).
 | 11 | 968cc08 | `src/pipeline/content/flowchart.rs:707` |
 | 13 | bae7e64 | `src/pipeline/page/charts.rs:358` |
 | 14 | 9162044 | `src/pipeline/content/flowchart.rs:626` |
-| 15 | 513b183 | `src/pipeline/page/turning.rs:81` |
+| 15 | 513b183 | `src/pipeline/page/turning.rs:89` |
 | 16 | bd3c11e | `src/pipeline/content/flowchart.rs:236` |
 | 17 | bd3c11e | `src/pipeline/content/flowchart.rs:652` |
 | 18 | 8c634a4 | `src/pipeline/repair/vocabulary.rs:375` |
@@ -222,9 +222,9 @@ appendix; later changes move them).
 | 53 | 9e6b112 | `src/pipeline/content/flowchart.rs:1560` |
 | 54 | 9e6b112 | `src/pipeline/content/flowchart.rs:1501` |
 | 55 | 9e6b112 | `src/pipeline/content/flowchart.rs:1611` |
-| 56 | 3de15fc | `src/pipeline/imaging/raster.rs:377` |
-| 57 | 3de15fc | `src/pipeline/page/mod.rs:240` |
-| 58 | 3de15fc | `src/pipeline/patent/drawings.rs:513` |
+| 56 | 3de15fc | `src/pipeline/imaging/raster.rs:381` |
+| 57 | 3de15fc | `src/pipeline/page/mod.rs:247` |
+| 58 | 3de15fc | `src/pipeline/patent/drawings.rs:537` |
 | 59 | 3de15fc | `src/pipeline/page/reading.rs:34` |
 | 60 | 3de15fc | `src/pipeline/page/charts.rs:121` |
 | 61 | fb819de | `src/pipeline/txt/drawings.rs:11` |
@@ -233,6 +233,6 @@ appendix; later changes move them).
 | 64 | fb819de | `src/pipeline/page/charts.rs:146` |
 | 65 | fb819de | `src/pipeline/content/flowchart.rs:611` |
 | 66 | fb819de | `src/pipeline/content/flowchart.rs:1387` |
-| 67 | 10620ec | `src/pipeline/page/mod.rs:128` |
+| 67 | 10620ec | `src/pipeline/page/mod.rs:135` |
 | 68 | 1b8bc07 | `src/pipeline/page/sheet.rs:41` (`recognize`) |
 | 69 | b1c59e3 | `src/pipeline/content/flowchart.rs:600` (`lone_characters`) |

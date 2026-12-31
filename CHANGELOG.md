@@ -3,6 +3,15 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Changed
+- Many more drawing sheets have their figure numbers: sheets printed sideways under an upright header are read turned. In digital PDFs whose drawings are pictures the page itself stays as it is (`--turn-sheets` turns it, as before), and the drawing's words can be searched in the PDF too. Small drawings alone on a page of such PDFs are read as well.
+- Figure labels that OCR damaged (`FI1G.9A`, `F/G 6`) and German ones (`Abb. 6`) are marked `[[FIG. N]]` like the others.
+- The terms of reference signs in German and French patents no longer start with an article or a preposition (`31 grundplatte`, not `31 der grundplatte`).
+
+### Fixed
+- Claims whose number OCR had lost or misread, or that ran on inside the claim before, are marked as claims of their own.
+- Drawing sheets with misread numbers (`88/270` between `4/26` and `6/26`) have the number their place gives them.
+- More pages of text are no longer taken for drawing sheets, which left their text out: the last page of European patents in German (`In der Beschreibung aufgeführte Dokumente`), the last claims page of German publications (`Es folgen 8 Seiten Zeichnungen`), pages of chemical structures in a publication without drawings.
 
 ## [0.20.7] — 2026-12-31
 ### Changed

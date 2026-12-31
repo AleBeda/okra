@@ -164,16 +164,16 @@ later changes move them).
 | 20 | 159b60e | `src/pipeline/content/tables.rs:886`, `src/pipeline/txt/flow.rs:432` |
 | 22 | b4e870e | `src/pipeline/content/tables.rs:638` |
 | 23 | b4e870e | `src/pipeline/content/tables.rs:198` |
-| 26 | 73bb787 | `src/pipeline/content/tables.rs:1003`, `src/pipeline/page/born_digital.rs:105`, `src/pipeline/page/mod.rs:234` |
+| 26 | 73bb787 | `src/pipeline/content/tables.rs:1003`, `src/pipeline/page/born_digital.rs:105`, `src/pipeline/page/mod.rs:241` |
 | 27 | 73bb787 | `src/pipeline/content/tables.rs:386`, `src/pipeline/content/tables.rs:220` |
 | 30 | 73bb787 | `src/pipeline/txt/flow.rs:110` |
-| 31 | 73bb787 | `src/pipeline/patent/drawings.rs:131`, `src/pipeline/patent/drawings.rs:116`, `src/pipeline/layout/mod.rs:1448` |
+| 31 | 73bb787 | `src/pipeline/patent/drawings.rs:143`, `src/pipeline/patent/drawings.rs:128`, `src/pipeline/layout/mod.rs:1524` |
 | 35 | 594fc9a | `src/pipeline/content/tables.rs:1004` |
 | 36 | 594fc9a | `src/pipeline/content/tables.rs:1314` |
 | 37 | 594fc9a | `src/pipeline/content/tables.rs:995`, `src/pipeline/content/tables.rs:1434` |
-| 38 | 594fc9a | `src/pipeline/layout/mod.rs:1370` |
+| 38 | 594fc9a | `src/pipeline/layout/mod.rs:1446` |
 | 39 | 594fc9a | `src/pipeline/txt/wording.rs:120` |
-| 40 | 594fc9a | `src/pipeline/patent/drawings.rs:123` |
+| 40 | 594fc9a | `src/pipeline/patent/drawings.rs:135` |
 | 44 | 594fc9a | `src/pipeline/content/tables.rs:1467` |
 | 45 | 594fc9a | `src/pipeline/content/tables.rs:1446` |
 | 46 | 594fc9a | `src/pipeline/txt/wording.rs:142` |
@@ -182,7 +182,7 @@ later changes move them).
 | 49 | 55c69ed | `src/pipeline/content/tables.rs:218` |
 | 51 | 55c69ed | `src/pipeline/content/tables.rs:1043`, `src/pipeline/content/tables.rs:1289` |
 | 52 | 55c69ed | `src/pipeline/content/tables.rs:218` |
-| 53 | 55c69ed | `src/pipeline/layout/mod.rs:1370` |
-| 54 | 55c69ed | `src/pipeline/layout/mod.rs:1370` |
+| 53 | 55c69ed | `src/pipeline/layout/mod.rs:1446` |
+| 54 | 55c69ed | `src/pipeline/layout/mod.rs:1446` |
 | 55 | 55c69ed | `src/pipeline/content/tables.rs:1154`, `src/pipeline/content/tables.rs:1177`, `src/pipeline/content/tables.rs:1181` |
 | 56 | 55c69ed | `src/pipeline/content/tables.rs:1074`, `src/pipeline/content/tables.rs:1113` |

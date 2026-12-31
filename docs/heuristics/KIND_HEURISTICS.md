@@ -4,7 +4,7 @@ A record of every heuristic tried for deciding which documents and pages get okr
 claims and the claim tree, paragraph-label repairs, embodiments, drawing sheets, the numbering
 check — in the order tried, with its measured effect and whether it was kept (owner, 2026-12-07).
 Compiled from the decision records (ADR-0071, ADR-0127, ADR-0128, ADR-0129, ADR-0131, ADR-0132, ADR-0133, ADR-0134,
-ADR-0140, ADR-0211, ADR-0219) and PROGRESS.
+ADR-0140, ADR-0211, ADR-0219, ADR-0221) and PROGRESS.
 Keep it up to date: add a row for every heuristic tried, kept or not.
 
 ## Scope and how effects were measured
@@ -60,8 +60,19 @@ Keep it up to date: add a row for every heuristic tried, kept or not.
 | 36 | **An office's form is no drawing sheet**, told by its form number (`Form PCT/ISA/210`) | Search reports citing `Figur 1`, `Fig. 1` on a line of its own: WO 2012/139641 A1, WO 2016/085740 A1 (new with #34), EP 1 758 005 A1 (sheets 7 to 9 since long): text again | Kept |
 | 37 | **#31 on pages that are no sheet** only if OSD is sure they are sideways | WO 2018/175733 A1: 24 upright tables of gene sequences had been turned (OSD: 0° at 0.4 to 1.4); about 50 sideways tables, garbage at 0.20.6, read turned (270° at 8 to 14) | Kept |
 | 38 | **German sheets by the office's header** `ZEICHNUNGEN SEITE 3`: such a page is a sheet, its number, class and date no reference signs, and an `n/m` elsewhere on it no sheet label; nor is a patent class (`G06F 17/17`) or a print number (`508 025/761`) on any page | DE 44 44 583 A1: all its sheets were `17/17`, and with #26 a flowchart of whole sentences had become text; now sheets 1 to 11 of 11. The classes also made sheets of pages of text: the second pages of seven Korean publications (`H04W 24/08`), the last pages of four Japanese ones, pages of two Japanese priority documents, a Chinese utility model's front page | Kept |
-| 39 | **No reference sign after a claim, figure, page, step or month in German and French either** (`nach Anspruch 10`, `22. Juni 1995`, `Fig. 3 et 4`), as in English | Terms such as `10 nach einem der ansprüche`, `5 april`, `3 filed july` gone (10 documents had dates for terms). Articles still stand in German and French terms (`31 der grundplatte`) | Kept |
+| 39 | **No reference sign after a claim, figure, page, step or month in German and French either** (`nach Anspruch 10`, `22. Juni 1995`, `Fig. 3 et 4`), as in English | Terms such as `10 nach einem der ansprüche`, `5 april`, `3 filed july` gone (10 documents had dates for terms). Articles in German and French terms: #51 | Kept |
 | 40 | **A page with five different INID codes, each with its field, is a front page and no drawing sheet** (release 0.20.3, before #26; ADR-0211); a figure's number under a heading that names the abstract's figure (`【指定代表圖】`) is no figure label of the page | Its short fields and the abstract's `【図１】` looked like a drawing's labels: title, dates, applicant and abstract lost on scans of JP 2024-177045 A, WO 2018/192582 A1, WO 2024/222003 A1, TW 202014437 A, TW 201517998 A. Of 563 documents' first two pages, these changed and no others | Kept |
+| 41 | **A figure label read in one turn only decides the turn** (ADR-0221): none upright, its word `FIG.` wider than tall, no more sure numerals the other way but for two | 25 documents with many unlabelled sheets, with #44: sheets with a figure number 461 of 934 → 580 of 936, signs listed 63.5 → 65.4 %. Without the test of the word's shape, two sheets that Tesseract had turned back by itself were turned | Kept |
+| 42 | **Digital PDFs with the drawing as a picture are tried like scans**, the page itself left as it is without `turn_sheets` | With #43 and #44, seven such documents: sheets with a figure number 76 of 216 → 195 of 222; sideways garbage gone from the text of EP 3 934 120 A1, EP 1 725 046 B1 | Kept |
+| 43 | **A small drawing (5 % of the page) under no more than 60 characters of text is read** (before: 20 %) | About 104 pages of the corpus had been left unread, among them EP 1 725 046 B1 Fig. 22 and EP 3 827 300 B1 Fig. 7 | Kept |
+| 44 | **Damaged figure labels** (`FI1G.9A`, `F1G. 3`, `F/G 6`, `FIC. 5`), `Fig.` and its number read as two lines, German `Abb. 6` | See #41; EP 2 399 996 B1 (`Abb.`): 0 → 8 of 12 sheets | Kept |
+| 45 | **The figures missing between a sheet's neighbours**, from the figures the text names | Tried on sheets with known figures: right on 78 %; with one missing figure and all figures in order 97 %, for 77 sheets. Wrong where a sheet has several figures | Rejected |
+| 46 | **A chart sideways over an upright label keeps the label read upright** | EP 4 112 079 A1 Figs. 14 and 15, EP 3 875 092 B1 Fig. 6a: lost with #42 | Kept |
+| 47 | **Sheet numbers from their run**: most sheets agree on the total and the offset from the page, the others follow | 43 documents whose numbers were not in one run: 31 put right (`1–4/26 88/270 6–26/26` → `1–26/26`); most of the other 12 print them so (two series of sheets) | Kept |
+| 48 | **Pages that exactly fill a gap between numbered sheets are sheets**, unless they hold a listing (1,500 characters), or, where the label counts all the document's pages, sentences without a figure label | A screen's picture full of words, a sideways sheet read as garbage: US 8 676 707 B2, US 10 392 616 B2. Without the last condition the last claims page of DE 10 2023 124 586 A1 (`43/82`) became a sheet | Kept |
+| 49 | **`In der Beschreibung aufgeführte Dokumente`, `Zitate enthalten in der Beschreibung` and `Es folgen 8 Seiten Zeichnungen` make a page text**, as `References cited` does | The last page of European patents in German (EP 3 020 295 B1, EP 4 290 319 B1, EP 2 896 691 B1), the last claims page of DE 20 2023 000 093 U1 had been sheets | Kept |
+| 50 | **A publication without drawings has no sheets**: none shows a figure label, and 1,000 words of text or more never speak of a drawing | Three documents of the corpus, all rightly: 22 pages of chemistry of WO 2009/018551 A2 (its claims too), search reports of EP 0 000 017 A1 and EP 0 112 169 A2 | Kept |
+| 51 | **German and French terms by the paragraph's language**, told by its function words: they stop at articles, prepositions and verbs; the document's main language wins | 169 documents with German or French paragraphs: terms that start with an article 729 → 9 (whole corpus); 805 signs gained a term, as `der sensor` and `den sensor` no longer count apart, 79 lost one, nearly all false (`4 ep` from `EP 4 290 319`) | Kept |
 
 ## Where it stands
 
@@ -70,12 +81,13 @@ page by page, by their form number. Letters, sequence listings and cited literat
 number; their document type decides. Uncaptioned table grids on scanned pages are looked for only on
 text pages, never on drawing sheets or office form pages (see the tables summary, #18).
 
-Reference signs on drawing sheets: at release 0.20.7 (31 December 2026), okra lists 65 % of the signs
-that the descriptions name three times or more (45 % at 0.20.6), over the 420 documents of the
-local corpus with drawing sheets and eight such signs or more (5,222 sheets;
-`scripts/signs_eval.py`): 67 % on scanned Latin-script documents (41 %), 70 % on scanned Chinese,
-Japanese and Korean ones (70 %, read by PaddleOCR as before). Not reached: signs of a letter and
-digits (`D1`), handwritten signs, German and French terms without their articles.
+Reference signs on drawing sheets: after release 0.20.7 (31 December 2026), okra lists 69 % of the
+signs that the descriptions name three times or more (45 % at 0.20.6, 65 % at 0.20.7), over the 418
+documents of the local corpus with drawing sheets and eight such signs or more (5,250 sheets;
+`scripts/signs_eval.py`): 68 % on scanned Latin-script documents (41 %, 67 %), 77 % on digital ones
+(29 %, 48 %), 70 % on scanned Chinese, Japanese and Korean ones (70 %, read by PaddleOCR as before).
+Of the 6,199 sheets 5,066 have a figure number (82 %; 57 % at 0.20.6, 72 % at 0.20.7). Not reached:
+signs of a letter and digits (`D1`), handwritten signs, handwritten and italic figure labels.
 
 ## Appendix: where the kept heuristics are
 
@@ -90,35 +102,45 @@ changes move them).
 | 4 | 888adca | `src/pipeline/patent/forms.rs:14`, `src/pipeline/txt/rules.rs:26` |
 | 5 | 888adca | `src/pipeline/page/margins.rs:13` |
 | 7 | 77c7f5f | `src/pipeline/patent/drawings.rs:56` |
-| 8 | 77c7f5f | `src/pipeline/page/turning.rs:57` |
+| 8 | 77c7f5f | `src/pipeline/page/turning.rs:65` |
 | 9 | d9bea2f | `src/pipeline/patent/forms.rs:98` |
 | 10 | d9bea2f | `src/pipeline/kind.rs:143` |
 | 11 | d9bea2f | `src/pipeline/kind.rs:186` (the wrapper type decides before #10) |
 | 12 | 496bb71 | `src/pipeline/kind.rs:47` |
 | 13 | 496bb71 | `src/pipeline/kind.rs:274` |
 | 14 | 11ba8b6 | `src/pipeline/txt/inserts.rs:76` |
-| 15 | 32f4ef3 | `src/pipeline/kind.rs:66`, `src/pipeline/page/mod.rs:95` |
-| 16 | 32f4ef3 | `src/pipeline/patent/drawings.rs:287` |
+| 15 | 32f4ef3 | `src/pipeline/kind.rs:66`, `src/pipeline/page/mod.rs:102` |
+| 16 | 32f4ef3 | `src/pipeline/patent/drawings.rs:310` |
 | 18 | 55c69ed | `src/pipeline/lang.rs:157`, `src/pipeline/lang.rs:172`, `src/pipeline/kind.rs:251` |
 | 19 | 55c69ed | `src/pipeline/patent/drawings.rs:38`, `src/pipeline/patent/drawings.rs:56` |
 | 20 | 6c3a2cc | `src/pipeline/content/code.rs:91` (`data`), `src/pipeline/content/code.rs:159` (`regions`) |
-| 21 | 6c3a2cc | `src/pipeline/page/mod.rs:275`, `src/pipeline/page/turning.rs:287` (`halftone`), `src/pipeline/page/turning.rs:317` (`numerals_only`) |
+| 21 | 6c3a2cc | `src/pipeline/page/mod.rs:282`, `src/pipeline/page/turning.rs:338` (`halftone`), `src/pipeline/page/turning.rs:368` (`numerals_only`) |
 | 22 | 55732f1 | `src/pipeline/txt/flow.rs:521` (`code_closed`), `src/pipeline/txt/flow.rs:457` |
-| 23 | 55732f1 | `src/pipeline/page/turning.rs:216`, `src/pipeline/page/turning.rs:303` (`sure_numerals`) |
-| 24 | 10620ec | `src/pipeline/page/turning.rs:317` (`numerals_only`) |
-| 25 | 42d5b5f | `src/pipeline/layout/mod.rs:356` (`describe_drawings`) |
-| 25 | 65dce6f | `src/pipeline/patent/drawings.rs:1045` (`sign_list`), `src/pipeline/layout/mod.rs:1542` |
+| 23 | 55732f1 | `src/pipeline/page/turning.rs:252`, `src/pipeline/page/turning.rs:354` (`sure_numerals`) |
+| 24 | 10620ec | `src/pipeline/page/turning.rs:368` (`numerals_only`) |
+| 25 | 42d5b5f | `src/pipeline/layout/mod.rs:427` (`describe_drawings`) |
+| 25 | 65dce6f | `src/pipeline/patent/drawings.rs:1353` (`sign_list`), `src/pipeline/layout/mod.rs:1618` |
 | 26 | 1b8bc07 | `src/pipeline/imaging/lineart.rs:19` (`labels`), `src/pipeline/page/sheet.rs:41` (`recognize`) |
 | 27 | b1c59e3 | `src/pipeline/imaging/lineart.rs:120` (`joined_letters`) |
 | 28 | 1b8bc07 | `src/pipeline/page/sheet.rs:99` (`skipped_signs`), `src/pipeline/imaging/lineart.rs:34` (`signs`) |
 | 30 | 977b285 | `src/pipeline/page/sheet.rs:23` (`MOST`) |
-| 31 | 1b8bc07 | `src/pipeline/page/turning.rs:258`, `src/pipeline/page/turning.rs:303` (`sure_numerals`) |
-| 32 | 1b8bc07 | `src/pipeline/layout/mod.rs:214` (`describe_drawings`) |
-| 33 | 2e329ab, 5b189cc | `src/pipeline/patent/claims.rs:563` (`opens_dependent`), `src/pipeline/layout/mod.rs:1464` |
-| 34 | 5b189cc | `src/pipeline/patent/drawings.rs:511` (`figure`) |
-| 35 | 5b189cc | `src/pipeline/patent/drawings.rs:974` (`label_at_edge`), `src/pipeline/page/sheet.rs:41` (`recognize`) |
-| 36 | 9c7af46 | `src/pipeline/patent/drawings.rs:965` (`office_form`) |
-| 37 | 9c7af46 | `src/pipeline/page/turning.rs:114` (`Why::Numerals`) |
-| 38 | 34604eb, a24775e | `src/pipeline/patent/drawings.rs:939` (`german_header`), `src/pipeline/patent/drawings.rs:503` (`patent_class`), `src/pipeline/patent/drawings.rs:494` (`print_number`) |
-| 39 | a896bbb, 34604eb | `src/pipeline/patent/drawings.rs:739` (`NOT_BEFORE`) |
-| 40 | 281c42d | `src/pipeline/patent/inid.rs:49` (`front_page`), `src/pipeline/patent/drawings.rs:1149` (`has_figure_line`) |
+| 31 | 1b8bc07 | `src/pipeline/page/turning.rs:304`, `src/pipeline/page/turning.rs:354` (`sure_numerals`) |
+| 32 | 1b8bc07 | `src/pipeline/layout/mod.rs:281` (`describe_drawings`) |
+| 33 | 2e329ab, 5b189cc | `src/pipeline/patent/claims.rs:666` (`opens_dependent`), `src/pipeline/layout/mod.rs:1540` |
+| 34 | 5b189cc | `src/pipeline/patent/drawings.rs:535` (`figure`) |
+| 35 | 5b189cc | `src/pipeline/patent/drawings.rs:1282` (`label_at_edge`), `src/pipeline/page/sheet.rs:41` (`recognize`) |
+| 36 | 9c7af46 | `src/pipeline/patent/drawings.rs:1273` (`office_form`) |
+| 37 | 9c7af46 | `src/pipeline/page/turning.rs:124` (`Why::Numerals`) |
+| 38 | 34604eb, a24775e | `src/pipeline/patent/drawings.rs:1247` (`german_header`), `src/pipeline/patent/drawings.rs:527` (`patent_class`), `src/pipeline/patent/drawings.rs:518` (`print_number`) |
+| 39 | a896bbb, 34604eb | `src/pipeline/patent/drawings.rs:984` (`NOT_BEFORE`) |
+| 40 | 281c42d | `src/pipeline/patent/inid.rs:49` (`front_page`), `src/pipeline/patent/drawings.rs:1457` (`has_figure_line`) |
+| 41 | 9a9098a, f3f04b9 | `src/pipeline/page/turning.rs:133` (`by_label`) |
+| 42 | 9a9098a | `src/pipeline/page/turning.rs:196` (`turn`), `src/pipeline/assemble.rs:197` (`own_and_read`) |
+| 43 | 9a9098a | `src/pipeline/imaging/raster.rs:372` (`SMALL_DRAWING_SHARE`) |
+| 44 | 9a9098a | `src/pipeline/patent/drawings.rs:725` (`damaged_fig`), `src/pipeline/patent/drawings.rs:702` (`number_beside`) |
+| 46 | f3f04b9 | `src/pipeline/page/mod.rs:96` (`upright_figures`) |
+| 47 | 9049cb8 | `src/pipeline/patent/drawings.rs:1480` (`settle_labels`) |
+| 48 | 9049cb8, f3f04b9 | `src/pipeline/layout/mod.rs:229` (`settle_sheets`) |
+| 49 | f3f04b9 | `src/pipeline/patent/drawings.rs:56` (`text_like`) |
+| 50 | f3f04b9 | `src/pipeline/layout/mod.rs:152` (`NO_DRAWINGS_WORDS`), `src/pipeline/patent/drawings.rs:938` (`names_drawings`) |
+| 51 | 9049cb8 | `src/pipeline/patent/drawings.rs:962` (`prose`), `src/pipeline/patent/drawings.rs:1120` (`reference_signs`) |
