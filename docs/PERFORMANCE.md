@@ -133,9 +133,9 @@ For real old and damaged scans (typewritten pages, faint copies, a search report
 
 ## Reference signs on drawing sheets
 
-**Method.** The share of the reference signs named in a description that okra lists on the drawing sheets of the same document. A sign is a number of two to four digits that the description puts after a word three times or more (`valve 12`). A few of these are sizes or temperatures, and some signs stand only on sheets that the document does not hold, so 100 % is out of reach. Patent publications and register documents of the local corpus with at least eight signs; measured on 31 December 2026, after release 0.20.6.
+**Method.** The share of the reference signs named in a description that okra lists on the drawing sheets of the same document. A sign is a number of two to four digits that the description puts after a word three times or more (`valve 12`). A few of these are sizes or temperatures, and some signs stand only on sheets that the document does not hold, so 100 % is out of reach. Patent publications and register documents of the local corpus with at least eight signs; measured with okra 0.20.7 on 31 December 2026.
 
-| Documents | Number | Sheets | Signs listed, 0.20.6 | Now |
+| Documents | Number | Sheets | Signs listed, 0.20.6 | 0.20.7 |
 |---|---|---|---|---|
 | Scanned, Latin script (English, German, French …) | 283 | 3,665 | 41 % | **67 %** |
 | Scanned, Chinese, Japanese, Korean | 71 | 739 | 70 % | 70 % |

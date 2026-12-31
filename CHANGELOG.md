@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.20.7] — 2026-12-31
 ### Changed
 - Drawing sheets of scanned English, German and French patents list many more of their reference signs (two thirds of those the description names, instead of two fifths), and far fewer numbers that are none. With `--preset accurate` a few more are found, for more time on documents with many drawings.
 - More drawing sheets scanned sideways are turned upright: their reference signs tell which way is up. So are tables scanned sideways, where they had been read as garbage.

@@ -1,7 +1,7 @@
 # Progress
 
-**Released:** 0.20.6 (2026-12-31); public since 2026-11-29 (github.com/AleBeda/okra). Open work: the status table in `docs/PLAN.md`.
-**Next step:** (2026-12-31) 0.20.6 is released. The branch `numbers` (PLAN 60: reference signs, paragraph numbers; ADR-0219, ADR-0220) waits for the owner's review, with changes to public pages (heuristics, PERFORMANCE, TESTING, MANUAL, MARKERS); then merge, push and release. At the next full regression run, accept the front pages found again (ADR-0211), the lists, the signs and the paragraph numbers. Waiting on the owner: whether to measure the memory on Windows (ADR-0210), PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
+**Released:** 0.20.7 (2026-12-31); public since 2026-11-29 (github.com/AleBeda/okra). Open work: the status table in `docs/PLAN.md`.
+**Next step:** (2026-12-31) 0.20.7 released (reference signs, paragraph numbers; PLAN 60, ADR-0219, ADR-0220). At the next full regression run, accept the front pages found again (ADR-0211), the lists, the signs and the paragraph numbers. Offered to the owner: German and French terms without their articles. Waiting on the owner: whether to measure the memory on Windows (ADR-0210), PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
 
 ## Phase checklist
 The status of every PLAN item (done, partly done, open) is in the table at the top of PLAN's Phases (since 2026-12-16; it replaced the checklist kept here).
@@ -520,11 +520,13 @@ PLAN 45 added (owner): folders reached through aliases, shortcuts and links in a
 
 - 2026-12-31: **0.20.6** (owner): what the lists left (ADR-0218) to `main` and released. A patch release: the pages of results keep their figures of 0.20.0.
 
-- 2026-12-31: **Reference signs, paragraph numbers, lists of cited documents** (owner; PLAN 60, ADR-0219, ADR-0220), on the local branch `numbers`, not merged: the owner sees the results first.
+- 2026-12-31: **Reference signs, paragraph numbers, lists of cited documents** (owner; PLAN 60, ADR-0219, ADR-0220), on the local branch `numbers` until the owner had seen the results.
   - *Signs of scanned drawing sheets:* a sheet is told by its ink and read without its line art; skipped signs are looked at again. Of the signs the descriptions name, okra lists 65 % instead of 45 (420 documents of the corpus; scanned Latin-script ones 67 instead of 41); `scripts/signs_eval.py` counts them. Sideways sheets turn by their signs, `Figure 1` written out is a figure label.
   - *Paragraph numbers:* mended before the layout; missing in short gaps 996 → 484 over the corpus, out of order 142 → 88.
   - *Checked* on the whole corpus (1,961 documents, stored readings; the last three small changes on the documents they can touch): 509 documents differ from 0.20.6. The comparison itself found errors that are fixed: upright tables turned sideways, search reports and pages with a patent class (`H04W 24/08`) taken for drawing sheets, letters of chemical structures in the text, front-page codes parted from their values. 54 claims lost in false sheets are back in 18 documents.
   - *Time* with `fast`: 25 documents of all kinds from scratch, CPU time −2.0 %, elapsed time −0.2 % in total (the owner's limit: +0.1 %); single documents with drawings between −50 % and +18 %. `accurate`: 11 to 22 % more CPU time on two documents with many drawings.
   - *Documentation:* the heuristics pages have rows for all of this and for what 0.20.1 to 0.20.6 had left out; the references to the code in their appendices are moved to where it is since the audit split `pipeline/mod.rs` and `txt.rs`. The flowchart page's reference scores had come from 15 of its 22 charts; corrected. New sections in PERFORMANCE: reference signs, memory.
+
+- 2026-12-31: **0.20.7** (owner): PLAN 60 (ADR-0219, ADR-0220) to `main` and released. A patch release: the pages of results keep their figures of 0.20.0, but for the new sections on reference signs and memory.
 
 **Next step:** see the top of this file.
