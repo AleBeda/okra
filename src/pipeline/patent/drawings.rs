@@ -756,6 +756,26 @@ const NOT_BEFORE: &[&str] = &[
     "class",
     "level",
     "series",
+    // German and French (`Vorrichtung nach Anspruch 10`, `selon la revendication 3`).
+    "anspruch",
+    "ansprüche",
+    "ansprüchen",
+    "figur",
+    "figuren",
+    "seite",
+    "tabelle",
+    "beispiel",
+    "schritt",
+    "bis",
+    "und",
+    "oder",
+    "revendication",
+    "revendications",
+    "tableau",
+    "exemple",
+    "étape",
+    "et",
+    "ou",
 ];
 
 /// Words after a number that make it a quantity.
@@ -1426,6 +1446,10 @@ mod tests {
         }
         // A US front page's office code (US 4 041 467: `[19]` read `(9`).
         assert!(reference_signs(&["United States Patent (9".to_string()]).is_empty());
+        // Claims referred to in German and French.
+        let de = "Vorrichtung nach Anspruch 10, Verfahren nach einem der Ansprüche 1 bis 9";
+        let fr = "appareil selon la revendication 3";
+        assert!(reference_signs(&[de, de, fr, fr].map(String::from)).is_empty());
         // A Chinese list of reference signs, numeral first, twice: no terms from it.
         let list = "127 保護層 129 介電層 131 底部部分 135 MTJ 137 底部電極".to_string();
         assert!(reference_signs(&[list.clone(), list]).is_empty());
