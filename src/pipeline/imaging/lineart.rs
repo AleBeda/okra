@@ -10,6 +10,8 @@ const DARK: u8 = 128;
 const LETTER: (u32, u32) = (160, 120);
 /// Smaller than any label's letter (1.2 × 0.6 mm): a speck, a dot, a dash.
 const SMALLEST: (u32, u32) = (7, 14);
+/// The most height of letters joined to a word (5 mm).
+const JOINED: u32 = 60;
 
 /// A sheet's labels alone: `image` without its line art, hatching and dashes, if its ink looks
 /// like a drawing sheet's (at least `ART` of it in lines, fewer than `TEXT_LINES` lines of
@@ -110,7 +112,18 @@ impl Piece {
         self.y1 - self.y0
     }
     fn line_art(&self) -> bool {
-        self.w() > LETTER.0 || self.h() > LETTER.1
+        (self.w() > LETTER.0 || self.h() > LETTER.1) && !self.joined_letters()
+    }
+    /// Letters of one word that touch (`communication` in a bold or coarse scan): as high as
+    /// letters, long, and a quarter to four fifths full of ink, which a line, an arrow, a frame
+    /// or a bar is not.
+    fn joined_letters(&self) -> bool {
+        let (w, h) = (self.w(), self.h());
+        (SMALLEST.1..=JOINED).contains(&h)
+            && w > 3 * h
+            && w <= 14 * h
+            && self.ink * 4 > w * h
+            && self.ink * 5 < w * h * 4
     }
     /// The size and shape of a letter or digit: no dash, no long stroke, no thin frame.
     fn letter(&self) -> bool {
@@ -268,10 +281,11 @@ impl Ink {
 
     fn kept(&self) -> Vec<bool> {
         const BAND: u32 = 64;
-        let mut keep: Vec<bool> = self.pieces.iter().map(Piece::letter).collect();
+        let kept = |p: &Piece| p.letter() || p.joined_letters();
+        let mut keep: Vec<bool> = self.pieces.iter().map(kept).collect();
         let mut bands: Vec<Vec<Piece>> = Vec::new();
-        for p in self.pieces.iter().filter(|p| p.letter()) {
-            for b in (p.y0 / BAND) as usize..=(p.y1 / BAND) as usize {
+        for p in self.pieces.iter().filter(|p| kept(p)) {
+            for b in (p.y0.saturating_sub(p.h() / 2) / BAND) as usize..=(p.y1 / BAND) as usize {
                 if bands.len() <= b {
                     bands.resize(b + 1, Vec::new());
                 }
@@ -287,7 +301,8 @@ impl Ink {
                 .flatten()
                 .any(|l| {
                     let gap = p.x0.max(l.x0).saturating_sub(p.x1.min(l.x1));
-                    let level = p.y1.min(l.y1) > p.y0.max(l.y0);
+                    // Beside it, or a dot above it (`ı` read for `i`).
+                    let level = p.y1 + l.h() / 2 > l.y0 && p.y0 < l.y1;
                     level && 2 * gap <= l.h() && 10 * p.h() <= 13 * l.h() && p.w() <= 2 * l.h()
                 });
         }
@@ -333,6 +348,21 @@ mod tests {
         assert!(!dark(400, 103), "the frame");
         assert!(!dark(310, 303), "a dash");
         assert!(!dark(501, 501), "a speck");
+    }
+
+    #[test]
+    fn letters_that_touch_stay() {
+        // A word of ten strokes joined by a thin line, 200 wide, and a dot above it; a black bar
+        // of its size.
+        let mut boxes = SHEET.to_vec();
+        boxes.extend((0..10).map(|i| [300 + 20 * i, 800, 10, 40]));
+        boxes.push([300, 818, 190, 4]);
+        boxes.push([321, 786, 8, 8]);
+        boxes.push([300, 900, 190, 40]);
+        let labels = labels(&page(&boxes)).expect("a drawing sheet");
+        assert!(labels.get_pixel(305, 810).0[0] < DARK, "the word");
+        assert!(labels.get_pixel(325, 790).0[0] < DARK, "the dot");
+        assert!(labels.get_pixel(305, 910).0[0] >= DARK, "the bar");
     }
 
     #[test]

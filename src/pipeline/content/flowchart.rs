@@ -580,8 +580,10 @@ pub fn detect_with(
         .filter(|&k| !groups.iter().any(|g| g.0 == k))
         .filter(|&k| edges.iter().any(|e| e.from == k || e.to == k))
         .count();
+    // Lone characters are no step's text: the inputs `0 1` of a multiplexer (US 6 049 854,
+    // sheet 11, an adder).
     let texted = (0..vote_text.len())
-        .filter(|&k| keep[k] && !vote_text[k].is_empty())
+        .filter(|&k| keep[k] && !vote_text[k].is_empty() && !lone_characters(&vote_text[k]))
         .count();
     (edges.len() >= MIN_EDGES
         && connected as f32 >= MIN_CONNECTED * steps as f32
@@ -592,6 +594,12 @@ pub fn detect_with(
             groups,
             exact: false,
         })
+}
+
+/// Whether a box's text is letters or digits standing alone (`0 1`).
+fn lone_characters(text: &str) -> bool {
+    text.split_whitespace()
+        .all(|t| t.len() == 1 && t.is_ascii())
 }
 
 /// Spurs shorter than this (pixels) are pruned: arrowhead strokes and noise.
