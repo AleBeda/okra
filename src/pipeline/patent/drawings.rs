@@ -223,7 +223,9 @@ fn sheet_of(lines: &[Line]) -> Sheet {
         .collect();
     // Each figure label and where it is.
     let mut placed: Vec<(String, [f32; 4])> = Vec::new();
-    let label = sheet_label(&tokens);
+    // A German header counts the sheets itself: no `7/9` read from the drawing.
+    let german = lines.iter().find(|l| german_header(l));
+    let label = sheet_label(&tokens).filter(|_| german.is_none());
     let mut s = Sheet {
         label: label.as_ref().map(|(n, m, _)| (*n, *m)),
         ..Default::default()
@@ -234,14 +236,18 @@ fn sheet_of(lines: &[Line]) -> Sheet {
     // Sheet 2 of 9`), and so are lines level with it (the header read in pieces: `U.S.
     // Patent Apr. 11, 2000`, `Sheet 1 of 11`, `6,049,854`): no reference numerals from them.
     let mut header = vec![false; tokens.len()];
+    let span = |l: &Line| {
+        let y0 = l.words.iter().map(|w| w.y0).fold(f32::MAX, f32::min);
+        let y1 = l.words.iter().map(|w| w.y1).fold(f32::MIN, f32::max);
+        (y0, y1)
+    };
+    // The German header has the number, the class and the date below each other beside it.
+    let mut band = german.map(|l| {
+        let (y0, y1) = span(l);
+        (y0, y1 + 3.0 * (y1 - y0))
+    });
     if let Some((_, _, at)) = label {
-        let span = |l: &Line| {
-            let y0 = l.words.iter().map(|w| w.y0).fold(f32::MAX, f32::min);
-            let y1 = l.words.iter().map(|w| w.y1).fold(f32::MIN, f32::max);
-            (y0, y1)
-        };
         let mut start = 0;
-        let mut band = None;
         for l in lines {
             let end = start + l.words.len();
             if (start..end).contains(&at.start) {
@@ -249,19 +255,19 @@ fn sheet_of(lines: &[Line]) -> Sheet {
             }
             start = end;
         }
-        if let Some((y0, y1)) = band {
-            let mut start = 0;
-            for l in lines {
-                let end = start + l.words.len();
-                let (a, b) = span(l);
-                if (a + b) / 2.0 >= y0 && (a + b) / 2.0 <= y1 {
-                    header[start..end].fill(true);
-                }
-                start = end;
-            }
-        }
         for u in &mut used[at] {
             *u = true;
+        }
+    }
+    if let Some((y0, y1)) = band {
+        let mut start = 0;
+        for l in lines {
+            let end = start + l.words.len();
+            let (a, b) = span(l);
+            if (a + b) / 2.0 >= y0 && (a + b) / 2.0 <= y1 {
+                header[start..end].fill(true);
+            }
+            start = end;
         }
     }
     // Figure labels, the number on the same line as `FIG.`; cross-references to other
@@ -457,6 +463,7 @@ fn sheet_label_any(tokens: &[&str]) -> Option<(u32, u32, std::ops::Range<usize>)
             && a.chars().all(|c| c.is_ascii_digit())
             // No sheet count written with a leading zero: `G06N 3/08` is a patent class.
             && !trim(b).starts_with('0')
+            && !(i > 0 && (patent_class(tokens[i - 1]) || print_number(tokens[i - 1], a)))
         {
             return Some((n, m, i..i + 1));
         }
@@ -477,6 +484,20 @@ fn sheet_label_any(tokens: &[&str]) -> Option<(u32, u32, std::ops::Range<usize>)
         }
     }
     None
+}
+
+/// The print number at the foot of German publications, `508 025/761`.
+fn print_number(before: &str, half: &str) -> bool {
+    [before, half]
+        .iter()
+        .all(|t| t.len() == 3 && t.bytes().all(|c| c.is_ascii_digit()))
+}
+
+/// The first half of a patent class (`G06F`, read `GO6F`): the header of German drawing sheets
+/// has the publication's (`Int. Cl.⁶: G06F 17/17`, DE 44 44 583 A1: every sheet was 17 of 17).
+fn patent_class(token: &str) -> bool {
+    matches!(token.as_bytes(), [b'A'..=b'H', a, b, b'A'..=b'Z']
+        if [a, b].iter().all(|c| c.is_ascii_digit() || **c == b'O'))
 }
 
 /// A figure label at the start of `tokens` and how many tokens it takes: `FIG. 3`,
@@ -776,6 +797,38 @@ const NOT_BEFORE: &[&str] = &[
     "étape",
     "et",
     "ou",
+    // Months: a date in the page's header (`22. Juni 1995`, `February 6`).
+    "january",
+    "february",
+    "march",
+    "april",
+    "may",
+    "june",
+    "july",
+    "august",
+    "september",
+    "october",
+    "november",
+    "december",
+    "januar",
+    "februar",
+    "märz",
+    "mai",
+    "juni",
+    "juli",
+    "oktober",
+    "dezember",
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre",
 ];
 
 /// Words after a number that make it a quantity.
@@ -876,9 +929,19 @@ pub fn reference_signs(texts: &[String]) -> HashMap<String, String> {
         .collect()
 }
 
-/// Whether the words carry a US drawing-sheet header (`Sheet 3 of 9`): such a page is a
-/// drawing sheet even when it holds enough text to pass for a text page (a table).
+/// `ZEICHNUNGEN SEITE 3`, printed on the drawing sheets of German publications.
+fn german_header(line: &Line) -> bool {
+    matches!(&line.words[..], [a, b, n, ..]
+        if a.text == "ZEICHNUNGEN" && b.text == "SEITE" && trim(&n.text).parse::<u32>().is_ok())
+}
+
+/// Whether the words carry a US drawing-sheet header (`Sheet 3 of 9`) or a German one
+/// (`ZEICHNUNGEN SEITE 3`): such a page is a drawing sheet even when it holds enough text to
+/// pass for a text page (a table, a flowchart).
 fn has_sheet_header(lines: &[Line]) -> bool {
+    if lines.iter().any(german_header) {
+        return true;
+    }
     let tokens: Vec<&str> = lines
         .iter()
         .flat_map(|l| l.words.iter().map(|w| w.text.as_str()))
@@ -1166,22 +1229,51 @@ mod tests {
         assert!(!label_at_edge(&page(1900.0, 900.0)));
     }
 
+    fn words(t: &str, y: f32) -> Line {
+        let words = t.split(' ').map(|w| lone(w, 100.0, y).words.remove(0));
+        Line {
+            words: words.collect(),
+        }
+    }
+
+    #[test]
+    fn german_sheet_headers() {
+        // DE 44 44 583 A1, sheet 3: a flowchart of full sentences, its `Fig. 4` handwritten.
+        let page = [
+            words("ZEICHNUNGEN SEITE 3 Nummer: DE 44 44 583 A1", 100.0),
+            words("Int. Cl.: GO6F 17/17", 140.0),
+            words("MACHE GRAD DER APPROXIMATIONSFUNKTION", 700.0),
+            words("7/9. 4", 800.0),
+            words("111", 900.0),
+        ];
+        assert!(is_sheet_page(&page));
+        let s = sheet_of(&page);
+        assert_eq!(
+            (s.label, s.numerals),
+            (None, vec!["4".into(), "111".into()])
+        );
+        assert_eq!(sheet_label(&["Cl.:", "GO6F", "17/17"]), None);
+        assert_eq!(sheet_label(&["508", "025/761"]), None);
+        assert!(sheet_label(&["1995", "17/17"]).is_some());
+        assert!(!is_sheet_page(&[words(
+            "Zeichnungen, Seite 3 von oben",
+            100.0
+        )]));
+    }
+
     #[test]
     fn a_search_report_is_no_drawing_sheet() {
         // WO 2012/139641 A1: a cited document's `Figur 1` on a line of its own.
-        let form = |t: &str| {
-            let words = t.split(' ').map(|w| lone(w, 100.0, 3000.0).words.remove(0));
-            Line {
-                words: words.collect(),
-            }
-        };
         let mut page: Vec<Line> = ["Figur 1", "A", "1-11", "12", "14"]
             .iter()
             .enumerate()
             .map(|(k, t)| lone(t, 100.0, 100.0 * k as f32))
             .collect();
         assert!(is_sheet_page(&page) && sheet(&page).is_some());
-        page.push(form("Form PCT/ISA/210 (second sheet) (April 2005)"));
+        page.push(words(
+            "Form PCT/ISA/210 (second sheet) (April 2005)",
+            3000.0,
+        ));
         assert!(!is_sheet_page(&page) && sheet(&page).is_none());
     }
 
