@@ -3,6 +3,7 @@
 //! line ends. Pure functions; each repair is narrow enough to be safe without a dictionary.
 
 use crate::pipeline::ocr::PageText;
+use crate::pipeline::patent::numbering;
 use std::collections::{HashMap, HashSet};
 
 /// Line numbers printed before every line, zero-padded and running on from line to line
@@ -58,9 +59,10 @@ fn running_line_numbers(page: &mut PageText) -> usize {
 ///   parenthesis doesn't occur in patents).
 /// - `™` closing a quotation opened by `“` on the same line → `”` (`“admask™` →
 ///   `“admask”`).
+/// - paragraph numbers with a misread bracket (`numbering::mend_labels`).
 /// - `;,` after a word or reference numerals → `;` (`semicolon_comma`).
 pub fn ocr(page: &mut PageText) -> usize {
-    let mut changed = running_line_numbers(page);
+    let mut changed = running_line_numbers(page) + numbering::mend_labels(page);
     for line in page.paragraphs.iter_mut().flat_map(|p| p.lines.iter_mut()) {
         // Small-formula repairs (`log,(4` → `log₂(4`): `formula_fixes`.
         let mut i = 0;

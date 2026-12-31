@@ -55,6 +55,7 @@ pub(super) fn apply(out: &mut Vec<Paragraph>, pages: &[PageContent], opts: &Opti
         tag_claims(out, opts.mermaid);
     }
     if opts.kind.patent() {
+        join_cited_paragraphs(out);
         join_lone_labels(out);
         restore_label_brackets(out);
         split_damaged_labels(out);
@@ -284,12 +285,50 @@ fn tag_embodiments(paragraphs: &mut [Paragraph]) {
     }
 }
 
+/// The lists at the end of an EP specification (`Patent documents cited in the description`):
+/// each entry ends with the paragraphs that cite it (`• Leiter. Endocrinology, 1989 [0005]`).
+/// Such a number on a line of its own, or in front of the entry's second line, opens no
+/// paragraph: joined to its entry.
+fn join_cited_paragraphs(paragraphs: &mut Vec<Paragraph>) {
+    use crate::pipeline::patent::numbering::label;
+    const HEADINGS: [&str; 5] = [
+        "cited in the description",
+        "in der beschreibung aufgeführte",
+        "citées dans la description",
+        "citée dans la description",
+        "cités dans la description",
+    ];
+    let heading = |p: &Paragraph| {
+        let t = visible_text(&p.text).trim().to_lowercase();
+        t.chars().count() <= 70 && HEADINGS.iter().any(|h| t.contains(h))
+    };
+    let Some(start) = paragraphs.iter().position(|p| !p.raw && heading(p)) else {
+        return;
+    };
+    let mut i = start + 1;
+    while i < paragraphs.len() {
+        let entry = &paragraphs[i - 1];
+        let item = !entry.raw && visible_text(&entry.text).trim_start().starts_with('•');
+        let number = !paragraphs[i].raw
+            && label(visible_text(&paragraphs[i].text).trim_start())
+                .is_some_and(|(_, width)| width >= 4);
+        if item && number {
+            let p = paragraphs.remove(i);
+            let entry = &mut paragraphs[i - 1];
+            entry.text = format!("{} {}", entry.text.trim_end(), p.text);
+            entry.markers.extend(p.markers);
+        } else {
+            i += 1;
+        }
+    }
+}
+
 /// Paragraph numbers that lost their brackets at a paragraph's start (`0096`, `[0102`:
 /// most labels of the Japanese WO pamphlet of EP 17830981) written with them again, in the
 /// document's style, when the document numbers its paragraphs so: at least two intact labels
 /// of that width, or at least five such starts in increasing order.
 fn restore_label_brackets(paragraphs: &mut [Paragraph]) {
-    use crate::pipeline::patent::numbering::{bare_label, label};
+    use crate::pipeline::patent::numbering::{bare_start, label};
     let first = |p: &Paragraph| {
         visible_text(&p.text)
             .split_whitespace()
@@ -309,7 +348,7 @@ fn restore_label_brackets(paragraphs: &mut [Paragraph]) {
         .iter()
         .enumerate()
         .filter(|(_, p)| !p.raw)
-        .filter_map(|(i, p)| bare_label(&first(p)).map(|(n, w)| (i, n, w)))
+        .filter_map(|(i, p)| bare_start(&first(p)).map(|(_, n, w)| (i, n, w)))
         .collect();
     for width in [4, 5] {
         let style = intact
@@ -331,9 +370,12 @@ fn restore_label_brackets(paragraphs: &mut [Paragraph]) {
         for &&(i, n, w) in &ours {
             let p = &mut paragraphs[i];
             let token = first(p);
+            let Some((len, ..)) = bare_start(&token) else {
+                continue;
+            };
             if let Some(at) = p.text.find(&token) {
                 p.text
-                    .replace_range(at..at + token.len(), &format!("{open}{n:0w$}{close}"));
+                    .replace_range(at..at + len, &format!("{open}{n:0w$}{close}"));
             }
         }
     }
@@ -346,7 +388,7 @@ fn restore_label_brackets(paragraphs: &mut [Paragraph]) {
 /// the numbering; KR 10-1444091 B1 ran paragraph 0177 into 0176). Four- or five-digit labels
 /// only.
 fn split_damaged_labels(paragraphs: &mut Vec<Paragraph>) {
-    use crate::pipeline::patent::numbering::{damaged_label, label};
+    use crate::pipeline::patent::numbering::label;
     let visible = |p: &Paragraph| visible_text(&p.text).trim().to_string();
     // The last numbered paragraph: (index, number, width, its label token).
     let mut last: Option<(usize, u32, usize, String)> = None;
@@ -362,11 +404,12 @@ fn split_damaged_labels(paragraphs: &mut Vec<Paragraph>) {
             && w == width
             && width >= 4
             && m > n + 1
-            && let Some((at, start)) = (from..i).find_map(|j| {
-                find_damaged(&paragraphs[j].text, n + 1, width, damaged_label).map(|s| (j, s))
+            // The first of the missing ones that is there; the search goes on after it.
+            && let Some((k, at, (start, end))) = (n + 1..m.min(n + 20)).find_map(|k| {
+                (from..i).find_map(|j| Some((k, j, find_damaged(&paragraphs[j].text, k, width)?)))
             })
         {
-            let digits = format!("{:0width$}", n + 1);
+            let digits = format!("{k:0width$}");
             let open: String = neighbour
                 .chars()
                 .take_while(|c| !c.is_ascii_digit())
@@ -377,13 +420,8 @@ fn split_damaged_labels(paragraphs: &mut Vec<Paragraph>) {
                 .skip_while(|c| c.is_ascii_digit())
                 .collect();
             let fixed = format!("{open}{digits}{close}");
-            let p = &paragraphs[at];
-            let end = start
-                + p.text[start..]
-                    .find(char::is_whitespace)
-                    .unwrap_or(p.text.len() - start);
             i = split_paragraph(paragraphs, at, start, end, &fixed);
-            last = Some((i, n + 1, width, fixed));
+            last = Some((i, k, width, fixed));
             i += 1;
             continue;
         }
@@ -568,15 +606,12 @@ fn claim_label_inside(text: &str, k: u32) -> Option<(usize, usize, String)> {
     None
 }
 
-/// Byte offset in `text` of a token that is paragraph number `k` misread (`is_damaged`) or
-/// bare, at the text's start (after markers) or after the end of a sentence (`.`, `:`, `;`,
-/// `)`, `。` …).
-fn find_damaged(
-    text: &str,
-    k: u32,
-    width: usize,
-    is_damaged: impl Fn(&str, u32, usize) -> bool,
-) -> Option<usize> {
+/// Where in `text` (bytes) paragraph number `k` stands, misread (`numbering::damaged_label`) or
+/// bare, also with its text right after it: at the text's start (after markers), after the end
+/// of a sentence (`.`, `:`, `;`, `)`, `。` …), or after CJK text, which has no spaces of its own
+/// (`図面の簡単な説明 0014 図1は`).
+fn find_damaged(text: &str, k: u32, width: usize) -> Option<(usize, usize)> {
+    use crate::pipeline::patent::numbering::{bare_start, cjk, damaged_label, glued_label, label};
     let mut prev: Option<&str> = None;
     let mut offset = 0;
     for token in text.split_inclusive(char::is_whitespace) {
@@ -591,14 +626,28 @@ fn find_damaged(
             Some(p) => {
                 p.chars().all(|c| c == MARK)
                     || p.ends_with(['.', ':', ';', ')', '。', '！', '？', '」', '）'])
+                    || p.ends_with(cjk)
             }
         };
-        // The bare number too (`0098 第2実施形態では`), only where exactly it is missing.
-        let bare = word == format!("{k:0width$}");
-        if boundary && (is_damaged(word, k, width) || bare) {
-            return Some(start);
-        }
         prev = Some(word);
+        if !boundary {
+            continue;
+        }
+        if damaged_label(word, k, width) {
+            return Some((start, start + word.len()));
+        }
+        // The bare number (`0098 第2実施形態では`) and one glued to its text (`0045バンド`,
+        // `[0103]この`), only where exactly it is missing.
+        let end = match bare_start(word) {
+            Some((end, n, w)) => ((n, w) == (k, width)).then_some(end),
+            None if glued_label(word) && label(word) == Some((k, width)) => word
+                .find([']', '】'])
+                .map(|i| i + word[i..].chars().next().map_or(0, char::len_utf8)),
+            None => None,
+        };
+        if let Some(end) = end {
+            return Some((start, start + end));
+        }
     }
     None
 }
@@ -881,10 +930,53 @@ mod tests {
                 "[0178] Third."
             ]
         );
+        // Two missing, the first one not found; bare, glued to CJK text, after a heading.
+        let mut p = vec![
+            para("[0025] また、説明する。 0028 本実施の形態の図面の簡単な説明 0029図1は"),
+            para("[0030] x"),
+        ];
+        split_damaged_labels(&mut p);
+        let t: Vec<&str> = p.iter().map(|p| p.text.as_str()).collect();
+        assert_eq!(
+            t,
+            [
+                "[0025] また、説明する。",
+                "[0028] 本実施の形態の図面の簡単な説明",
+                "[0029] 図1は",
+                "[0030] x"
+            ]
+        );
         // A plain number in a sentence stays.
         let mut p = vec![para("[0010] It is 0011 mm. Next."), para("[0012] x")];
         split_damaged_labels(&mut p);
         assert_eq!(p.len(), 2);
+    }
+
+    #[test]
+    fn cited_paragraphs_stay_in_the_list_of_references() {
+        let mut p = vec![
+            para("• An item of the description [0004]"),
+            para("[0005] Text."),
+            para("Non-patent literature cited in the description"),
+            para("• BRAY et al. Am. J. Clin. Nutr., 1989, vol. 50, 891-902"),
+            para("[0005] [0326]"),
+            para("• BODER; WITTRUP. Yeast surface display for"),
+            para("[0048] screening libraries. Nat Biotechnol., 1997 [0099]"),
+            para("• LEITER. Endocrinology, 1989, vol. 124 [0005]"),
+        ];
+        join_cited_paragraphs(&mut p);
+        let t: Vec<&str> = p.iter().skip(1).map(|p| p.text.as_str()).collect();
+        assert_eq!(
+            t,
+            [
+                "[0005] Text.",
+                "Non-patent literature cited in the description",
+                "• BRAY et al. Am. J. Clin. Nutr., 1989, vol. 50, 891-902 [0005] [0326]",
+                "• BODER; WITTRUP. Yeast surface display for [0048] screening libraries. Nat \
+                 Biotechnol., 1997 [0099]",
+                "• LEITER. Endocrinology, 1989, vol. 124 [0005]",
+            ]
+        );
     }
 
     #[test]

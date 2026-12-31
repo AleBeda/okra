@@ -5,6 +5,7 @@
 //! order and return them in reading order.
 
 use crate::pipeline::ocr::{Line, Word};
+use crate::pipeline::patent::numbering::glued_label;
 use crate::pipeline::patent::paranum::{is_claim_label, is_paragraph_number};
 use crate::pipeline::repair::signs;
 
@@ -13,7 +14,7 @@ pub type Block = Vec<Line>;
 fn starts_with_number(line: &Line) -> bool {
     line.words
         .first()
-        .is_some_and(|w| is_paragraph_number(&w.text))
+        .is_some_and(|w| is_paragraph_number(&w.text) || glued_label(&w.text))
 }
 
 fn lone_number(line: &Line) -> Option<&Word> {
@@ -110,6 +111,13 @@ pub fn attach_hanging(mut blocks: Vec<Block>) -> (Vec<Block>, usize) {
         .filter(|l| l.words.len() >= 2 && lone(l).is_none())
         .map(|l| l.words[0].x0)
         .fold(f32::MAX, f32::min);
+    // Where each line of text begins, without the lines that start with a paragraph number.
+    let text_starts: Vec<f32> = blocks
+        .iter()
+        .flatten()
+        .filter(|l| lone(l).is_none() && !starts_with_number(l))
+        .filter_map(|l| Some(l.words.first()?.x0))
+        .collect();
     // (block, line) of each lone number, and of its target line.
     let mut moves: Vec<((usize, usize), (usize, usize))> = Vec::new();
     for (bi, b) in blocks.iter().enumerate() {
@@ -138,6 +146,17 @@ pub fn attach_hanging(mut blocks: Vec<Block>) -> (Vec<Block>, usize) {
             });
             let target = target.filter(|&(_, _, l)| {
                 !is_claim_number(&n.text) || n.x1 <= text_left + h || l.words[0].x0 - n.x1 < h
+            });
+            // A paragraph number on a line of its own in a column of text (JP: `【0001】` above
+            // `【発明の属する技術分野】`) does not number the other column's line beside it.
+            let target = target.filter(|&(_, _, l)| {
+                !n.text.starts_with(['[', '【'])
+                    || l.words[0].x0 - n.x1 < 3.0 * h
+                    || text_starts
+                        .iter()
+                        .filter(|&&x| (x - n.x0).abs() < h)
+                        .count()
+                        < 3
             });
             if let Some((tb, tl, _)) = target {
                 moves.push(((bi, li), (tb, tl)));
@@ -1118,6 +1137,22 @@ mod tests {
             texts(&b),
             ["[0015] first para / goes on", "[0016] second para"]
         );
+    }
+
+    #[test]
+    fn a_number_on_its_own_line_stays_in_its_column() {
+        // JP 11-197735 A: `【0001】` above its heading, the other column's text beside it.
+        let left = vec![
+            line(&["法を提供する。"], 100.0, 100.0),
+            line(&["【0001】"], 100.0, 160.0),
+            line(&["【発明の属する技術分野】本発明は"], 100.0, 220.0),
+            line(&["成する熱延スケールを"], 100.0, 280.0),
+        ];
+        let right = vec![
+            line(&["ンの粗圧延前に設置されて"], 900.0, 160.0),
+            line(&["る脱スケール方法も"], 900.0, 220.0),
+        ];
+        assert_eq!(attach_hanging(vec![left, right]).1, 0);
     }
 
     #[test]

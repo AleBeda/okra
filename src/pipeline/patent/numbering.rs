@@ -6,6 +6,7 @@
 //! reports what is still wrong in the finished text.
 
 use crate::compare::structure::{Sequence, okra_claims, sequence, sets};
+use crate::pipeline::ocr::PageText;
 
 /// A paragraph label at the start of `text`: its number and digit count. The forms
 /// `paranum::is_paragraph_number` knows (`[0012]`, WO-style `[48]`, `【0001】` with full-width
@@ -36,6 +37,86 @@ pub fn label(text: &str) -> Option<(u32, usize)> {
         .flatten()
 }
 
+/// Whether a line starts with a paragraph number that has its text right after it, without a
+/// space (`[0042]S301`, `【0003】炉壁`): four or five digits, and no citation (`[0016], …`).
+pub fn glued_label(token: &str) -> bool {
+    let Some(close) = token.find([']', '】']) else {
+        return false;
+    };
+    let rest = &token[close..];
+    let next = rest.chars().nth(1);
+    token.starts_with(['[', '【'])
+        && label(token).is_some_and(|(_, width)| width >= 4)
+        && next.is_some_and(|c| !",.;:)]、。，；".contains(c))
+}
+
+/// Chinese, Japanese or Korean text.
+pub fn cjk(c: char) -> bool {
+    matches!(c as u32, 0x3040..=0x30FF | 0x3400..=0x9FFF | 0xAC00..=0xD7AF)
+}
+
+/// A paragraph number at a line's start as OCR misread its brackets or its zeros, written as
+/// printed: `(0096]`, `[0017}`, `{0043]`, `|0008]`, `[0026)]`, `[(0001]`, `[o012]`, and with an
+/// opening bracket alone before CJK text (`[0007また`). `{0012}` counts only with `braces` (it
+/// can be a crystal plane), `(0012)` never. `None` if nothing is to be repaired.
+pub fn mended_label(token: &str, braces: bool) -> Option<String> {
+    let zeros = |c: char| if "oO".contains(c) { '0' } else { c };
+    let rest = token.trim_start_matches(['[', '(', '{', '|', '【']);
+    let open = &token[..token.len() - rest.len()];
+    let digits: String = rest
+        .chars()
+        .map(zeros)
+        .take_while(char::is_ascii_digit)
+        .collect();
+    // One byte each, misread or not.
+    let after = &rest[digits.len()..];
+    let text = after.trim_start_matches([']', ')', '}', '|', '】']);
+    let close = &after[..after.len() - text.len()];
+    let square = |s: &str| s.contains(['[', ']', '【', '】']);
+    let brackets = match (open.chars().count(), close.chars().count()) {
+        (1..=2, 1..=2) => square(open) || square(close) || braces && (open, close) == ("{", "}"),
+        (1, 0) => square(open) && text.starts_with(|c| cjk(c) || c == '（'),
+        _ => false,
+    };
+    if !brackets || !(4..=6).contains(&digits.len()) || !digits.starts_with('0') {
+        return None;
+    }
+    let japanese = open.contains('【') || close.contains('】');
+    let (o, c) = if japanese { ("【", "】") } else { ("[", "]") };
+    let mended = format!("{o}{digits}{c}{text}");
+    (mended != token).then_some(mended)
+}
+
+/// Paragraph numbers mended at the start of a page's lines (`mended_label`); returns how many.
+pub fn mend_labels(page: &mut PageText) -> usize {
+    // `{0012}` is a paragraph number beside others: another one close to it on the page.
+    let number = |t: &str| {
+        let t = mended_label(t, true).unwrap_or_else(|| t.to_string());
+        label(&t).filter(|(_, width)| *width >= 4).map(|(n, _)| n)
+    };
+    let starts: Vec<u32> = page
+        .lines()
+        .filter_map(|l| number(&l.words.first()?.text))
+        .collect();
+    let mut mended = 0;
+    for w in page.lines_mut().filter_map(|l| l.words.first_mut()) {
+        let near =
+            number(&w.text).is_some_and(|n| starts.iter().any(|&m| m != n && m.abs_diff(n) <= 10));
+        if let Some(t) = mended_label(&w.text, near) {
+            w.text = t;
+            mended += 1;
+        }
+    }
+    mended
+}
+
+/// `bare_label` of a paragraph's first word, also with CJK text right after it
+/// (`0045バンドパス`): the label's length in the word, its number and its width.
+pub fn bare_start(token: &str) -> Option<(usize, u32, usize)> {
+    let end = token.find(|c| cjk(c) || c == '（').unwrap_or(token.len());
+    bare_label(&token[..end]).map(|(n, width)| (end, n, width))
+}
+
 /// A paragraph number that lost one or both brackets at a paragraph's start (`0096`,
 /// `[0102`, `0103]`): four or five digits with a leading zero. Its number and width.
 pub fn bare_label(token: &str) -> Option<(u32, usize)> {
@@ -54,7 +135,7 @@ pub fn bare_label(token: &str) -> Option<(u32, usize)> {
 /// else (`.0177]`, `[0177.`, `|0177]`, `0177]`, `(0177]`), or only the opening bracket
 /// (`[0097 第2実施形態]`: number and headline in one bracket).
 pub fn damaged_label(token: &str, k: u32, width: usize) -> bool {
-    if token.strip_prefix(['[', '【']) == Some(&format!("{k:0width$}")[..]) {
+    if token.strip_prefix(['[', '【', '{']) == Some(&format!("{k:0width$}")[..]) {
         return true;
     }
     let digits = format!("{k:0width$}");
@@ -62,7 +143,7 @@ pub fn damaged_label(token: &str, k: u32, width: usize) -> bool {
         return false;
     };
     let (before, after) = (&token[..at], &token[at + digits.len()..]);
-    let marks = |s: &str| s.chars().count() <= 1 && s.chars().all(|c| "[(.|lI1]):".contains(c));
+    let marks = |s: &str| s.chars().count() <= 1 && s.chars().all(|c| "[(.|lI1]):{}".contains(c));
     marks(before)
         && marks(after)
         && !(before.is_empty() && after.is_empty())
@@ -182,11 +263,56 @@ mod tests {
         assert!(!damaged_label(".0177]", 177, 5));
         assert!(!damaged_label("[0178]", 177, 4));
         assert!(damaged_label("[0097", 97, 4));
+        assert!(damaged_label("{0043}", 43, 4) && damaged_label("{0061", 61, 4));
         assert_eq!(label("[0118][第4実施形態] 図"), Some((118, 4)));
         assert_eq!(bare_label("0096"), Some((96, 4)));
         assert_eq!(bare_label("[0102"), Some((102, 4)));
         assert_eq!(bare_label("[0102]"), None);
         assert_eq!(bare_label("2019"), None);
+    }
+
+    #[test]
+    fn labels_mended() {
+        for (read, printed) in [
+            ("(0096]", "[0096]"),
+            ("[0017}", "[0017]"),
+            ("{0043]", "[0043]"),
+            ("|0008]", "[0008]"),
+            ("[0026)]", "[0026]"),
+            ("[0075])", "[0075]"),
+            ("[(0001]", "[0001]"),
+            ("[oo070]", "[00070]"),
+            ("[0007また従", "[0007]また従"),
+            ("[0048（a）粘着", "[0048]（a）粘着"),
+            ("[0017}As", "[0017]As"),
+        ] {
+            assert_eq!(
+                mended_label(read, false).as_deref(),
+                Some(printed),
+                "{read}"
+            );
+        }
+        for t in [
+            "[0012]",
+            "(0012)",
+            "{0001}",
+            "[0012,",
+            "[12]",
+            "(12]",
+            "[002-12",
+            "[0007a]",
+            "0012",
+            "【0003】炉壁",
+            "[1998]",
+            "[",
+        ] {
+            assert_eq!(mended_label(t, false), None, "{t}");
+        }
+        assert_eq!(mended_label("{0012}", true).as_deref(), Some("[0012]"));
+        assert!(glued_label("[0042]S301") && glued_label("【0003】炉壁"));
+        assert!(!glued_label("[0042]") && !glued_label("[0016],") && !glued_label("[42]a"));
+        assert_eq!(bare_start("0045バンドパス"), Some((4, 45, 4)));
+        assert_eq!(bare_start("0045th"), None);
     }
 
     #[test]

@@ -56,24 +56,62 @@ fn edits(a: &str, b: &str) -> usize {
     crate::eval::levenshtein(a, b)
 }
 
+/// The token with another number, its brackets and kind of digits kept (`【００５５】`).
+fn renumbered(token: &str, n: u32, width: usize) -> String {
+    let digit = |c: char| c.is_ascii_digit() || ('０'..='９').contains(&c);
+    let wide = token.contains(|c| ('０'..='９').contains(&c));
+    let number: String = format!("{n:0width$}")
+        .chars()
+        .map(|c| match c.to_digit(10) {
+            Some(d) if wide => char::from_u32('０' as u32 + d).unwrap_or(c),
+            _ => c,
+        })
+        .collect();
+    let open: String = token.chars().take_while(|&c| !digit(c)).collect();
+    let close: String = token
+        .chars()
+        .skip_while(|&c| !digit(c))
+        .filter(|&c| !digit(c))
+        .collect();
+    format!("{open}{number}{close}")
+}
+
 /// Repairs for a document's paragraph numbers in reading order: a number whose neighbours
 /// agree on the missing value (previous + 1 = next − 1) is replaced by it, zero-padded like
-/// the previous number, if it is close to it (`0055 0066 0057` → `0056`). Returns
-/// (index, replacement) pairs.
+/// the previous number, if it is close to it (`0055 0066 0057` → `0056`); and a leading zero
+/// read as another digit is a zero again where that puts the number between the ones with a
+/// zero before and after it (`0021 8022 6023 0025`). Returns (index, replacement) pairs.
 pub fn repair_sequence(numbers: &[&str]) -> Vec<(usize, String)> {
+    let values: Vec<Option<(u32, usize)>> = numbers.iter().map(|t| value(t)).collect();
+    let padded = |v: Option<(u32, usize)>| {
+        v.filter(|&(n, width)| width >= 4 && n < 10u32.pow(width as u32 - 1))
+            .map(|(n, _)| n)
+    };
     let mut out = Vec::new();
-    for i in 1..numbers.len().saturating_sub(1) {
-        let (Some((a, width)), Some((b, _)), Some((c, _))) = (
-            value(numbers[i - 1]),
-            value(numbers[i]),
-            value(numbers[i + 1]),
+    let mut before = 0;
+    for i in 0..numbers.len() {
+        if let Some(n) = padded(values[i]) {
+            before = n;
+        } else if let Some((b, width)) = values[i].filter(|v| (4..=5).contains(&v.1)) {
+            let n = b % 10u32.pow(width as u32 - 1);
+            let after = values[i + 1..].iter().find_map(|&v| padded(v));
+            if before < n && after.is_some_and(|a| n < a) {
+                out.push((i, renumbered(numbers[i], n, width)));
+                before = n;
+                continue;
+            }
+        }
+        let (Some(&Some((a, width))), Some((b, _)), Some(&Some((c, _)))) = (
+            i.checked_sub(1).and_then(|k| values.get(k)),
+            values[i],
+            values.get(i + 1),
         ) else {
             continue;
         };
         if c != a + 2 || b == a + 1 {
             continue;
         }
-        let fixed = numbers[i - 1].replace(&format!("{a:0width$}"), &format!("{:0width$}", a + 1));
+        let fixed = renumbered(numbers[i - 1], a + 1, width);
         if edits(numbers[i], &fixed) <= MAX_EDITS {
             out.push((i, fixed));
         }
@@ -100,6 +138,27 @@ mod tests {
             [(1, "[48]".to_string())]
         );
         assert!(repair_sequence(&["[0010]", "[0012]", "[0014]"]).is_empty());
+        // A leading zero read as 8, two numbers missing after it.
+        assert_eq!(
+            repair_sequence(&["[0021]", "[8022]", "[0025]"]),
+            [(1, "[0022]".to_string())]
+        );
+        assert!(repair_sequence(&["[0021]", "[8052]", "[0025]"]).is_empty());
+        // Several in a row, and at the start; not a document with a thousand paragraphs.
+        assert_eq!(
+            repair_sequence(&["[8002]", "[0004]", "[8005]", "[6006]", "[0009]"]),
+            [
+                (0, "[0002]".to_string()),
+                (2, "[0005]".to_string()),
+                (3, "[0006]".to_string())
+            ]
+        );
+        assert!(repair_sequence(&["[0999]", "[1000]", "[1001]", "[1003]"]).is_empty());
+        // Full-width digits stay so.
+        assert_eq!(
+            repair_sequence(&["【００５５】", "【００６６】", "【００５７】"]),
+            [(1, "【００５６】".to_string())]
+        );
     }
 
     #[test]
