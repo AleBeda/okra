@@ -80,6 +80,8 @@ pub fn text_like(lines: &[Line]) -> bool {
         ]
         .iter()
         .any(|h| l.trim_start().starts_with(h))
+            // US grants' second page, short: `(56) References Cited` (US 12 304 039 B2).
+            || l.contains("references cited")
     });
     // `12 housing`, `12a Gehäuse`: a reference numeral and words, the numerals in one column
     // (a block diagram labels its boxes the same way, but scattered: EP 0 450 952 B1).
@@ -202,7 +204,9 @@ pub fn sheet(lines: &[Line]) -> Option<Sheet> {
         return None;
     }
     let s = sheet_of(lines);
-    (s.label.is_some() || !s.figures.is_empty() || s.numerals.len() >= 2).then_some(s)
+    // A German header is enough: on some sheets OCR reads none of the handwritten signs.
+    let shown = s.label.is_some() || !s.figures.is_empty() || s.numerals.len() >= 2;
+    (shown || lines.iter().any(german_header)).then_some(s)
 }
 
 /// The sheet as read from a page known to be a drawing sheet (a file wrapper's drawings
@@ -463,7 +467,7 @@ fn sheet_label_any(tokens: &[&str]) -> Option<(u32, u32, std::ops::Range<usize>)
             && a.chars().all(|c| c.is_ascii_digit())
             // No sheet count written with a leading zero: `G06N 3/08` is a patent class.
             && !trim(b).starts_with('0')
-            && !(i > 0 && (patent_class(tokens[i - 1]) || print_number(tokens[i - 1], a)))
+            && !(i > 0 && (patent_class(&tokens[..i]) || print_number(tokens[i - 1], a)))
         {
             return Some((n, m, i..i + 1));
         }
@@ -493,10 +497,12 @@ fn print_number(before: &str, half: &str) -> bool {
         .all(|t| t.len() == 3 && t.bytes().all(|c| c.is_ascii_digit()))
 }
 
-/// The first half of a patent class (`G06F`, read `GO6F`): the header of German drawing sheets
-/// has the publication's (`Int. Cl.⁶: G06F 17/17`, DE 44 44 583 A1: every sheet was 17 of 17).
-fn patent_class(token: &str) -> bool {
-    matches!(token.as_bytes(), [b'A'..=b'H', a, b, b'A'..=b'Z']
+/// Whether the words end in the first half of a patent class (`G06F`, read `GO6F`, or `G 06 F`):
+/// the header of German drawing sheets has the publication's (`Int. Cl.⁶: G 06 F 17/17`,
+/// DE 44 44 583 A1: every sheet was 17 of 17).
+fn patent_class(before: &[&str]) -> bool {
+    let end = before[before.len().saturating_sub(3)..].concat();
+    matches!(end.as_bytes(), [.., b'A'..=b'H', a, b, b'A'..=b'Z']
         if [a, b].iter().all(|c| c.is_ascii_digit() || **c == b'O'))
 }
 
@@ -963,16 +969,17 @@ fn office_form(lines: &[Line]) -> bool {
     super::forms::form_number(words).is_some()
 }
 
-/// Whether a sheet label (`3/7`) stands at an edge of the page, where drawing sheets have it: a
-/// patent class in a search report's table (`A01N 9/22`) is none.
+/// Whether a sheet label (`3/7`) stands at an edge of the page, where drawing sheets have it (a
+/// patent class in a search report's table, `A01N 9/22`, is none), or a German sheet header.
 pub fn label_at_edge(page: &PageText) -> bool {
     let (w, h) = (page.width as f32, page.height as f32);
     page.lines().any(|l| {
         let tokens: Vec<&str> = l.words.iter().map(|w| w.text.as_str()).collect();
-        sheet_label(&tokens).is_some_and(|(_, _, at)| {
+        let at_edge = |at: std::ops::Range<usize>| {
             let b = &l.words[at.start];
             b.x0 < EDGE * w || b.x1 > (1.0 - EDGE) * w || b.y0 < EDGE * h || b.y1 > (1.0 - EDGE) * h
-        })
+        };
+        german_header(l) || sheet_label(&tokens).is_some_and(|(_, _, at)| at_edge(at))
     })
 }
 
@@ -1253,6 +1260,9 @@ mod tests {
             (None, vec!["4".into(), "111".into()])
         );
         assert_eq!(sheet_label(&["Cl.:", "GO6F", "17/17"]), None);
+        assert_eq!(sheet_label(&["Cl.:", "G", "06", "F", "17/17"]), None);
+        // DE 38 22 113 A1: none of the handwritten signs read.
+        assert!(sheet(&page[..2]).is_some());
         assert_eq!(sheet_label(&["508", "025/761"]), None);
         assert!(sheet_label(&["1995", "17/17"]).is_some());
         assert!(!is_sheet_page(&[words(
