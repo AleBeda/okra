@@ -2,6 +2,7 @@
 //! again by PaddleOCR (`--preset accurate`), and in marked-up documents the lines through and
 //! under the words.
 
+use super::sheet;
 use crate::pipeline::content::redline;
 use crate::pipeline::engines::{Engines, Osd};
 use crate::pipeline::imaging::raster::PageKind;
@@ -54,7 +55,9 @@ pub(super) fn read(
         if low_confidence {
             again = read_again(engines, image, lang, &mut text);
         }
-        if lang.is_latin() && again != Some(true) && !form {
+        // A drawing sheet's doubtful labels get a look of their own (`sheet::skipped_signs`).
+        let sheet = plan.kind.patent() && layout::analyze(&text).drawing.is_some();
+        if lang.is_latin() && again != Some(true) && !form && !sheet {
             read_weak_lines(engines, image, &mut text);
         }
     }
@@ -123,7 +126,7 @@ fn first_reading(
     }
     let text = match first {
         Some(t) => t,
-        None => engines.recognize(lang, read_image, DPI)?,
+        None => sheet::recognize(engines, plan, lang, read_image)?,
     };
     Ok((text, lang, marked))
 }

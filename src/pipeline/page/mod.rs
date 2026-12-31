@@ -7,6 +7,7 @@ mod lost;
 mod margins;
 mod reading;
 mod rereading;
+mod sheet;
 mod turning;
 
 pub use charts::{chart_page, charts_on_sheet};
@@ -20,7 +21,7 @@ use super::lang::Lang;
 use super::layout::{self, PageLayout, digital, order};
 use super::ocr::{self, PageText};
 use super::repair::{articles, fixups, signs};
-use super::{DPI, Normalized, Overlay, Page, Plan, kind, patent};
+use super::{DPI, Normalized, Overlay, Page, Plan, Preset, kind, patent};
 use anyhow::Result;
 use image::GrayImage;
 use reading::Reading;
@@ -62,6 +63,7 @@ fn scan(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -> Re
         label: upright_label,
     } = turning::turn(engines, plan, index, osd, lang, image, text)?;
     read_parts_again(engines, plan, lang, &image, &mut text)?;
+    sheet::skipped_signs(engines, plan, lang, &image, &mut text)?;
     if lang.is_latin() {
         signs::bullets(&image, &mut text);
         signs::dashes(&image, &mut text);
@@ -74,7 +76,7 @@ fn scan(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -> Re
         let (layout, overlay, labels) = with_own_text(render, plan, index, &text, rotated)?;
         (layout, Some(overlay), labels)
     } else {
-        let layout = with_sparse_labels(engines, lang, &image, &mut text)?;
+        let layout = with_sparse_labels(engines, plan, lang, &image, &mut text)?;
         (layout, None, Vec::new())
     };
     // Paragraphs OCR joined, a claim's features most of all (PLAN 55).
@@ -248,9 +250,11 @@ fn with_own_text(
 
 /// The layout of a scan. A drawing page whose labels automatic segmentation dropped (short
 /// lines above a large drawing: no sheet or figure label found) is read again in sparse mode,
-/// and the words found where there were none are added to `text`.
+/// and the words found where there were none are added to `text`. Not one read without its line
+/// art, in sparse mode already (`sheet::recognize`), unless with `--preset accurate`.
 fn with_sparse_labels(
     engines: &mut Engines,
+    plan: &Plan,
     lang: Lang,
     image: &GrayImage,
     text: &mut PageText,
@@ -261,7 +265,7 @@ fn with_sparse_labels(
             .drawing
             .as_ref()
             .is_none_or(|d| d.label.is_none() && d.figures.is_empty());
-    if !unlabelled {
+    if !unlabelled || plan.options.preset == Preset::Fast && sheet::is_one(plan, lang, image) {
         return Ok(layout);
     }
     let Some(mut sparse) = engines.recognize_sparse(lang, image, DPI)? else {

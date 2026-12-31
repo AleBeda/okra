@@ -436,7 +436,9 @@ fn describe_drawings(pages: &mut [Option<&mut PageLayout>]) {
         if let Some(pages::PageNumber::Printed(p)) = &l.page_label {
             s.numerals.retain(|n| n != p);
         }
-        s.numerals.retain(|n| !recurring(n));
+        // A device's own sign is on most sheets (`100`): kept if the description names it.
+        let header = |n: &String| recurring(n) && !signs.contains_key(n);
+        s.numerals.retain(|n| !header(n));
         s.words.retain(|w| !recurring(w));
         // The figures' lists get the same cleaning (running headers, the page number,
         // words the description doesn't use).
@@ -446,7 +448,7 @@ fn describe_drawings(pages: &mut [Option<&mut PageLayout>]) {
         };
         for part in &mut s.parts {
             part.numerals
-                .retain(|n| !recurring(n) && Some(n) != page.as_ref());
+                .retain(|n| !header(n) && Some(n) != page.as_ref());
             part.words.retain(|w| !recurring(w));
             if !vocabulary.is_empty() {
                 part.words

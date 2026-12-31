@@ -3,6 +3,7 @@
 
 pub mod deskew;
 pub mod dither;
+pub mod lineart;
 pub mod pdfwrite;
 pub mod raster;
 pub mod render;

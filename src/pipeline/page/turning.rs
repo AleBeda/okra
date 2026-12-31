@@ -110,7 +110,7 @@ enum Why {
     VerySure,
     /// The upright page reads as garbage, the turned one plainly better.
     Clearer,
-    /// A photograph whose reference numerals read only turned.
+    /// The reference numerals read only turned.
     Numerals,
 }
 
@@ -189,6 +189,12 @@ pub(super) fn turn(
     else {
         return Ok(as_it_is(image, text));
     };
+    // Its figure label and reference signs read as it is: upright, whatever OSD makes of so
+    // little text (ADR-0219).
+    let upright_numerals = sure_numerals(&text);
+    if !trial.sure && upright.figures > 0 && upright_numerals >= 3 {
+        return Ok(as_it_is(image, text));
+    }
     let mut best: Option<(u32, GrayImage, PageText, usize)> = None;
     // A halftone photograph (ADR-0176): its dots hide the figure label from both turns,
     // but sparse reading finds its reference numerals the right way up (WO 2016/001908
@@ -201,10 +207,11 @@ pub(super) fn turn(
         fixups::ocr(&mut t);
         Ok((sure_numerals(&t), t))
     };
+    // Any other sheet is read without its line art, its numerals alone (ADR-0219).
     let upright_numerals = if halftone {
         sparse_numerals(engines, &image)?.0
     } else {
-        0
+        upright_numerals
     };
     let mut by_numerals: Option<(u32, GrayImage, PageText, usize)> = None;
     let mut other_numerals = 0;
@@ -214,19 +221,21 @@ pub(super) fn turn(
         } else {
             rotate270(&image)
         };
-        let mut t = engines.recognize(lang, &img, DPI)?;
+        let mut t = super::sheet::recognize_turned(engines, plan, lang, &img)?;
         fixups::ocr(&mut t);
         let n = real_words(&t);
-        if halftone {
+        let (k, read) = if halftone {
+            // The page read with its numerals (they make it a drawing sheet).
             let (k, sparse) = sparse_numerals(engines, &img)?;
-            if by_numerals.as_ref().is_none_or(|b| k > b.3) {
-                other_numerals = by_numerals.as_ref().map_or(0, |b| b.3);
-                // The page read with its numerals (they make it a drawing sheet).
-                let t = ocr::merge_new_words(&t, &numerals_only(&sparse));
-                by_numerals = Some((turn, img.clone(), t, k));
-            } else {
-                other_numerals = other_numerals.max(k);
-            }
+            (k, ocr::merge_new_words(&t, &numerals_only(&sparse)))
+        } else {
+            (sure_numerals(&t), t.clone())
+        };
+        if by_numerals.as_ref().is_none_or(|b| k > b.3) {
+            other_numerals = by_numerals.as_ref().map_or(0, |b| b.3);
+            by_numerals = Some((turn, img.clone(), read, k));
+        } else {
+            other_numerals = other_numerals.max(k);
         }
         if debug {
             let read = t.plain().replace('\n', " | ");
