@@ -559,6 +559,13 @@ const PRECEDING: &[&str] = &[
     "前記いずれかの請求項",
 ];
 
+/// Whether a line opens a dependent claim (`11. The method of claim 9 or 10, wherein …`).
+pub fn opens_dependent(line: &str) -> bool {
+    line.split_once(". ").is_some_and(|(n, text)| {
+        n.len() <= 3 && n.parse().is_ok_and(|n| !references(text, n).is_empty())
+    })
+}
+
 /// The earlier claims that claim `own` refers back to, from its text.
 pub fn references(text: &str, own: u32) -> Vec<u32> {
     let lower = text.to_lowercase();
@@ -1515,6 +1522,10 @@ mod tests {
 
     #[test]
     fn back_references() {
+        assert!(opens_dependent(
+            "11. The method of claim 9 or 10, wherein the"
+        ));
+        assert!(!opens_dependent("11. The method as follows") && !opens_dependent("claim 9. The"));
         // Older TW publications (`【第2項】如申請專利範圍第1項之半導體結構`).
         assert_eq!(
             references("【第2項】如申請專利範圍第1項之半導體結構，其", 2),

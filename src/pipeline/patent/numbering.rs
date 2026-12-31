@@ -99,7 +99,15 @@ pub fn mend_labels(page: &mut PageText) -> usize {
         .filter_map(|l| number(&l.words.first()?.text))
         .collect();
     let mut mended = 0;
-    for w in page.lines_mut().filter_map(|l| l.words.first_mut()) {
+    // A citation broken in its brackets (`(paragraphs [0301] and` / `[0302))`) is no number.
+    let mut cited = false;
+    for l in page.lines_mut() {
+        let text = l.text();
+        let within = cited;
+        cited = text.matches('(').count() > text.matches(')').count();
+        let Some(w) = l.words.first_mut().filter(|_| !within) else {
+            continue;
+        };
         let near =
             number(&w.text).is_some_and(|n| starts.iter().any(|&m| m != n && m.abs_diff(n) <= 10));
         if let Some(t) = mended_label(&w.text, near) {
@@ -309,6 +317,29 @@ mod tests {
             assert_eq!(mended_label(t, false), None, "{t}");
         }
         assert_eq!(mended_label("{0012}", true).as_deref(), Some("[0012]"));
+        let word = |t: &str| crate::pipeline::ocr::Word {
+            text: t.to_string(),
+            x0: 0.0,
+            y0: 0.0,
+            x1: 0.0,
+            y1: 0.0,
+            style: Default::default(),
+        };
+        let line = |t: &str| crate::pipeline::ocr::Line {
+            words: t.split(' ').map(word).collect(),
+        };
+        let mut page = PageText {
+            paragraphs: vec![crate::pipeline::ocr::Paragraph {
+                lines: vec![
+                    line("state. (paragraphs [0301] and"),
+                    line("[0302))"),
+                    line("(0303] The next."),
+                ],
+            }],
+            ..Default::default()
+        };
+        assert_eq!(mend_labels(&mut page), 1);
+        assert_eq!(page.lines().nth(2).unwrap().words[0].text, "[0303]");
         assert!(glued_label("[0042]S301") && glued_label("【0003】炉壁"));
         assert!(!glued_label("[0042]") && !glued_label("[0016],") && !glued_label("[42]a"));
         assert_eq!(bare_start("0045バンドパス"), Some((4, 45, 4)));

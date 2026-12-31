@@ -1454,7 +1454,8 @@ pub fn analyze(page: &PageText) -> PageLayout {
             >= TEXT_LINES
             // A printed paragraph number starting a line of text: a description page, however
             // little text it has above a table (EP 4 024 803 A1 p. 10: `[0064]`, `[0065]`
-            // above Tableau 2, read as a drawing sheet).
+            // above Tableau 2, read as a drawing sheet). Or a dependent claim: the claims' last
+            // page, before the first drawing sheet.
             || all_lines().any(|l| {
                 let text: String = l
                     .words
@@ -1463,7 +1464,8 @@ pub fn analyze(page: &PageText) -> PageLayout {
                     .collect::<Vec<_>>()
                     .join(" ");
                 text.chars().count() >= TEXT_LINE_CHARS
-                    && crate::pipeline::patent::numbering::label(&text).is_some()
+                    && (crate::pipeline::patent::numbering::label(&text).is_some()
+                        || crate::pipeline::patent::claims::opens_dependent(&text))
             })
             // An EPO file's typed header naming a text page (`DESCRIPTION … 1(a) → 2`), however
             // little text the page holds (an inserted page of two lines).
