@@ -281,8 +281,9 @@ fn missed(image: &GrayImage, line: &mut Line, found: &[Ink]) -> Option<()> {
 /// The longest `–`, as a share of the height of the word beside it: half an em against a
 /// capital's 0.7 em is 0.7 to 0.8, `—` 1.3 or more.
 const SHORT_DASH: f32 = 1.05;
-/// And as a share of the mean width of the line's letters: `–` 1.0 to 1.5, `—` 1.8 to 2.2 (the
-/// `—` of a US front page's narrow type is only as long as its capitals are high).
+/// And after a word, as a share of the mean width of the line's letters: `–` 1.0 to 1.5, `—` 1.8 to
+/// 2.2 (the `—` of a US front page's narrow type is only as long as its capitals are high). In a
+/// formula a minus is as wide.
 const NARROW_DASH: f32 = 1.7;
 
 /// Rewrites `—` standing alone as `–` where its ink is that short; returns how many.
@@ -299,15 +300,20 @@ pub fn dashes(image: &GrayImage, text: &mut PageText) -> usize {
         ) else {
             continue;
         };
-        let (width, letters) = l
+        let (width, signs) = l
             .words
             .iter()
             .filter(|w| w.text.chars().any(char::is_alphanumeric))
             .fold((0.0, 0), |(width, n), w| {
                 (width + w.x1 - w.x0, n + w.text.chars().count())
             });
-        let short = (SHORT_DASH * height).min(NARROW_DASH * width / letters as f32);
-        for word in l.words.iter_mut().filter(|w| w.text == "—") {
+        let narrow = NARROW_DASH * width / signs as f32;
+        for i in 0..l.words.len() {
+            if l.words[i].text != "—" {
+                continue;
+            }
+            let after_word = i > 0 && letters(&l.words[i - 1].text) > 2;
+            let word = &mut l.words[i];
             let columns = |x: u32| {
                 (word.y0.max(0.0) as u32..(word.y1.max(0.0) as u32 + 1).min(h))
                     .any(|y| image.get_pixel(x, y).0[0] < 128)
@@ -317,9 +323,18 @@ pub fn dashes(image: &GrayImage, text: &mut PageText) -> usize {
                 (word.x1.max(0.0) as u32 + 1).min(w),
             );
             let inked: Vec<u32> = (x0..x1).filter(|&x| columns(x)).collect();
-            if let (Some(a), Some(b)) = (inked.first(), inked.last())
-                && ((b - a + 1) as f32) < short
-            {
+            let (Some(&a), Some(&b)) = (inked.first(), inked.last()) else {
+                continue;
+            };
+            let mut dash = b - a + 1;
+            let mut short = SHORT_DASH * height;
+            if after_word {
+                // The word's box may cut the dash: to the ends of its ink.
+                dash += (0..a).rev().take_while(|&x| columns(x)).count() as u32;
+                dash += (b + 1..w).take_while(|&x| columns(x)).count() as u32;
+                short = short.min(narrow);
+            }
+            if (dash as f32) < short {
                 word.text = "–".into();
                 n += 1;
             }

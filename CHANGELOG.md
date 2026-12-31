@@ -9,7 +9,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 ### Fixed
 - On scans, short last lines that OCR dropped (`(11)”` alone at a paragraph's end), and now and then a full line, are found and read again.
 - An `a` that OCR joined to the next word (`auser interface`) is parted from it where the page shows the space, in the PDF's text as well.
-- The dash of `Attorney, Agent, or Firm —` on US front pages is always `—`; it came out as `–` in some documents.
+- The dash of `Attorney, Agent, or Firm —` on US front pages came out as `–` in some documents.
 
 ## [0.20.5] — 2026-12-31
 ### Changed
