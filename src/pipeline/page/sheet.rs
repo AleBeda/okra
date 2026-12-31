@@ -18,6 +18,9 @@ use image::{GrayImage, Luma};
 const READ: f32 = 60.0;
 /// The confidence (0–1) in a reference sign read at the second look.
 const SURE: f32 = 0.7;
+/// More groups of letters than this are no reference signs but shading or a photograph: over the
+/// corpus such sheets gave 5 signs in 11 second looks, each longer than the page's own reading.
+const MOST: usize = 80;
 
 /// A patent's drawing sheet, by its ink: its labels alone.
 fn labels(plan: &Plan, lang: Lang, image: &GrayImage) -> Option<GrayImage> {
@@ -130,7 +133,7 @@ pub(super) fn skipped_signs(
         .map(|w| [w.x0, w.y0, w.x1, w.y1])
         .collect();
     let (boxes, crops): (Vec<_>, Vec<_>) = lineart::signs(image, &read).into_iter().unzip();
-    let signs = if crops.is_empty() {
+    let signs = if crops.is_empty() || crops.len() > MOST {
         Vec::new()
     } else if accurate {
         engines.read_lines_scored(&crops, true).unwrap_or_default()
