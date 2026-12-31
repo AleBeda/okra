@@ -103,18 +103,18 @@ later changes move them).
 | # | Commit | Where |
 |---|---|---|
 | 1 | 594fc9a | `src/pipeline/kind.rs:101` (`marked_up`), `src/pipeline/mod.rs` (`Plan::marked_up`) |
-| 4 | 594fc9a | `src/pipeline/content/redline.rs:50` (`rules`) |
-| 5 | 594fc9a | `src/pipeline/content/redline.rs:219` (`marks`), `src/pipeline/mod.rs` (OCR of the erased copy) |
-| 7 | 594fc9a | `src/pipeline/content/redline.rs:39` (`MIN_RUN`) |
-| 8 | 594fc9a | `src/pipeline/content/redline.rs:116` (`erased`) |
-| 9 | 594fc9a | `src/pipeline/txt.rs:397` (`marked_line`), `src/pipeline/txt.rs:435` (`finish_marks`), `src/pipeline/txt.rs:389` (`visible_text`) |
-| 11 | 594fc9a | `src/pipeline/mod.rs:456` (`dithered`, not for `plan.marked_up`) |
-| 12 | 55c69ed | `src/pipeline/content/redline.rs:139` (`vector_rules`), `src/pipeline/mod.rs:312` |
-| 13 | 55c69ed | `src/pipeline/docx.rs:185` (`parse`), `src/pipeline/docx.rs:61` (`lists`), `src/pipeline/docx.rs:315` (`words`), `src/pipeline/mod.rs:2568` (`docx_text`) |
-| 14 | 73b50cc | `src/pipeline/content/redline.rs:164` (`fitted`), `src/pipeline/mod.rs:153` (`Plan::reads_marks`) |
-| 15 | 73b50cc | `src/pipeline/content/redline.rs:219` (`marks`) |
-| 16 | 7886e2f | `src/pipeline/content/redline.rs:228` (`fitted`, `boxed`) |
-| 17 | 7886e2f | `src/pipeline/content/redline.rs:65` (`darkened`), `src/pipeline/mod.rs:513`, `src/pipeline/content/redline.rs:360` (`spaced`) |
-| 19 | 7886e2f | `src/pipeline/content/redline.rs:168` (`erased`, `at_feet`) |
-| 20 | 7886e2f | `src/pipeline/content/redline.rs:396` (`barred`) |
+| 4 | 594fc9a | `src/pipeline/content/redline.rs:126` (`rules`) |
+| 5 | 594fc9a | `src/pipeline/content/redline.rs:318` (`marks`), `src/pipeline/mod.rs` (OCR of the erased copy) |
+| 7 | 594fc9a | `src/pipeline/content/redline.rs:41` (`MIN_RUN`) |
+| 8 | 594fc9a | `src/pipeline/content/redline.rs:195` (`erased`) |
+| 9 | 594fc9a | `src/pipeline/txt/mod.rs:296` (`marked_line`), `src/pipeline/txt/mod.rs:334` (`finish_marks`), `src/pipeline/txt/mod.rs:283` (`visible_text`) |
+| 11 | 594fc9a | `src/pipeline/page/mod.rs:46` (`dithered`, not for `plan.marked_up`) |
+| 12 | 55c69ed | `src/pipeline/content/redline.rs:230` (`vector_rules`), `src/pipeline/page/born_digital.rs:65` |
+| 13 | 55c69ed | `src/pipeline/docx.rs:187` (`parse`), `src/pipeline/docx.rs:63` (`lists`), `src/pipeline/docx.rs:322` (`words`), `src/pipeline/docx.rs:444` (`docx_text`) |
+| 14 | 73b50cc | `src/pipeline/content/redline.rs:255` (`fitted`), `src/pipeline/mod.rs:137` (`Plan::reads_marks`) |
+| 15 | 73b50cc | `src/pipeline/content/redline.rs:318` (`marks`) |
+| 16 | 7886e2f | `src/pipeline/content/redline.rs:255` (`fitted`, `boxed`) |
+| 17 | 7886e2f | `src/pipeline/content/redline.rs:89` (`darkened`), `src/pipeline/page/reading.rs:84`, `src/pipeline/content/redline.rs:387` (`spaced`) |
+| 19 | 7886e2f | `src/pipeline/content/redline.rs:195` (`erased`, `at_feet`) |
+| 20 | 7886e2f | `src/pipeline/content/redline.rs:423` (`barred`) |
 | 21 | 24f0003 | `src/pipeline/content/redline.rs:68` (`light_letters`) |

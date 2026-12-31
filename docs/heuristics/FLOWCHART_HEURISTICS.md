@@ -103,6 +103,8 @@ owner found no good example; folded charts are rarer than first thought (2026-12
 | 65 | **Short arrows OCR read as words kept** (a straight run of ink across 70 % of the "word" makes it a line) | References: line R 71.5 → 83.5 %, P 95.9 → 96.4 % | Kept |
 | 66 | **Headless buses** on charts without decisions (≥ 4 boxes, at most half the ends with a head) | No score change; US6061660 Fig. 1 reads as a bus | Kept |
 | 67 | **No flowchart on a halftone drawing sheet** (a page mostly mid-grey, a photograph: KIND #21) | WO 2016/001908 sheet 3/7: once its four numerals were read (KIND #24), its labels and dots made a chart of 6 boxes and 8 arrows; none since. No reference chart lies on such a sheet | Kept |
+| 68 | **Sheets read without their line art** (KIND #26, #27): the words of boxes and the numbers beside them, from a sparse reading of the letters alone | References (22): boxes found 91.5 → 94.6 %, their numbers 75.4 → 79.0 %, texts 75.6 → 79.2 %, lines R 83.5 → 89.3 %, labels R 62.0 → 64.6 % | Kept |
+| 69 | **Lone characters are no box text** when a chart is accepted (`0 1`, a multiplexer's inputs) | US 6 049 854 sheet 11, an adder: once its numerals were read, 16 boxes and 18 arrows; no chart again. No reference chart lost | Kept |
 
 #49–#51 together: refs boxes 90.2 %, lines P 94.2 % / R 77.2 %, direction 98.5 %, labels 40.6 %;
 chart set flow 43/50, block 25/44; 108 of 315 flowcharts complete by the rule. The diamond search
@@ -120,14 +122,18 @@ the figures above.
 
 ## Where it stands
 
-On the 22 references (flowcharts and block diagrams; 2026-12-24, release 0.20.0, `scripts/flowchart_score.py`; the same as at 0.14.0 to 0.19.0):
+On the 22 references (flowcharts and block diagrams; 2026-12-31, after 0.20.6, `scripts/flowchart_score.py`), in brackets 0.20.6:
 
 | Element | Precision | Recall |
 |---|---|---|
-| Boxes | 93.2 % | 92.5 % |
-| Lines | 97.1 % | 86.5 % |
-| Direction | 100 % | 100 % |
-| Labels | 95.9 % | 74.6 % |
+| Boxes | 95.9 % (93.2) | 94.6 % (91.5) |
+| Lines | 96.7 % (96.4) | 89.3 % (83.5) |
+| Direction | 99.0 % (98.9) | 99.0 % (98.9) |
+| Labels | 96.2 % (96.1) | 64.6 % (62.0) |
+
+The figures given here for 0.14.0 to 0.20.0 (boxes 93.2 and 92.5 %, lines 97.1 and 86.5 %) were
+those of 15 of the 22 charts: the other seven, of the owner's chart set, are not in the
+regression's output, from which they were scored.
 
 The corpus regression writes 800 Mermaid charts in 207 files (374 files; at 0.15.0, 732 in 183 of 260; at 0.14.0, 623 in 127 of 195).
 
@@ -173,58 +179,60 @@ appendix; later changes move them).
 
 | # | Commit | Where |
 |---|---|---|
-| 1 | e7f5dc3 | `src/pipeline/content/flowchart.rs:2237` |
+| 1 | e7f5dc3 | `src/pipeline/content/flowchart.rs:2245` |
 | 2 | e7f5dc3 | `src/pipeline/content/flowchart.rs:218` |
-| 3 | c60ff1b | `src/pipeline/content/flowchart.rs:826` |
+| 3 | c60ff1b | `src/pipeline/content/flowchart.rs:834` |
 | 6 | e7f5dc3 | `src/pipeline/content/flowchart.rs:93` |
-| 7 | c60ff1b | `src/pipeline/content/flowchart.rs:1699` |
+| 7 | c60ff1b | `src/pipeline/content/flowchart.rs:1707` |
 | 8 | c60ff1b | `src/pipeline/content/flowchart.rs:450` |
 | 9 | c60ff1b | `src/pipeline/content/flowchart.rs:522` |
 | 10 | 513b183 | `src/pipeline/content/vflow.rs:208` |
-| 11 | 968cc08 | `src/pipeline/content/flowchart.rs:699` |
-| 13 | bae7e64 | `src/pipeline/mod.rs:2488` |
-| 14 | 9162044 | `src/pipeline/content/flowchart.rs:618` |
-| 15 | 513b183 | `src/pipeline/mod.rs:613` |
+| 11 | 968cc08 | `src/pipeline/content/flowchart.rs:707` |
+| 13 | bae7e64 | `src/pipeline/page/charts.rs:358` |
+| 14 | 9162044 | `src/pipeline/content/flowchart.rs:626` |
+| 15 | 513b183 | `src/pipeline/page/turning.rs:81` |
 | 16 | bd3c11e | `src/pipeline/content/flowchart.rs:236` |
-| 17 | bd3c11e | `src/pipeline/content/flowchart.rs:644` |
+| 17 | bd3c11e | `src/pipeline/content/flowchart.rs:652` |
 | 18 | 8c634a4 | `src/pipeline/repair/vocabulary.rs:375` |
 | 19 | 8c634a4 | `src/pipeline/repair/vocabulary.rs:197` |
 | 20 | 8c634a4 | `src/pipeline/repair/step_numbers.rs:43` |
 | 21 | 8c634a4 | `src/pipeline/content/flowchart.rs:136` |
 | 22 | e31362a | `src/pipeline/content/lines.rs:45` |
-| 25 | a0662a6 | `src/pipeline/content/flowchart.rs:817` |
-| 26 | a0662a6 | `src/pipeline/content/flowchart.rs:1443` |
+| 25 | a0662a6 | `src/pipeline/content/flowchart.rs:825` |
+| 26 | a0662a6 | `src/pipeline/content/flowchart.rs:1451` |
 | 27 | b024770 | `src/pipeline/content/arrowheads.rs:312` |
 | 28 | 4f64f13 | `src/pipeline/repair/vocabulary.rs:158` |
-| 29 | 691cd00 | `src/pipeline/content/flowchart.rs:1367` |
+| 29 | 691cd00 | `src/pipeline/content/flowchart.rs:1375` |
 | 30 | b024770 | `src/pipeline/content/arrowheads.rs:394` |
-| 31 | b024770 | `src/pipeline/content/flowchart.rs:2267` |
-| 32 | 691cd00 | `src/pipeline/content/flowchart.rs:1099` |
+| 31 | b024770 | `src/pipeline/content/flowchart.rs:2275` |
+| 32 | 691cd00 | `src/pipeline/content/flowchart.rs:1107` |
 | 33 | 691cd00 | `src/pipeline/content/flowchart.rs:558` |
 | 34 | 691cd00 | `src/pipeline/content/flowchart.rs:35` |
-| 36 | 610d00a | `src/pipeline/mod.rs:2436` |
+| 36 | 610d00a | `src/pipeline/page/charts.rs:306` |
 | 38 | 610d00a | `src/pipeline/content/arrowheads.rs:573` |
-| 42 | 691cd00 | `src/pipeline/content/flowchart.rs:659` |
-| 43 | 691cd00 | `src/pipeline/content/flowchart.rs:946` |
+| 42 | 691cd00 | `src/pipeline/content/flowchart.rs:667` |
+| 43 | 691cd00 | `src/pipeline/content/flowchart.rs:954` |
 | 44 | 60b4f9b | `src/pipeline/content/flowchart.rs:561` |
-| 45 | 680eb81 | `src/pipeline/content/flowchart.rs:1635` |
-| 46 | 680eb81 | `src/pipeline/content/flowchart.rs:981` |
+| 45 | 680eb81 | `src/pipeline/content/flowchart.rs:1643` |
+| 46 | 680eb81 | `src/pipeline/content/flowchart.rs:989` |
 | 49 | f871349 | `src/pipeline/content/diamonds.rs:72` |
-| 50 | f871349 | `src/pipeline/content/flowchart.rs:1195` |
-| 51 | f871349 | `src/pipeline/content/flowchart.rs:1198` |
+| 50 | f871349 | `src/pipeline/content/flowchart.rs:1203` |
+| 51 | f871349 | `src/pipeline/content/flowchart.rs:1206` |
 | 52 | f871349 | `src/pipeline/content/flowchart.rs:176` |
-| 53 | 9e6b112 | `src/pipeline/content/flowchart.rs:1552` |
-| 54 | 9e6b112 | `src/pipeline/content/flowchart.rs:1493` |
-| 55 | 9e6b112 | `src/pipeline/content/flowchart.rs:1603` |
-| 56 | 3de15fc | `src/pipeline/imaging/raster.rs:343` |
-| 57 | 3de15fc | `src/pipeline/mod.rs:842` |
-| 58 | 3de15fc | `src/pipeline/patent/drawings.rs:488` |
-| 59 | 3de15fc | `src/pipeline/mod.rs:463` |
-| 60 | 3de15fc | `src/pipeline/mod.rs:2246` |
-| 61 | fb819de | `src/pipeline/txt.rs:523` |
+| 53 | 9e6b112 | `src/pipeline/content/flowchart.rs:1560` |
+| 54 | 9e6b112 | `src/pipeline/content/flowchart.rs:1501` |
+| 55 | 9e6b112 | `src/pipeline/content/flowchart.rs:1611` |
+| 56 | 3de15fc | `src/pipeline/imaging/raster.rs:377` |
+| 57 | 3de15fc | `src/pipeline/page/mod.rs:240` |
+| 58 | 3de15fc | `src/pipeline/patent/drawings.rs:513` |
+| 59 | 3de15fc | `src/pipeline/page/reading.rs:34` |
+| 60 | 3de15fc | `src/pipeline/page/charts.rs:121` |
+| 61 | fb819de | `src/pipeline/txt/drawings.rs:11` |
 | 62 | fb819de | `src/pipeline/content/flowchart.rs:380` |
-| 63 | fb819de | `src/pipeline/content/flowchart.rs:1881` |
-| 64 | fb819de | `src/pipeline/mod.rs:2271` |
-| 65 | fb819de | `src/pipeline/content/flowchart.rs:603` |
-| 66 | fb819de | `src/pipeline/content/flowchart.rs:1379` |
-| 67 | 10620ec | `src/pipeline/mod.rs:1085` |
+| 63 | fb819de | `src/pipeline/content/flowchart.rs:1889` |
+| 64 | fb819de | `src/pipeline/page/charts.rs:146` |
+| 65 | fb819de | `src/pipeline/content/flowchart.rs:611` |
+| 66 | fb819de | `src/pipeline/content/flowchart.rs:1387` |
+| 67 | 10620ec | `src/pipeline/page/mod.rs:128` |
+| 68 | 1b8bc07 | `src/pipeline/page/sheet.rs:41` (`recognize`) |
+| 69 | b1c59e3 | `src/pipeline/content/flowchart.rs:600` (`lone_characters`) |

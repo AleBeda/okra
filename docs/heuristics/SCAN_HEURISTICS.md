@@ -3,7 +3,7 @@
 A record of every heuristic tried for telling a badly read scan from a good one and for reading it
 better, in the order tried, with its measured effect and whether it was kept (owner, 2026-12-07).
 Compiled from the decision records (ADR-0124, ADR-0126, ADR-0127, ADR-0128, ADR-0130, ADR-0131, ADR-0137,
-ADR-0145) and PROGRESS. Keep it up to date: add a row for every heuristic tried, kept or not.
+ADR-0145, ADR-0208, ADR-0217, ADR-0218) and PROGRESS. Keep it up to date: add a row for every heuristic tried, kept or not.
 
 ## Scope and how effects were measured
 
@@ -49,6 +49,12 @@ ADR-0145) and PROGRESS. Keep it up to date: add a row for every heuristic tried,
 | 26 | **Bullets by their ink**: a line's first sign read `»`, `=`, `+`, `*`, `°`, `e` … that is a small filled disc or square at mid-height is `•` or `▪` (Tesseract's English model has no bullet) | The 13 misread bullets of those pages all right; a printed `=`, `+` or `e` stays | Kept |
 | 27 | **Short dashes by their length**: `—` alone is `–` when its ink is shorter than 1.05 times the word height beside it (`–` 0.7–0.8, `—` 1.3 or more) | 11 of 11 on those pages. A numbered line after `–` stays a formula (a minus sign: three of DE 4 444 583 A1's were taken for list items) | Kept |
 | 28 | **A sentence is no running line** (a capital, eight words or more, a full stop) unless it recurs word for word: lines of one pattern at two pages' ends (`In view of claim 5, reference is made …`) were removed as a footer | A line of an applicant's letter back | Kept |
+| 29 | **One sign for every bullet, and each list item a paragraph** (0.20.5, ADR-0217): `•`, or `◦` for a ring, in the text and the PDF's text layer, `- ` in Markdown; the text after a list a paragraph too; lists inside lists set in by the bullets to the left | The items of one search opinion began with `*`, `+` or `»`. 136 of 1,961 documents changed, checked one by one | Kept |
+| 30 | **Bullets OCR lost** looked for in the column of a sure one: not read, read as another sign, or joined to the first word; the ink decides, never the text alone | Any short sign with round ink as a bullet, tried first, took `.`, `:` and `&` in three documents. Punch holes, a table's `●` and a printed `*` stay out | Kept (narrowed) |
+| 31 | **Lists made of dashes** (0.20.6, ADR-0218): a dash and a word at a line's start open an item where the line before has ended and another such line stands at the same place, or where three dashes stand in line and no other line starts there | 1,460 items in 144 documents are paragraphs. A dash at any line's start, tried first, parted sentences | Kept (narrowed) |
+| 32 | **An `a` joined to the next word** (`auser interface`) parted where the page shows the space: a fifth of the word's height or more, nearly twice its other spaces; the joined form no English word, the rest one | 73 articles parted in the corpus | Kept |
+| 33 | **Short last lines OCR dropped** (`(11)”` alone at a paragraph's end): ink as high as a line, at its paragraph's left edge, under a line that was read and with no word on it, is read by itself; kept at confidence 60, a single letter or digit at 90 | Lines found in 27 documents: a claim's, an inventor, a citation. Reading every page twice for them would double the time | Kept |
+| 34 | #27 **after a word measured against the letters' width too**, to the ends of the ink | The `—` of `Attorney, Agent, or Firm —` on US front pages came out as `–` in some; one hairline dash is left (US 8 676 707) | Kept |
 
 ## Where it stands
 
@@ -72,23 +78,29 @@ changes move them).
 |---|---|---|
 | 1 | b0ff8e7 | `scripts/dirt.py` |
 | 3 | e3f067c | `src/pipeline/ocr/reread.rs:17`, `src/pipeline/ocr/tesseract.rs:204` |
-| 4 | e3f067c | `src/pipeline/ocr/reread.rs:104`, `src/pipeline/ocr/reread.rs:213` |
+| 4 | e3f067c | `src/pipeline/ocr/reread.rs:102`, `src/pipeline/ocr/reread.rs:206` |
 | 6 | e3f067c | `src/pipeline/ocr/reread.rs:37` |
 | 8 | e3f067c | `src/pipeline/ocr/reread.rs:22` |
 | 10 | c1d3500 | `src/pipeline/layout/order.rs:172` |
-| 11 | e3f067c | `src/pipeline/mod.rs:537` |
-| 14 | 77c7f5f | `src/pipeline/mod.rs:635` |
-| 15 | f7f7f5e | `src/pipeline/repair/fixups.rs:13` |
-| 16 | f7f7f5e | `src/pipeline/mod.rs:529` |
+| 11 | e3f067c | `src/pipeline/page/reading.rs:52` |
+| 14 | 77c7f5f | `src/pipeline/page/turning.rs:57` |
+| 15 | f7f7f5e | `src/pipeline/repair/fixups.rs:14` |
+| 16 | f7f7f5e | `src/pipeline/page/mod.rs:315` |
 | 17 | 990a9f6 | `src/pipeline/imaging/deskew.rs:21` |
-| 18 | 990a9f6 | `src/pipeline/mod.rs:448` |
+| 18 | 990a9f6 | `src/pipeline/page/mod.rs:156` |
 | 19 | 990a9f6 | `src/pipeline/layout/order.rs:43` |
-| 20 | e8b04be | `src/pipeline/mod.rs:672`, `src/pipeline/mod.rs:761` |
-| 21 | e8b04be | `src/pipeline/mod.rs:776`, `src/pipeline/mod.rs:913` |
-| 22 | e8b04be | `src/pipeline/layout/digital.rs:340`, `src/pipeline/mod.rs:294`, `src/pipeline/mod.rs:2149`, `src/pipeline/imaging/pdfwrite.rs:102` |
-| 23 | 6c3a2cc | `src/pipeline/layout/digital.rs:153` (`blocks`) |
-| 24 | 6c3a2cc | `src/pipeline/mod.rs:737` (`very_sure`) |
-| 25 | 7886e2f | `src/pipeline/layout/paragraphs.rs:256` (`paragraph_break`), `src/pipeline/layout/paragraphs.rs:311` (`split_at_spaces`) |
-| 26 | 7886e2f | `src/pipeline/repair/signs.rs:50` (`bullets`) |
-| 27 | 7886e2f | `src/pipeline/repair/signs.rs:74` (`dashes`) |
+| 20 | e8b04be | `src/pipeline/page/turning.rs:96`, `src/pipeline/page/turning.rs:137` |
+| 21 | e8b04be | `src/pipeline/page/turning.rs:281`, `src/pipeline/page/mod.rs:88` |
+| 22 | e8b04be | `src/pipeline/layout/digital.rs:341`, `src/pipeline/page/born_digital.rs:34`, `src/pipeline/page/turning.rs:356`, `src/pipeline/imaging/pdfwrite.rs:102` |
+| 23 | 6c3a2cc | `src/pipeline/layout/digital.rs:154` (`blocks`) |
+| 24 | 6c3a2cc | `src/pipeline/page/turning.rs:146` (`very_sure`) |
+| 25 | 7886e2f | `src/pipeline/layout/paragraphs.rs:508` (`paragraph_break`), `src/pipeline/layout/paragraphs.rs:563` (`split_at_spaces`) |
+| 26 | 7886e2f | `src/pipeline/repair/signs.rs:184` (`bullets`) |
+| 27 | 7886e2f | `src/pipeline/repair/signs.rs:290` (`dashes`) |
 | 28 | 7886e2f | `src/pipeline/layout/running.rs:39` (`sentence`), `src/pipeline/layout/mod.rs` (`running_lines`) |
+| 29 | d69ea1b | `src/pipeline/repair/signs.rs:184` (`bullets`), `src/pipeline/layout/paragraphs.rs:402` (`list_starts`), `src/pipeline/txt/flow.rs:44` (`Lists`) |
+| 30 | d69ea1b | `src/pipeline/repair/signs.rs:232` (`missed`) |
+| 31 | 5e34956 | `src/pipeline/layout/paragraphs.rs:357` (`dash_columns`) |
+| 32 | 5e34956 | `src/pipeline/repair/articles.rs:18` (`cut`) |
+| 33 | 5e34956 | `src/pipeline/page/lost.rs:21` (`lines`) |
+| 34 | 5e34956 | `src/pipeline/repair/signs.rs:290` (`dashes`) |

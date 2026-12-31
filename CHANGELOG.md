@@ -3,6 +3,18 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Changed
+- Drawing sheets of scanned English, German and French patents list many more of their reference signs (two thirds of those the description names, instead of two fifths), and far fewer numbers that are none. With `--preset accurate` a few more are found, for more time on documents with many drawings.
+- More drawing sheets scanned sideways are turned upright: their reference signs tell which way is up. So are tables scanned sideways, where they had been read as garbage.
+- Drawing sheets with their figure labels written out (`Figure 1`, `Figur 24`, `[Fig. 1]`) are marked `[[FIG. 1]]` like the others.
+
+### Fixed
+- Pages of text are no longer taken for drawing sheets because of a patent class (`H04W 24/08`), which left their text out: the second page of Korean publications, the last page of Japanese ones. Nor are search reports that cite `Figure 1` on a line of its own.
+- German drawing sheets have their own numbers (some were all numbered `17/17` after the patent class).
+- Paragraph numbers that OCR read with a damaged bracket (`(0096]`, `[0017}`, `[0007` before Japanese text) or with the text right after them (`[0103]この`) start their paragraph again; many ran on inside the paragraph before, above all in Japanese and other scanned WIPO publications.
+- In Japanese publications set in two columns, a paragraph number on a line of its own no longer moves to the other column.
+- One or two short claims alone on the page before the drawings no longer get lost in a false drawing sheet.
+- In the lists of documents cited at the end of European patents, the paragraph numbers after each entry no longer start paragraphs of their own.
 
 ## [0.20.6] — 2026-12-31
 ### Changed

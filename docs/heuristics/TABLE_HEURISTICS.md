@@ -149,40 +149,40 @@ later changes move them).
 | # | Commit | Where |
 |---|---|---|
 | 1 | cd8cc32 | `src/pipeline/content/tables.rs:91` |
-| 2 | cd8cc32 | `src/pipeline/txt.rs:953` |
-| 3 | cd8cc32 | `src/pipeline/txt.rs:695` |
+| 2 | cd8cc32 | `src/pipeline/txt/inserts.rs:145` |
+| 3 | cd8cc32 | `src/pipeline/txt/inserts.rs:260` |
 | 4 | feba283 | `src/pipeline/content/tables.rs:433` |
 | 5 | 2a5df07 | `src/pipeline/content/rules.rs:19`, `src/pipeline/content/tables.rs:939` |
 | 6 | 2a5df07 | `src/pipeline/content/tables.rs:181` |
 | 8 | 2a5df07 | `src/pipeline/content/tables.rs:915` |
 | 10 | 84607b4 | `src/pipeline/content/tables.rs:256`, `src/pipeline/content/tables.rs:301` |
 | 11 | 84607b4 | `src/pipeline/content/tables.rs:128` |
-| 12 | 84607b4 | `src/pipeline/content/tables.rs:808`, `src/pipeline/txt.rs:987` |
+| 12 | 84607b4 | `src/pipeline/content/tables.rs:808`, `src/pipeline/txt/flow.rs:384` |
 | 14 | 159b60e | `src/pipeline/content/tables.rs:486`, `src/pipeline/content/tables.rs:770` |
 | 15 | 159b60e | `src/pipeline/content/tables.rs:521` |
-| 18 | 159b60e | `src/pipeline/content/tables.rs:852`, `src/pipeline/mod.rs:829` |
-| 20 | 159b60e | `src/pipeline/content/tables.rs:886`, `src/pipeline/txt.rs:1014` |
+| 18 | 159b60e | `src/pipeline/content/tables.rs:852`, `src/pipeline/page/contents.rs:18` |
+| 20 | 159b60e | `src/pipeline/content/tables.rs:886`, `src/pipeline/txt/flow.rs:432` |
 | 22 | b4e870e | `src/pipeline/content/tables.rs:638` |
 | 23 | b4e870e | `src/pipeline/content/tables.rs:198` |
-| 26 | 73bb787 | `src/pipeline/content/tables.rs:1003`, `src/pipeline/mod.rs:342`, `src/pipeline/mod.rs:836` |
+| 26 | 73bb787 | `src/pipeline/content/tables.rs:1003`, `src/pipeline/page/born_digital.rs:105`, `src/pipeline/page/mod.rs:234` |
 | 27 | 73bb787 | `src/pipeline/content/tables.rs:386`, `src/pipeline/content/tables.rs:220` |
-| 30 | 73bb787 | `src/pipeline/txt.rs:628` |
-| 31 | 73bb787 | `src/pipeline/patent/drawings.rs:132`, `src/pipeline/patent/drawings.rs:117`, `src/pipeline/layout/mod.rs:1408` |
+| 30 | 73bb787 | `src/pipeline/txt/flow.rs:110` |
+| 31 | 73bb787 | `src/pipeline/patent/drawings.rs:131`, `src/pipeline/patent/drawings.rs:116`, `src/pipeline/layout/mod.rs:1448` |
 | 35 | 594fc9a | `src/pipeline/content/tables.rs:1004` |
 | 36 | 594fc9a | `src/pipeline/content/tables.rs:1314` |
 | 37 | 594fc9a | `src/pipeline/content/tables.rs:995`, `src/pipeline/content/tables.rs:1434` |
-| 38 | 594fc9a | `src/pipeline/layout/mod.rs:1331` |
-| 39 | 594fc9a | `src/pipeline/txt.rs:2335` |
-| 40 | 594fc9a | `src/pipeline/patent/drawings.rs:124` |
+| 38 | 594fc9a | `src/pipeline/layout/mod.rs:1370` |
+| 39 | 594fc9a | `src/pipeline/txt/wording.rs:120` |
+| 40 | 594fc9a | `src/pipeline/patent/drawings.rs:123` |
 | 44 | 594fc9a | `src/pipeline/content/tables.rs:1467` |
 | 45 | 594fc9a | `src/pipeline/content/tables.rs:1446` |
-| 46 | 594fc9a | `src/pipeline/txt.rs:2357` |
+| 46 | 594fc9a | `src/pipeline/txt/wording.rs:142` |
 | 47 | 55c69ed | `src/pipeline/content/tables.rs:220` |
 | 48 | 55c69ed | `src/pipeline/content/tables.rs:386` |
 | 49 | 55c69ed | `src/pipeline/content/tables.rs:218` |
 | 51 | 55c69ed | `src/pipeline/content/tables.rs:1043`, `src/pipeline/content/tables.rs:1289` |
 | 52 | 55c69ed | `src/pipeline/content/tables.rs:218` |
-| 53 | 55c69ed | `src/pipeline/layout/mod.rs:1331` |
-| 54 | 55c69ed | `src/pipeline/layout/mod.rs:1331` |
+| 53 | 55c69ed | `src/pipeline/layout/mod.rs:1370` |
+| 54 | 55c69ed | `src/pipeline/layout/mod.rs:1370` |
 | 55 | 55c69ed | `src/pipeline/content/tables.rs:1154`, `src/pipeline/content/tables.rs:1177`, `src/pipeline/content/tables.rs:1181` |
 | 56 | 55c69ed | `src/pipeline/content/tables.rs:1074`, `src/pipeline/content/tables.rs:1113` |

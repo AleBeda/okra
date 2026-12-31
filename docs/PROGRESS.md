@@ -1,7 +1,7 @@
 # Progress
 
 **Released:** 0.20.6 (2026-12-31); public since 2026-11-29 (github.com/AleBeda/okra). Open work: the status table in `docs/PLAN.md`.
-**Next step:** (2026-12-31) 0.20.6 released (lists, ADR-0217; dash lists, a joined `a`, lost lines, the front-page dash, ADR-0218). At the next full regression run, accept the front pages found again (ADR-0211) and the lists. Waiting on the owner: whether to measure the memory on Windows (ADR-0210), PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
+**Next step:** (2026-12-31) 0.20.6 is released. The branch `numbers` (PLAN 60: reference signs, paragraph numbers; ADR-0219, ADR-0220) waits for the owner's review, with changes to public pages (heuristics, PERFORMANCE, TESTING, MANUAL, MARKERS); then merge, push and release. At the next full regression run, accept the front pages found again (ADR-0211), the lists, the signs and the paragraph numbers. Waiting on the owner: whether to measure the memory on Windows (ADR-0210), PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
 
 ## Phase checklist
 The status of every PLAN item (done, partly done, open) is in the table at the top of PLAN's Phases (since 2026-12-16; it replaced the checklist kept here).
@@ -19,6 +19,7 @@ The status of every PLAN item (done, partly done, open) is in the table at the t
 - **`log,(` for `log₂(` (us_a, ADR-0033):** repaired since 2026-11-29 (ADR-0047, `repair::formulas`); the owner confirmed the guess 2026-12-21 (CHEMISTRY #4).
 - **Korean line joins (ADR-0032):** Korean lines are joined without a space, which glues two words when the line breaks between words (`순서도` + `도 6은` → `순서도도 6은`); Korean breaks lines both inside and between words. Needs evidence beyond the text (e.g. line fill, a dictionary); low priority.
 - **Found with the lists (2026-12-31), not repaired:** punch holes read as `●` in a Taiwanese scan; a hairline `—` on one US front page (US 8 676 707) still read as `–`; the first item of a dash list printed inside the line before it stays there.
+- **Found with the reference signs (2026-12-31), not repaired:** articles in German and French terms (`31 der grundplatte`, `35 de la paroi latérale`); signs of a letter and digits (`D1`); one German WO publication whose claims are not marked, their margin numbers read `1 1.`; French margin numbers run into one line (`[0086] [0087 [0088`); EP 3 543 697 B1's list of cited documents, without bullets; a page of TW I611548 B read as a flowchart.
 - **Nice to have (owner, 2026-11-26):** Edge highlights in the text layer are still slightly off after the word/space fix (Acrobat perfect). Likely Edge's own highlight geometry (pdfium boxes match within 0.03 pt); try font metrics (Ascent/Descent, baseline position) with the owner checking in Edge, keeping Acrobat perfect. Tools: `examples/layer_check.rs`, `tests/data/viewer-check.pdf`.
 
 ## Log
@@ -518,5 +519,12 @@ PLAN 45 added (owner): folders reached through aliases, shortcuts and links in a
 - 2026-12-31: **What the lists left** (owner: "try to fix the 4 items"; ADR-0218), on the local branch `leftovers`: lists made of dashes parted, an `a` joined to the next word, short lines OCR dropped, the dash of US front pages. The whole corpus (1,961 documents) against 0.20.5 from stored readings: 213 documents differ, dashes' lengths aside; 1,460 dash items in 144 documents are paragraphs now, 73 articles parted, lines found again in 27 documents (a claim's lines, an inventor, a citation, a chemical claim's last `H.`), a claim 2 recognised after a list; of 49 front-page dashes that varied one is still short. No measurable time.
 
 - 2026-12-31: **0.20.6** (owner): what the lists left (ADR-0218) to `main` and released. A patch release: the pages of results keep their figures of 0.20.0.
+
+- 2026-12-31: **Reference signs, paragraph numbers, lists of cited documents** (owner; PLAN 60, ADR-0219, ADR-0220), on the local branch `numbers`, not merged: the owner sees the results first.
+  - *Signs of scanned drawing sheets:* a sheet is told by its ink and read without its line art; skipped signs are looked at again. Of the signs the descriptions name, okra lists 65 % instead of 45 (420 documents of the corpus; scanned Latin-script ones 67 instead of 41); `scripts/signs_eval.py` counts them. Sideways sheets turn by their signs, `Figure 1` written out is a figure label.
+  - *Paragraph numbers:* mended before the layout; missing in short gaps 996 → 484 over the corpus, out of order 142 → 88.
+  - *Checked* on the whole corpus (1,961 documents, stored readings; the last three small changes on the documents they can touch): 509 documents differ from 0.20.6. The comparison itself found errors that are fixed: upright tables turned sideways, search reports and pages with a patent class (`H04W 24/08`) taken for drawing sheets, letters of chemical structures in the text, front-page codes parted from their values. 54 claims lost in false sheets are back in 18 documents.
+  - *Time* with `fast`: 25 documents of all kinds from scratch, CPU time −2.0 %, elapsed time −0.2 % in total (the owner's limit: +0.1 %); single documents with drawings between −50 % and +18 %. `accurate`: 11 to 22 % more CPU time on two documents with many drawings.
+  - *Documentation:* the heuristics pages have rows for all of this and for what 0.20.1 to 0.20.6 had left out; the references to the code in their appendices are moved to where it is since the audit split `pipeline/mod.rs` and `txt.rs`. The flowchart page's reference scores had come from 15 of its 22 charts; corrected. New sections in PERFORMANCE: reference signs, memory.
 
 **Next step:** see the top of this file.

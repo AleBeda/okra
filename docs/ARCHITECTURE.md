@@ -50,6 +50,7 @@ src/
       mod.rs         the steps of a scanned page in their order
       born_digital.rs a page laid out from the PDF's own text (ADR-0015)
       reading.rs     a scan read: its language, Tesseract, the doubtful parts by PaddleOCR
+      sheet.rs       drawing sheets: their labels alone, then the reference signs skipped (ADR-0219)
       turning.rs     landscape drawing sheets scanned sideways: whether to turn them (ADR-0020)
       margins.rs     claim and paragraph numbers left of the text, sideways form numbers (ADR-0071)
       lost.rs        short last lines OCR dropped, found by their ink and read again (ADR-0218)
@@ -79,6 +80,7 @@ src/
       render.rs      the thread that owns pdfium (ADR-0030)
       deskew.rs      pages straightened, cropped, laid out on a sheet (ADR-0059)
       dither.rs      dithered scans (ADR-0038)
+      lineart.rs     a sheet's connected ink: line art told from labels (ADR-0219)
       pdfwrite.rs    the invisible text layer, okra's marker (ADR-0012)
     ocr/             the engines and their common result
       tesseract.rs, paddle.rs

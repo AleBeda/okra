@@ -132,32 +132,32 @@ later changes move them).
 
 | # | Commit | Where |
 |---|---|---|
-| 1 | f7ad6e6 | `src/pipeline/content/sequences.rs:702` (`listing_page`), `src/pipeline/layout/mod.rs:1486` |
+| 1 | f7ad6e6 | `src/pipeline/content/sequences.rs:702` (`listing_page`), `src/pipeline/layout/mod.rs:1526` |
 | 2 | f7ad6e6 | `src/pipeline/content/sequences.rs:183` (`nucleotide_row`) |
 | 3 | f7ad6e6 | `src/pipeline/content/sequences.rs:613` (`amino_row`) |
 | 4 | f7ad6e6 | `src/pipeline/content/sequences.rs:620` (`rows`), `src/pipeline/content/sequences.rs:635` (`row_groups`) |
-| 8 | f7ad6e6 | `src/pipeline/content/sequences.rs:515` (`bands`), `src/pipeline/mod.rs:1462` (`sequence_page`) |
-| 10, 12–14 | f7ad6e6 | `src/pipeline/mod.rs:1462` (`sequence_page`), `src/pipeline/content/sequences.rs:240` (`group_size`), `src/pipeline/content/sequences.rs:250` (`fits`) |
+| 8 | f7ad6e6 | `src/pipeline/content/sequences.rs:515` (`bands`), `src/pipeline/page/rereading.rs:329` (`sequence_page`) |
+| 10, 12–14 | f7ad6e6 | `src/pipeline/page/rereading.rs:329` (`sequence_page`), `src/pipeline/content/sequences.rs:240` (`group_size`), `src/pipeline/content/sequences.rs:250` (`fits`) |
 | 15 | f7ad6e6 | `src/pipeline/content/sequences.rs:560` (`amino`) |
-| 15–16 | f7ad6e6 | `src/pipeline/mod.rs:1722`, `src/pipeline/content/sequences.rs:264` (`translate`) |
-| 17 | f7ad6e6 | `src/pipeline/content/sequences.rs:477` (`number_row`), `src/pipeline/mod.rs:1752` |
-| 18 | f7ad6e6 | `src/pipeline/layout/mod.rs:1486`, `src/pipeline/txt.rs:758` |
-| 19 | f7ad6e6 | `src/pipeline/layout/mod.rs:502` (`join_unnumbered`) |
-| 21 | 2a42ba1 | `src/pipeline/mod.rs:1775` |
-| 22 | f7ad6e6 | `src/pipeline/mod.rs:1484` |
-| 24 | 2a42ba1 | `src/pipeline/mod.rs:1559` (`capitals`), `src/pipeline/content/sequences.rs:223` (`capitals`) |
-| 25 | 2a42ba1 | `src/pipeline/mod.rs:1762`, `src/pipeline/content/sequences.rs:488` (`protein_numbers`) |
+| 15–16 | f7ad6e6 | `src/pipeline/page/rereading.rs:589`, `src/pipeline/content/sequences.rs:264` (`translate`) |
+| 17 | f7ad6e6 | `src/pipeline/content/sequences.rs:477` (`number_row`), `src/pipeline/page/rereading.rs:619` |
+| 18 | f7ad6e6 | `src/pipeline/layout/mod.rs:1526`, `src/pipeline/txt/flow.rs:257` |
+| 19 | f7ad6e6 | `src/pipeline/layout/mod.rs:509` (`join_unnumbered`) |
+| 21 | 2a42ba1 | `src/pipeline/page/rereading.rs:642` |
+| 22 | f7ad6e6 | `src/pipeline/page/rereading.rs:351` |
+| 24 | 2a42ba1 | `src/pipeline/page/rereading.rs:426` (`capitals`), `src/pipeline/content/sequences.rs:223` (`capitals`) |
+| 25 | 2a42ba1 | `src/pipeline/page/rereading.rs:629`, `src/pipeline/content/sequences.rs:488` (`protein_numbers`) |
 | 26 | 7fa1700 | `src/pipeline/content/sequences.rs:44` (`old_heading`), `src/pipeline/content/sequences.rs:702` (`listing_page`) |
 | 27 | 7fa1700 | `src/pipeline/content/sequences.rs:83` (`st26_heading`) |
 | 28 | 7fa1700 | `src/pipeline/content/sequences.rs:112` (`protein_row`) |
-| 29 | 7fa1700 | `src/pipeline/mod.rs:1666` (`sequence_page`) |
-| 30 | 7fa1700 | `src/pipeline/mod.rs:1487` (`sequence_page`) |
-| 31 | 7fa1700 | `src/pipeline/content/sequences.rs:139` (`listing_line`), `src/pipeline/layout/mod.rs:1065` (`running_lines`), `src/pipeline/layout/mod.rs:730` (`rule_margins`) |
-| 33 | 7fa1700 | `src/pipeline/content/sequences.rs:160` (`label_words`), `src/pipeline/mod.rs:1590` |
-| 34 | 7fa1700 | `src/pipeline/content/sequences.rs:726` (`listing_page`), `src/pipeline/mod.rs:1569` |
-| 35 | 7fa1700 | `src/pipeline/content/sequences.rs:73` (`heading_length`), `src/pipeline/mod.rs:1786` |
+| 29 | 7fa1700 | `src/pipeline/page/rereading.rs:533` (`sequence_page`) |
+| 30 | 7fa1700 | `src/pipeline/page/rereading.rs:354` (`sequence_page`) |
+| 31 | 7fa1700 | `src/pipeline/content/sequences.rs:139` (`listing_line`), `src/pipeline/layout/mod.rs:1081` (`running_lines`), `src/pipeline/layout/mod.rs:746` (`rule_margins`) |
+| 33 | 7fa1700 | `src/pipeline/content/sequences.rs:160` (`label_words`), `src/pipeline/page/rereading.rs:457` |
+| 34 | 7fa1700 | `src/pipeline/content/sequences.rs:726` (`listing_page`), `src/pipeline/page/rereading.rs:436` |
+| 35 | 7fa1700 | `src/pipeline/content/sequences.rs:73` (`heading_length`), `src/pipeline/page/rereading.rs:653` |
 | 36 | 7fa1700 | `src/pipeline/patent/claims.rs:480` (`opens_claims`), `src/pipeline/content/sequences.rs:702` (`listing_page`) |
-| 37 | 7fa1700 | `src/pipeline/layout/mod.rs:379` (`describe_drawings`) |
-| 38 | 2a65edb | `src/pipeline/content/sequences.rs:679` (`claims_cut`), `src/pipeline/layout/mod.rs:1459` (`analyze`), `src/pipeline/txt.rs:56` (`listing_paragraph`), `src/pipeline/mod.rs:1476` (`sequence_page`) |
-| 39 | 05111dc | `src/pipeline/content/sequences.rs:435` (`pitch`), `src/pipeline/content/sequences.rs:453` (`spaced_cells`), `src/pipeline/mod.rs:1640` |
-| 40 | 05111dc | `src/pipeline/content/sequences.rs:285` (`check`), `src/pipeline/patent/numbering.rs:126` |
+| 37 | 7fa1700 | `src/pipeline/layout/mod.rs:384` (`describe_drawings`) |
+| 38 | 2a65edb | `src/pipeline/content/sequences.rs:679` (`claims_cut`), `src/pipeline/layout/mod.rs:1499` (`analyze`), `src/pipeline/txt/flow.rs:257` (`listing`), `src/pipeline/page/rereading.rs:343` (`sequence_page`) |
+| 39 | 05111dc | `src/pipeline/content/sequences.rs:435` (`pitch`), `src/pipeline/content/sequences.rs:453` (`spaced_cells`), `src/pipeline/page/rereading.rs:507` |
+| 40 | 05111dc | `src/pipeline/content/sequences.rs:285` (`check`), `src/pipeline/patent/numbering.rs:222` |

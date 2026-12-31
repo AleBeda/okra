@@ -94,22 +94,22 @@ changes move them).
 |---|---|---|
 | 1 | 15ffc6f | `src/pipeline/lang.rs:109` (offices), `src/pipeline/lang.rs:419` (`decide`) |
 | 2 | 15ffc6f | `src/pipeline/lang.rs:232` |
-| 3 | 15ffc6f | `src/pipeline/mod.rs:3052` (`detect_language`), `src/pipeline/lang.rs:99` |
-| 4 | 15ffc6f | `src/pipeline/mod.rs:3052` |
+| 3 | 15ffc6f | `src/pipeline/detect.rs:19` (`detect_language`), `src/pipeline/lang.rs:99` |
+| 4 | 15ffc6f | `src/pipeline/detect.rs:19` |
 | 5 | 15ffc6f | `src/pipeline/lang.rs:294` |
 | 6 | 15ffc6f | `src/pipeline/lang.rs:419` |
-| 7 | 15ffc6f | `src/pipeline/lang.rs:500`, `src/pipeline/mod.rs:466` |
+| 7 | 15ffc6f | `src/pipeline/lang.rs:500`, `src/pipeline/page/reading.rs:37` |
 | 8 | 72a5e02 | `src/pipeline/lang.rs:105` |
-| 9 | 0271be1 | `src/pipeline/mod.rs:3099` |
-| 10 | e908f7c | `src/pipeline/mod.rs:3079` |
+| 9 | 0271be1 | `src/pipeline/detect.rs:68` |
+| 10 | e908f7c | `src/pipeline/detect.rs:48` |
 | 11 | e908f7c | `src/pipeline/lang.rs:399` |
-| 12 | 3de15fc | `src/pipeline/mod.rs:466` |
-| 13 | 100fca9 | `src/pipeline/lang.rs:314`, `src/pipeline/mod.rs:795` |
+| 12 | 3de15fc | `src/pipeline/page/reading.rs:37` |
+| 13 | 100fca9 | `src/pipeline/lang.rs:314`, `src/pipeline/page/rereading.rs:208` |
 | 14 | 594fc9a | `src/pipeline/lang.rs:109` |
-| 15 | 594fc9a | `src/pipeline/mod.rs:3119` |
+| 15 | 594fc9a | `src/pipeline/detect.rs:88` |
 | 16 | 55c69ed | `src/pipeline/lang.rs:144`, `src/pipeline/lang.rs:172`, `src/pipeline/kind.rs:251` |
-| 18 | 55c69ed | `src/pipeline/lang.rs:480`, `src/pipeline/mod.rs:512` |
-| 19 | cc8ac05, a1642bb | `src/pipeline/repair/cjk_quotes.rs:43` (`garbage`), `src/pipeline/repair/cjk_quotes.rs:70` (`runs`), `src/pipeline/repair/cjk_quotes.rs:120` (`accept`), `src/pipeline/mod.rs:1138` (`cjk_quotes`) |
-| 20 | c285f1b | `src/pipeline/repair/fixups.rs:156` (`hangul_words`), `src/pipeline/repair/fixups.rs:189` (`hangul_space`), `src/pipeline/txt.rs:2309` (`join_lines`); `scripts/kr_spacing.py` |
+| 18 | 55c69ed | `src/pipeline/lang.rs:480`, `src/pipeline/page/reading.rs:124` |
+| 19 | cc8ac05, a1642bb | `src/pipeline/repair/cjk_quotes.rs:43` (`garbage`), `src/pipeline/repair/cjk_quotes.rs:70` (`runs`), `src/pipeline/repair/cjk_quotes.rs:120` (`accept`), `src/pipeline/page/rereading.rs:15` (`cjk_quotes`) |
+| 20 | c285f1b | `src/pipeline/repair/fixups.rs:158` (`hangul_words`), `src/pipeline/repair/fixups.rs:191` (`hangul_space`), `src/pipeline/txt/wording.rs:94` (`join_lines`); `scripts/kr_spacing.py` |
 | 21 | eb2d24f | `src/pipeline/lang.rs:194` (`offices_in_name`) |
-| 22 | 0333f16 | `src/pipeline/repair/fixups.rs:221` (`hangul_spacing`), `src/pipeline/repair/fixups.rs:258` (`hangul_split`), `src/pipeline/mod.rs:2775` (`split_hangul_words`); `scripts/kr_spacing.py` |
+| 22 | 0333f16 | `src/pipeline/repair/fixups.rs:223` (`hangul_spacing`), `src/pipeline/repair/fixups.rs:260` (`hangul_split`), `src/pipeline/assemble.rs:169` (`split_hangul_words`); `scripts/kr_spacing.py` |

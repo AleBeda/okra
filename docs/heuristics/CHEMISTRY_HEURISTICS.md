@@ -232,8 +232,8 @@ appendix; later changes move them).
 
 | # | Commit | Where |
 |---|---|---|
-| 2 | ce6d806 | `src/pipeline/content/formulas.rs:117` |
-| 3 | a8ef924 | `src/pipeline/content/formulas.rs:201` |
+| 2 | ce6d806 | `src/pipeline/content/formulas.rs:215` |
+| 3 | a8ef924 | `src/pipeline/content/formulas.rs:300` |
 | 4 | bd3c11e | `src/pipeline/repair/formulas.rs:22` |
 | 7 | dd59efc | `src/pipeline/repair/subscripts.rs:30` |
 | 13 | f19afa7 | `src/pipeline/repair/subscripts.rs:166` |
@@ -258,34 +258,34 @@ appendix; later changes move them).
 | 42, 43 | 6c3a2cc | `src/pipeline/content/chem.rs:772` (`grow`) |
 | 44 | 6c3a2cc | `src/pipeline/content/chem.rs:370` (`merge`) |
 | 45 | 6c3a2cc | `src/pipeline/content/chem.rs:25`, `:109` |
-| 46 | 6c3a2cc | `src/pipeline/content/chem.rs:813`, `:793`; `src/pipeline/txt.rs` |
+| 46 | 6c3a2cc | `src/pipeline/content/chem.rs:816` (`label`); `src/pipeline/txt/flow.rs:446` (`structure`) |
 | 49 | 6c3a2cc | `examples/molscribe_probe.rs` |
 | 50–52 | 1263cdc | `src/pipeline/content/smiles.rs` (`Reader::read`, `tidy`, `well_formed`); `scripts/molscribe/export.py` |
 | 53 | b55de8b | `src/pipeline/content/chem.rs` (`grow`); `scripts/smiles_eval.py` |
 | 54 | a507803 | `src/pipeline/content/chem.rs` (`rings_alone`, `find`) |
 | 55 | a507803 | `src/pipeline/content/chem.rs` (`along_longer`, `rings`) |
 | 56 | a507803 | `src/pipeline/content/chem.rs` (`label`, `under`, `clipped_label`, `letter`); `src/pipeline/mod.rs`; `scripts/smiles_eval.py` |
-| 57 | a507803 | `src/pipeline/txt.rs` (structure lines and labels) |
+| 57 | a507803 | `src/pipeline/txt/inserts.rs:293` (`Structures`) |
 | 58 | a507803 | `src/pipeline/content/chem.rs` (`blank_text`) |
 | 59 | a507803 | `src/pipeline/content/chem.rs` (`prose`, `find`) |
 | 60 | 26a47fb | `src/pipeline/content/smiles.rs` (`tidy`, `atoms`) |
 | 61 | 03433c2 | `src/pipeline/content/smiles.rs` (`tidy`, `tail`) |
 | 62 | 7732e3b | `src/pipeline/content/smiles.rs` (`Reader::bonds`, `graph`, `restereo`), `scripts/molscribe/package.sh` |
-| 63 | 87513b2 | `src/pipeline/content/chem.rs` (`beside`, `before`), `src/pipeline/txt.rs` (structures without a line) |
+| 63 | 87513b2 | `src/pipeline/content/chem.rs` (`beside`, `before`), `src/pipeline/txt/inserts.rs:293` (`Structures`) |
 | 64 | 1fc6bce | `src/pipeline/content/smiles.rs` (`ABBREVIATIONS`) |
-| 65 | 10620ec | `src/pipeline/content/chem.rs:934` (`junk_in`), `src/pipeline/txt.rs:889` |
-| 66 | e7b97e1 | `src/pipeline/txt.rs:898` |
-| 68 | dfd5985 | `src/pipeline/content/formulas.rs:269` (`beside`) |
-| 69 | dfd5985 | `src/pipeline/content/formulas.rs:309` (`beside`) |
-| 70 | dfd5985 | `src/pipeline/repair/fixups.rs:126` (`semicolon_comma`) |
-| 71 | 2197230 | `src/pipeline/content/isolated.rs:145` (`isolate`), `src/pipeline/content/latex.rs:82` (`page`), `src/pipeline/content/latex.rs:165` (`views`), `src/addon.rs`, `scripts/formulanet/package.sh` |
+| 65 | 10620ec | `src/pipeline/content/chem.rs:934` (`junk_in`), `src/pipeline/txt/inserts.rs:345` |
+| 66 | e7b97e1 | `src/pipeline/txt/inserts.rs:352` |
+| 68 | dfd5985 | `src/pipeline/content/formulas.rs:406` (`beside`) |
+| 69 | dfd5985 | `src/pipeline/content/formulas.rs:446` (`beside`) |
+| 70 | dfd5985 | `src/pipeline/repair/fixups.rs:128` (`semicolon_comma`) |
+| 71 | 2197230 | `src/pipeline/content/isolated.rs:138` (`isolate`), `src/pipeline/content/latex.rs:86` (`page`), `src/pipeline/content/latex.rs:206` (`view`), `src/addon.rs`, `scripts/formulanet/package.sh` |
 | 72 | 5db5b11 | `src/pipeline/content/formulas.rs:167` (`formula_line`, the number after the formula) |
-| 73 | 5db5b11 | `src/pipeline/content/formulas.rs:75` (`caption`), `src/pipeline/content/formulas.rs:121` (`CAPTIONED_LINES`), `src/pipeline/content/formulas.rs:329` (the lines under a caption) |
+| 73 | 5db5b11 | `src/pipeline/content/formulas.rs:75` (`caption`), `src/pipeline/content/formulas.rs:121` (`CAPTIONED_LINES`), `src/pipeline/content/formulas.rs:333` (the lines under a caption) |
 | 74 | 5db5b11 | `src/pipeline/content/formulas.rs:21` (`SHORT_INDENT`, `SHORT_GAP`) |
 | 75 | 5db5b11 | `src/pipeline/content/formulas.rs:60` (`cjk_chars`), `src/pipeline/content/formulas.rs:118` (`CJK_PROSE`) |
-| 76 | 5db5b11 | `src/pipeline/content/formulas.rs:180` (arrow lines), `src/pipeline/content/formulas.rs:461` (fraction join guards) |
-| 77 | 14b0c22 | `src/pipeline/content/formulas.rs:574` (`pictures`), `src/pipeline/imaging/raster.rs:191` (`pictures`) |
-| 78 | 14b0c22 | `src/pipeline/content/formulas.rs:547` (`PICTURE_MARGINS`), `src/pipeline/content/formulas.rs:561` (`announces_sequence`), `src/pipeline/content/formulas.rs:605` (`piece`) |
-| 79 | 14b0c22 | `src/pipeline/content/formulas.rs:664` (`follows`) |
-| 80 | 14b0c22 | `src/pipeline/content/latex.rs:221` (`bare`) |
+| 76 | 5db5b11 | `src/pipeline/content/formulas.rs:180` (arrow lines), `src/pipeline/content/formulas.rs:465` (fraction join guards) |
+| 77 | 14b0c22 | `src/pipeline/content/formulas.rs:576` (`pictures`), `src/pipeline/imaging/raster.rs:191` (`pictures`) |
+| 78 | 14b0c22 | `src/pipeline/content/formulas.rs:549` (`PICTURE_MARGINS`), `src/pipeline/content/formulas.rs:563` (`announces_sequence`), `src/pipeline/content/formulas.rs:607` (`piece`) |
+| 79 | 14b0c22 | `src/pipeline/content/formulas.rs:666` (`follows`) |
+| 80 | 14b0c22 | `src/pipeline/content/latex.rs:277` (`bare`) |
 | 81 | 14b0c22 | `src/pipeline/patent/drawings.rs:56` (`text_like`) |

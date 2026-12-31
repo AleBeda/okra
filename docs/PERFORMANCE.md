@@ -131,6 +131,19 @@ For real old and damaged scans (typewritten pages, faint copies, a search report
 |---|---|---|
 | 26 | 664 | 26 of 26 documents, 664 of 664 claims |
 
+## Reference signs on drawing sheets
+
+**Method.** The share of the reference signs named in a description that okra lists on the drawing sheets of the same document. A sign is a number of two to four digits that the description puts after a word three times or more (`valve 12`). A few of these are sizes or temperatures, and some signs stand only on sheets that the document does not hold, so 100 % is out of reach. Patent publications and register documents of the local corpus with at least eight signs; measured on 31 December 2026, after release 0.20.6.
+
+| Documents | Number | Sheets | Signs listed, 0.20.6 | Now |
+|---|---|---|---|---|
+| Scanned, Latin script (English, German, French …) | 283 | 3,665 | 41 % | **67 %** |
+| Scanned, Chinese, Japanese, Korean | 71 | 739 | 70 % | 70 % |
+| Born-digital, Latin script | 34 | 536 | 29 % | **49 %** |
+| Born-digital, Chinese, Japanese, Korean | 27 | 283 | 65 % | 65 % |
+
+With `--preset accurate`, on nine of the scanned documents: 48 % → **71 %**. Numbers listed that the description never names, on 18 scanned documents: 7 % → **1 %**.
+
 ## Speed
 
 **Method.** The 195 documents (6,741 pages: patent publications, register documents, non-patent literature) of the regression corpus at release 0.14.0 processed one document at a time with the default settings and the text and Markdown outputs, on a MacBook Pro with an Apple M3 Max (14 cores, 36 GB); per page type, the documents made only of that type (mixed documents left out). okra 0.14.0 and 0.7.1 were measured on 13 December 2026, okra 0.15.0 on 15 December, okra 0.16.0 on 18 December, okra 0.17.0 on 20 December, okra 0.18.0 on 21 December, okra 0.19.0 on 23 December, okra 0.20.0 on 24 December, on the same machine.
@@ -146,6 +159,17 @@ Born-digital documents take a fraction of a second each; their rates move with s
 
 The same work takes about five times longer on a Windows 11 ThinkPad laptop (measured with okra 0.6.2).
 
+## Memory
+
+**Method.** The most memory okra held at any moment (its peak), on the same machine as above (not measured on Windows and Linux). Before and after the changes of releases 0.20.2 (formulas) and 0.20.3 (the rest), measured on 26 and 27 December 2026; the texts are the same.
+
+| Work | Before | After |
+|---|---|---|
+| One Chinese, Japanese or Korean scan (four scans) | 3.3 to 3.6 GB | **2.3 to 2.7 GB** |
+| Six scans in four languages, one after another | 12.7 GB | **5.5 GB** |
+| … then waiting for new files | 12 GB | **0.6 GB** |
+| A 10-page scan with formulas read as LaTeX (`--latex`) | 5.5 GB | **3.9 GB** |
+
 ## Reproducing
 
-The figures come from `scripts/degrade.sh` (the artefact series, chart data; `PRESET=accurate` for the accurate preset), `scripts/performance_charts.py` (the charts and tables; `--accurate` for the accurate preset's), `scripts/artefact_thumbs.sh` (the thumbnails) and `scripts/regress.sh` (claims and speed); they need the local test corpus, which is not public.
+The figures come from `scripts/degrade.sh` (the artefact series, chart data; `PRESET=accurate` for the accurate preset), `scripts/performance_charts.py` (the charts and tables; `--accurate` for the accurate preset's), `scripts/artefact_thumbs.sh` (the thumbnails) and `scripts/regress.sh` (claims and speed) and `scripts/signs_eval.py` (reference signs); they need the local test corpus, which is not public.

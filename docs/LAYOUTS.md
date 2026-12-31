@@ -77,6 +77,7 @@ Fields per layout: columns · line numbers · paragraph numbers · page number �
 - Born-digital text has no ToUnicode on some fonts (pdffonts "uni no"), but pdftotext still extracts correctly.
 - **0.6.0:** `【0001】` and full-width digits accepted; right-margin line numbers removed. Gates `jpd_a` (born-digital, 1.000) and `jpp_a` (raster copy with PaddleOCR, 0.963). Vertical JP text: not handled (Phase 4 leftover).
 - Front page as a scan: short fields and `【図１】` above the abstract's figure, once taken for a drawing sheet; five INID codes with their fields make a front page (ADR-0211).
+- Older publications in two columns (JP 11-197735 A) set `【0001】` on a line of its own above its heading: it looks like a margin number beside the other column's line; it stays in its column (ADR-0220).
 
 ### `tw-b` — TW B (samples: TW_I611548_B (EPO copy) and TW_I611548_B_tipo (TIPO copy), 58 pp.; same scan, different packaging: EPO = indexed images, TIPO = CCITT bilevel)
 - **Single column** horizontal zh-Hant; no paragraph numbers or line numbers in this sample.
@@ -100,7 +101,7 @@ Fields per layout: columns · line numbers · paragraph numbers · page number �
 Seen in EP17830981 and EP19193791 (EPO register downloads, with `toc.xml` listing date/type/file):
 - **DESC / CLMS / EDREX / EDREXFINAL** (applicant-typed texts): single column, often `[0001]` paragraph numbers inline, sometimes with a page number at the top. Fairly regular, the best candidates for a later template.
 - **HWA / ABEX** (amended text with annotations): underlining and strike-through. Struck-through text will be OCR'd like normal text (accepted limitation for generic OCR).
-- **DRAW**: drawing sheets (figure labels, reference numerals; may be rotated 90°).
+- **DRAW**: drawing sheets (figure labels, reference numerals; may be rotated 90°). Labels as the applicant wrote them: `Fig. 1`, `Figure 1`, `Figur 1`, `[Fig. 1]`, `Fig-1` (ADR-0219).
 - **1503 / 1703 / ISRTRAN / IPRPTRAN / 2001 / 2906**: EPO forms and communications (tables, boxed fields, small fonts).
 - **WOREPLY / EXRE3**: attorney letters (letterhead, single column).
 - **PRIODOC**: priority document (here a Korean application with a KIPO certificate page and seals).

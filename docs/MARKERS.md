@@ -44,7 +44,7 @@ The first line of every text file repeats, briefly, the meaning of the markers i
 | `[[footnote]]` | A footnote, moved after the paragraph it interrupted | Born-digital PDFs | As extracted | — |
 | **▸ DRAWINGS** | | | | |
 | `[[drawing sheet N/M]]` | Sheet N of M; then its figures, its reference signs with their terms (`Reference signs: 130 code data; …`), other numerals and words | Pages read as drawing sheets ⁸ | Terms from the description ⁹ | `<figure>` |
-| `[[FIG. N]]` | Figure N on that sheet | Figure labels on a sheet | As read (OCR) | `<figure num>`, `<figref>` |
+| `[[FIG. N]]` | Figure N on that sheet | Figure labels on a sheet (`FIG. 1`, `Figure 1`, `Figur 1`, `図1` …) | As read (OCR) | `<figure num>`, `<figref>` |
 | **▸ MARKED-UP DOCUMENTS** | | | | |
 | `~~text~~` | Struck through: deleted by the amendment | Marked-up claims and descriptions ¹¹ | As seen in the scan (lines), the PDF's drawn lines, or Word's tracked changes | — |
 | `<ins>text</ins>` | Underlined: inserted by the amendment | As above ¹¹ | As above | — |
