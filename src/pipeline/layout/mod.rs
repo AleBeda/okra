@@ -148,6 +148,9 @@ impl PageLayout {
     }
 }
 
+/// Words of text without a word about drawings from which a publication has none.
+const NO_DRAWINGS_WORDS: usize = 1000;
+
 /// Document-level pass over every page (`None`: not OCR'd), in physical order: fills page
 /// numbers OCR missed from the common offset, marks the unnumbered leading pages of a
 /// numbered document as cover pages, fills column numbers OCR missed, repairs paragraph
@@ -245,6 +248,9 @@ fn settle_sheets(pages: &mut [Option<&mut PageLayout>]) {
         if m != n || b <= a + 1 || (b - a) as usize != j - i {
             continue;
         }
+        // The label counts all the document's pages, not its sheets (DE 10 2023 124 586 A1:
+        // `43/82`): there a page of sentences without a figure label's line is no sheet.
+        let counts_pages = m as usize == pages.len() && a as usize == i + 1;
         for (k, page) in (i + 1..).zip(&mut pages[i + 1..j]) {
             let Some(l) = page else { continue };
             let lines = every_line(l);
@@ -253,7 +259,14 @@ fn settle_sheets(pages: &mut [Option<&mut PageLayout>]) {
                 .flat_map(|l| &l.words)
                 .map(|w| w.text.chars().count())
                 .sum();
-            if read < LISTING && l.body.iter().all(|b| !b.listing) {
+            let tokens: Vec<&str> = lines
+                .iter()
+                .flat_map(|l| l.words.iter().map(|w| w.text.as_str()))
+                .collect();
+            if read < LISTING
+                && l.body.iter().all(|b| !b.listing)
+                && !(counts_pages && !l.evidence.figure_line && drawings::sentences(&tokens))
+            {
                 let mut s = drawings::sheet_anyway(&lines);
                 s.label = Some((a + (k - i) as u32, m));
                 l.drawing = Some(s);
@@ -383,6 +396,18 @@ fn describe_drawings(pages: &mut [Option<&mut PageLayout>]) {
             }
         }
     }
+    // A publication without drawings: no sheet with a figure label, and no page of its text
+    // speaks of any. Its "sheets" are pages of chemical structures between lines of text, or a
+    // search report (WO 2009/018551 A2: 22 of 55 pages, EP 0 000 017 A1).
+    let mut words = 0;
+    let named = pages.iter().flatten().any(|l| match &l.drawing {
+        Some(s) => !s.figures.is_empty(),
+        None => every_line(l).iter().any(|line| {
+            words += line.words.len();
+            drawings::names_drawings(&line.text())
+        }),
+    });
+    let no_drawings = !named && words >= NO_DRAWINGS_WORDS;
     // A lone "sheet" with neither a sheet label nor a figure label, no sheet beside it, is
     // a page with little text (an inserted page `1a` of an edrex file), not a drawing.
     let lone: Vec<usize> = (0..pages.len())
@@ -395,9 +420,8 @@ fn describe_drawings(pages: &mut [Option<&mut PageLayout>]) {
             pages[i].as_ref().is_some_and(|l| {
                 l.drawing
                     .as_ref()
-                    .is_some_and(|s| s.label.is_none() && s.figures.is_empty())
-            }) && !(i > 0 && sheet(i - 1))
-                && !sheet(i + 1)
+                    .is_some_and(|s| no_drawings || s.label.is_none() && s.figures.is_empty())
+            }) && (no_drawings || !(i > 0 && sheet(i - 1)) && !sheet(i + 1))
         })
         .collect();
     for i in lone {
@@ -1897,6 +1921,66 @@ mod tests {
         }]);
         assert_eq!(join_pages(&mut [Some(&mut p3), Some(&mut p4)]), 0);
         assert!(!p4.body[0].continues);
+    }
+
+    /// A page of one line, or a drawing sheet with that label.
+    fn page_or_sheet(t: &str, label: Option<Option<(u32, u32)>>) -> PageLayout {
+        let words = t.split(' ').map(|w| Word {
+            text: w.into(),
+            x0: 0.0,
+            y0: 0.0,
+            x1: 50.0,
+            y1: 20.0,
+            style: Style::default(),
+        });
+        let mut l = analyze(&PageText {
+            confidence: None,
+            width: 2480,
+            height: 3508,
+            paragraphs: vec![Paragraph {
+                lines: vec![Line {
+                    words: words.collect(),
+                }],
+            }],
+        });
+        l.drawing = label.map(|label| drawings::Sheet {
+            label,
+            ..Default::default()
+        });
+        l
+    }
+
+    #[test]
+    fn a_publication_that_names_no_drawing_has_none() {
+        let sheets = |text: &str, times: usize| {
+            let long = vec![text; times].join(" ");
+            let mut pages = [
+                page_or_sheet(&long, None),
+                page_or_sheet("Where When and When", Some(Some((1, 2)))),
+                page_or_sheet("Where When and When", Some(Some((2, 2)))),
+            ];
+            reconcile(&mut pages.iter_mut().map(Some).collect::<Vec<_>>());
+            pages.iter().filter(|p| p.drawing.is_some()).count()
+        };
+        assert_eq!(sheets("a compound of the general formula", 200), 0);
+        assert_eq!(sheets("the compound of Fig. 1 and its use", 200), 2);
+        // Too little text to tell.
+        assert_eq!(sheets("a compound of the general formula", 20), 2);
+    }
+
+    #[test]
+    fn a_page_between_two_sheets_is_one_unless_it_is_text() {
+        let page = |t: &str, label: Option<(u32, u32)>| page_or_sheet(t, label.map(Some));
+        let claim = "20. Medium nach Anspruch 17 wobei das Erzeugen der Daten mit dem Netz erfolgt";
+        let settled = |a, b, before: usize| {
+            let mut pages: Vec<PageLayout> = (0..before).map(|_| page("text", None)).collect();
+            pages.extend([page("", Some(a)), page(claim, None), page("", Some(b))]);
+            settle_sheets(&mut pages.iter_mut().map(Some).collect::<Vec<_>>());
+            pages[before + 1].drawing.as_ref().and_then(|s| s.label)
+        };
+        // Sheets counted by themselves; then every page of the document counted, `2/4`.
+        assert_eq!(settled((1, 3), (3, 3), 4), Some((2, 3)));
+        assert_eq!(settled((2, 4), (4, 4), 1), None);
     }
 
     #[test]

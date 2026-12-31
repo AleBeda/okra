@@ -62,6 +62,7 @@ fn scan(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -> Re
         mut text,
         rotated,
         label: upright_label,
+        figures: upright_figures,
     } = turning::turn(engines, plan, index, osd, lang, image, text)?;
     read_parts_again(engines, plan, lang, &image, &mut text)?;
     sheet::skipped_signs(engines, plan, lang, &image, &mut text)?;
@@ -88,6 +89,11 @@ fn scan(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -> Re
     // sideways in the turned image (`3/8` read `2/308`: EP 24727998's clean copy, sheet 3).
     if let (Some(label), Some(d)) = (upright_label, layout.drawing.as_mut()) {
         d.label = Some(label);
+    }
+    if let Some(d) = layout.drawing.as_mut()
+        && d.figures.is_empty()
+    {
+        d.figures = upright_figures;
     }
     // A file wrapper's drawings document: every page is a drawing sheet, however much text
     // its diagrams carry (owner: a landscape block diagram, two flowcharts of full

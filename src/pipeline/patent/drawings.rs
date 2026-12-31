@@ -80,8 +80,20 @@ pub fn text_like(lines: &[Line]) -> bool {
         ]
         .iter()
         .any(|h| l.trim_start().starts_with(h))
-            // US grants' second page, short: `(56) References Cited` (US 12 304 039 B2).
-            || l.contains("references cited")
+            // US grants' second page, short: `(56) References Cited` (US 12 304 039 B2); the
+            // last page of a German description, `Zitate enthalten in der Beschreibung`
+            // (DE 10 2023 124 586 A1), of a German or French European one.
+            || [
+                "references cited",
+                "enthalten in der beschreibung",
+                "in der beschreibung aufgef",
+                "citées dans la description",
+                // `Es folgen 8 Seiten Zeichnungen` ends the text (DE 20 2023 000 093 U1).
+                "seiten zeichnungen",
+                "seite zeichnungen",
+            ]
+            .iter()
+            .any(|h| l.contains(h))
     });
     // `12 housing`, `12a Gehäuse`: a reference numeral and words, the numerals in one column
     // (a block diagram labels its boxes the same way, but scattered: EP 0 450 952 B1).
@@ -920,6 +932,29 @@ enum Prose {
     French,
     /// English and the others.
     Other,
+}
+
+/// Whether a line of a description or a claim speaks of the drawings.
+pub fn names_drawings(line: &str) -> bool {
+    let l = line.to_lowercase();
+    [
+        "fig",
+        "abb",
+        "drawing",
+        "zeichnung",
+        "dessin",
+        "図",
+        "图",
+        "圖",
+        "도",
+    ]
+    .iter()
+    .any(|w| l.contains(w))
+}
+
+/// Whether the words read as sentences rather than a drawing's labels.
+pub fn sentences(tokens: &[&str]) -> bool {
+    prose(tokens).is_some()
 }
 
 /// The language of a paragraph by its commonest function words, none of them shared. `None`:

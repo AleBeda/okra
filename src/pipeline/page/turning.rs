@@ -19,6 +19,9 @@ pub(super) struct Turned {
     pub rotated: u32,
     /// The sheet label as read upright (`3/8` in the header), for a sheet then turned.
     pub label: Option<(u32, u32)>,
+    /// The figure labels read upright, for a sheet then turned: a chart can stand sideways
+    /// over its upright `FIG. 14` (EP 4 112 079 A1).
+    pub figures: Vec<String>,
 }
 
 /// What a reading of a page shows, upright or turned: what `why_turn` weighs.
@@ -210,6 +213,7 @@ pub(super) fn turn(
         text,
         rotated: 0,
         label: None,
+        figures: Vec::new(),
     };
     let kind = plan.info.kinds[index];
     let turnable = matches!(kind, PageKind::Scan | PageKind::Overlay);
@@ -266,6 +270,10 @@ pub(super) fn turn(
         looks.push((Look::at(&read), k));
         if by_label(&upright, upright_numerals, &looks) == Some(looks.len() - 1) {
             labelled = Some((turn, img.clone(), read.clone(), k));
+            // Reference signs beside it: no need to read the page the other way too.
+            if k >= 3 {
+                break;
+            }
         }
         if by_numerals.as_ref().is_none_or(|b| k > b.3) {
             other_numerals = by_numerals.as_ref().map_or(0, |b| b.3);
@@ -308,6 +316,10 @@ pub(super) fn turn(
             return Ok(as_it_is(image, text));
         }
     };
+    let figures = layout::analyze(&text)
+        .drawing
+        .filter(|_| upright.level_label)
+        .map_or_else(Vec::new, |d| d.figures);
     let (rotated, image, text, _) = turned;
     if debug {
         eprintln!("turn p{page}: {trial:?}: turned {rotated}°, {why:?}");
@@ -317,6 +329,7 @@ pub(super) fn turn(
         text,
         rotated,
         label: upright.sheet_label,
+        figures,
     })
 }
 
