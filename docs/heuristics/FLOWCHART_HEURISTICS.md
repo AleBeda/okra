@@ -223,7 +223,7 @@ appendix; later changes move them).
 | 54 | 9e6b112 | `src/pipeline/content/flowchart.rs:1501` |
 | 55 | 9e6b112 | `src/pipeline/content/flowchart.rs:1611` |
 | 56 | 3de15fc | `src/pipeline/imaging/raster.rs:381` |
-| 57 | 3de15fc | `src/pipeline/page/mod.rs:247` |
+| 57 | 3de15fc | `src/pipeline/page/mod.rs:253` |
 | 58 | 3de15fc | `src/pipeline/patent/drawings.rs:537` |
 | 59 | 3de15fc | `src/pipeline/page/reading.rs:34` |
 | 60 | 3de15fc | `src/pipeline/page/charts.rs:121` |
@@ -233,6 +233,6 @@ appendix; later changes move them).
 | 64 | fb819de | `src/pipeline/page/charts.rs:146` |
 | 65 | fb819de | `src/pipeline/content/flowchart.rs:611` |
 | 66 | fb819de | `src/pipeline/content/flowchart.rs:1387` |
-| 67 | 10620ec | `src/pipeline/page/mod.rs:135` |
+| 67 | 10620ec | `src/pipeline/page/mod.rs:144` |
 | 68 | 1b8bc07 | `src/pipeline/page/sheet.rs:41` (`recognize`) |
 | 69 | b1c59e3 | `src/pipeline/content/flowchart.rs:600` (`lone_characters`) |

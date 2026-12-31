@@ -63,7 +63,7 @@ Keep it up to date: add a row for every heuristic tried, kept or not.
 | 39 | **No reference sign after a claim, figure, page, step or month in German and French either** (`nach Anspruch 10`, `22. Juni 1995`, `Fig. 3 et 4`), as in English | Terms such as `10 nach einem der ansprüche`, `5 april`, `3 filed july` gone (10 documents had dates for terms). Articles in German and French terms: #51 | Kept |
 | 40 | **A page with five different INID codes, each with its field, is a front page and no drawing sheet** (release 0.20.3, before #26; ADR-0211); a figure's number under a heading that names the abstract's figure (`【指定代表圖】`) is no figure label of the page | Its short fields and the abstract's `【図１】` looked like a drawing's labels: title, dates, applicant and abstract lost on scans of JP 2024-177045 A, WO 2018/192582 A1, WO 2024/222003 A1, TW 202014437 A, TW 201517998 A. Of 563 documents' first two pages, these changed and no others | Kept |
 | 41 | **A figure label read in one turn only decides the turn** (ADR-0221): none upright, its word `FIG.` wider than tall, no more sure numerals the other way but for two | 25 documents with many unlabelled sheets, with #44: sheets with a figure number 461 of 934 → 580 of 936, signs listed 63.5 → 65.4 %. Without the test of the word's shape, two sheets that Tesseract had turned back by itself were turned | Kept |
-| 42 | **Digital PDFs with the drawing as a picture are tried like scans**, the page itself left as it is without `turn_sheets` | With #43 and #44, seven such documents: sheets with a figure number 76 of 216 → 195 of 222; sideways garbage gone from the text of EP 3 934 120 A1, EP 1 725 046 B1 | Kept |
+| 42 | **Digital PDFs with the drawing as a picture are tried like scans**, the page itself left as it is without `turn_sheets` | With #43 and #44, seven such documents: sheets with a figure number 76 of 216 → 195 of 222; sideways garbage gone from the text of EP 3 934 120 A1, EP 1 725 046 B1. Only sheets without a figure label, or that OSD is sure are sideways: trying the others too cost nine digital publications 50 % more instructions instead of 3 %, for 8 signs in the whole corpus | Kept |
 | 43 | **A small drawing (5 % of the page) under no more than 60 characters of text is read** (before: 20 %) | About 104 pages of the corpus had been left unread, among them EP 1 725 046 B1 Fig. 22 and EP 3 827 300 B1 Fig. 7 | Kept |
 | 44 | **Damaged figure labels** (`FI1G.9A`, `F1G. 3`, `F/G 6`, `FIC. 5`), `Fig.` and its number read as two lines, German `Abb. 6` | See #41; EP 2 399 996 B1 (`Abb.`): 0 → 8 of 12 sheets | Kept |
 | 45 | **The figures missing between a sheet's neighbours**, from the figures the text names | Tried on sheets with known figures: right on 78 %; with one missing figure and all figures in order 97 %, for 77 sheets. Wrong where a sheet has several figures | Rejected |
@@ -109,22 +109,22 @@ changes move them).
 | 12 | 496bb71 | `src/pipeline/kind.rs:47` |
 | 13 | 496bb71 | `src/pipeline/kind.rs:274` |
 | 14 | 11ba8b6 | `src/pipeline/txt/inserts.rs:76` |
-| 15 | 32f4ef3 | `src/pipeline/kind.rs:66`, `src/pipeline/page/mod.rs:102` |
+| 15 | 32f4ef3 | `src/pipeline/kind.rs:66`, `src/pipeline/page/mod.rs:111` |
 | 16 | 32f4ef3 | `src/pipeline/patent/drawings.rs:310` |
 | 18 | 55c69ed | `src/pipeline/lang.rs:157`, `src/pipeline/lang.rs:172`, `src/pipeline/kind.rs:251` |
 | 19 | 55c69ed | `src/pipeline/patent/drawings.rs:38`, `src/pipeline/patent/drawings.rs:56` |
 | 20 | 6c3a2cc | `src/pipeline/content/code.rs:91` (`data`), `src/pipeline/content/code.rs:159` (`regions`) |
-| 21 | 6c3a2cc | `src/pipeline/page/mod.rs:282`, `src/pipeline/page/turning.rs:338` (`halftone`), `src/pipeline/page/turning.rs:368` (`numerals_only`) |
+| 21 | 6c3a2cc | `src/pipeline/page/mod.rs:288`, `src/pipeline/page/turning.rs:352` (`halftone`), `src/pipeline/page/turning.rs:382` (`numerals_only`) |
 | 22 | 55732f1 | `src/pipeline/txt/flow.rs:521` (`code_closed`), `src/pipeline/txt/flow.rs:457` |
-| 23 | 55732f1 | `src/pipeline/page/turning.rs:252`, `src/pipeline/page/turning.rs:354` (`sure_numerals`) |
-| 24 | 10620ec | `src/pipeline/page/turning.rs:368` (`numerals_only`) |
+| 23 | 55732f1 | `src/pipeline/page/turning.rs:266`, `src/pipeline/page/turning.rs:368` (`sure_numerals`) |
+| 24 | 10620ec | `src/pipeline/page/turning.rs:382` (`numerals_only`) |
 | 25 | 42d5b5f | `src/pipeline/layout/mod.rs:427` (`describe_drawings`) |
 | 25 | 65dce6f | `src/pipeline/patent/drawings.rs:1353` (`sign_list`), `src/pipeline/layout/mod.rs:1618` |
 | 26 | 1b8bc07 | `src/pipeline/imaging/lineart.rs:19` (`labels`), `src/pipeline/page/sheet.rs:41` (`recognize`) |
 | 27 | b1c59e3 | `src/pipeline/imaging/lineart.rs:120` (`joined_letters`) |
 | 28 | 1b8bc07 | `src/pipeline/page/sheet.rs:99` (`skipped_signs`), `src/pipeline/imaging/lineart.rs:34` (`signs`) |
 | 30 | 977b285 | `src/pipeline/page/sheet.rs:23` (`MOST`) |
-| 31 | 1b8bc07 | `src/pipeline/page/turning.rs:304`, `src/pipeline/page/turning.rs:354` (`sure_numerals`) |
+| 31 | 1b8bc07 | `src/pipeline/page/turning.rs:318`, `src/pipeline/page/turning.rs:368` (`sure_numerals`) |
 | 32 | 1b8bc07 | `src/pipeline/layout/mod.rs:281` (`describe_drawings`) |
 | 33 | 2e329ab, 5b189cc | `src/pipeline/patent/claims.rs:666` (`opens_dependent`), `src/pipeline/layout/mod.rs:1540` |
 | 34 | 5b189cc | `src/pipeline/patent/drawings.rs:535` (`figure`) |
@@ -135,10 +135,10 @@ changes move them).
 | 39 | a896bbb, 34604eb | `src/pipeline/patent/drawings.rs:984` (`NOT_BEFORE`) |
 | 40 | 281c42d | `src/pipeline/patent/inid.rs:49` (`front_page`), `src/pipeline/patent/drawings.rs:1457` (`has_figure_line`) |
 | 41 | 9a9098a, f3f04b9 | `src/pipeline/page/turning.rs:133` (`by_label`) |
-| 42 | 9a9098a | `src/pipeline/page/turning.rs:196` (`turn`), `src/pipeline/assemble.rs:197` (`own_and_read`) |
+| 42 | 9a9098a, ccb8b08 | `src/pipeline/page/turning.rs:197` (`turn`), `src/pipeline/assemble.rs:197` (`own_and_read`) |
 | 43 | 9a9098a | `src/pipeline/imaging/raster.rs:372` (`SMALL_DRAWING_SHARE`) |
 | 44 | 9a9098a | `src/pipeline/patent/drawings.rs:725` (`damaged_fig`), `src/pipeline/patent/drawings.rs:702` (`number_beside`) |
-| 46 | f3f04b9 | `src/pipeline/page/mod.rs:96` (`upright_figures`) |
+| 46 | f3f04b9, 50828ad | `src/pipeline/page/mod.rs:105` (`upright_figures`) |
 | 47 | 9049cb8 | `src/pipeline/patent/drawings.rs:1480` (`settle_labels`) |
 | 48 | 9049cb8, f3f04b9 | `src/pipeline/layout/mod.rs:229` (`settle_sheets`) |
 | 49 | f3f04b9 | `src/pipeline/patent/drawings.rs:56` (`text_like`) |

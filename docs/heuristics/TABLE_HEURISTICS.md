@@ -164,7 +164,7 @@ later changes move them).
 | 20 | 159b60e | `src/pipeline/content/tables.rs:886`, `src/pipeline/txt/flow.rs:432` |
 | 22 | b4e870e | `src/pipeline/content/tables.rs:638` |
 | 23 | b4e870e | `src/pipeline/content/tables.rs:198` |
-| 26 | 73bb787 | `src/pipeline/content/tables.rs:1003`, `src/pipeline/page/born_digital.rs:105`, `src/pipeline/page/mod.rs:241` |
+| 26 | 73bb787 | `src/pipeline/content/tables.rs:1003`, `src/pipeline/page/born_digital.rs:105`, `src/pipeline/page/mod.rs:247` |
 | 27 | 73bb787 | `src/pipeline/content/tables.rs:386`, `src/pipeline/content/tables.rs:220` |
 | 30 | 73bb787 | `src/pipeline/txt/flow.rs:110` |
 | 31 | 73bb787 | `src/pipeline/patent/drawings.rs:143`, `src/pipeline/patent/drawings.rs:128`, `src/pipeline/layout/mod.rs:1524` |

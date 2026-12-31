@@ -85,13 +85,13 @@ changes move them).
 | 11 | e3f067c | `src/pipeline/page/reading.rs:52` |
 | 14 | 77c7f5f | `src/pipeline/page/turning.rs:65` |
 | 15 | f7f7f5e | `src/pipeline/repair/fixups.rs:14` |
-| 16 | f7f7f5e | `src/pipeline/page/mod.rs:322` |
+| 16 | f7f7f5e | `src/pipeline/page/mod.rs:328` |
 | 17 | 990a9f6 | `src/pipeline/imaging/deskew.rs:21` |
-| 18 | 990a9f6 | `src/pipeline/page/mod.rs:163` |
+| 18 | 990a9f6 | `src/pipeline/page/mod.rs:172` |
 | 19 | 990a9f6 | `src/pipeline/layout/order.rs:43` |
 | 20 | e8b04be | `src/pipeline/page/turning.rs:104`, `src/pipeline/page/turning.rs:171` |
-| 21 | e8b04be | `src/pipeline/page/turning.rs:331`, `src/pipeline/page/mod.rs:90` |
-| 22 | e8b04be | `src/pipeline/layout/digital.rs:341`, `src/pipeline/page/born_digital.rs:34`, `src/pipeline/page/turning.rs:407`, `src/pipeline/imaging/pdfwrite.rs:108` |
+| 21 | e8b04be | `src/pipeline/page/turning.rs:345`, `src/pipeline/page/mod.rs:99` |
+| 22 | e8b04be | `src/pipeline/layout/digital.rs:341`, `src/pipeline/page/born_digital.rs:34`, `src/pipeline/page/turning.rs:421`, `src/pipeline/imaging/pdfwrite.rs:108` |
 | 23 | 6c3a2cc | `src/pipeline/layout/digital.rs:154` (`blocks`) |
 | 24 | 6c3a2cc | `src/pipeline/page/turning.rs:180` (`very_sure`) |
 | 25 | 7886e2f | `src/pipeline/layout/paragraphs.rs:508` (`paragraph_break`), `src/pipeline/layout/paragraphs.rs:563` (`split_at_spaces`) |
