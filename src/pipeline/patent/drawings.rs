@@ -735,6 +735,160 @@ const STOP: &[&str] = &[
     "corresponding",
 ];
 
+/// The same in German and French paragraphs (`die Schraube 14`, `comporte un module 50`): kept
+/// apart, as `die` is an English noun too (`the die 12`).
+const STOP_GERMAN: &[&str] = &[
+    "der",
+    "die",
+    "das",
+    "den",
+    "dem",
+    "des",
+    "ein",
+    "eine",
+    "einen",
+    "einem",
+    "einer",
+    "eines",
+    "kein",
+    "keine",
+    "jeder",
+    "jede",
+    "jedes",
+    "jeden",
+    "jedem",
+    "dieser",
+    "diese",
+    "dieses",
+    "diesen",
+    "diesem",
+    "am",
+    "im",
+    "an",
+    "in",
+    "auf",
+    "aus",
+    "mit",
+    "von",
+    "vom",
+    "zum",
+    "zur",
+    "zu",
+    "bei",
+    "für",
+    "durch",
+    "über",
+    "unter",
+    "zwischen",
+    "nach",
+    "vor",
+    "und",
+    "oder",
+    "daß",
+    "dass",
+    "wobei",
+    "als",
+    "wie",
+    "es",
+    "sich",
+    "ist",
+    "sind",
+    "wird",
+    "werden",
+    "weist",
+    "umfasst",
+    "umfaßt",
+    "ferner",
+    "jeweils",
+    "mindestens",
+    "zumindest",
+    "wenigstens",
+];
+const STOP_FRENCH: &[&str] = &[
+    "le",
+    "la",
+    "les",
+    "un",
+    "une",
+    "des",
+    "du",
+    "au",
+    "aux",
+    "ce",
+    "cet",
+    "cette",
+    "ces",
+    "chaque",
+    "tel",
+    "telle",
+    "tels",
+    "telles",
+    "ledit",
+    "ladite",
+    "lesdits",
+    "lesdites",
+    "dudit",
+    "audit",
+    "et",
+    "ou",
+    "que",
+    "qui",
+    "dont",
+    "dans",
+    "par",
+    "pour",
+    "sur",
+    "sous",
+    "avec",
+    "entre",
+    "vers",
+    "selon",
+    "est",
+    "sont",
+    "comporte",
+    "comportant",
+    "comprend",
+    "comprenant",
+    "appelé",
+    "appelée",
+    "ceci",
+];
+
+/// French prepositions that join the words of a term (`étage de démodulation 52`) but do not
+/// start one (`de diffraction 2`).
+const JOINS_FRENCH: &[&str] = &["de", "à", "en"];
+
+#[derive(Clone, Copy, PartialEq)]
+enum Prose {
+    German,
+    French,
+    /// English and the others.
+    Other,
+}
+
+/// The language of a paragraph by its commonest function words, none of them shared. `None`:
+/// too few of them to tell.
+fn prose(tokens: &[&str]) -> Option<Prose> {
+    let (mut de, mut fr, mut en) = (0, 0, 0);
+    for t in tokens {
+        match trim(t).to_lowercase().as_str() {
+            "der" | "das" | "und" | "den" | "dem" | "mit" | "ist" | "von" | "eine" | "einer"
+            | "einem" | "wird" | "zur" | "nach" => de += 1,
+            "le" | "la" | "les" | "et" | "du" | "une" | "un" | "dans" | "est" | "par" | "pour"
+            | "sur" | "selon" => fr += 1,
+            "the" | "of" | "and" | "to" | "is" | "for" | "with" | "that" | "by" | "said" => en += 1,
+            _ => {}
+        }
+    }
+    if de > fr.max(en) {
+        Some(Prose::German)
+    } else if fr > de.max(en) {
+        Some(Prose::French)
+    } else {
+        (en > de.max(fr)).then_some(Prose::Other)
+    }
+}
+
 /// Words before a number that make it something else than a reference sign.
 const NOT_BEFORE: &[&str] = &[
     "fig",
@@ -758,6 +912,13 @@ const NOT_BEFORE: &[&str] = &[
     "patent",
     "about",
     "approximately",
+    "environ",
+    "approximativement",
+    "etwa",
+    "ungefähr",
+    "ca",
+    "höchstens",
+    "mindestens",
     "least",
     "most",
     "than",
@@ -785,6 +946,8 @@ const NOT_BEFORE: &[&str] = &[
     "series",
     // German and French (`Vorrichtung nach Anspruch 10`, `selon la revendication 3`).
     "anspruch",
+    "anspruchs",
+    "anspruches",
     "ansprüche",
     "ansprüchen",
     "figur",
@@ -803,6 +966,13 @@ const NOT_BEFORE: &[&str] = &[
     "étape",
     "et",
     "ou",
+    "de",
+    // The office of a publication cited (`EP 4 290 319`, `DE 10 2012 …`, with `de` above).
+    "ep",
+    "us",
+    "wo",
+    "jp",
+    "fr",
     // Months: a date in the page's header (`22. Juni 1995`, `February 6`).
     "january",
     "february",
@@ -857,9 +1027,32 @@ fn han_or_kana(c: char) -> bool {
 /// the most frequent (`processor 140`, `a body (10)`, `the first detection unit 12`).
 /// `texts`: the description's paragraphs.
 pub fn reference_signs(texts: &[String]) -> HashMap<String, String> {
-    let mut seen: HashMap<String, HashMap<String, usize>> = HashMap::new();
-    for text in texts {
-        let tokens: Vec<&str> = text.split_whitespace().collect();
+    let mut language = Prose::Other;
+    let mut words_in = [0; 3];
+    let paragraphs: Vec<(Vec<&str>, Prose)> = texts
+        .iter()
+        .map(|text| {
+            let tokens: Vec<&str> = text.split_whitespace().collect();
+            // One too short to tell (`un capot 38`) has the language of the one before.
+            language = prose(&tokens).unwrap_or(language);
+            words_in[language as usize] += tokens.len();
+            (tokens, language)
+        })
+        .collect();
+    // The description's language: a European patent has its claims in three, and the terms of
+    // the two others count only for a numeral that has none in it.
+    let main = [Prose::German, Prose::French, Prose::Other]
+        .into_iter()
+        .max_by_key(|&l| words_in[l as usize]);
+    // Sightings of each numeral's terms: in the main language, in the others.
+    let mut seen: HashMap<String, HashMap<String, [usize; 2]>> = HashMap::new();
+    for (tokens, language) in &paragraphs {
+        let language = *language;
+        let stop = match language {
+            Prose::German => STOP_GERMAN,
+            Prose::French => STOP_FRENCH,
+            Prose::Other => &[],
+        };
         for (i, raw) in tokens.iter().enumerate() {
             let t = trim(raw);
             if !is_numeral(t) || i == 0 {
@@ -893,20 +1086,45 @@ pub fn reference_signs(texts: &[String]) -> HashMap<String, String> {
             let bracketed = raw.starts_with('(');
             for w in tokens[..i].iter().rev() {
                 let clean = trim(w);
-                let lower = clean.to_lowercase();
+                let mut lower = clean.to_lowercase();
+                // `l'émetteur 10`: the article ends the term; `dispositif d'affichage 12` goes on.
+                let elided = (language == Prose::French)
+                    .then(|| lower.split_once(['\'', '’']))
+                    .flatten()
+                    .map(|(a, w)| (a.to_string(), w.to_string()));
+                let bare = elided.as_ref().map_or(clean, |(_, w)| w.as_str());
                 if words.len() == TERM_WORDS
-                    || clean.is_empty()
+                    || bare.is_empty()
                     || STOP.contains(&lower.as_str())
+                    || stop.contains(&lower.as_str())
+                    || stop.contains(&bare) // `d'un mouvement 200`
                     || UNITS.contains(&lower.as_str())
-                    || !clean.chars().all(|c| c.is_alphabetic() || c == '-')
-                    || clean.chars().any(han_or_kana)
+                    || !bare.chars().all(|c| c.is_alphabetic() || c == '-')
+                    || bare.chars().any(han_or_kana)
                     || (w.ends_with([',', ';', ':', '.']) && !words.is_empty())
                 {
                     break;
                 }
+                let article = elided.as_ref().is_some_and(|(a, _)| a != "d");
+                if let Some((_, w)) = elided.filter(|_| article) {
+                    lower = w;
+                }
                 words.push(lower);
-                if w.starts_with('(') {
+                if w.starts_with('(') || article {
                     break;
+                }
+            }
+            if language == Prose::French {
+                while words
+                    .last()
+                    .is_some_and(|w| JOINS_FRENCH.contains(&w.as_str()))
+                {
+                    words.pop();
+                }
+                if let Some(w) = words.last_mut()
+                    && let Some(bare) = w.strip_prefix("d'").or(w.strip_prefix("d’"))
+                {
+                    *w = bare.to_string();
                 }
             }
             // Not single letters (`f 1`, `f b 2`: a formula's).
@@ -915,11 +1133,10 @@ pub fn reference_signs(texts: &[String]) -> HashMap<String, String> {
             }
             words.reverse();
             // `term (10)` counts as settled; a bare `term 10` needs a second sighting.
-            *seen
-                .entry(t.to_string())
+            seen.entry(t.to_string())
                 .or_default()
                 .entry(words.join(" "))
-                .or_default() += if bracketed { 2 } else { 1 };
+                .or_default()[usize::from(Some(language) != main)] += if bracketed { 2 } else { 1 };
         }
     }
     seen.into_iter()
@@ -930,7 +1147,7 @@ pub fn reference_signs(texts: &[String]) -> HashMap<String, String> {
                     .then(a.0.len().cmp(&b.0.len()))
                     .then(b.0.cmp(&a.0))
             })?;
-            (count >= 2).then_some((n, term))
+            (count.iter().sum::<usize>() >= 2).then_some((n, term))
         })
         .collect()
 }
@@ -1163,6 +1380,76 @@ fn names_abstract_figure(lines: &[Line], i: usize) -> bool {
 fn figure_line(l: &Line) -> bool {
     let tokens: Vec<&str> = l.words.iter().map(|w| w.text.as_str()).collect();
     figure(&tokens).is_some_and(|(_, len)| len == tokens.len())
+}
+
+/// Sheet labels misread set right from the run they stand in: sheets are numbered on from page
+/// to page, so `4/26, 88/270, 6/26` is `5/26` (EP WO 2023/043908 p. 5, a sign and a word read
+/// as a label), and a lone `755/755` in a document of 80 pages is none. `labels`: each sheet's
+/// page and label.
+pub fn settle_labels(labels: &mut [(usize, Option<(u32, u32)>)], pages: usize) {
+    let offset = |page: usize, n: u32| i64::from(n) - page as i64;
+    // One run, its total read in two ways (`35/67`, `37/61`): the commoner one, else the
+    // smaller.
+    let mut totals: HashMap<i64, HashMap<u32, usize>> = HashMap::new();
+    for &(page, label) in labels.iter() {
+        if let Some((n, m)) = label {
+            *totals
+                .entry(offset(page, n))
+                .or_default()
+                .entry(m)
+                .or_default() += 1;
+        }
+    }
+    for (page, label) in labels.iter_mut() {
+        if let Some((n, m)) = label
+            && let Some((&total, _)) = totals[&offset(*page, *n)]
+                .iter()
+                .filter(|&(&t, _)| *n <= t)
+                .max_by_key(|&(&t, &count)| (count, std::cmp::Reverse(t)))
+        {
+            *m = total;
+        }
+    }
+    // Each run: where it starts in the document, its total, its first and last page, its sheets.
+    let mut runs: Vec<(i64, u32, usize, usize, usize)> = Vec::new();
+    for &(page, label) in labels.iter() {
+        let Some((n, m)) = label else { continue };
+        let at = offset(page, n);
+        match runs.iter_mut().find(|r| (r.0, r.1) == (at, m)) {
+            Some(r) => (r.3, r.4) = (page, r.4 + 1),
+            None => runs.push((at, m, page, page, 1)),
+        }
+    }
+    for (page, label) in labels.iter_mut() {
+        let Some((n, m)) = *label else {
+            // Between two labelled sheets of a run.
+            *label = runs
+                .iter()
+                .find(|r| (r.2..=r.3).contains(page))
+                .map(|r| ((r.0 + *page as i64) as u32, r.1));
+            continue;
+        };
+        let own = runs
+            .iter()
+            .find(|r| (r.0, r.1) == (offset(*page, n), m))
+            .map_or(1, |r| r.4);
+        let better = runs
+            .iter()
+            .filter(|r| r.4 >= 2 && r.4 > own)
+            .filter_map(|r| {
+                let k = u32::try_from(r.0 + *page as i64).ok()?;
+                let inside = (r.2..=r.3).contains(page);
+                // Past the run's ends only a label alone, as its first or last sheet.
+                let end = own == 1 && r.4 >= 3 && (m == r.1 || k == 1 || k == r.1);
+                ((1..=r.1).contains(&k) && (inside || end)).then_some((r.4, (k, r.1)))
+            })
+            .max();
+        if let Some((_, l)) = better {
+            *label = Some(l);
+        } else if own == 1 && m >= 100 && m as usize > pages {
+            *label = None;
+        }
+    }
 }
 
 /// Fills sheet labels missing from a run of drawing sheets (`None` entries between or next
@@ -1583,6 +1870,46 @@ mod tests {
         let de = "Vorrichtung nach Anspruch 10, Verfahren nach einem der Ansprüche 1 bis 9";
         let fr = "appareil selon la revendication 3";
         assert!(reference_signs(&[de, de, fr, fr].map(String::from)).is_empty());
+        // No articles in German and French terms, which had parted one term into several.
+        let de = "Die Bremse weist eine Schraube 14 auf, wobei die Schraube 14 mit dem \
+                  mobilen Endgerät 100 und der Scheibe (17) verbunden ist.";
+        let r = reference_signs(&[de, de].map(String::from));
+        for (n, term) in [
+            ("14", "schraube"),
+            ("100", "mobilen endgerät"),
+            ("17", "scheibe"),
+        ] {
+            assert_eq!(r.get(n).map(String::as_str), Some(term));
+        }
+        let fr = "Le circuit comporte un étage de démodulation 52, relié par l'émetteur 10 \
+                  à la paroi du tube 20 et au dispositif d’affichage 12 selon le réseau \
+                  de diffraction 2.";
+        let r = reference_signs(&[fr, fr].map(String::from));
+        for (n, term) in [
+            ("52", "étage de démodulation"),
+            ("10", "émetteur"),
+            ("20", "tube"),
+            ("12", "dispositif d’affichage"),
+            ("2", "réseau de diffraction"),
+        ] {
+            assert_eq!(r.get(n).map(String::as_str), Some(term));
+        }
+        // A short paragraph follows the language of the one before; publications cited.
+        let r = reference_signs(&[fr, "un capot 38", "bord d'un tel capot 38"].map(String::from));
+        assert_eq!(r.get("38").map(String::as_str), Some("capot"));
+        let cited =
+            "wie aus der EP 4 290 319 und der DE 10 2012 001 bekannt, nach Teil des Anspruchs 1";
+        assert!(reference_signs(&[cited, cited].map(String::from)).is_empty());
+        // The claims' other languages do not outvote the description's.
+        let en = "The device of the user is joined by the wireless link 304 to the network, and \
+                  the wireless link 304 is closed by the user of the network after that.";
+        let fr = "la liaison sans fil 304 et la liaison sans fil 304 sur le réseau";
+        let r = reference_signs(&[en, fr, fr].map(String::from));
+        assert_eq!(r.get("304").map(String::as_str), Some("wireless link"));
+        // `die` is a noun in English.
+        let en = "The wafer is cut with the upper die 12 of the press.";
+        let r = reference_signs(&[en, en].map(String::from));
+        assert_eq!(r.get("12").map(String::as_str), Some("upper die"));
         // A Chinese list of reference signs, numeral first, twice: no terms from it.
         let list = "127 保護層 129 介電層 131 底部部分 135 MTJ 137 底部電極".to_string();
         assert!(reference_signs(&[list.clone(), list]).is_empty());
@@ -1600,6 +1927,45 @@ mod tests {
                 .map(String::as_str),
             Some("도즈 모드")
         );
+    }
+
+    #[test]
+    fn misread_labels_follow_their_run() {
+        let settled = |l: &[(u32, u32)], pages| {
+            let mut l: Vec<_> = l
+                .iter()
+                .enumerate()
+                .map(|(p, &l)| (p + 9, Some(l)))
+                .collect();
+            settle_labels(&mut l, pages);
+            l.into_iter().map(|(_, l)| l).collect::<Vec<_>>()
+        };
+        let run = |n: std::ops::RangeInclusive<u32>, m| n.map(|n| Some((n, m))).collect::<Vec<_>>();
+        // Inside the run, two together, at its ends, and its total misread.
+        assert_eq!(
+            settled(&[(1, 5), (2, 5), (88, 270), (4, 5)], 20),
+            run(1..=4, 5)
+        );
+        assert_eq!(
+            settled(&[(1, 9), (2, 9), (1, 4), (2, 4), (5, 9)], 20),
+            run(1..=5, 9)
+        );
+        assert_eq!(
+            settled(&[(1, 73), (2, 31), (3, 31), (4, 31)], 99),
+            run(1..=4, 31)
+        );
+        assert_eq!(
+            settled(&[(1, 4), (2, 4), (3, 4), (3, 4)], 20),
+            run(1..=4, 4)
+        );
+        assert_eq!(settled(&[(5, 67), (6, 67), (7, 61)], 99), run(5..=7, 67));
+        assert_eq!(settled(&[(1, 73), (2, 31)], 99), run(1..=2, 31));
+        // Two documents in one file stay as they are; so does a label alone.
+        let two = [(1, 3), (2, 3), (3, 3), (1, 2), (2, 2)];
+        assert_eq!(settled(&two, 20), two.map(Some));
+        assert_eq!(settled(&[(12, 40)], 1), [Some((12, 40))]);
+        // A sign with a stroke, in a short document.
+        assert_eq!(settled(&[(14, 15), (15, 15), (755, 755)], 80)[2], None);
     }
 
     #[test]

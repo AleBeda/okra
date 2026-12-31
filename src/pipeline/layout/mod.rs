@@ -208,6 +208,59 @@ pub fn reconcile(pages: &mut [Option<&mut PageLayout>]) -> Reconciled {
     }
 }
 
+/// All the lines read on a page, wherever the layout put them.
+fn every_line(l: &PageLayout) -> Vec<Line> {
+    l.header
+        .iter()
+        .chain(l.body.iter().flat_map(|b| &b.lines))
+        .chain(&l.footer)
+        .chain(&l.removed)
+        .cloned()
+        .collect()
+}
+
+/// Sets the sheets' numbers right, and makes sheets of the pages between two numbered sheets
+/// that are exactly the sheets missing between them (`23/27`, a page of text, `25/27`: a
+/// screen's picture full of words, or a sideways sheet read as garbage).
+fn settle_sheets(pages: &mut [Option<&mut PageLayout>]) {
+    /// Characters from which such a page is a listing printed on the drawing sheets (a JSON
+    /// schema, aligned sequences): better kept as text.
+    const LISTING: usize = 1500;
+    let mut labels: Vec<(usize, Option<(u32, u32)>)> = pages
+        .iter()
+        .enumerate()
+        .filter_map(|(i, p)| Some((i, p.as_ref()?.drawing.as_ref()?.label)))
+        .collect();
+    drawings::settle_labels(&mut labels, pages.len());
+    for &(i, label) in &labels {
+        if let Some(s) = pages[i].as_mut().and_then(|l| l.drawing.as_mut()) {
+            s.label = label;
+        }
+    }
+    for w in labels.windows(2) {
+        let [(i, Some((a, m))), (j, Some((b, n)))] = *w else {
+            continue;
+        };
+        if m != n || b <= a + 1 || (b - a) as usize != j - i {
+            continue;
+        }
+        for (k, page) in (i + 1..).zip(&mut pages[i + 1..j]) {
+            let Some(l) = page else { continue };
+            let lines = every_line(l);
+            let read: usize = lines
+                .iter()
+                .flat_map(|l| &l.words)
+                .map(|w| w.text.chars().count())
+                .sum();
+            if read < LISTING && l.body.iter().all(|b| !b.listing) {
+                let mut s = drawings::sheet_anyway(&lines);
+                s.label = Some((a + (k - i) as u32, m));
+                l.drawing = Some(s);
+            }
+        }
+    }
+}
+
 /// Drawing sheets (ADR-0041): sheet labels filled along the sequence, each sheet labelled
 /// `drawing sheet n/m`, and its reference numerals matched to the terms the text pages give
 /// them. Words that recur on most sheets (a running header) are dropped from their words.
@@ -316,14 +369,7 @@ fn describe_drawings(pages: &mut [Option<&mut PageLayout>]) {
         }
         for i in joins {
             let Some(l) = pages[i].as_mut() else { continue };
-            let lines: Vec<Line> = l
-                .header
-                .iter()
-                .chain(l.body.iter().flat_map(|b| &b.lines))
-                .chain(&l.footer)
-                .chain(&l.removed)
-                .cloned()
-                .collect();
+            let lines = every_line(l);
             let numbered = matches!(&l.page_label, Some(pages::PageNumber::Printed(_)))
                 || !l.header.is_empty();
             l.drawing = drawings::sheet(&lines);
@@ -378,6 +424,7 @@ fn describe_drawings(pages: &mut [Option<&mut PageLayout>]) {
             }
         }
     }
+    settle_sheets(pages);
     let texts: Vec<String> = pages
         .iter()
         .flatten()
@@ -398,14 +445,12 @@ fn describe_drawings(pages: &mut [Option<&mut PageLayout>]) {
                 .to_lowercase()
         })
         .collect();
-    let mut labels: Vec<Option<(u32, u32)>> = Vec::new();
     // On how many sheets each word and numeral occurs (running headers recur): upright
     // sheets only, as a turned sheet's header becomes a sideways strip OCR misses.
     let mut counts: HashMap<String, usize> = HashMap::new();
     let mut upright = 0;
     for l in pages.iter().flatten() {
         if let Some(s) = &l.drawing {
-            labels.push(s.label);
             if l.evidence.rotated != 0 {
                 continue;
             }
@@ -418,6 +463,12 @@ fn describe_drawings(pages: &mut [Option<&mut PageLayout>]) {
             }
         }
     }
+    let mut labels: Vec<Option<(u32, u32)>> = pages
+        .iter()
+        .flatten()
+        .filter_map(|l| l.drawing.as_ref())
+        .map(|s| s.label)
+        .collect();
     drawings::fill_labels(&mut labels);
     let sheets = labels.len();
     // No sheet numbered (born-digital EP sheets carry the page number only): count them.
