@@ -1,7 +1,7 @@
 # Progress
 
-**Released:** 0.20.4 (2026-12-29); public since 2026-11-29 (github.com/AleBeda/okra). Open work: the status table in `docs/PLAN.md`.
-**Next step:** (2026-12-31) Lists (ADR-0217) done on the local branch `bullets`: waiting for the owner's yes to merge and push. At the next full regression run, accept the front pages found again (ADR-0211) and the lists. Waiting on the owner: whether to measure the memory on Windows (ADR-0210), PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
+**Released:** 0.20.5 (2026-12-31); public since 2026-11-29 (github.com/AleBeda/okra). Open work: the status table in `docs/PLAN.md`.
+**Next step:** (2026-12-31) 0.20.5 released (lists, ADR-0217). At the next full regression run, accept the front pages found again (ADR-0211) and the lists. Waiting on the owner: whether to measure the memory on Windows (ADR-0210), PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
 
 ## Phase checklist
 The status of every PLAN item (done, partly done, open) is in the table at the top of PLAN's Phases (since 2026-12-16; it replaced the checklist kept here).
@@ -511,5 +511,7 @@ PLAN 45 added (owner): folders reached through aliases, shortcuts and links in a
 - 2026-12-29: **0.20.4** (owner): the settings list scrolls (ADR-0215). The first release without GitHub's macOS runners (ADR-0216, the owner's rule): CI on Windows and Linux only; the tag makes a draft with their bundles, `scripts/release_macos.sh` builds and tests the macOS one here and adds it, then the draft is published. `docs/TESTING.md` says so too (owner reviewed).
 
 - 2026-12-31: **Lists** (owner: the bullets of one search opinion began with `*`, `+` or `»`; one sign everywhere, and lists in lists; ADR-0217), on the local branch `bullets`. In Markdown every item starts with `- `; in `.txt` and a scan's text layer with `•`, or `◦` for a ring. Each item is a paragraph, lists in lists are set in, bullets OCR lost are found by their ink, Word lists nest. Compared with 0.20.4 on the whole corpus (1,961 documents, 30,051 pages; the normal set with fresh OCR, the long extended documents with the readings kept from December 6): 136 documents differed in the first run, all read; what was wrong (asterisks of search reports, page numbers of a typescript, a sentence cut after a list) corrected and run again. Bullets left inside a paragraph 1,970 → 151, those in table cells, a publisher's line of cities and one scan's punch holes. `cargo test`, the public test (two documents with lists changed, as intended) and quick accuracy (none lower) passed.
+
+- 2026-12-31: **0.20.5** (owner): the lists to `main` and released. A patch release: the pages of results keep their figures of 0.20.0.
 
 **Next step:** see the top of this file.
