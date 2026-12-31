@@ -41,7 +41,7 @@ L..a |
 
 VIRTUAL 1-08 VISIBLE | 324 | VISIBLE 208 VIRTUAL MEMORY PAGE PHYSICAL | } PHYSICAL | | pagE | | memoRY MAP | | TABLE [ | ADDRESS : U] ADDRESS ™) 1ppiE MAP 306 SPACE ! ! 399 SPACE 316 304 308 | 318 3u | | |
 
-[[drawing sheet 1/11]] Reference signs: 5 prior art system; 100 master operating system; 102 slave operating system; 122 other applications; 104 controller; 108 physical memory unit. Other numerals: 106, 110, 116, 112, 118, 114, 120. Words: OTHER APPLICATIONS MEMORY
+[[drawing sheet 1/11]] [[FIG. 1A]] (Prior Art). Reference signs: 5 prior art system; 100 master operating system; 102 slave operating system; 122 other applications; 104 controller; 108 physical memory unit. Other numerals: 106, 110, 116, 112, 118, 114, 120. Words: OTHER APPLICATIONS MEMORY
 
 ```mermaid
 flowchart TD
@@ -57,11 +57,11 @@ flowchart TD
     b11 --> n108
 ```
 
-[[drawing sheet 2/11]] Reference signs: 136 physical memory unit; 132 lower address memory block; 134 upper address memory block; 126 operating system. Other numerals: 124, 128, 130. Words: MEMORY LOWER UPPER
+[[drawing sheet 2/11]] [[FIG. 1B]] (Prior Art). Reference signs: 136 physical memory unit; 132 lower address memory block; 134 upper address memory block; 126 operating system. Other numerals: 124, 128, 130. Words: MEMORY LOWER UPPER
 
-[[drawing sheet 3/11]] Reference signs: 146 physical memory unit; 148 physical memory unit. Other numerals: 138, 142, 140, 144. Words: MEMORY MEMORY
+[[drawing sheet 3/11]] [[FIG. 1C]] (Prior Art). Reference signs: 146 physical memory unit; 148 physical memory unit. Other numerals: 138, 142, 140, 144. Words: MEMORY MEMORY
 
-[[drawing sheet 4/11]] Reference signs: 202 processor; 204 processor; 206 physical memory unit; 200 bus; 214 display device; 222 physical memory subsystem. Other numerals: 24, 208, 210, 212, 216, 218, 220. Words: PROCESSOR PROCESSOR Volatile ARBITER INPUT DISPLAY DEVICE CURSOR CONTROL Output
+[[drawing sheet 4/11]] [[FIG. 2A]]. Reference signs: 202 processor; 204 processor; 206 physical memory unit; 200 bus; 214 display device; 222 physical memory subsystem. Other numerals: 24, 208, 210, 212, 216, 218, 220. Words: PROCESSOR PROCESSOR Volatile ARBITER INPUT DISPLAY DEVICE CURSOR CONTROL Output
 
 ```mermaid
 flowchart TD
@@ -82,11 +82,11 @@ flowchart TD
     n212 --> n214
 ```
 
-[[drawing sheet 5/11]] Reference signs: 200c portion; 200 bus. Other numerals: 200a, 200b
+[[drawing sheet 5/11]] [[FIG. 2B]]. Reference signs: 200c portion; 200 bus. Other numerals: 200a, 200b
 
-[[drawing sheet 6/11]] Reference signs: 300 first operating system; 302 second operating system; 222 physical memory subsystem; 324a physical memory map portion; 324b physical memory map portion; 308 os-visible physical address space; 318 space; 324 physical memory map. Other numerals: 320, 310, 316, 306, 322, 312, 304, 314. Words: PHYSICAL MEMORY MAP VISIBLE VISIBLE VIRTUAL PHYSICAL VIRTUAL MEMORY PAGE PHYSICAL PAGE MEMORY ADDRESS ADDRESS TABLE MAP MAP TABLE SPACE SPACE
+[[drawing sheet 6/11]] [[FIG. 3A]]. Reference signs: 300 first operating system; 302 second operating system; 222 physical memory subsystem; 324a physical memory map portion; 324b physical memory map portion; 308 os-visible physical address space; 318 space; 324 physical memory map. Other numerals: 320, 310, 316, 306, 322, 312, 304, 314. Words: PHYSICAL MEMORY MAP VISIBLE VISIBLE VIRTUAL PHYSICAL VIRTUAL MEMORY PAGE PHYSICAL PAGE MEMORY ADDRESS ADDRESS TABLE MAP MAP TABLE SPACE SPACE
 
-[[drawing sheet 7/11]] Reference signs: 302 second operating system; 300 first operating system; 222 physical memory subsystem; 324a physical memory map portion; 308 os-visible physical address space; 318 space; 324 physical memory map; 324b physical memory map portion. Other numerals: 320, 1, 310, 306, 316, 312, 322, 304, 314. Words: PHYSICAL MEMORY MAP VISIBLE VISIBLE VIRTUAL VIRTUAL PHYSICAL PHYSICAL MEMORY PAGE MEMORY MAP TABLE ADDRESS ADDRESS ABLE MAP SPACE SPACE
+[[drawing sheet 7/11]] [[FIG. 3B]]. Reference signs: 302 second operating system; 300 first operating system; 222 physical memory subsystem; 324a physical memory map portion; 308 os-visible physical address space; 318 space; 324 physical memory map; 324b physical memory map portion. Other numerals: 320, 1, 310, 306, 316, 312, 322, 304, 314. Words: PHYSICAL MEMORY MAP VISIBLE VISIBLE VIRTUAL VIRTUAL PHYSICAL PHYSICAL MEMORY PAGE MEMORY MAP TABLE ADDRESS ADDRESS ABLE MAP SPACE SPACE
 
 ```mermaid
 flowchart TD
@@ -105,9 +105,9 @@ flowchart TD
     n320 --> b8
 ```
 
-[[drawing sheet 8/11]] Reference signs: 222 physical memory subsystem; 200 bus; 404 line; 406 line; 410 control line; 408 line; 400 originator detector; 402 address translator; 206 physical memory unit. Other numerals: 1. Words: ORIGINATOR ADDRESS DETECTOR TRANSLATOR
+[[drawing sheet 8/11]] [[FIG. 4A]]. Reference signs: 222 physical memory subsystem; 200 bus; 404 line; 406 line; 410 control line; 408 line; 400 originator detector; 402 address translator; 206 physical memory unit. Other numerals: 1. Words: ORIGINATOR ADDRESS DETECTOR TRANSLATOR
 
-[[drawing sheet 9/11]] Reference signs: 412 signal line; 408 line; 418 peripheral detector. Other numerals: 416, 414. Words: All PERIPHERAL DETECTOR
+[[drawing sheet 9/11]] [[FIG. 4B]]. Reference signs: 412 signal line; 408 line; 418 peripheral detector. Other numerals: 416, 414. Words: All PERIPHERAL DETECTOR
 
 ```mermaid
 flowchart TD
@@ -125,9 +125,9 @@ flowchart TD
     b6 --- bus1
 ```
 
-[[drawing sheet 10/11]] Reference signs: 202 processor; 300 first operating system; 222 physical memory subsystem; 200 bus; 204 processor; 302 second operating system; 404 line; 324a physical memory map portion; 410 control line; 400 originator detector; 402 address translator; 408 line; 324b physical memory map portion; 5 prior art system; 406 line; 324 physical memory map. Other numerals: 500, 502. Words: PROCESSOR PROCESSOR PHYSICAL MEMORY MAP ORIGINATOR ADDRESS DETECTOR TRANSLATOR
+[[drawing sheet 10/11]] [[FIG. 5]]. Reference signs: 202 processor; 300 first operating system; 222 physical memory subsystem; 200 bus; 204 processor; 302 second operating system; 404 line; 324a physical memory map portion; 410 control line; 400 originator detector; 402 address translator; 408 line; 324b physical memory map portion; 406 line; 324 physical memory map. Other numerals: 500, 502. Words: PROCESSOR PROCESSOR PHYSICAL MEMORY MAP ORIGINATOR ADDRESS DETECTOR TRANSLATOR
 
-[[drawing sheet 11/11]] Reference signs: 402 address translator; 602 base address offset; 600 adder; 410 control line; 200 bus. Other numerals: 28, 27, 20, 29, 1, 604, 606, 608, 610, 6. Words: BASE ADDRESS OFFSET ADDER
+[[drawing sheet 11/11]] [[FIG. 6]]. Reference signs: 402 address translator; 602 base address offset; 600 adder; 410 control line; 200 bus. Other numerals: 28, 27, 20, 29, 1, 604, 606, 608, 610. Words: BASE ADDRESS OFFSET ADDER
 
 [[page 13]] [[col. 1]] SYSTEM AND METHOD FOR SHARING PHYSICAL MEMORY AMONG DISTINCT COMPUTER ENVIRONMENTS
 
