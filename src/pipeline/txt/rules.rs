@@ -1103,7 +1103,7 @@ mod tests {
             "4. The terminal of claim 3.",
         ]);
         assert_eq!(t[2], "3. The terminal of claim 2.");
-        // In a sentence OCR did not end (EP95931822 NWB1), not after a reference; the number
+        // In a sentence OCR did not end (EP 0 804 331 B1), not after a reference; the number
         // lost too (EP 0 730 648 B1).
         let t = split(&[
             "1. An article made of starch.",

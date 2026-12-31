@@ -316,9 +316,10 @@ pub(super) fn turn(
             return Ok(as_it_is(image, text));
         }
     };
+    // On a line of its own, not `… are illustrated in Figure 2.` under a sideways table.
     let figures = layout::analyze(&text)
         .drawing
-        .filter(|_| upright.level_label)
+        .filter(|_| upright.level_label && upright.figure_line)
         .map_or_else(Vec::new, |d| d.figures);
     let (rotated, image, text, _) = turned;
     if debug {

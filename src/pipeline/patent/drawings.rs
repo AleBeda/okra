@@ -1474,7 +1474,7 @@ fn figure_line(l: &Line) -> bool {
 }
 
 /// Sheet labels misread set right from the run they stand in: sheets are numbered on from page
-/// to page, so `4/26, 88/270, 6/26` is `5/26` (EP WO 2023/043908 p. 5, a sign and a word read
+/// to page, so `4/26, 88/270, 6/26` is `5/26` (WO 2023/043908 p. 5, a sign and a word read
 /// as a label), and a lone `755/755` in a document of 80 pages is none. `labels`: each sheet's
 /// page and label.
 pub fn settle_labels(labels: &mut [(usize, Option<(u32, u32)>)], pages: usize) {
