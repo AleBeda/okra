@@ -1745,6 +1745,10 @@ pub fn analyze(page: &PageText) -> PageLayout {
     let header: Vec<&Line> = hi.iter().map(|&i| &lines[i]).collect();
     let footer: Vec<&Line> = fi.iter().map(|&i| &lines[i]).collect();
     let edge = page_edges(lines.iter(), h);
+    // No inserted page (`12a`) is a front page: it is a sign of the drawing there (US
+    // 6,001,209's `290b`; EP 1 306 797 A2's `2b`, where OCR read the circled codes as marks).
+    let field = |l: &&Line| !crate::pipeline::patent::inid::fields(&l.text()).is_empty();
+    let front = lines.iter().filter(field).count() >= 3;
     let mut page_label = margins::edrex_label(
         header
             .iter()
@@ -1753,6 +1757,7 @@ pub fn analyze(page: &PageText) -> PageLayout {
             .chain(edge),
     )
     .or_else(|| margins::page_label(&footer, &header, w, line_height))
+    .filter(|n| !front || !n.ends_with(|c: char| c.is_ascii_lowercase()))
     .map(pages::PageNumber::Printed);
     // Column markers wherever columns are numbered, with or without page numbers (owner).
     let column_labels = margins::column_labels(&header, w, line_height);
@@ -1792,7 +1797,7 @@ pub fn analyze(page: &PageText) -> PageLayout {
             .push(footer_lines.last().map(|l| l.text()).unwrap_or_default());
     }
     // An inserted page's number (`1a`) among them, where the margins had none: its number.
-    if page_label.is_none() {
+    if page_label.is_none() && !front {
         page_label = furniture_text
             .iter()
             .find_map(|t| margins::inserted(t))
@@ -2050,6 +2055,43 @@ mod tests {
         ];
         assert!(analyze(&page(&claim)).evidence.text_page);
         assert!(!analyze(&page(&claim[..1])).evidence.text_page);
+    }
+
+    #[test]
+    fn a_sign_of_the_front_page_drawing_is_no_page_number() {
+        let line = |k: usize, x: f32, t: &str| Line {
+            words: (0..)
+                .zip(t.split(' '))
+                .map(|(i, w)| Word {
+                    text: w.into(),
+                    x0: x + 150.0 * i as f32,
+                    y0: 300.0 + 60.0 * k as f32,
+                    x1: x + 130.0 + 150.0 * i as f32,
+                    y1: 340.0 + 60.0 * k as f32,
+                    style: Style::default(),
+                })
+                .collect(),
+        };
+        let label = |fields: [&str; 3]| {
+            let mut lines: Vec<Line> = (0..).zip(fields).map(|(k, t)| line(k, 300.0, t)).collect();
+            let text = "a sheet of paper which is divided by lines of holes";
+            lines.extend((4..30).map(|k| line(k, 300.0, text)));
+            lines.push(line(50, 1180.0, "290b"));
+            let page = PageText {
+                width: 2480,
+                height: 3508,
+                paragraphs: vec![crate::pipeline::ocr::Paragraph { lines }],
+                ..Default::default()
+            };
+            analyze(&page).page_label
+        };
+        let front = ["[54] DIVISIBLE SHEET", "[21] Appl. No.", "[22] Filed: Mar."];
+        assert_eq!(label(front), None);
+        let garbled = ["@ Application number:", "® Date of filing:", "® Priority:"];
+        assert_eq!(label(garbled), None);
+        let inserted = ["The sheet is", "divided by a", "perforated line."];
+        let printed = pages::PageNumber::Printed("290b".into());
+        assert_eq!(label(inserted), Some(printed));
     }
 
     #[test]
