@@ -218,6 +218,10 @@ fn read_parts_again(
             // garbage: read again by PaddleOCR's PP-OCRv6 recogniser (PLAN 26). Before the
             // spots, which would take the garbage for symbols.
             rereading::cjk_quotes(engines, image, text);
+            // Single words Tesseract was unsure of, and signs (ADR-0223).
+            if plan.options.preset == Preset::Accurate {
+                rereading::doubtful_words(engines, image, text);
+            }
             // Non-prose lines (Greek letters, formulas, symbol names) read again with
             // PaddleOCR and merged word by word (ADR-0105).
             if std::env::var_os("OKRA_NO_SPOTS").is_none() {

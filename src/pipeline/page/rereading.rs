@@ -109,6 +109,106 @@ pub(super) fn cjk_quotes(
     changed
 }
 
+/// The words of a page Tesseract read with doubt (`repair::doubtful`), each read again with the
+/// word before and after it by PaddleOCR's Latin line recogniser, and written by that reading
+/// where the neighbours agree. Without PaddleOCR's models the page stays as it is.
+pub(super) fn doubtful_words(engines: &mut Engines, image: &image::GrayImage, text: &mut PageText) {
+    use repair::{doubtful, superscripts};
+    let chemistry = superscripts::chemistry_page(text.words().map(|w| w.text.as_str()));
+    let mut found = Vec::new();
+    for (pi, p) in text.paragraphs.iter().enumerate() {
+        for (li, line) in p.lines.iter().enumerate() {
+            // Not a word struck through or underlined: the line is in the picture. Nor a
+            // chemical formula (`R®`, `CH,`), whose small numbers `formula_subscripts` reads.
+            let words: Vec<(&str, Option<f32>)> = line
+                .words
+                .iter()
+                .map(|w| {
+                    let other = w.style.mark != Default::default()
+                        || subscript_word(&w.text, chemistry)
+                        || chemistry && superscripts::candidate(&w.text);
+                    (w.text.as_str(), w.style.conf.filter(|_| !other))
+                })
+                .collect();
+            for run in doubtful::runs(&words) {
+                let around = run.start.saturating_sub(1)..(run.end + 1).min(line.words.len());
+                let [x0, y0, x1, y1] = ocr::bounds(&line.words[around]).unwrap_or_default();
+                let pad = 0.15 * (y1 - y0);
+                let (x, y) = ((x0 - pad).max(0.0) as u32, (y0 - pad).max(0.0) as u32);
+                let w = ((x1 + pad) as u32).min(image.width()).saturating_sub(x);
+                let h = ((y1 + pad) as u32).min(image.height()).saturating_sub(y);
+                if w >= 6 && h >= 6 {
+                    found.push((pi, li, run, [x, y, w, h]));
+                }
+            }
+        }
+    }
+    // Pictures of about one shape together: a batch is as wide as its widest.
+    found.sort_by_key(|(.., [_, _, w, h])| 100 * w / h);
+    let mut read = Vec::new();
+    for batch in found.chunks(16) {
+        let crops: Vec<image::GrayImage> = batch
+            .iter()
+            .map(|&(.., [x, y, w, h])| image::imageops::crop_imm(image, x, y, w, h).to_image())
+            .collect();
+        let Ok(texts) = engines.read_lines_scored(&crops, false) else {
+            return;
+        };
+        read.extend(texts);
+    }
+    // From the end of each line, so that earlier runs keep their word indices.
+    let mut runs: Vec<_> = found.into_iter().zip(read).collect();
+    runs.sort_by_key(|((pi, li, run, _), _)| std::cmp::Reverse((*pi, *li, run.start)));
+    for ((pi, li, run, _), (reading, score)) in runs {
+        let words = &mut text.paragraphs[pi].lines[li].words;
+        let side = |i: Option<usize>| i.and_then(|i| words.get(i)).map(|w| w.text.as_str());
+        let old: Vec<&str> = words[run.clone()].iter().map(|w| w.text.as_str()).collect();
+        let (before, after) = (side(run.start.checked_sub(1)), side(Some(run.end)));
+        let Some(new) = doubtful::settle(before, &old, after, &reading) else {
+            continue;
+        };
+        if std::env::var_os("OKRA_DEBUG_DOUBT").is_some() {
+            eprintln!("doubt: {} | {}", old.join(" "), new.join(" "));
+        }
+        let style = ocr::Style {
+            conf: Some(100.0 * score),
+            ..words[run.start].style
+        };
+        if new.len() == run.len() {
+            for (w, t) in words[run].iter_mut().zip(new) {
+                (w.text, w.style.conf) = (t, style.conf);
+            }
+            continue;
+        }
+        // Another number of words: the run's box shared out by their lengths.
+        let [x0, y0, x1, y1] = ocr::bounds(&words[run.clone()]).unwrap_or_default();
+        let total: usize = new.iter().map(|t| t.chars().count() + 1).sum();
+        let mut x = x0;
+        let new: Vec<ocr::Word> = new
+            .into_iter()
+            .map(|text| {
+                let share = (x1 - x0) * (text.chars().count() + 1) as f32 / total as f32;
+                x += share;
+                ocr::Word {
+                    text,
+                    x0: x - share,
+                    y0,
+                    x1: x,
+                    y1,
+                    style,
+                }
+            })
+            .collect();
+        words.splice(run, new);
+    }
+}
+
+/// A formula whose subscripts may be garbled: on a chemistry page an R-group label too.
+fn subscript_word(word: &str, chemistry: bool) -> bool {
+    use repair::subscripts;
+    subscripts::candidate(word) || chemistry && subscripts::group_label(word)
+}
+
 /// The non-prose lines of a page (`repair::spots::spot_line`) read again by PaddleOCR and
 /// merged with Tesseract's words (`repair::spots::merge`). Returns the lines changed; without
 /// PaddleOCR's models the page stays as it is.
@@ -289,8 +389,7 @@ pub(super) fn formula_subscripts(
     let chemistry = superscripts::chemistry_page(text.words().map(|w| w.text.as_str()));
     let mut changed = 0;
     for word in text.words_mut() {
-        let sub =
-            subscripts::candidate(&word.text) || (chemistry && subscripts::group_label(&word.text));
+        let sub = subscript_word(&word.text, chemistry);
         let sup = chemistry && superscripts::candidate(&word.text);
         if !sub && !sup {
             continue;
