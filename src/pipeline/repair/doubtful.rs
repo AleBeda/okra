@@ -83,7 +83,7 @@ pub fn settle(
     let (a, b) = (old.concat(), new.concat());
     let (na, nb) = (a.chars().count(), b.chars().count());
     let degree = a.contains('°') && !b.contains('°');
-    if nb > 2 * na + 1 || na > 2 * nb + 1 || degree || b.chars().any(|c| c > '\u{2E80}') {
+    if nb > 2 * na + 1 || na > 2 * nb || degree || b.chars().any(|c| c > '\u{2E80}') {
         return None;
     }
     if plain(&a) == plain(&b) {
@@ -147,6 +147,7 @@ fn word(old: &str, new: &str) -> String {
     let digits = |t: &str| t.chars().all(|c| c.is_ascii_digit());
     let letters = o.chars().all(char::is_alphabetic);
     let short = o.chars().count() < 3;
+    let sign = o.starts_with(|c: char| c.is_ascii_uppercase()) && digits(&o[1..]) && o.len() > 1;
     let known = english(&o.to_lowercase()) && (!short || o.chars().all(char::is_lowercase));
     let zero = |t: &str| {
         let c: Vec<char> = t.chars().collect();
@@ -157,10 +158,16 @@ fn word(old: &str, new: &str) -> String {
         // An English word for none, or a digit in a word (`is` read `1S`, `Sato` read `Sat0`).
         || known && !english(&n.to_lowercase())
         || letters && !short && digit(n) && !digit(o)
-        // Chlorine, which the recogniser takes for `C1`; `VIII` for `VIIl`; `0.1` for `O.1`.
-        || (o, n) == ("Cl", "C1")
+        // Chlorine and `Int.Cl.`, which the recogniser takes for `C1`; `VIII` for `VIIl`; `0.1`
+        // for `O.1`; `WO` and `O-ring` for `W0` and `0-ring`; `l'une` for `I'une`.
+        || o.contains("Cl") && n.contains("C1")
         || letters && !short && o.chars().all(char::is_uppercase) && n.contains('l')
         || zero(new) && !zero(old)
+        || o.len() > 1 && !digit(o) && n.replace('0', "O") == o
+        || o.starts_with("l'") && n.starts_with("I'")
+        // A sign for a letter with a letter below it (`T1` read `Ti`), a table's line as a mark.
+        || sign && n.chars().count() == o.chars().count() && !digit(n)
+        || new.replace('|', "") == old
         // A number with a digit dropped (`1406` for `14086`).
         || digits(o) && digits(n) && n.len() < o.len();
     if keep {
@@ -169,13 +176,10 @@ fn word(old: &str, new: &str) -> String {
     // The recogniser writes straight quotes and hyphens only, and may lose the first.
     let mut out: Vec<char> = new.chars().collect();
     let first = old.chars().next().filter(|c| straight(*c) != *c);
-    if first.is_some_and(|q| "“„‘".contains(q)) && new.starts_with(char::is_alphanumeric) {
-        out.insert(0, straight(first.unwrap_or('"')));
-    }
-    if let (Some(q), Some(c)) = (first, out.first_mut())
-        && *c == straight(q)
-    {
-        *c = q;
+    match (first, out.first()) {
+        (Some(q), Some(&c)) if c == straight(q) => out[0] = q,
+        (Some(q @ ('“' | '„' | '‘')), Some(c)) if c.is_alphanumeric() => out.insert(0, q),
+        _ => {}
     }
     let trail = |c: &char| !matches!(c, '.' | ',' | ';' | ':' | ')');
     let last = old.chars().rfind(trail).filter(|c| straight(*c) != *c);
@@ -271,6 +275,11 @@ mod tests {
             ("a ratio|2—4|to", "a ratio 2-4 to", "-"),
             ("compound|(14086)|was", "compound (1406) was", "-"),
             ("37|°C|for", "37 C for", "-"),
+            ("an|O-ring|seal", "an 0-ring seal", "-"),
+            ("EP|O|197", "EP 0 197", "0"),
+            ("depth|T1|of", "depth Ti of", "-"),
+            ("(51)|Int.Cl.|H01L", "(51) Int.C1. H01L", "-"),
+            ("claims|7-8|and", "claims |7-8 and", "-"),
             (
                 "00598|(43) International|Publication",
                 "00598 Interatonal Publication",
