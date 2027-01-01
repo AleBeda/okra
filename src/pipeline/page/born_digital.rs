@@ -24,6 +24,9 @@ pub(super) fn page(
     let text = digital::page_text_oriented(&glyphs, w, h);
     let mut layout = layout::analyze(&text);
     layout::drawn_out_of_order(&mut layout.body, h as f32);
+    if let Some(text) = super::whole::digital_sheet(engines, plan, render, index, &text)? {
+        layout.drawing = layout::analyze(&text).drawing;
+    }
     layout.evidence.form = page_form(&text);
     if !plan.kind.patent() {
         layout.drawing = None;

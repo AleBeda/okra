@@ -3,12 +3,14 @@
 mod born_digital;
 mod charts;
 mod contents;
+mod korean;
 mod lost;
 mod margins;
 mod reading;
 mod rereading;
 mod sheet;
 mod turning;
+mod whole;
 
 pub use charts::{chart_page, charts_on_sheet};
 
@@ -51,12 +53,15 @@ fn scan(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -> Re
         image
     };
     let Reading {
-        text,
+        mut text,
         lang,
         osd,
         low_confidence,
         reread,
     } = reading::read(engines, plan, index, &image)?;
+    if lang == Lang::Kor && kind == PageKind::Scan && plan.kind.patent() {
+        korean::figure_labels(engines, &image, &mut text)?;
+    }
     // The PDF's own text over the scan.
     let own = if kind == PageKind::Overlay {
         let (glyphs, w, h) = render.glyphs(&plan.path, index)?;
@@ -64,13 +69,15 @@ fn scan(render: &Render, plan: &Plan, index: usize, engines: &mut Engines) -> Re
     } else {
         None
     };
+    let mut sheet = turning::turn(engines, plan, index, osd, lang, image, text, own.as_ref())?;
+    whole::sheet(engines, plan, lang, own.as_ref(), &mut sheet)?;
     let Turned {
         image,
         mut text,
         rotated,
         label: upright_label,
         figures: upright_figures,
-    } = turning::turn(engines, plan, index, osd, lang, image, text, own.as_ref())?;
+    } = sheet;
     read_parts_again(engines, plan, lang, &image, &mut text)?;
     sheet::skipped_signs(engines, plan, lang, &image, &mut text)?;
     if lang.is_latin() {

@@ -169,27 +169,11 @@ fn page_details(pages: &[Page], lang: Lang) -> Vec<String> {
 /// The line's Hangul words cut where `fixups::hangul_split` says, each piece with its share
 /// of the word's box (by characters).
 fn split_hangul_words(line: &mut ocr::Line, spacing: &repair::fixups::HangulSpacing) {
-    let mut words = Vec::with_capacity(line.words.len());
-    for w in line.words.drain(..) {
+    let split = |w: ocr::Word| {
         let pieces = repair::fixups::hangul_split(&w.text, spacing);
-        if pieces.len() == 1 {
-            words.push(w);
-            continue;
-        }
-        let total = w.text.chars().count().max(1) as f32;
-        let mut x = w.x0;
-        for piece in pieces {
-            let width = (w.x1 - w.x0) * piece.chars().count() as f32 / total;
-            words.push(ocr::Word {
-                text: piece,
-                x0: x,
-                x1: x + width,
-                ..w.clone()
-            });
-            x += width;
-        }
-    }
-    line.words = words;
+        repair::cjk::pieces_of(&w, pieces)
+    };
+    line.words = line.words.drain(..).flat_map(split).collect();
 }
 
 /// The text of a page read turned clockwise by `turn` but shown as it was: the PDF's own words

@@ -24,11 +24,6 @@ pub fn labels(image: &GrayImage) -> Option<GrayImage> {
     (ink.line_art() >= ART && ink.text_lines() < TEXT_LINES).then(|| ink.letters(image))
 }
 
-/// `image` without its line art, whatever page it is.
-pub fn letters(image: &GrayImage) -> GrayImage {
-    Ink::of(image).letters(image)
-}
-
 /// The groups of letters that look like a reference sign and lie under none of the words `read`
 /// (their boxes): two to five letters side by side, of about one height; each with its picture.
 pub fn signs(image: &GrayImage, read: &[[f32; 4]]) -> Vec<([f32; 4], GrayImage)> {

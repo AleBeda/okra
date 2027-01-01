@@ -16,6 +16,7 @@
 
 pub mod articles;
 pub mod chemnames;
+pub mod cjk;
 pub mod cjk_quotes;
 pub mod fixups;
 pub mod formulas;

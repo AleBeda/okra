@@ -5,7 +5,7 @@
 //! functions over OCR words and paragraph texts.
 
 use crate::pipeline::ocr::{Line, PageText};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// What the text files say about a drawing sheet.
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq)]
@@ -217,7 +217,8 @@ pub fn sheet(lines: &[Line]) -> Option<Sheet> {
     }
     let s = sheet_of(lines);
     // A German header is enough: on some sheets OCR reads none of the handwritten signs.
-    let shown = s.label.is_some() || !s.figures.is_empty() || s.numerals.len() >= 2;
+    let numerals = s.numerals.iter().filter(|n| is_numeral(n)).count();
+    let shown = s.label.is_some() || !s.figures.is_empty() || numerals >= 2;
     (shown || lines.iter().any(german_header)).then_some(s)
 }
 
@@ -263,13 +264,22 @@ fn sheet_of(lines: &[Line]) -> Sheet {
         (y0, y1 + 3.0 * (y1 - y0))
     });
     if let Some((_, _, at)) = label {
-        let mut start = 0;
-        for l in lines {
-            let end = start + l.words.len();
-            if (start..end).contains(&at.start) {
-                band = Some(span(l));
+        let first = boxes[at.start];
+        if first[3] - first[1] > 1.2 * (first[2] - first[0]) {
+            // Up the side of a turned sheet the header is a column, level with every sign.
+            for (h, b) in header.iter_mut().zip(&boxes) {
+                let middle = (b[0] + b[2]) / 2.0;
+                *h = middle >= first[0] && middle <= first[2];
             }
-            start = end;
+        } else {
+            let mut start = 0;
+            for l in lines {
+                let end = start + l.words.len();
+                if (start..end).contains(&at.start) {
+                    band = Some(span(l));
+                }
+                start = end;
+            }
         }
         for u in &mut used[at] {
             *u = true;
@@ -392,7 +402,7 @@ fn sheet_of(lines: &[Line]) -> Sheet {
         } else {
             None
         };
-        if is_numeral(t) && !header[k] {
+        if (is_numeral(t) || is_capital_sign(t)) && !header[k] {
             if !s.numerals.iter().any(|n| n == t) {
                 s.numerals.push(t.to_string());
             }
@@ -656,7 +666,12 @@ pub fn repair_figure_letters(labels: &[String]) -> Vec<String> {
         .zip(&parts)
         .map(|(l, p)| {
             let Some((b, s)) = p else { return l.clone() };
-            if bases.len() < 4
+            // A number in a run is one (24 between 23 and 25, with 2a and 2b before).
+            let in_a_run = b
+                .parse::<u32>()
+                .is_ok_and(|n| n > 20 && bases.contains(&(n - 1)) && bases.contains(&(n + 1)));
+            if in_a_run
+                || bases.len() < 4
                 || small * 2 <= bases.len()
                 || b.parse::<u32>().is_ok_and(|n| n <= 20)
             {
@@ -729,6 +744,13 @@ fn damaged_fig(upper: &str) -> Option<&str> {
     let after = rest.strip_prefix(['G', 'C'])?;
     let sure = rest.starts_with('G') || after.starts_with('.');
     ((1..=2).contains(&strokes) && sure).then_some(after)
+}
+
+/// A reference sign with a capital letter: 2–4 digits and one of `A` to `H` (`29A`, `122B`). Not
+/// a numeral by itself (`12V`, `35M`): on a sheet it counts if the description names it.
+pub fn is_capital_sign(t: &str) -> bool {
+    t.strip_suffix(|c: char| ('A'..='H').contains(&c))
+        .is_some_and(|n| n.len() >= 2 && is_numeral(n) && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// Words that end a reference-sign term when reading back from its numeral.
@@ -1113,6 +1135,50 @@ fn han_or_kana(c: char) -> bool {
     matches!(c as u32, 0x3040..=0x30FF | 0x3400..=0x4DBF | 0x4E00..=0x9FFF)
 }
 
+/// The reference signs a Chinese, Japanese or Korean description names, twice or more, right
+/// after a word or in brackets or a list after one (`드레인(102)은`, `電極１０、１１`): its words
+/// have no spaces around the numeral for `reference_signs` to go by. Not the numbers of figures,
+/// claims and dates (`第１`, `図２`, `3月`).
+pub fn signs_beside_cjk(texts: &[String]) -> HashSet<String> {
+    let mut seen: HashMap<String, usize> = HashMap::new();
+    for text in texts {
+        let text: Vec<char> = text
+            .chars()
+            .map(|c| match c {
+                '！'..='～' => char::from_u32(c as u32 - 0xFEE0).unwrap_or(c),
+                c => c,
+            })
+            .collect();
+        let mut word = None;
+        let mut i = 0;
+        while i < text.len() {
+            let start = i;
+            while i < text.len() && (text[i].is_ascii_alphanumeric() || text[i] == '\'') {
+                i += 1;
+            }
+            if i == start {
+                // Brackets, commas and spaces go on with the list after a word.
+                if !matches!(text[i], '(' | ')' | ',' | '、' | '，' | ' ' | '~' | '-') {
+                    word = Some(text[i]);
+                }
+                i += 1;
+                continue;
+            }
+            let t: String = text[start..i].iter().collect();
+            let named = word.is_some_and(|c| {
+                (han_or_kana(c) || ('가'..='힣').contains(&c))
+                    && !"第図图圖項项年月日제도항년월일".contains(c)
+            });
+            if named && (is_numeral(&t) || is_capital_sign(&t)) {
+                *seen.entry(t).or_default() += 1;
+            }
+        }
+    }
+    seen.into_iter()
+        .filter_map(|(n, count)| (count >= 2).then_some(n))
+        .collect()
+}
+
 /// The term the description gives each reference numeral: for every numeral, the words
 /// right before it (up to `TERM_WORDS`, back to a stop word or punctuation), and of those
 /// the most frequent (`processor 140`, `a body (10)`, `the first detection unit 12`).
@@ -1146,7 +1212,7 @@ pub fn reference_signs(texts: &[String]) -> HashMap<String, String> {
         };
         for (i, raw) in tokens.iter().enumerate() {
             let t = trim(raw);
-            if !is_numeral(t) || i == 0 {
+            if !(is_numeral(t) || is_capital_sign(t)) || i == 0 {
                 continue;
             }
             // "(10)" or "10": the term ends right before it, unless punctuation does.
@@ -1622,6 +1688,23 @@ mod tests {
     }
 
     #[test]
+    fn a_header_up_the_side_takes_no_signs_with_it() {
+        let at = |t: &str, b: [f32; 4]| {
+            let mut l = lone(t, 0.0, 0.0);
+            let w = &mut l.words[0];
+            (w.x0, w.y0, w.x1, w.y1) = (b[0], b[1], b[2], b[3]);
+            l
+        };
+        let page = [
+            at("3/8", [100.0, 1500.0, 140.0, 1600.0]),
+            at("2024", [100.0, 400.0, 140.0, 800.0]),
+            at("304", [900.0, 1520.0, 980.0, 1560.0]),
+        ];
+        let s = sheet_of(&page);
+        assert_eq!((s.label, s.numerals), (Some((3, 8)), vec!["304".into()]));
+    }
+
+    #[test]
     fn german_sheet_headers() {
         // DE 44 44 583 A1, sheet 3: a flowchart of full sentences, its `Fig. 4` handwritten.
         let page = [
@@ -1800,6 +1883,12 @@ mod tests {
             .map(|n| format!("FIG. {n}"))
             .collect();
         assert_eq!(repair_figure_letters(&big), big);
+        // KR 10-1444091 B1: 24 is no `2A` between 23 and 25.
+        let run: Vec<String> = ["1", "2a", "2b", "3", "4", "5", "6", "23", "24", "25"]
+            .iter()
+            .map(|n| format!("FIG. {n}"))
+            .collect();
+        assert_eq!(repair_figure_letters(&run), run);
     }
 
     #[test]
@@ -1946,6 +2035,35 @@ mod tests {
         for t in ["0", "012", "10000", "10AB", "S310", "5,913"] {
             assert!(!is_numeral(t), "{t}");
         }
+    }
+
+    #[test]
+    fn capital_signs() {
+        for t in ["29A", "122B", "1040H"] {
+            assert!(is_capital_sign(t) && !is_numeral(t), "{t}");
+        }
+        for t in ["5G", "12V", "29", "29a", "A12", "012A", "10AB"] {
+            assert!(!is_capital_sign(t), "{t}");
+        }
+        let text = ["The gate 29A and", "a gate 29A is"].map(String::from);
+        assert_eq!(
+            reference_signs(&text).get("29A").map(String::as_str),
+            Some("gate")
+        );
+    }
+
+    #[test]
+    fn signs_named_without_spaces() {
+        let texts = [
+            "소스(101) 및 드레인(102, 103)은 제 2 도의 게이트 전극(29A)",
+            "드레인(102)과 소스(101), 게이트 전극(29A)은 2001년 12월 18일",
+            "第１の電極１０、１１は図１２に示す。電極１０、１１の",
+            "図１２、第１４項、図１２、第１４項",
+        ]
+        .map(String::from);
+        let mut named: Vec<String> = signs_beside_cjk(&texts).into_iter().collect();
+        named.sort();
+        assert_eq!(named, ["10", "101", "102", "11", "29A"]);
     }
 
     #[test]

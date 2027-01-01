@@ -211,6 +211,15 @@ impl PaddlePool {
         )
     }
 
+    /// A drawing sheet's regions of text (`Paddle::labels`), by the Latin recogniser.
+    fn labels(&self, image: &GrayImage) -> Result<PageText> {
+        self.engines.with(
+            Lang::Eng,
+            || Paddle::new(&self.models, Lang::Eng.code(), self.threads),
+            |engine| engine.labels(image),
+        )
+    }
+
     /// Line images read by a line reader (taken from the pool like an engine).
     fn read_lines(&self, lines: &[GrayImage], accurate: bool) -> Result<Vec<(String, f32)>> {
         self.readers.with(
@@ -300,6 +309,20 @@ impl Engines {
         self.ocr_time += start.elapsed();
         let text = text?;
         chartcache::ocr_store("page-paddle", lang, dpi, image, &text);
+        Ok(text)
+    }
+
+    /// A drawing sheet read whole by PaddleOCR (PP-OCRv5 Latin, whatever the document's script:
+    /// its digits and `FIG.`), with the confidence of each region (`Paddle::labels`).
+    pub fn sheet_labels(&mut self, image: &GrayImage, dpi: u32) -> Result<PageText> {
+        if let Some(t) = chartcache::ocr_load("sheet-paddle", Lang::Eng, dpi, image) {
+            return Ok(t);
+        }
+        let start = std::time::Instant::now();
+        let text = self.paddle.labels(image);
+        self.ocr_time += start.elapsed();
+        let text = text?;
+        chartcache::ocr_store("sheet-paddle", Lang::Eng, dpi, image, &text);
         Ok(text)
     }
 

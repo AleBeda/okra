@@ -4,7 +4,7 @@
 //! born-digital rules (spaces and gaps, never between two CJK characters), and the lines
 //! are put in reading order by `layout::order`.
 
-use super::{OcrEngine, PageText};
+use super::{Line, OcrEngine, PageText, Paragraph, Word};
 use crate::pipeline::layout::{digital, order};
 use anyhow::{Context, Result};
 use image::GrayImage;
@@ -52,6 +52,7 @@ fn session(threads: Option<usize>) -> OrtSessionConfig {
 
 pub struct Paddle {
     ocr: OAROCR,
+    latin: bool,
 }
 
 impl Paddle {
@@ -74,15 +75,19 @@ impl Paddle {
             .ort_session(session(threads))
             .build()
             .with_context(|| format!("PaddleOCR init ({lang})"))?;
-        Ok(Self { ocr })
+        let latin = matches!(lang, "eng" | "deu" | "fra");
+        Ok(Self { ocr, latin })
     }
 }
 
-impl OcrEngine for Paddle {
-    fn recognize(&mut self, image: &GrayImage, _dpi: u32) -> Result<PageText> {
+/// A region of text found on a page: its lines, box and confidence (0–1).
+type Region = (Vec<Line>, [f32; 4], f32);
+
+impl Paddle {
+    fn regions(&self, image: &GrayImage) -> Result<Vec<Region>> {
         let rgb = image::DynamicImage::ImageLuma8(image.clone()).to_rgb8();
         let results = self.ocr.predict(vec![rgb])?;
-        let mut lines = Vec::new();
+        let mut out = Vec::new();
         for region in results.into_iter().flat_map(|r| r.text_regions) {
             let Some(text) = region.text.as_deref() else {
                 continue;
@@ -95,9 +100,59 @@ impl OcrEngine for Paddle {
                 .flatten()
                 .map(|w| (w.x_min(), w.y_min(), w.x_max(), w.y_max()))
                 .collect();
-            lines.extend(digital::lines(&glyphs(text, bbox, &boxes)));
+            let mut glyphs = glyphs(text, bbox, &boxes);
+            if !self.latin {
+                close_up(&mut glyphs);
+            }
+            out.push((
+                digital::lines(&glyphs),
+                [bbox.0, bbox.1, bbox.2, bbox.3],
+                region.confidence.unwrap_or(0.0),
+            ));
         }
-        Ok(order::arrange(lines, image.width(), image.height()))
+        Ok(out)
+    }
+
+    /// The regions of text of a drawing sheet, each a paragraph of one line, its words with the
+    /// recogniser's confidence. Text that runs up or down the sheet is one word in a box taller
+    /// than wide.
+    pub fn labels(&self, image: &GrayImage) -> Result<PageText> {
+        let mut paragraphs = Vec::new();
+        for (lines, [x0, y0, x1, y1], sure) in self.regions(image)? {
+            let mut words: Vec<Word> = lines.into_iter().flat_map(|l| l.words).collect();
+            if y1 - y0 > x1 - x0 && !words.is_empty() {
+                let text = words.iter().map(|w| w.text.as_str()).collect::<Vec<_>>();
+                let text = text.join(" ");
+                words.truncate(1);
+                (words[0].x0, words[0].y0, words[0].x1, words[0].y1) = (x0, y0, x1, y1);
+                words[0].text = text;
+            }
+            for w in &mut words {
+                w.style.conf = Some(100.0 * sure);
+            }
+            if !words.is_empty() {
+                paragraphs.push(Paragraph {
+                    lines: vec![Line { words }],
+                });
+            }
+        }
+        Ok(PageText {
+            width: image.width(),
+            height: image.height(),
+            confidence: None,
+            paragraphs,
+        })
+    }
+}
+
+impl OcrEngine for Paddle {
+    fn recognize(&mut self, image: &GrayImage, _dpi: u32) -> Result<PageText> {
+        let lines = self.regions(image)?.into_iter().flat_map(|(l, ..)| l);
+        Ok(order::arrange(
+            lines.collect(),
+            image.width(),
+            image.height(),
+        ))
     }
 }
 
@@ -177,6 +232,18 @@ fn glyphs(
         .collect()
 }
 
+/// Latin letters the recogniser wrote without a space stay one word: the boxes of narrow ones
+/// (`ti`, `ffi`) leave gaps as wide as a space (`navigat ion` in Korean and Japanese text).
+fn close_up(glyphs: &mut [digital::Glyph]) {
+    for i in 1..glyphs.len() {
+        let (c, x0) = (glyphs[i].c, glyphs[i].x0);
+        let before = &mut glyphs[i - 1];
+        if before.c.is_ascii_lowercase() && c.is_ascii_lowercase() {
+            before.x1 = before.x1.max(x0);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -192,6 +259,19 @@ mod tests {
             .map(|w| w.text)
             .collect();
         assert_eq!(words, ["ab", "c"]);
+    }
+
+    #[test]
+    fn narrow_letters_leave_no_space() {
+        let boxes = [(0.0, 10.0), (18.0, 22.0), (30.0, 40.0)].map(|(a, b)| (a, 0.0, b, 10.0));
+        let words = |close: bool| {
+            let mut g = glyphs("tio", (0.0, 0.0, 40.0, 10.0), &boxes);
+            if close {
+                close_up(&mut g);
+            }
+            digital::lines(&g)[0].words.len()
+        };
+        assert_eq!((words(false), words(true)), (3, 1));
     }
 
     #[test]

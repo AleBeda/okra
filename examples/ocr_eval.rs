@@ -1,7 +1,8 @@
 //! Compare an OCR output with a reference text.
 //!
 //! Usage: cargo run --example ocr_eval -- REFERENCE.txt HYPOTHESIS.txt [--cjk]
-//! Line-end hyphenation is joined and typographic quotes are folded to ASCII in both texts first.
+//! Line-end hyphenation is joined, typographic quotes are folded to ASCII, and with `--cjk`
+//! full-width letters and digits too, in both texts first.
 //! Prints one tab-separated line: cer, bag precision, recall, f1, paragraph-number recall.
 
 use okra::eval;
@@ -17,7 +18,9 @@ fn main() {
     };
     let prep = |path: &str| {
         let text = fs::read_to_string(path).unwrap_or_else(|e| panic!("read {path}: {e}"));
-        eval::fold_quotes(&eval::dehyphenate(&text))
+        let text = eval::fold_quotes(&eval::dehyphenate(&text));
+        // OCR writes `0` for a full-width `０`.
+        if cjk { eval::fold_width(&text) } else { text }
     };
     let (reference, hypothesis) = (prep(r), prep(h));
 

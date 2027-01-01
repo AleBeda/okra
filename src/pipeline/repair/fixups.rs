@@ -61,9 +61,11 @@ fn running_line_numbers(page: &mut PageText) -> usize {
 ///   `“admask”`).
 /// - paragraph numbers with a misread bracket (`numbering::mend_labels`).
 /// - `;,` after a word or reference numerals → `;` (`semicolon_comma`).
+/// - Korean spaces and Japanese look-alikes (`cjk::repair`).
 pub fn ocr(page: &mut PageText) -> usize {
     let mut changed = running_line_numbers(page) + numbering::mend_labels(page);
     for line in page.paragraphs.iter_mut().flat_map(|p| p.lines.iter_mut()) {
+        changed += usize::from(super::cjk::repair(line));
         // Small-formula repairs (`log,(4` → `log₂(4`): `formula_fixes`.
         let mut i = 0;
         while i < line.words.len() {

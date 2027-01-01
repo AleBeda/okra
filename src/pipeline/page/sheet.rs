@@ -9,7 +9,7 @@ use crate::pipeline::layout;
 use crate::pipeline::ocr::{self, Line, PageText, Paragraph, Style, Word};
 use crate::pipeline::patent::drawings;
 use crate::pipeline::repair::fixups;
-use crate::pipeline::{DPI, Plan, Preset};
+use crate::pipeline::{DPI, Plan};
 use anyhow::Result;
 use image::imageops::replace;
 use image::{GrayImage, Luma};
@@ -94,8 +94,7 @@ fn read_labels(
 }
 
 /// On a drawing sheet, the groups of letters that look like a reference sign and that no word
-/// covers, or only a doubtful one, read again; with `--preset accurate` by PaddleOCR, after two
-/// more readings of the page.
+/// covers, or only a doubtful one, read again.
 pub(super) fn skipped_signs(
     engines: &mut Engines,
     plan: &Plan,
@@ -113,19 +112,7 @@ pub(super) fn skipped_signs(
     if sheet.label.is_none() && sheet.figures.is_empty() && !is_one(plan, lang, image) {
         return Ok(());
     }
-    let accurate = plan.options.preset == Preset::Accurate;
     let mut more = text.clone();
-    if accurate {
-        let alone = lineart::letters(image);
-        let readings = [
-            Some(engines.recognize(lang, &alone, DPI)?),
-            engines.recognize_sparse(lang, image, DPI)?,
-        ];
-        for mut read in readings.into_iter().flatten() {
-            fixups::ocr(&mut read);
-            more = ocr::merge_new_words(&more, &numerals_only(&read));
-        }
-    }
     let read: Vec<[f32; 4]> = more
         .words()
         .filter(|w| w.style.conf.is_none_or(|c| c >= READ))
@@ -135,8 +122,6 @@ pub(super) fn skipped_signs(
     let (boxes, crops): (Vec<_>, Vec<_>) = lineart::signs(image, &read).into_iter().unzip();
     let signs = if crops.is_empty() || crops.len() > MOST {
         Vec::new()
-    } else if accurate {
-        engines.read_lines_scored(&crops, true).unwrap_or_default()
     } else {
         side_by_side(engines, lang, &crops)?
     };

@@ -460,6 +460,8 @@ fn describe_drawings(pages: &mut [Option<&mut PageLayout>]) {
         .map(|b| b.lines.iter().map(Line::text).collect::<Vec<_>>().join(" "))
         .collect();
     let signs = drawings::reference_signs(&texts);
+    let beside_cjk = drawings::signs_beside_cjk(&texts);
+    let named = |n: &String| signs.contains_key(n) || beside_cjk.contains(n);
     // A sheet's words are kept if the description uses them: labels repeat its terms,
     // OCR noise from rotated or tiny lettering doesn't.
     let vocabulary: std::collections::HashSet<String> = texts
@@ -513,7 +515,8 @@ fn describe_drawings(pages: &mut [Option<&mut PageLayout>]) {
             s.numerals.retain(|n| n != p);
         }
         // A device's own sign is on most sheets (`100`): kept if the description names it.
-        let header = |n: &String| recurring(n) && !signs.contains_key(n);
+        // `29A` is one only then.
+        let header = |n: &String| (recurring(n) || drawings::is_capital_sign(n)) && !named(n);
         s.numerals.retain(|n| !header(n));
         s.words.retain(|w| !recurring(w));
         // The figures' lists get the same cleaning (running headers, the page number,
