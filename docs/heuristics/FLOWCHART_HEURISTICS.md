@@ -105,6 +105,7 @@ owner found no good example; folded charts are rarer than first thought (2026-12
 | 67 | **No flowchart on a halftone drawing sheet** (a page mostly mid-grey, a photograph: KIND #21) | WO 2016/001908 sheet 3/7: once its four numerals were read (KIND #24), its labels and dots made a chart of 6 boxes and 8 arrows; none since. No reference chart lies on such a sheet | Kept |
 | 68 | **Sheets read without their line art** (KIND #26, #27): the words of boxes and the numbers beside them, from a sparse reading of the letters alone | References (22): boxes found 91.5 → 94.6 %, their numbers 75.4 → 79.0 %, texts 75.6 → 79.2 %, lines R 83.5 → 89.3 %, labels R 62.0 → 64.6 % | Kept |
 | 69 | **Lone characters are no box text** when a chart is accepted (`0 1`, a multiplexer's inputs) | US 6 049 854 sheet 11, an adder: once its numerals were read, 16 boxes and 18 arrows; no chart again. No reference chart lost | Kept |
+| 70 | **A diamond that holds only its own number is read again** like an empty one, the number kept as its number (ADR-0222) | US 12 008 727 Fig. 14 with `accurate`, whose readings find the number in the corner: `1425: Stored Locally?` instead of `1425`, arrows found 38 → 69 % | Kept |
 
 #49–#51 together: refs boxes 90.2 %, lines P 94.2 % / R 77.2 %, direction 98.5 %, labels 40.6 %;
 chart set flow 43/50, block 25/44; 108 of 315 flowcharts complete by the rule. The diamond search

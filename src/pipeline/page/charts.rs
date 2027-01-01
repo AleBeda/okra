@@ -355,16 +355,16 @@ pub fn chart_page(
     if !(patent || flowchart::obvious(&f)) {
         return Ok(None);
     }
-    // Boxes the page's OCR left empty (text inside a diamond: Tesseract's page segmentation
-    // skips it on a drawing sheet, US8676707 Fig. 2) are read again on their own.
-    // Not a bus: it is lines, not a box (its crop read garbage into its label).
-    // A box whose own number is all that was read in it (`1425` at the corner of a diamond:
-    // US 12 008 727 Fig. 14) is as empty.
+    // A diamond with nothing but its own number read in it (`1425` in its corner:
+    // US 12 008 727 Fig. 14) is empty, as the next.
     for n in f.nodes.iter_mut().filter(|n| n.number.is_none()) {
         if flowchart::number_word(n.text.trim()) && n.shape == flowchart::Shape::Diamond {
             n.number = Some(std::mem::take(&mut n.text).trim().to_string());
         }
     }
+    // Boxes the page's OCR left empty (text inside a diamond: Tesseract's page segmentation
+    // skips it on a drawing sheet, US8676707 Fig. 2) are read again on their own.
+    // Not a bus: it is lines, not a box (its crop read garbage into its label).
     for n in f
         .nodes
         .iter_mut()

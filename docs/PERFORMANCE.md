@@ -133,18 +133,28 @@ For real old and damaged scans (typewritten pages, faint copies, a search report
 
 ## Reference signs on drawing sheets
 
-**Method.** The share of the reference signs named in a description that okra lists on the drawing sheets of the same document. A sign is a number of two to four digits that the description puts after a word three times or more (`valve 12`). A few of these are sizes or temperatures, and some signs stand only on sheets that the document does not hold, so 100 % is out of reach. Patent publications and register documents of the local corpus with at least eight signs; measured on 31 December 2026 and 1 January 2027.
+**Method.** The share of the reference signs named in a description that okra lists on the drawing sheets of the same document. A sign is a number of two to four digits, perhaps with a letter, that the description puts after a word three times or more (`valve 12`), mostly after the same one; numbers of claims, figures, examples, sequences and sizes do not count (they did in the figures published with 0.20.8, which were therefore lower: 69 % where this table has 74). Some signs stand only on sheets that the document does not hold, so 100 % is out of reach. Patent publications and register documents of the local corpus with at least six signs; measured on 1 January 2027.
 
-| Documents | Number | Sheets | Signs listed, 0.20.6 | 0.20.7 | 0.20.8 |
-|---|---|---|---|---|---|
-| Scanned, Latin script (English, German, French …) | 281 | 3,676 | 41 % | 67 % | **68 %** |
-| Scanned, Chinese, Japanese, Korean | 71 | 739 | 70 % | 70 % | 70 % |
-| Born-digital, Latin script | 34 | 543 | 29 % | 48 % | **77 %** |
-| Born-digital, Chinese, Japanese, Korean | 27 | 283 | 65 % | 65 % | **68 %** |
+With the default `--preset fast`:
 
-Drawing sheets with their figure number, all documents of the corpus (6,199 sheets): 57 % with 0.20.6, 72 % with 0.20.7, **82 %** with 0.20.8.
+| Documents | Number | Sheets | Signs listed, 0.20.6 | 0.20.7 | 0.20.8 | Next release |
+|---|---|---|---|---|---|---|
+| Scanned, Latin script (English, German, French …) | 263 | 3,504 | 41 % | 72 % | 75 % | **76 %** |
+| Scanned, Chinese, Japanese, Korean | 72 | 783 | 71 % | 71 % | 72 % | **78 %** |
+| Born-digital, Latin script | 25 | 338 | 23 % | 43 % | 78 % | **81 %** |
+| Born-digital, Chinese, Japanese, Korean | 25 | 243 | 66 % | 66 % | 68 % | **72 %** |
+| All | 385 | 4,868 | 46 % | 69 % | 74 % | **76 %** |
 
-With `--preset accurate`, on nine of the scanned documents, 0.20.6 → 0.20.7: 48 % → **71 %**. Numbers listed that the description never names, on 18 scanned documents: 7 % → **1 %**.
+Drawing sheets with their figure number, all documents of the corpus (6,199 sheets): 57 % with 0.20.6, 72 % with 0.20.7, **82 %** with 0.20.8 and after it; Korean scans (225 sheets) 76 % with 0.20.8, **92 %** after it.
+
+With `--preset accurate`, every fifth of these documents (73, with 908 to 944 sheets):
+
+| | 0.20.8, `fast` | 0.20.8, `accurate` | Next release, `fast` | Next release, `accurate` |
+|---|---|---|---|---|
+| Signs listed | 72 % | 77 % | 74 % | **84 %** |
+| Sheets with their figure number | 84 % | 83 % | 86 % | **89 %** |
+
+On documents with many drawings `accurate` takes about a fifth more processor time than it did with 0.20.8, and a tenth more elapsed time.
 
 ## Speed
 

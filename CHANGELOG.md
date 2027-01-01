@@ -3,6 +3,19 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Changed
+- `--preset accurate` reads each drawing sheet of a patent once more, whole, with PaddleOCR: it finds most of the reference signs and figure numbers the first reading missed, also in the pictures of digital PDFs and on Chinese, Japanese and Korean sheets. Numbers printed sideways under an upright header are read too.
+- Scanned Korean publications have the figure numbers of nearly all their drawing sheets (`도면2a` in slanted type, which had been read as `52`).
+- Reference signs with a capital letter (`29A`, `122B`) are listed on drawing sheets when the description names them.
+
+### Fixed
+- Korean text has a space after commas and full stops (`있다. 예를`), which OCR often left out.
+- In Japanese text, characters that look alike are put right by their neighbours (`入カ` is `入力`, `デ一夕` is `データ`).
+- English words in Korean, Japanese and Chinese text that OCR broke apart are joined (`Jour nal`, `navigat ion`).
+- Figure numbers of 21 and more that end in 4 or 8 are no longer taken for letters (`FIG. 24` had become `FIG. 2A` in publications that have a Fig. 2A too), and the other way round.
+- The signs that stand on most sheets of a Chinese, Japanese or Korean publication (the device itself, `100`) were left out of the sheets' lists as if they were page headers.
+- On some drawing sheets printed sideways, all reference signs were left out, as the header up the side counted as level with them.
+- Flowcharts: a decision whose number stands in its corner keeps its text with `--preset accurate`.
 
 ## [0.20.8] — 2027-01-01
 ### Changed

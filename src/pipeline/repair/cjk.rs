@@ -4,6 +4,7 @@
 //! characters; the Korean ones write 8 of 9,568 commas and full stops before a syllable without
 //! their space).
 
+use super::vocabulary::english;
 use crate::pipeline::ocr::{Line, Word};
 
 fn hangul(c: char) -> bool {
@@ -12,8 +13,47 @@ fn hangul(c: char) -> bool {
 
 /// Repairs a line in place; whether it changed.
 pub fn repair(line: &mut Line) -> bool {
-    let apart = korean_spaces(line);
-    lookalikes(line) || apart
+    let changed = korean_spaces(line) | lookalikes(line);
+    broken_english(line) || changed
+}
+
+/// English words in a line of Chinese, Japanese or Korean that the recogniser wrote in two or
+/// three pieces, as their letters are set wide (`Jour nal of Vacuum Sci ence`): joined where the
+/// pieces make an English word of five letters or more and are not words themselves.
+fn broken_english(line: &mut Line) -> bool {
+    let cjk = |w: &Word| w.text.contains(|c| c > '\u{2E80}');
+    if !line.words.iter().any(cjk) {
+        return false;
+    }
+    let broken = |run: &[Word]| {
+        // `내비게이션(navigat ion)을`: the letters that end the first word and begin the last.
+        let letter = |c: char| c.is_ascii_alphabetic();
+        let (first, last) = (&run[0].text, &run[run.len() - 1].text);
+        let mut pieces = vec![&first[first.trim_end_matches(letter).len()..]];
+        pieces.extend(run[1..run.len() - 1].iter().map(|w| w.text.as_str()));
+        pieces.push(&last[..last.len() - last.trim_start_matches(letter).len()]);
+        let word = |t: &str| english(&t.to_ascii_lowercase());
+        let whole = pieces.concat();
+        whole.len() >= 5
+            && pieces
+                .iter()
+                .all(|t| !t.is_empty() && t.chars().all(letter))
+            && word(&whole)
+            && !pieces.iter().all(|t| word(t))
+    };
+    let words = line.words.len();
+    let mut i = 0;
+    while i + 1 < line.words.len() {
+        let run = |n: usize| line.words.get(i..i + n).is_some_and(broken);
+        if let Some(n) = [3, 2].into_iter().find(|&n| run(n)) {
+            for w in line.words.drain(i + 1..i + n).collect::<Vec<_>>() {
+                line.words[i].text += &w.text;
+                line.words[i].x1 = w.x1;
+            }
+        }
+        i += 1;
+    }
+    line.words.len() != words
 }
 
 /// Whether Korean writes a space between the punctuation mark `c`, after `before`, and `next`
@@ -212,6 +252,24 @@ mod tests {
         assert!(repair(&mut l));
         let boxes: Vec<(f32, f32)> = l.words.iter().map(|w| (w.x0, w.x1)).collect();
         assert_eq!(boxes, [(0.0, 30.0), (30.0, 50.0)]);
+    }
+
+    #[test]
+    fn broken_english_words_are_joined() {
+        for (read, want) in [
+            (
+                "【非特許文献3】 Jour nal of Vacuum Sci ence Technol ogy A 24, 1866",
+                "【非特許文献3】 Journal of Vacuum Science Technology A 24, 1866",
+            ),
+            (
+                "내비게이션(na vigat ion)을 유도",
+                "내비게이션(navigation)을 유도",
+            ),
+            ("層 of ten の in form", "層 of ten の in form"),
+            ("Jour nal", "Jour nal"),
+        ] {
+            assert_eq!(repaired(read), want);
+        }
     }
 
     #[test]

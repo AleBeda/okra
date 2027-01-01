@@ -1,7 +1,7 @@
 # Progress
 
 **Released:** 0.20.8 (2027-01-01); public since 2026-11-29 (github.com/AleBeda/okra). Open work: the status table in `docs/PLAN.md`.
-**Next step:** (2027-01-01) 0.20.8 released (figure numbers, sheet numbers, claims, German and French terms; PLAN 61, ADR-0221). At the next full regression run, accept the front pages found again (ADR-0211), the lists, the signs and the paragraph numbers. Waiting on the owner: whether to measure the memory on Windows (ADR-0210), PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
+**Next step:** (2027-01-01) PLAN 62 (ADR-0222) is done on the local branch `second-look`; the owner sees the results before it goes to `main`. Then, if the owner agrees: what is left in English scans (log, same date), tables whose column lines are missing. At the next full regression run, accept the front pages found again (ADR-0211), the lists, the signs and the paragraph numbers. Waiting on the owner: whether to measure the memory on Windows (ADR-0210), PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
 
 ## Phase checklist
 The status of every PLAN item (done, partly done, open) is in the table at the top of PLAN's Phases (since 2026-12-16; it replaced the checklist kept here).
@@ -20,6 +20,7 @@ The status of every PLAN item (done, partly done, open) is in the table at the t
 - **Korean line joins (ADR-0032):** Korean lines are joined without a space, which glues two words when the line breaks between words (`순서도` + `도 6은` → `순서도도 6은`); Korean breaks lines both inside and between words. Needs evidence beyond the text (e.g. line fill, a dictionary); low priority.
 - **Found with the lists (2026-12-31), not repaired:** punch holes read as `●` in a Taiwanese scan; a hairline `—` on one US front page (US 8 676 707) still read as `–`; the first item of a dash list printed inside the line before it stays there.
 - **Found with the figure numbers (2026-12-31), not repaired:** handwritten and italic figure labels, and labels OCR drops altogether; German and French terms with a verb or an adjective in them (`36 sélectionné parmi`); a page with a sideways table and upright text is read one way only, so one of the two is lost.
+- **Found with the second look (2027-01-01), not repaired:** the page of references of US 8 867 847 comes out worse with `accurate` (rows broken up); signs with a dash (`230-1`, 15 documents); step numbers read `5404` for `S404` on Korean sheets.
 - **Found with the reference signs (2026-12-31), not repaired:** signs of a letter and digits (`D1`); one German WO publication whose claims are not marked, their margin numbers read `1 1.`; French margin numbers run into one line (`[0086] [0087 [0088`); EP 3 543 697 B1's list of cited documents, without bullets; a page of TW I611548 B read as a flowchart.
 - **Nice to have (owner, 2026-11-26):** Edge highlights in the text layer are still slightly off after the word/space fix (Acrobat perfect). Likely Edge's own highlight geometry (pdfium boxes match within 0.03 pt); try font metrics (Ascent/Descent, baseline position) with the owner checking in Edge, keeping Acrobat perfect. Tools: `examples/layer_check.rs`, `tests/data/viewer-check.pdf`.
 
@@ -537,5 +538,11 @@ PLAN 45 added (owner): folders reached through aliases, shortcuts and links in a
   - *Rejected:* the figures missing between a sheet's neighbours (ADR-0221).
 
 - 2027-01-01: **0.20.8** (owner): PLAN 61 (ADR-0221) to `main` and released. A patch release: the pages of results keep their figures of 0.20.0, but for the section on reference signs.
+
+- 2027-01-01: **A second look with `accurate`; Korean and Japanese text** (owner: "Many of the figures of merit are still far from 100 % correct …"; PLAN 62, ADR-0222), on the local branch `second-look` until the owner has seen the results.
+  - *Measures corrected first:* `scripts/signs_eval.py` no longer counts claim numbers, sizes and sequences as signs; the Japanese score no longer counts full-width digits as errors.
+  - *Checked* on the whole corpus (1,961 documents, stored readings) with `fast` against 0.20.8: 174 documents differ; nothing lost (claims, paragraph numbers, figure numbers, text); signs 74.1 → 76.5 %, Korean sheets with a figure number 170 → 208 of 225. With `accurate` on 73 documents: signs 77.2 → 84.1 %, sheets with a figure number 83.5 → 89.3 %. Flowcharts with `accurate` no longer worse than with `fast`. Unit tests, the public test (one made-up Korean publication changed, as intended) and quick accuracy (none lower) passed.
+  - *The comparison found two errors of the new rules, both fixed:* `2B` read as figure 28 where a document has both, and a rule against broken English words that did nothing on real pages (replaced).
+  - *Time:* `fast` as before but for Korean scans (+1 % CPU time each); `accurate` +21 % CPU and +10 % elapsed time on documents with drawings.
 
 **Next step:** see the top of this file.

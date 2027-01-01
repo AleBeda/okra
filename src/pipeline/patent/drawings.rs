@@ -640,7 +640,8 @@ pub fn figure(tokens: &[&str]) -> Option<(String, usize)> {
 /// `FIG. 6AA` came out as `FIG. 644`), repaired from the document's other labels (owner):
 /// when more than half the labels have a small base number (≤ 20), a label with a larger one that starts
 /// with a base the document uses with letter suffixes (`6B`, `6C` …) has the digits after
-/// that base read as letters. Returns the repaired label for each input.
+/// that base read as letters, as has one of three digits in any document (`158` beside `15A`),
+/// but not beside a figure one or two off. Returns the repaired label for each input.
 pub fn repair_figure_letters(labels: &[String]) -> Vec<String> {
     let split = |l: &str| -> Option<(String, String)> {
         let n = l.strip_prefix("FIG. ")?;
@@ -664,15 +665,20 @@ pub fn repair_figure_letters(labels: &[String]) -> Vec<String> {
     labels
         .iter()
         .zip(&parts)
-        .map(|(l, p)| {
+        .enumerate()
+        .map(|(i, (l, p))| {
             let Some((b, s)) = p else { return l.clone() };
-            // A number in a run is one (24 between 23 and 25, with 2a and 2b before).
+            // A number beside its neighbours is one: `28` after 27, not beside `2A`.
+            let beside = parts[i.saturating_sub(3)..labels.len().min(i + 4)]
+                .iter()
+                .flatten()
+                .filter_map(|(b, _)| b.parse::<u32>().ok());
             let in_a_run = b
                 .parse::<u32>()
-                .is_ok_and(|n| n > 20 && bases.contains(&(n - 1)) && bases.contains(&(n + 1)));
+                .is_ok_and(|n| beside.into_iter().any(|m| (1..=2).contains(&m.abs_diff(n))));
             if in_a_run
                 || bases.len() < 4
-                || small * 2 <= bases.len()
+                || (small * 2 <= bases.len() && b.len() < 3)
                 || b.parse::<u32>().is_ok_and(|n| n <= 20)
             {
                 return l.clone();
@@ -1889,6 +1895,23 @@ mod tests {
             .map(|n| format!("FIG. {n}"))
             .collect();
         assert_eq!(repair_figure_letters(&run), run);
+        // US 7 106 627 B2: mostly figures above 20, `15B` beside `15A`.
+        let many = "14 15A 158 16 21 22 23 24 25 26 27 28"
+            .split(' ')
+            .map(|n| format!("FIG. {n}"))
+            .collect::<Vec<_>>();
+        let fixed = repair_figure_letters(&many);
+        assert_eq!(fixed[2], "FIG. 15B");
+        assert_eq!(fixed[3..], many[3..]);
+        // EP 0 804 331 B1: `2B` beside `2A`, and a figure 28.
+        let fig = |n: &str| format!("FIG. {n}");
+        let both: Vec<String> = "1 2 2A 28 4 6 7 8 9 12 14 20 21 22 24 26 27 28 29 30"
+            .split(' ')
+            .map(fig)
+            .collect();
+        let fixed = repair_figure_letters(&both);
+        assert_eq!(fixed[3], "FIG. 2B");
+        assert_eq!((&fixed[..3], &fixed[4..]), (&both[..3], &both[4..]));
     }
 
     #[test]

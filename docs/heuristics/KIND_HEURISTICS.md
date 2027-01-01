@@ -4,7 +4,7 @@ A record of every heuristic tried for deciding which documents and pages get okr
 claims and the claim tree, paragraph-label repairs, embodiments, drawing sheets, the numbering
 check — in the order tried, with its measured effect and whether it was kept (owner, 2026-12-07).
 Compiled from the decision records (ADR-0071, ADR-0127, ADR-0128, ADR-0129, ADR-0131, ADR-0132, ADR-0133, ADR-0134,
-ADR-0140, ADR-0211, ADR-0219, ADR-0221) and PROGRESS.
+ADR-0140, ADR-0211, ADR-0219, ADR-0221, ADR-0222) and PROGRESS.
 Keep it up to date: add a row for every heuristic tried, kept or not.
 
 ## Scope and how effects were measured
@@ -49,7 +49,7 @@ Keep it up to date: add a row for every heuristic tried, kept or not.
 | 25 | **A list of reference signs in two columns is text, not a drawing sheet**: on a page that is no text page, 8 or more numeral lines (a digit first, at most 6 characters, a colon allowed), 70 % of them with a CJK line to their right on the same row, put back together row by row (`20 ：基板`) | TW I938972 B pp. 30–32 (`【符號說明】`, 300 characters) were drawing sheets 1–3, their text lost; now text, sheets numbered x/24. TW M671748 U p. 2, the representative drawing beside its sign list, becomes text: the terms kept, the drawing's numerals among them, no `[[FIG. 11]]` | Kept |
 | 26 | **A scanned sheet told by its ink before OCR, and read without its line art** (Latin scripts, patent text; ADR-0219): at least a fifth of the connected ink in pieces larger than a letter, fewer than five lines of 16 letters. It is read once, in sparse mode, from a copy with its letters only; without a sheet or figure label in that reading, the page is read as before too, and that reading decides whether it is a sheet | With #28, see there. Numerals the description never names: 7 % of those listed → 1 %. The reading takes 231 ms a sheet, the old one 281. Pages of tables, forms and references became sheets until the second reading decided | Kept |
 | 27 | … **letters that touch stay** (as high as letters, long, a quarter to four fifths full of ink), and so do the dots above letters | US 8 676 707, whose scan joins letters: `Database` had been left `Da`, `initiate` read `imbate`; box texts right in its FIG. 16 82 % at 0.20.6, 18 % without this rule, 82 % with it | Kept |
-| 28 | **A second look at the signs that reading skipped**: groups of two to five letters under no word, or under a doubtful one, side by side in one small picture (`accurate`: PaddleOCR, after two more readings of the sheet); numerals of two digits or more at confidence 70 or more | With #26, share of the signs named in the description that the sheets list, 18 documents, 166 sheets: 35 → 64 % with `fast`; on nine of them 71 % with `accurate` (0.20.6: 48 %) | Kept |
+| 28 | **A second look at the signs that reading skipped**: groups of two to five letters under no word, or under a doubtful one, side by side in one small picture (`accurate`, until #52: PaddleOCR, after two more readings of the sheet); numerals of two digits or more at confidence 70 or more | With #26, share of the signs named in the description that the sheets list, 18 documents, 166 sheets: 35 → 64 % with `fast`; on nine of them 71 % with `accurate` (0.20.6: 48 %) | Kept |
 | 29 | #28 by PaddleOCR in `fast` | Loading its model cost 4 % of CPU time; the owner's limit was 0.1 % | Rejected |
 | 30 | **No second look with more than 80 groups**: shading or a photograph | US 2013/0186636 A1: +67 % work → +6 %. Over the corpus, 11 such sheets had given 5 signs | Kept |
 | 31 | **#23 for every sheet**: a sideways sheet is turned by its sure numerals, photograph or not; one with a figure label and three sure numerals upright is not tried turned | US 6 049 854 sheet 4, printed sideways: `81z, 917, 30z, 902, 20z` → 12 signs, `200` to `222`, and its block diagram; time saved on upright sheets | Kept |
@@ -73,6 +73,14 @@ Keep it up to date: add a row for every heuristic tried, kept or not.
 | 49 | **`In der Beschreibung aufgeführte Dokumente`, `Zitate enthalten in der Beschreibung` and `Es folgen 8 Seiten Zeichnungen` make a page text**, as `References cited` does | The last page of European patents in German (EP 3 020 295 B1, EP 4 290 319 B1, EP 2 896 691 B1), the last claims page of DE 20 2023 000 093 U1 had been sheets | Kept |
 | 50 | **A publication without drawings has no sheets**: none shows a figure label, and 1,000 words of text or more never speak of a drawing | Three documents of the corpus, all rightly: 22 pages of chemistry of WO 2009/018551 A2 (its claims too), search reports of EP 0 000 017 A1 and EP 0 112 169 A2 | Kept |
 | 51 | **German and French terms by the paragraph's language**, told by its function words: they stop at articles, prepositions and verbs; the document's main language wins | 169 documents with German or French paragraphs: terms that start with an article 729 → 9 (whole corpus); 805 signs gained a term, as `der sensor` and `den sensor` no longer count apart, 79 lost one, nearly all false (`4 ep` from `EP 4 290 319`) | Kept |
+| 52 | **A sheet read whole by PaddleOCR, with `accurate`** (ADR-0222): its detector finds short labels among line art. Its figure labels (on a line of their own, wider than tall) and its numerals of two digits or more, at confidence 70 or more, take the place of doubtful words; a word read surely stays. In place of the two more Tesseract readings and the second look by PaddleOCR of #28 | 33 documents not looked at while it was made: of the signs missing with `fast`, 92 found instead of 29 (0.20.8), 6 more numbers that the description never names. The two more Tesseract readings had added nothing to it, the second look 3 signs, and 11 more numbers never named on the other 33 documents | Kept |
+| 53 | … **turned both ways** where the sheet has no figure label and some text runs up it, or three numbers do under an upright header; the way with the label or the most signs counts | CN 105266953 B sheet 2, drawn sideways under an upright `图2`: read as it is, `106` is `901` at confidence 99; turned, 17 of its 24 signs are right | Kept |
+| 54 | … **on digital pages too**, whose drawings are pictures without text | Korean and Japanese publications since about 2005 | Kept |
+| 55 | **A sign on most sheets stays if a Chinese, Japanese or Korean description names it** twice or more right after a word, in brackets or in a list after one (`드레인(102, 103)`, `電極１０、１１`); #32 looked for words with spaces around them | The device and its main parts were dropped as page headers in these languages | Kept |
+| 56 | **Signs with a capital letter** (`29A`, `122B`; `A` to `H`), if the description names them | 22 documents of the corpus have such signs; the other letters are units and noise (`12V`, `35M`) | Kept |
+| 57 | **The header of a sheet printed sideways is a column**, told by the shape of its sheet label; only what stands in that column is no sign | Level with the label stood the whole sheet: amended pages of a register file had none of their signs listed | Kept |
+| 58 | **Korean figure labels read again** by PP-OCRv6 where KIPO prints them (left edge, one size): after a stray character or two for `도면` comes the number (`王2a`, `E91g`); a surer reading is a sign | 38 Korean publications: sheets with a figure number 170 → 208 of 225, each document's numbers in order; `FIG. 156` is `15b`. The Korean model reads `52` for 2, 21 and 24. Straightening the slanted type first did not help | Kept |
+| 59 | **A figure's digits are read as letters** (`644` as `6AA`, `28` as `2B`) **only away from that number's neighbours**: not within three labels of a figure one or two off | Before, `24` became `2A` wherever a document has a Fig. 2A too: put right in 20 documents (WO 96/12606 A1 Figs. 24 and 28, US 9 977 536 B2 Fig. 24). Looked for anywhere in the document, the neighbours made `2B` of EP 0 804 331 B1 a `28`, which has both | Kept |
 
 ## Where it stands
 
@@ -81,13 +89,16 @@ page by page, by their form number. Letters, sequence listings and cited literat
 number; their document type decides. Uncaptioned table grids on scanned pages are looked for only on
 text pages, never on drawing sheets or office form pages (see the tables summary, #18).
 
-Reference signs on drawing sheets: at release 0.20.8 (1 January 2027), okra lists 69 % of the
-signs that the descriptions name three times or more (45 % at 0.20.6, 65 % at 0.20.7), over the 418
-documents of the local corpus with drawing sheets and eight such signs or more (5,250 sheets;
-`scripts/signs_eval.py`): 68 % on scanned Latin-script documents (41 %, 67 %), 77 % on digital ones
-(29 %, 48 %), 70 % on scanned Chinese, Japanese and Korean ones (70 %, read by PaddleOCR as before).
-Of the 6,199 sheets 5,066 have a figure number (82 %; 57 % at 0.20.6, 72 % at 0.20.7). Not reached:
-signs of a letter and digits (`D1`), handwritten signs, handwritten and italic figure labels.
+Reference signs on drawing sheets (1 January 2027, after release 0.20.8, not yet a release): okra
+lists 76 % of the signs that the descriptions name three times or more (46 % at 0.20.6, 69 % at
+0.20.7, 74 % at 0.20.8), over the 385 documents of the local corpus with drawing sheets and six such
+signs or more (4,868 sheets; `scripts/signs_eval.py`, which since ADR-0222 no longer counts the
+numbers of claims, examples and sizes; before that it gave 69 % for 0.20.8): 76 % on scanned
+Latin-script documents, 81 % on digital ones, 78 % on scanned Chinese, Japanese and Korean ones.
+With `accurate`, on every fifth of these documents, 84 % (0.20.8: 77 %). Of the corpus's 6,199 sheets
+5,104 have a figure number (82 %; 57 % at 0.20.6, 72 % at 0.20.7), on the fifth read with `accurate`
+89 % (83 %). Not reached: signs of a letter and digits (`D1`) or with a dash (`230-1`), handwritten
+signs, handwritten and italic figure labels.
 
 ## Appendix: where the kept heuristics are
 

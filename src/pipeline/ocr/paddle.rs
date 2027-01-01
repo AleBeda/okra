@@ -52,7 +52,6 @@ fn session(threads: Option<usize>) -> OrtSessionConfig {
 
 pub struct Paddle {
     ocr: OAROCR,
-    latin: bool,
 }
 
 impl Paddle {
@@ -75,8 +74,7 @@ impl Paddle {
             .ort_session(session(threads))
             .build()
             .with_context(|| format!("PaddleOCR init ({lang})"))?;
-        let latin = matches!(lang, "eng" | "deu" | "fra");
-        Ok(Self { ocr, latin })
+        Ok(Self { ocr })
     }
 }
 
@@ -100,12 +98,8 @@ impl Paddle {
                 .flatten()
                 .map(|w| (w.x_min(), w.y_min(), w.x_max(), w.y_max()))
                 .collect();
-            let mut glyphs = glyphs(text, bbox, &boxes);
-            if !self.latin {
-                close_up(&mut glyphs);
-            }
             out.push((
-                digital::lines(&glyphs),
+                digital::lines(&glyphs(text, bbox, &boxes)),
                 [bbox.0, bbox.1, bbox.2, bbox.3],
                 region.confidence.unwrap_or(0.0),
             ));
@@ -232,18 +226,6 @@ fn glyphs(
         .collect()
 }
 
-/// Latin letters the recogniser wrote without a space stay one word: the boxes of narrow ones
-/// (`ti`, `ffi`) leave gaps as wide as a space (`navigat ion` in Korean and Japanese text).
-fn close_up(glyphs: &mut [digital::Glyph]) {
-    for i in 1..glyphs.len() {
-        let (c, x0) = (glyphs[i].c, glyphs[i].x0);
-        let before = &mut glyphs[i - 1];
-        if before.c.is_ascii_lowercase() && c.is_ascii_lowercase() {
-            before.x1 = before.x1.max(x0);
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -259,19 +241,6 @@ mod tests {
             .map(|w| w.text)
             .collect();
         assert_eq!(words, ["ab", "c"]);
-    }
-
-    #[test]
-    fn narrow_letters_leave_no_space() {
-        let boxes = [(0.0, 10.0), (18.0, 22.0), (30.0, 40.0)].map(|(a, b)| (a, 0.0, b, 10.0));
-        let words = |close: bool| {
-            let mut g = glyphs("tio", (0.0, 0.0, 40.0, 10.0), &boxes);
-            if close {
-                close_up(&mut g);
-            }
-            digital::lines(&g)[0].words.len()
-        };
-        assert_eq!((words(false), words(true)), (3, 1));
     }
 
     #[test]
