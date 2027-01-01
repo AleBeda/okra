@@ -3,7 +3,7 @@
 A record of every heuristic tried for telling a badly read scan from a good one and for reading it
 better, in the order tried, with its measured effect and whether it was kept (owner, 2026-12-07).
 Compiled from the decision records (ADR-0124, ADR-0126, ADR-0127, ADR-0128, ADR-0130, ADR-0131, ADR-0137,
-ADR-0145, ADR-0208, ADR-0217, ADR-0218) and PROGRESS. Keep it up to date: add a row for every heuristic tried, kept or not.
+ADR-0145, ADR-0208, ADR-0217, ADR-0218, ADR-0223) and PROGRESS. Keep it up to date: add a row for every heuristic tried, kept or not.
 
 ## Scope and how effects were measured
 
@@ -55,13 +55,18 @@ ADR-0145, ADR-0208, ADR-0217, ADR-0218) and PROGRESS. Keep it up to date: add a 
 | 32 | **An `a` joined to the next word** (`auser interface`) parted where the page shows the space: a fifth of the word's height or more, nearly twice its other spaces; the joined form no English word, the rest one | 73 articles parted in the corpus | Kept |
 | 33 | **Short last lines OCR dropped** (`(11)”` alone at a paragraph's end): ink as high as a line, at its paragraph's left edge, under a line that was read and with no word on it, is read by itself; kept at confidence 60, a single letter or digit at 90 | Lines found in 27 documents: a claim's, an inventor, a citation. Reading every page twice for them would double the time | Kept |
 | 34 | #27 **after a word measured against the letters' width too**, to the ends of the ink | The `—` of `Attorney, Agent, or Firm —` on US front pages came out as `–` in some; one hairline dash is left (US 8 676 707) | Kept |
+| 35 | **Whole lines with a doubtful word read again** by PaddleOCR's larger line recogniser (trial) | US 12 800 000 B2: 55 → 3 errors, but 74 s for 15 pages where `fast` takes 9 | No: too slow |
+| 36 | **Single doubtful words read again with the word before and after them** (`accurate`, ADR-0223): confidence under 85 or the shape of a sign; by the small Latin recogniser (as good as the larger one here, a fifth of its time); the reading counts only where the neighbours agree | Seven publications against their official text, 70,263 words: 433 → 304 errors. Accents and umlauts in the German and French claims too | Kept |
+| 37 | **What the recogniser may not change**: a paragraph number (`[003]` for `[0023]`), an English word into none, a word into one with digits, `°C`, a line-end hyphen, text apart from quotes, dashes and spaces; no reading with fewer words, or split into marks | Found on 137 more publications, three samples: 17 paragraph numbers had been lost in the first 37, now none | Kept |
+| 38 | **Characters that look alike** (`0` `O`, `1` `l` `I` `i`): where the two readings differ only in them, the form that is right more often stays: `T1`, `O2`, `AlCl`, `WO`, `O-ring`, `g/l`, `l'une`, `methyl]`, `-4-ol` | `-4-o1` 29 times, `02` 29 times, `W0` 6 times in those samples; `Al` → `A1` and `HO4W` → `H04W` still corrected | Kept |
+| 39 | **A number read with a digit fewer** kept as it was (as the recogniser does lose digits of `[0023]`) | Wrong: `14086`, `283`, `5183` are `1406`, `23`, `513` in the official texts | No |
 
 ## Where it stands
 
 `--preset accurate` recovers much of the text on damaged Latin-script scans and costs about as much
-as `fast` on clean ones (see docs/PERFORMANCE.md). Not reached: damage confined to a few lines (a
-page's mean confidence hides it; reading only the doubtful lines again would be the remedy), and
-pages so noisy that Tesseract returns only a few right words.
+as `fast` on clean ones (see docs/PERFORMANCE.md). On clean pages it reads the doubtful words again
+(#36), which leaves formulas and indices as the largest group of errors in English patents. Not
+reached: pages so noisy that Tesseract returns only a few right words.
 
 OCR engines change underneath okra: after a macOS update (2026-12-13) every CJK output of the
 regression changed (PaddleOCR; Tesseract's Latin outputs did not), the text 99.6–100 % the same
@@ -104,3 +109,6 @@ changes move them).
 | 32 | 5e34956 | `src/pipeline/repair/articles.rs:18` (`cut`) |
 | 33 | 5e34956 | `src/pipeline/page/lost.rs:21` (`lines`) |
 | 34 | 5e34956 | `src/pipeline/repair/signs.rs:290` (`dashes`) |
+| 36 | 38ba179 | `src/pipeline/page/rereading.rs:115` (`doubtful_words`), `src/pipeline/repair/doubtful.rs:54` (`runs`) |
+| 37 | 98994d3 | `src/pipeline/repair/doubtful.rs:70` (`settle`), `:145` (`word`) |
+| 38 | c069861 | `src/pipeline/repair/doubtful.rs:193` (`trusted`) |

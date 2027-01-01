@@ -56,7 +56,7 @@ src/
       korean.rs      the figure labels of Korean publications read again (ADR-0222)
       margins.rs     claim and paragraph numbers left of the text, sideways form numbers (ADR-0071)
       lost.rs        short last lines OCR dropped, found by their ink and read again (ADR-0218)
-      rereading.rs   parts read again: other languages, CJK quotes, symbols, subscripts, sequences
+      rereading.rs   parts read again: other languages, CJK quotes, doubtful words, symbols, subscripts, sequences
       contents.rs    tables and chemical structures on a scan
       charts.rs      charts on drawing sheets and NPL figures (ADR-0042)
     assemble.rs      the document as a whole: the PDF, the texts, the summary
@@ -95,6 +95,7 @@ src/
       articles.rs    an `a` joined to the next word, parted where the ink shows the space (ADR-0218)
       signs.rs       bullets and short dashes, told by their ink; what opens a list item (ADR-0208, ADR-0217)
       cjk_quotes.rs  Chinese, Japanese or Korean quoted in a Latin text
+      doubtful.rs    words Tesseract was unsure of, read again (`--preset accurate`, ADR-0223)
       roman.rs       roman numerals
       subscripts.rs, superscripts.rs, groups.rs, formulas.rs, chemnames.rs   chemistry and small formulas
       step_numbers.rs, vocabulary.rs   flowchart boxes, from the description

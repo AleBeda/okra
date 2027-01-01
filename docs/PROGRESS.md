@@ -1,7 +1,7 @@
 # Progress
 
 **Released:** 0.20.8 (2027-01-01); public since 2026-11-29 (github.com/AleBeda/okra). Open work: the status table in `docs/PLAN.md`.
-**Next step:** (2027-01-01) PLAN 62 (ADR-0222) is on `main`, not released yet. Now: lines with doubtful words read again with `accurate` (what is left in English scans: log, same date), on a local branch. Then, if the owner agrees: tables whose column lines are missing. At the next full regression run, accept the front pages found again (ADR-0211), the lists, the signs and the paragraph numbers. Waiting on the owner: whether to measure the memory on Windows (ADR-0210), PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
+**Next step:** (2027-01-01) PLAN 62 (ADR-0222) is on `main`, not released yet. PLAN 63 (ADR-0223, doubtful words read again with `accurate`) is done on the local branch `english-lines`; the owner sees the results before it goes to `main`. Then, if the owner agrees: tables whose column lines are missing. At the next full regression run, accept the front pages found again (ADR-0211), the lists, the signs, the paragraph numbers and the front-page numbers (ADR-0223). Waiting on the owner: whether to measure the memory on Windows (ADR-0210), PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
 
 ## Phase checklist
 The status of every PLAN item (done, partly done, open) is in the table at the top of PLAN's Phases (since 2026-12-16; it replaced the checklist kept here).
@@ -551,5 +551,11 @@ PLAN 45 added (owner): folders reached through aliases, shortcuts and links in a
   - *Recurring:* a sign's letter read as a digit (`121b` → `1215`, `153a` → `1534`), `A1` → `Al`, `L1` → `[.1`, Greek letters (`Dθ` → `DO`, `μm` → `pm`), indices. In the corpus's 337 English scans (13,703 pages), counted by pattern: 241 signs with the letter read as a digit, 74 `Al` for `A1` in 20 documents, 142 pairs of joined words in 63.
   - *Tesseract's lines read again by PaddleOCR's larger line recogniser* (`read_lines`, as the weak lines of `accurate`): US 12 800 000 B2 55 → 3 errors, EP 0 000 655 B1 25 → 14, US 10 000 000 B2 21 → 21 (formulas; four of its five new errors are a word divided at a line end that stays apart). Too slow for every line (15 pages 74 s, `fast` 9 s). Lines with a doubtful word, by a first rough rule, are 24 % of the lines and hold 73 % of the errors.
   - *Whole pages by PaddleOCR:* rejected; it loses and reorders lines (US 12 800 000 B2: 8.5 % of the words missing or out of place).
+- 2027-01-01: **PLAN 62 on `main`; its first CI run failed** on Windows and Linux: the public test's Korean document needs PaddleOCR's larger line model, which `scripts/fetch-runtime.sh` did not download (okra's own packages have it). Fixed in 1e86a1d, CI green.
+- 2027-01-01: **Doubtful words of English, German and French scans read again with `accurate`** (owner: "Yes, merge and push, then build the English second reading"; PLAN 63, ADR-0223), on the local branch `english-lines` until the owner has seen the results.
+  - Done: `repair::doubtful` (which words, what is accepted) and `page::rereading::doubtful_words`; the number of a front-page drawing's sign no longer the page's (both presets).
+  - Verified: seven publications against their official text 433 → 304 errors; 137 others compared before and after, 560 changes judged by their images; `accurate` 9 % slower, 0.1 GB more memory; `fast` on 300 random documents of the corpus: 2 differ, both a front page's number put right; quick accuracy none lower; all tests and the public documents pass.
+  - Open: formulas and indices; accents of worn French typescript; one page number of EP 0 009 873 A1 read worse (`9` for `10`).
+- 2027-01-01: **The Mac ran out of memory and restarted** (crash report 15:26): 13 okra processes held 62 GB, 59 of them a trial of this work begun at 09:36 (three processes of 14 to 20 GB). At most two okras at once on the owner's Mac (owner), one when PaddleOCR reads whole pages. The peak of one okra: 4.7 GB in 137 publications with `accurate`, 6.5 GB in 300 documents with `fast` (WO 81/01335 A1).
 
 **Next step:** see the top of this file.

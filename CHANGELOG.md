@@ -4,11 +4,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](h
 
 ## [Unreleased]
 ### Changed
+- `--preset accurate` reads the words again that the first reading was unsure of, and reference signs, in scanned English, German and French text: far fewer signs and symbols are misread (`121b` had become `1215`, `A1` `Al`, `Dθ` `DO`, `G06F` `GO6F`), and umlauts and accents in the German and French claims of European patents are right more often.
 - `--preset accurate` reads each drawing sheet of a patent once more, whole, with PaddleOCR: it finds most of the reference signs and figure numbers the first reading missed, also in the pictures of digital PDFs and on Chinese, Japanese and Korean sheets. Numbers printed sideways under an upright header are read too.
 - Scanned Korean publications have the figure numbers of nearly all their drawing sheets (`도면2a` in slanted type, which had been read as `52`).
 - Reference signs with a capital letter (`29A`, `122B`) are listed on drawing sheets when the description names them.
 
 ### Fixed
+- A reference sign of the drawing on a publication's front page is no longer taken for its page number (`[[page 290b]]`).
 - Korean text has a space after commas and full stops (`있다. 예를`), which OCR often left out.
 - In Japanese text, characters that look alike are put right by their neighbours (`入カ` is `入力`, `デ一夕` is `データ`).
 - English words in Korean, Japanese and Chinese text that OCR broke apart are joined (`Jour nal`, `navigat ion`).
