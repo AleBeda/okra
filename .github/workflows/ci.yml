@@ -30,7 +30,7 @@ jobs:
             ~/.local/share/tesseract-rs
           key: tesseract-rs-release-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: tesseract-rs-release-${{ runner.os }}-
-      # PaddleOCR's models for the public test (109 MB, PLAN 56).
+      # PaddleOCR's models for the public test (186 MB, PLAN 56).
       - uses: actions/cache@v6
         with:
           path: target/runtime/models
