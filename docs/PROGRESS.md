@@ -1,7 +1,7 @@
 # Progress
 
 **Released:** 0.20.8 (2027-01-01); public since 2026-11-29 (github.com/AleBeda/okra). Open work: the status table in `docs/PLAN.md`.
-**Next step:** (2027-01-01) PLAN 62 (ADR-0222) is done on the local branch `second-look`; the owner sees the results before it goes to `main`. Then, if the owner agrees: what is left in English scans (log, same date), tables whose column lines are missing. At the next full regression run, accept the front pages found again (ADR-0211), the lists, the signs and the paragraph numbers. Waiting on the owner: whether to measure the memory on Windows (ADR-0210), PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
+**Next step:** (2027-01-01) PLAN 62 (ADR-0222) is on `main`, not released yet. Now: lines with doubtful words read again with `accurate` (what is left in English scans: log, same date), on a local branch. Then, if the owner agrees: tables whose column lines are missing. At the next full regression run, accept the front pages found again (ADR-0211), the lists, the signs and the paragraph numbers. Waiting on the owner: whether to measure the memory on Windows (ADR-0210), PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
 
 ## Phase checklist
 The status of every PLAN item (done, partly done, open) is in the table at the top of PLAN's Phases (since 2026-12-16; it replaced the checklist kept here).
@@ -539,7 +539,7 @@ PLAN 45 added (owner): folders reached through aliases, shortcuts and links in a
 
 - 2027-01-01: **0.20.8** (owner): PLAN 61 (ADR-0221) to `main` and released. A patch release: the pages of results keep their figures of 0.20.0, but for the section on reference signs.
 
-- 2027-01-01: **A second look with `accurate`; Korean and Japanese text** (owner: "Many of the figures of merit are still far from 100 % correct …"; PLAN 62, ADR-0222), on the local branch `second-look` until the owner has seen the results.
+- 2027-01-01: **A second look with `accurate`; Korean and Japanese text** (owner: "Many of the figures of merit are still far from 100 % correct …"; PLAN 62, ADR-0222), on the local branch `second-look`; on `main` the same day (owner's yes).
   - *Measures corrected first:* `scripts/signs_eval.py` no longer counts claim numbers, sizes and sequences as signs; the Japanese score no longer counts full-width digits as errors.
   - *Checked* on the whole corpus (1,961 documents, stored readings) with `fast` against 0.20.8: 174 documents differ; nothing lost (claims, paragraph numbers, figure numbers, text); signs 74.1 → 76.5 %, Korean sheets with a figure number 170 → 208 of 225. With `accurate` on 73 documents: signs 77.2 → 84.1 %, sheets with a figure number 83.5 → 89.3 %. Flowcharts with `accurate` no longer worse than with `fast`. Unit tests, the public test (one made-up Korean publication changed, as intended) and quick accuracy (none lower) passed.
   - *The comparison found two errors of the new rules, both fixed:* `2B` read as figure 28 where a document has both, and a rule against broken English words that did nothing on real pages (replaced).
