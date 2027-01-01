@@ -82,7 +82,7 @@ pub fn settle(
 
     let (a, b) = (old.concat(), new.concat());
     let (na, nb) = (a.chars().count(), b.chars().count());
-    let degree = a.contains('°') && !b.contains('°');
+    let degree = a.contains("°C") && !b.contains('°');
     if nb > 2 * na + 1 || na > 2 * nb || degree || b.chars().any(|c| c > '\u{2E80}') {
         return None;
     }
@@ -163,13 +163,11 @@ fn word(old: &str, new: &str) -> String {
         || o.contains("Cl") && n.contains("C1")
         || letters && !short && o.chars().all(char::is_uppercase) && n.contains('l')
         || zero(new) && !zero(old)
-        || o.len() > 1 && !digit(o) && n.replace('0', "O") == o
+        || o.len() > 1 && !digit(o) && n != o && n.replace('0', "O") == o
         || o.starts_with("l'") && n.starts_with("I'")
         // A sign for a letter with a letter below it (`T1` read `Ti`), a table's line as a mark.
-        || sign && n.chars().count() == o.chars().count() && !digit(n)
-        || new.replace('|', "") == old
-        // A number with a digit dropped (`1406` for `14086`).
-        || digits(o) && digits(n) && n.len() < o.len();
+        || sign && !digit(n) && n.replace(['i', 'l', 'I'], "1") == o
+        || new.replace('|', "") == old;
     if keep {
         return old.to_string();
     }
@@ -257,6 +255,14 @@ mod tests {
             ("camera|1215|and", "camera 121b and", "121b"),
             ("area|Al|of", "area A1 of", "A1"),
             ("layer|[.1|is", "layer L1 is", "L1"),
+            ("direction|D6|of", "direction Dθ of", "Dθ"),
+            (
+                "for|parenteral.|administration",
+                "for parenteral administration",
+                "parenteral",
+            ),
+            // EP 0 197 648 B1: a figure too many.
+            ("module|(14086)|is", "module (1406) is", "(1406)"),
             ("direction|DO.|", "direction Dθ.", "Dθ."),
             ("|GO1S|7/00", "G01S 7/00", "G01S"),
             // The neighbours disagree: a reading of something else.
@@ -273,7 +279,6 @@ mod tests {
             ("the|H-2|receptor", "the H2 receptor", "-"),
             ("an|alkylthio|group", "an alkyłthio group", "-"),
             ("a ratio|2—4|to", "a ratio 2-4 to", "-"),
-            ("compound|(14086)|was", "compound (1406) was", "-"),
             ("37|°C|for", "37 C for", "-"),
             ("an|O-ring|seal", "an 0-ring seal", "-"),
             ("EP|O|197", "EP 0 197", "0"),
