@@ -5,6 +5,7 @@
 //! Pure functions; `page::rereading` has the images.
 
 use super::vocabulary::english;
+use crate::pipeline::patent::paranum::is_paragraph_number;
 
 /// Below this confidence (0–100) a word is read again: 3 words in 100, and nearly all the
 /// misread ones that have no telling shape.
@@ -15,7 +16,13 @@ const SURE: f32 = 85.0;
 /// a bullet or a quotation mark alone: `repair::signs` tells them by their ink.
 fn doubtful(text: &str, conf: f32) -> bool {
     let ink = |c: char| c.is_alphanumeric() || !c.is_ascii() && !"–—―•◦▪·…“”„‘’«»".contains(c);
-    text.chars().any(ink) && (conf < SURE || sign(text))
+    // A paragraph number is right as it is, and the recogniser drops digits of it (`[003]` for
+    // `[0023]`); a raised or lowered number is another repair's work (`log₂`).
+    let small = |c: char| matches!(c, '²' | '³' | '¹' | '⁰'..='₎');
+    text.chars().any(ink)
+        && !is_paragraph_number(text)
+        && !text.contains(small)
+        && (conf < SURE || sign(text))
 }
 
 /// The shape of a sign: letters and digits, a capital and an `l` or `I`, a full stop or comma
@@ -75,13 +82,20 @@ pub fn settle(
 
     let (a, b) = (old.concat(), new.concat());
     let (na, nb) = (a.chars().count(), b.chars().count());
-    if nb > 2 * na + 1 || na > 2 * nb + 1 || b.chars().any(|c| c > '\u{2E80}') {
+    let degree = a.contains('°') && !b.contains('°');
+    if nb > 2 * na + 1 || na > 2 * nb + 1 || degree || b.chars().any(|c| c > '\u{2E80}') {
         return None;
     }
     if plain(&a) == plain(&b) {
         // Two words that had run together (`ofthe`); a space in a code is no gain.
-        let words = new.iter().all(|w| english(&core(w).to_lowercase()));
-        return (new.len() > old.len() && words).then(|| owned(new));
+        return (new.len() > old.len() && words(new)).then(|| owned(new));
+    }
+    // More words: none of marks alone but a dash, and a plain word only into words (`Giovanni`
+    // read `Gio-: vanni`).
+    let mark = |w: &&str| *w != "-" && !w.contains(char::is_alphanumeric);
+    let plain_word = old.iter().all(|w| core(w).chars().all(char::is_alphabetic));
+    if new.len() > old.len() && (new.iter().any(mark) || plain_word && !words(new)) {
+        return None;
     }
     // Spaces the recogniser lost (`C22C38/16`) put back.
     let mut new = owned(new);
@@ -92,10 +106,20 @@ pub fn settle(
             .map(|w| rest.by_ref().take(w.chars().count()).collect())
             .collect();
     }
+    // Fewer words, and not the same: letters or a word lost (`(43) International` read
+    // `Interatonal`).
+    if new.len() < old.len() {
+        return None;
+    }
     if new.len() == old.len() {
         new = old.iter().zip(&new).map(|(o, n)| word(o, n)).collect();
     }
     (new != old).then_some(new)
+}
+
+/// Whether all are English words.
+fn words(all: &[&str]) -> bool {
+    all.iter().all(|w| english(&core(w).to_lowercase()))
 }
 
 /// How many of the reading's words at its start (or end) are the neighbour `want`; `None`
@@ -120,6 +144,7 @@ fn neighbour(want: &str, read: &[&str], at_end: bool) -> Option<usize> {
 fn word(old: &str, new: &str) -> String {
     let (o, n) = (core(old), core(new));
     let digit = |t: &str| t.contains(|c: char| c.is_ascii_digit());
+    let digits = |t: &str| t.chars().all(|c| c.is_ascii_digit());
     let letters = o.chars().all(char::is_alphabetic);
     let short = o.chars().count() < 3;
     let known = english(&o.to_lowercase()) && (!short || o.chars().all(char::is_lowercase));
@@ -135,7 +160,9 @@ fn word(old: &str, new: &str) -> String {
         // Chlorine, which the recogniser takes for `C1`; `VIII` for `VIIl`; `0.1` for `O.1`.
         || (o, n) == ("Cl", "C1")
         || letters && !short && o.chars().all(char::is_uppercase) && n.contains('l')
-        || zero(new) && !zero(old);
+        || zero(new) && !zero(old)
+        // A number with a digit dropped (`1406` for `14086`).
+        || digits(o) && digits(n) && n.len() < o.len();
     if keep {
         return old.to_string();
     }
@@ -198,6 +225,8 @@ mod tests {
             ("(121a)", Some(94.0)),
             ("θ", None),
             ("—", Some(20.0)),
+            ("[0023]", Some(40.0)),
+            ("log₂(4", Some(70.0)),
         ];
         assert_eq!(runs(&words), [1..2, 3..6]);
         for t in [
@@ -240,6 +269,13 @@ mod tests {
             ("the|H-2|receptor", "the H2 receptor", "-"),
             ("an|alkylthio|group", "an alkyłthio group", "-"),
             ("a ratio|2—4|to", "a ratio 2-4 to", "-"),
+            ("compound|(14086)|was", "compound (1406) was", "-"),
+            ("37|°C|for", "37 C for", "-"),
+            (
+                "00598|(43) International|Publication",
+                "00598 Interatonal Publication",
+                "-",
+            ),
             // Quotes, dashes and spaces kept or put back; joined words parted.
             ("a|“knockknock™|in", "a knockknock\" in", "“knockknock\""),
             ("the|—PR?|group", "the -B group", "—B"),
@@ -250,6 +286,17 @@ mod tests {
                 "C22C 38/16",
             ),
             ("end|ofthe|spring", "end of the spring", "of the"),
+            ("is|cqualto|it", "is equal to it", "equal to"),
+            (
+                "BONARDI,|Giovanni|(deceased)",
+                "BONARDI, Gio-: vanni (deceased)",
+                "-",
+            ),
+            (
+                "is|7/02(2019.07)|and",
+                "is 7/02 (2019.01) and",
+                "7/02 (2019.01)",
+            ),
             ("No.|H01L|29/78", "No. H 01 L 29/78", "-"),
         ] {
             let p: Vec<&str> = line.split('|').collect();
