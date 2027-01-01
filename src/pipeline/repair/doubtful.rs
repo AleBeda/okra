@@ -73,8 +73,9 @@ pub fn settle(
     after: Option<&str>,
     reading: &str,
 ) -> Option<Vec<String>> {
-    // The recogniser knows all Latin letters, and doubles hyphens.
+    // The recogniser knows all Latin letters, doubles hyphens and writes `30°c`.
     let reading = reading.replace('ł', "l").replace("--", "-");
+    let reading = reading.replace("°c", "°C");
     let all: Vec<&str> = reading.split_whitespace().collect();
     let start = before.map_or(Some(0), |w| neighbour(w, &all, false))?;
     let end = all.len() - after.map_or(Some(0), |w| neighbour(w, &all, true))?;
@@ -144,30 +145,21 @@ fn neighbour(want: &str, read: &[&str], at_end: bool) -> Option<usize> {
 fn word(old: &str, new: &str) -> String {
     let (o, n) = (core(old), core(new));
     let digit = |t: &str| t.contains(|c: char| c.is_ascii_digit());
-    let digits = |t: &str| t.chars().all(|c| c.is_ascii_digit());
     let letters = o.chars().all(char::is_alphabetic);
     let short = o.chars().count() < 3;
-    let sign = o.starts_with(|c: char| c.is_ascii_uppercase()) && digits(&o[1..]) && o.len() > 1;
     let known = english(&o.to_lowercase()) && (!short || o.chars().all(char::is_lowercase));
-    let zero = |t: &str| {
-        let c: Vec<char> = t.chars().collect();
-        c.windows(3)
-            .any(|w| w[0] == 'O' && matches!(w[1], '.' | ',') && w[2].is_ascii_digit())
-    };
     let keep = plain(old).replace('-', "") == plain(new).replace('-', "")
         // An English word for none, or a digit in a word (`is` read `1S`, `Sato` read `Sat0`).
         || known && !english(&n.to_lowercase())
         || letters && !short && digit(n) && !digit(o)
-        // Chlorine and `Int.Cl.`, which the recogniser takes for `C1`; `VIII` for `VIIl`; `0.1`
-        // for `O.1`; `WO` and `O-ring` for `W0` and `0-ring`; `l'une` for `I'une`.
-        || o.contains("Cl") && n.contains("C1")
-        || letters && !short && o.chars().all(char::is_uppercase) && n.contains('l')
-        || zero(new) && !zero(old)
-        || o.len() > 1 && !digit(o) && n != o && n.replace('0', "O") == o
-        || o.starts_with("l'") && n.starts_with("I'")
-        // A sign for a letter with a letter below it (`T1` read `Ti`), a table's line as a mark.
-        || sign && !digit(n) && n.replace(['i', 'l', 'I'], "1") == o
-        || new.replace('|', "") == old;
+        || alike(o) == alike(n) && trusted(o, n)
+        // One of two equal letters lost (`(ii)` for `(iii)`), or an apostrophe.
+        || n.len() < o.len() && once(o) == once(n)
+        || o.contains(['\'', '’']) && plain(o).replace('\'', "") == n
+        // The hyphen at a line's end lost; a speck or a table's line read as a mark.
+        || old.ends_with('-') && !new.ends_with('-')
+        || new.starts_with('.') && !old.starts_with('.')
+        || new.replace(['|', '_', '~', '•', '·'], "") == old;
     if keep {
         return old.to_string();
     }
@@ -188,6 +180,47 @@ fn word(old: &str, new: &str) -> String {
         out[i] = q;
     }
     out.into_iter().collect()
+}
+
+/// The text with the characters that look alike made one: `0` and `O`; `1`, `l`, `I` and `i`.
+fn alike(text: &str) -> String {
+    text.replace('0', "O").replace(['l', 'I', 'i'], "1")
+}
+
+/// Whether `old`, which `new` differs from only in characters that look alike, has a form that
+/// is right more often: a letter and a number (`T1`, `f1`, `O2`), chlorine (`AlCl`, and
+/// `Int.Cl.`), `WO` and `O-ring`, `VIII`, `g/l`, `l'une`, `0.1`, `methyl]` and `quinoline-4-ol`.
+fn trusted(old: &str, new: &str) -> bool {
+    let digit = |c: char| c.is_ascii_digit();
+    let sign = |t: &str| {
+        let letter = |c: char| c.is_ascii_alphabetic() && !matches!(c, 'l' | 'I' | 'i');
+        let number = t.strip_prefix(letter);
+        number.is_some_and(|n| !n.is_empty() && n.chars().all(digit))
+    };
+    let decimal = |t: &str| {
+        t.strip_prefix('0')
+            .is_some_and(|r| r.starts_with(['.', ',']))
+    };
+    let chars: Vec<(char, char)> = old.chars().zip(new.chars()).collect();
+    let small_l = chars
+        .windows(2)
+        .any(|w| w[0].0.is_lowercase() && w[1] == ('l', 'I'));
+    sign(old)
+        || small_l
+        || old.ends_with("-ol")
+        || old.contains("Cl") && !new.contains("Cl")
+        || old.len() > 1 && !old.contains(digit) && new.contains('0')
+        || old.len() > 2 && old.chars().all(|c| c.is_ascii_uppercase()) && new.contains('l')
+        || old.ends_with("/l")
+        || old.starts_with("l'")
+        || decimal(old)
+}
+
+/// The text with each run of one character written once: the recogniser may read `iii` as `ii`.
+fn once(text: &str) -> String {
+    let mut c: Vec<char> = text.chars().collect();
+    c.dedup();
+    c.into_iter().collect()
 }
 
 /// A word without the marks around it.
@@ -283,6 +316,25 @@ mod tests {
             ("an|O-ring|seal", "an 0-ring seal", "-"),
             ("EP|O|197", "EP 0 197", "0"),
             ("depth|T1|of", "depth Ti of", "-"),
+            ("lever|l5|is", "lever 15 is", "15"),
+            ("framing|“f1”,|and", "framing “fl”, and", "-"),
+            ("ondes|O2|en", "ondes 02 en", "-"),
+            ("and|AlCl,|in", "and AlCi, in", "-"),
+            ("60|g/l|of", "60 g/1 of", "-"),
+            ("ppm|quinoline-4-ol.|In", "ppm quinoline-4-o1. In", "-"),
+            (
+                "|4-[(3-methoxyphenyl)methyl]piperidine|is",
+                "4-[(3-methoxyphenyl)methyI]piperidine is",
+                "-",
+            ),
+            ("from|-toll|to", "from -tol1 to", "-tol1"),
+            ("|(iii)|The", "(ii) The", "-"),
+            ("de|l'hydrogène|et", "de I'hydrogène et", "-"),
+            ("|L'invention|porte", "Linvention porte", "-"),
+            ("claim|24.|The", "claim .24. The", "-"),
+            ("is|at-|", "is at.", "-"),
+            ("the|HC1|salt", "the HCl salt", "HCl"),
+            ("to|-30°C|after", "to -30°c after", "-"),
             ("(51)|Int.Cl.|H01L", "(51) Int.C1. H01L", "-"),
             ("claims|7-8|and", "claims |7-8 and", "-"),
             (
