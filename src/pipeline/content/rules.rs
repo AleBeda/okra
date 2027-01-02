@@ -5,6 +5,7 @@
 //! and dot leaders, far shorter, never count. The boxes are in the image's pixels, like the
 //! OCR's words, for `tables::detect`. Pure.
 
+use super::tables::THIN;
 use image::GrayImage;
 
 /// Darker than this is ink.
@@ -34,7 +35,10 @@ pub fn from_image(img: &GrayImage, dpi: u32) -> Vec<[f32; 4]> {
 
 /// Runs along the first axis (length `len`, `across` lines of them): each line's dark runs
 /// of at least `min_len` (breaks up to `gap` bridged), joined over neighbouring lines into
-/// rules at most `max_thick` thick.
+/// rules at most `max_thick` thick. Their mean thickness counts, the ink over the length: a
+/// long line of a scan drifts sideways by more than its own thickness (AU 199655572 B2, a
+/// straightened page: 15 pixels over 10 cm, 5 thick), a filled area is thick everywhere. Such a
+/// line's box is a thin one (`tables::detect` takes no thicker one) where its ink is on average.
 fn runs(
     len: u32,
     across: u32,
@@ -43,12 +47,24 @@ fn runs(
     max_thick: u32,
     gap: u32,
 ) -> Vec<[f32; 4]> {
-    // Open rules: (start, end, first line, last line).
-    let mut open: Vec<(u32, u32, u32, u32)> = Vec::new();
+    struct Rule {
+        start: u32,
+        end: u32,
+        first: u32,
+        last: u32,
+        /// Its pixels, and the sum of the lines they are on.
+        ink: u64,
+        at: u64,
+    }
+    let mut open: Vec<Rule> = Vec::new();
     let mut done: Vec<[f32; 4]> = Vec::new();
-    let close = |r: (u32, u32, u32, u32), done: &mut Vec<[f32; 4]>| {
-        if r.3 - r.2 < max_thick {
-            done.push([r.0 as f32, r.2 as f32, r.1 as f32, r.3 as f32 + 1.0]);
+    let close = |r: Rule, done: &mut Vec<[f32; 4]>| {
+        let (start, end) = (r.start as f32, r.end as f32);
+        if r.last - r.first < THIN as u32 {
+            done.push([start, r.first as f32, end, r.last as f32 + 1.0]);
+        } else if r.ink <= max_thick as u64 * (r.end - r.start) as u64 {
+            let mid = r.at as f32 / r.ink as f32 + 0.5;
+            done.push([start, mid - 2.0, end, mid + 2.0]);
         }
     };
     for y in 0..across {
@@ -76,18 +92,32 @@ fn runs(
             line.push((s, last_dark + 1));
         }
         // Extend the open rules on the line before with the runs overlapping them.
-        let mut next: Vec<(u32, u32, u32, u32)> = Vec::new();
+        let mut next: Vec<Rule> = Vec::new();
         for r in open.drain(..) {
-            let joined = line.iter().position(|&(s, e)| s < r.1 && e > r.0);
+            let joined = line.iter().position(|&(s, e)| s < r.end && e > r.start);
             match joined {
-                Some(i) if r.3 + 1 == y => {
+                Some(i) if r.last + 1 == y => {
                     let (s, e) = line.remove(i);
-                    next.push((r.0.min(s), r.1.max(e), r.2, y));
+                    next.push(Rule {
+                        start: r.start.min(s),
+                        end: r.end.max(e),
+                        first: r.first,
+                        last: y,
+                        ink: r.ink + (e - s) as u64,
+                        at: r.at + y as u64 * (e - s) as u64,
+                    });
                 }
                 _ => close(r, &mut done),
             }
         }
-        next.extend(line.into_iter().map(|(s, e)| (s, e, y, y)));
+        next.extend(line.into_iter().map(|(s, e)| Rule {
+            start: s,
+            end: e,
+            first: y,
+            last: y,
+            ink: (e - s) as u64,
+            at: y as u64 * (e - s) as u64,
+        }));
         open = next;
     }
     for r in open {
@@ -122,5 +152,26 @@ mod tests {
         assert_eq!(found.len(), 2, "{found:?}");
         assert!(found.contains(&[50.0, 100.0, 286.0, 103.0]));
         assert!(found.contains(&[400.0, 200.0, 402.0, 377.0]));
+    }
+
+    #[test]
+    fn a_long_rule_that_drifts_is_a_rule() {
+        // AU 199655572 B2's Table 1: 10 cm down the page, 5 px thick, 12 px further left at
+        // its foot. And a bar 12 px thick, which is none.
+        let mut img = GrayImage::from_pixel(600, 1300, Luma([255]));
+        for y in 50..1250 {
+            let x = 300 - (y - 50) / 100;
+            for x in x..x + 5 {
+                img.put_pixel(x, y, Luma([0]));
+            }
+            for x in 500..512 {
+                img.put_pixel(x, y, Luma([0]));
+            }
+        }
+        let found = from_image(&img, 300);
+        assert_eq!(found.len(), 1, "{found:?}");
+        let [x0, y0, x1, y1] = found[0];
+        assert_eq!((y0, y1), (50.0, 1250.0));
+        assert!(x1 - x0 <= THIN && (x0 + x1) / 2.0 > 294.0 && (x0 + x1) / 2.0 < 300.0);
     }
 }

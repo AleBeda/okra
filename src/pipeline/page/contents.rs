@@ -28,6 +28,7 @@ pub(super) fn find_tables(image: &GrayImage, text: &PageText, layout: &mut PageL
         } else {
             found.retain(|t| tables::plausible(t, &lines));
         }
+        tables::take_continued(&mut found, &lines);
         for t in &mut found {
             t.from_image = true;
         }

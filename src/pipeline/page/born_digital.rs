@@ -116,6 +116,7 @@ fn find_tables(
     found.extend(tables::detect_open(rules, &lines, &found));
     let blocks: Vec<&[ocr::Line]> = layout.body.iter().map(|b| &b.lines[..]).collect();
     found.extend(tables::detect_unruled(&blocks, &found));
+    tables::take_continued(&mut found, &lines);
     for t in &mut found {
         t.from_image = from_image;
     }

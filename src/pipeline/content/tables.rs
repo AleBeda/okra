@@ -19,10 +19,12 @@ pub struct Table {
 }
 
 /// A rule is at most this thick (pixels at 300 dpi: ~1.5 pt) and this long.
-const THIN: f32 = 6.0;
+pub(super) const THIN: f32 = 6.0;
 const MIN_LONG: f32 = 10.0;
 /// Rules this close (pixels) touch; positions this close are one grid line.
 const TOUCH: f32 = 8.0;
+/// Vertical rules closer than this (1.7 mm) are a double rule, no column between them.
+const DOUBLE: f32 = 20.0;
 
 fn horizontal(r: &[f32; 4]) -> bool {
     r[3] - r[1] <= THIN && r[2] - r[0] >= MIN_LONG
@@ -82,6 +84,90 @@ fn interval(edges: &[f32], x: f32) -> Option<usize> {
     edges.windows(2).position(|w| x >= w[0] && x < w[1])
 }
 
+/// Whether a vertical rule at `x` runs along half of the height between `band`'s two edges.
+fn crossed(verticals: &[[f32; 4]], x: f32, band: &[f32]) -> bool {
+    verticals.iter().any(|v| {
+        ((v[0] + v[2]) / 2.0 - x).abs() <= TOUCH
+            && v[1].max(band[0]) < v[3].min(band[1])
+            && v[3].min(band[1]) - v[1].max(band[0]) >= 0.5 * (band[1] - band[0])
+    })
+}
+
+/// The lines a ruled grid lacks where a column holds several (EP 0 777 732 B1's Table 1:
+/// `Days  n  Mean  Std. Error  p` under `WEIGHT CHANGE`): white channels through every text
+/// line under its first ruled row, four lines or more, each part filled in half of them at
+/// least. Its first row's lower lines are parted too where they leave the channels white; a
+/// heading over several parts is then a row of its own.
+fn unprinted(xs: &[f32], ys: &[f32], verticals: &[[f32; 4]], lines: &[&Line]) -> Vec<[f32; 4]> {
+    let middle = |w: &Word| ((w.x0 + w.x1) / 2.0, (w.y0 + w.y1) / 2.0);
+    let edge =
+        |k: usize, band: &[f32]| k == 0 || k == xs.len() - 1 || crossed(verticals, xs[k], band);
+    let mut out = Vec::new();
+    for c in 0..xs.len() - 1 {
+        // The ruled rows in which the column is a cell of its own, from the first with text.
+        let cells: Vec<(&[f32], Vec<Vec<&Word>>)> = ys
+            .windows(2)
+            .filter(|band| edge(c, band) && edge(c + 1, band))
+            .map(|band| {
+                let inside: Vec<&Word> = lines
+                    .iter()
+                    .flat_map(|l| &l.words)
+                    .filter(|w| {
+                        let (x, y) = middle(w);
+                        x >= xs[c] && x < xs[c + 1] && y >= band[0] && y < band[1]
+                    })
+                    .collect();
+                (band, rows_of(&inside))
+            })
+            .skip_while(|(_, l)| l.is_empty())
+            .collect();
+        let Some(((head_band, head), body)) = cells.split_first() else {
+            continue;
+        };
+        let body_lines: Vec<&Vec<&Word>> = body.iter().flat_map(|(_, l)| l).collect();
+        let mut words: Vec<&Word> = body_lines.iter().copied().flatten().copied().collect();
+        let gap = gap_of(&words);
+        let parts = x_groups(&words, gap);
+        let filled = |p: &(f32, f32)| {
+            let n = body_lines
+                .iter()
+                .filter(|l| l.iter().any(|w| w.x0 >= p.0 && w.x1 <= p.1))
+                .count();
+            2 * n >= body_lines.len()
+        };
+        if body_lines.len() < 4 || parts.len() < 2 || !parts.iter().all(filled) {
+            continue;
+        }
+        // The first row's lines from this one down leave the channels white.
+        let mut own = head.len();
+        while own > 0 {
+            let with: Vec<&Word> = words.iter().chain(&head[own - 1]).copied().collect();
+            if x_groups(&with, gap).len() != parts.len() {
+                break;
+            }
+            words = with;
+            own -= 1;
+        }
+        let top = if own == 0 {
+            head_band[0]
+        } else if own == head.len() {
+            head_band[1]
+        } else {
+            let y = (middle(head[own - 1][0]).1 + middle(head[own][0]).1) / 2.0;
+            out.push([xs[c], y, xs[c + 1], y]);
+            y
+        };
+        for p in x_groups(&words, gap).windows(2) {
+            let x = (p[0].1 + p[1].0) / 2.0;
+            if top < head_band[1] {
+                out.push([x, top, x, head_band[1]]);
+            }
+            out.extend(body.iter().map(|(band, _)| [x, band[0], x, band[1]]));
+        }
+    }
+    out
+}
+
 /// The ruled tables among a page's `rules` (thin path boxes, pixels) filled with the words
 /// of `lines`: a group of touching rules with at least three column edges and three row
 /// edges (two columns, two rows; a frame around text is not a table). A frame with column
@@ -116,29 +202,35 @@ pub fn detect(rules: &[[f32; 4]], lines: &[&Line]) -> Vec<Table> {
             continue;
         }
         let bbox = [xs[0], ys[0], xs[xs.len() - 1], ys[ys.len() - 1]];
+        let mut verticals: Vec<[f32; 4]> = g.iter().map(|&i| rules[i]).filter(vertical).collect();
+        // Lines the grid lacks.
+        let missing = unprinted(&xs, &ys, &verticals, lines);
+        let (across, down): (Vec<[f32; 4]>, _) = missing.into_iter().partition(|r| r[1] == r[3]);
+        let xs = cluster(xs.into_iter().chain(down.iter().map(|r| r[0])).collect());
+        let ys = cluster(ys.into_iter().chain(across.iter().map(|r| r[1])).collect());
+        verticals.extend(down);
         // Words per cell, with their position for reading order.
         let mut cells: Vec<Vec<Vec<(f32, f32, String)>>> =
             vec![vec![Vec::new(); xs.len() - 1]; ys.len() - 1];
         for w in lines.iter().flat_map(|l| &l.words) {
             let (cx, cy) = ((w.x0 + w.x1) / 2.0, (w.y0 + w.y1) / 2.0);
-            if let (Some(c), Some(r)) = (interval(&xs, cx), interval(&ys, cy)) {
+            // A rule OCR read as a letter: a `|` on it, or anything between a double rule's two.
+            let on_rule = w.text.chars().all(|c| c == '|')
+                && xs.iter().any(|x| (x - cx).abs() <= 2.0 * TOUCH);
+            if let (Some(c), Some(r)) = (interval(&xs, cx), interval(&ys, cy))
+                && !on_rule
+                && xs[c + 1] - xs[c] >= DOUBLE
+            {
                 cells[r][c].push((w.y0, w.x0, w.text.clone()));
             }
         }
         // A cell spanning columns: where no vertical rule crosses a row at a column edge, the
         // cells on both sides are one, its text in the leftmost (a heading over the table whose
         // column rule starts below it: EP 89908987's `Beispiel Nr.`).
-        let verticals: Vec<[f32; 4]> = g.iter().map(|&i| rules[i]).filter(vertical).collect();
         let mut grid_spans: Vec<Vec<usize>> = vec![vec![1; xs.len() - 1]; ys.len() - 1];
         for ((row, band), spans) in cells.iter_mut().zip(ys.windows(2)).zip(&mut grid_spans) {
-            let (top, bottom) = (band[0], band[1]);
             for c in (1..xs.len() - 1).rev() {
-                let edge = verticals.iter().any(|v| {
-                    ((v[0] + v[2]) / 2.0 - xs[c]).abs() <= TOUCH
-                        && v[1].max(top) < v[3].min(bottom)
-                        && v[3].min(bottom) - v[1].max(top) >= 0.5 * (bottom - top)
-                });
-                if !edge {
+                if !crossed(&verticals, xs[c], band) {
                     let moved = std::mem::take(&mut row[c]);
                     row[c - 1].extend(moved);
                     spans[c - 1] += spans[c];
@@ -217,7 +309,31 @@ pub fn detect(rules: &[[f32; 4]], lines: &[&Line]) -> Vec<Table> {
             });
             let even = same
                 && ((unruled_rows && filled.len() >= 3 && n >= 2) || (filled.len() >= 2 && n >= 4));
-            let stacked = stacked || even || ((r > 0 || unruled_rows) && !keyed && aligned(&lines));
+            // Numbers one above the other in three cells or more, the other cells' lines at their
+            // heights (EP 0 777 732 B1: `10` / `9` and `-6.38` / `-0.14` … beside `protein` /
+            // `vehicle` and a single `1-5`): rows, two being enough. Not a value over its error
+            // in parentheses (`59%` / `(9.0%)`).
+            let number = |t: &str| {
+                t.contains(|c: char| c.is_ascii_digit())
+                    && !t.contains('(')
+                    && t.chars().filter(|c| c.is_alphabetic()).count() <= 1
+            };
+            let tall = lines.iter().map(Vec::len).max().unwrap_or(0);
+            let columns: Vec<&Vec<(f32, String)>> = lines
+                .iter()
+                .filter(|c| c.len() == tall && c.iter().all(|l| number(&l.1)))
+                .collect();
+            let figures = r > 0
+                && tall >= 2
+                && columns.len() >= 3
+                && lines
+                    .iter()
+                    .flatten()
+                    .all(|l| columns[0].iter().any(|m| (m.0 - l.0).abs() < 15.0));
+            let stacked = stacked
+                || even
+                || figures
+                || ((r > 0 || unruled_rows) && !keyed && aligned(&lines));
             if !stacked && keyed {
                 let tops: Vec<f32> = lines[0].iter().map(|l| l.0).collect();
                 for (k, &top) in tops.iter().enumerate() {
@@ -624,7 +740,7 @@ pub fn detect_open(rules: &[[f32; 4]], lines: &[&Line], taken: &[Table]) -> Vec<
             let joins = match table.last() {
                 // Header lines are one row; a row with an empty first column continues.
                 Some(_) if in_header && !below_header => true,
-                Some(_) => cells[0].is_empty(),
+                Some(last) => cells[0].is_empty() && !own_row(last, &cells),
                 None => false,
             };
             if below_header && in_header {
@@ -771,6 +887,19 @@ fn ruled_rows<'a>(
         },
         last,
     ))
+}
+
+/// Whether a line with an empty first column is a row of its own, not the wrapped rest of the
+/// row above: two cells or more, one a quantity under a quantity (EP 0 777 732 B1's medium:
+/// `5.25 g/L  (NH4)2SO4` under `Batch:  10 g/L  Yeast extract`).
+fn own_row(above: &[String], cells: &[String]) -> bool {
+    let quantity = |t: &String| t.starts_with(|c: char| c.is_ascii_digit()) && t.len() <= 24;
+    let digit = |t: &String| t.starts_with(|c: char| c.is_ascii_digit());
+    cells.iter().filter(|c| !c.is_empty()).count() >= 2
+        && above
+            .iter()
+            .zip(cells)
+            .any(|(a, c)| digit(a) && quantity(c))
 }
 
 /// The white space that parts columns: 0.8 of the words' median height (about a line's).
@@ -996,6 +1125,28 @@ fn continued(l: &Line) -> bool {
     let t = l.text().to_lowercase();
     let t = t.trim().trim_matches(['(', ')', '.', ' ']);
     ["continued", "cont'd", "fortsetzung", "suite"].contains(&t)
+}
+
+/// A `(continued)` line right above a ruled table (within 1.5 cm) goes into its box, out of the
+/// text, as in a table without rules: the table then joins the one it continues (EP 0 777 732
+/// B1's Table 12).
+pub fn take_continued(tables: &mut [Table], lines: &[&Line]) {
+    for t in tables {
+        let above = lines
+            .iter()
+            .filter_map(|l| {
+                let (a, z) = (l.words.first()?, l.words.last()?);
+                let (x, y) = ((a.x0 + z.x1) / 2.0, (a.y0 + a.y1) / 2.0);
+                (x > t.bbox[0] && x < t.bbox[2] && y < t.bbox[1]).then_some((y, l))
+            })
+            .max_by(|a, b| a.0.total_cmp(&b.0));
+        if let Some((y, l)) = above
+            && t.bbox[1] - y < 180.0
+            && continued(l)
+        {
+            t.bbox[1] = y - 1.0;
+        }
+    }
 }
 
 /// Whether a block's text runs down or up the page (a sideways table on a born-digital
@@ -1407,7 +1558,7 @@ pub fn detect_unruled(blocks: &[&[Line]], taken: &[Table]) -> Vec<Table> {
             let n = rows.len();
             match rows.last_mut() {
                 // A cell's text wrapped: the row's first column empty (not under the header).
-                Some(last) if n > 1 && cells[0].is_empty() => {
+                Some(last) if n > 1 && cells[0].is_empty() && !own_row(last, &cells) => {
                     for (a, b) in last.iter_mut().zip(cells) {
                         if !b.is_empty() {
                             if !a.is_empty() {
@@ -1545,6 +1696,149 @@ mod tests {
             "| Resolution | Frame rates |\n| --- | --- |\n| 4096 × 2048 | 24; 25 |\n| 3840 | 50\\|60 |"
         );
         assert!(holds(&t[0], &lines[1]) && !holds(&t[0], &lines[3]));
+    }
+
+    /// The rules of a grid: its column and row edges, each drawn over the whole table.
+    fn ruled(xs: &[f32], ys: &[f32]) -> Vec<[f32; 4]> {
+        let (x1, y1) = (xs[xs.len() - 1], ys[ys.len() - 1]);
+        let down = xs.iter().map(|&x| [x, ys[0], x + 2.0, y1]);
+        let across = ys.iter().map(|&y| [xs[0], y, x1, y + 2.0]);
+        down.chain(across).collect()
+    }
+
+    #[test]
+    fn a_ruled_column_holding_several_is_parted() {
+        // EP 0 777 732 B1's Table 1: no lines between `Days`, `n`, `Mean` and `p`, nor between
+        // the two rows of each ruled one.
+        let rules = ruled(&[0.0, 200.0, 800.0], &[0.0, 80.0, 160.0, 240.0]);
+        let lines = [
+            line(&[("WEIGHT", 210.0), ("CHANGE", 280.0)], 10.0),
+            line(
+                &[
+                    ("Group", 10.0),
+                    ("Days", 210.0),
+                    ("n", 320.0),
+                    ("Mean", 450.0),
+                    ("p", 700.0),
+                ],
+                45.0,
+            ),
+            line(
+                &[
+                    ("protein", 10.0),
+                    ("1-5", 210.0),
+                    ("10", 320.0),
+                    ("-6.38", 450.0),
+                    ("0.001", 700.0),
+                ],
+                90.0,
+            ),
+            line(
+                &[
+                    ("vehicle", 10.0),
+                    ("9", 320.0),
+                    ("-0.14", 450.0),
+                    ("0.244", 700.0),
+                ],
+                125.0,
+            ),
+            line(
+                &[
+                    ("protein", 10.0),
+                    ("1-12", 210.0),
+                    ("10", 320.0),
+                    ("-14.45", 450.0),
+                    ("0.707", 700.0),
+                ],
+                170.0,
+            ),
+            line(
+                &[
+                    ("vehicle", 10.0),
+                    ("9", 320.0),
+                    ("0.98", 450.0),
+                    ("0.380", 700.0),
+                ],
+                205.0,
+            ),
+        ];
+        let refs: Vec<&Line> = lines.iter().collect();
+        let t = detect(&rules, &refs);
+        assert_eq!(t.len(), 1);
+        let rows: Vec<String> = t[0].rows.iter().map(|r| r.join("|")).collect();
+        assert_eq!(
+            rows,
+            [
+                "|WEIGHT CHANGE|||",
+                "Group|Days|n|Mean|p",
+                "protein|1-5|10|-6.38|0.001",
+                "vehicle||9|-0.14|0.244",
+                "protein|1-12|10|-14.45|0.707",
+                "vehicle||9|0.98|0.380",
+            ]
+        );
+        assert_eq!(t[0].spans[0], [1, 4, 0, 0, 0]);
+        // Words with no channel through all the lines: one column, each ruled row one.
+        let prose = [
+            line(&[("Name", 10.0), ("Description", 210.0)], 10.0),
+            line(&[("a", 10.0), ("the", 210.0), ("first", 320.0)], 90.0),
+            line(&[("of", 210.0), ("two", 260.0), ("signals", 310.0)], 125.0),
+            line(&[("b", 10.0), ("the", 210.0), ("second", 320.0)], 170.0),
+            line(&[("signal", 210.0), ("at", 300.0), ("rest", 340.0)], 205.0),
+        ];
+        let refs: Vec<&Line> = prose.iter().collect();
+        let t = detect(&rules, &refs);
+        assert_eq!(t[0].rows.len(), 3);
+        assert_eq!(t[0].rows[1], ["a", "the first of two signals"]);
+    }
+
+    #[test]
+    fn a_rule_read_as_a_letter_is_no_text() {
+        // A scan's frame ruled twice on the right (600 and 612), a letter read between the
+        // two, and `|` read on a column's rule; not a `|` inside a cell.
+        let rules = ruled(&[0.0, 300.0, 600.0, 612.0], &[0.0, 40.0, 80.0]);
+        let lines = [
+            line(
+                &[("F3", 10.0), ("|", 292.0), ("51", 400.0), ("H", 601.0)],
+                10.0,
+            ),
+            line(
+                &[("a", 10.0), ("|", 100.0), ("b", 120.0), ("44", 400.0)],
+                50.0,
+            ),
+        ];
+        let refs: Vec<&Line> = lines.iter().collect();
+        let t = detect(&rules, &refs);
+        assert_eq!(t[0].rows, [["F3", "51"], ["a | b", "44"]]);
+    }
+
+    #[test]
+    fn a_continued_line_goes_into_the_ruled_table_below_it() {
+        let rules = ruled(&[0.0, 300.0, 600.0], &[100.0, 140.0, 180.0]);
+        let lines = [
+            line(&[("text", 10.0)], 10.0),
+            line(&[("(continued)", 250.0)], 60.0),
+            line(&[("Group", 10.0), ("WT", 310.0)], 110.0),
+            line(&[("12", 10.0), ("17.6", 310.0)], 150.0),
+        ];
+        let refs: Vec<&Line> = lines.iter().collect();
+        let mut t = detect(&rules, &refs);
+        take_continued(&mut t, &refs);
+        assert!(holds(&t[0], &lines[1]) && !holds(&t[0], &lines[0]));
+        // Not with another line between them.
+        let mut t = detect(&rules, &refs);
+        let between = line(&[("Mice", 250.0)], 80.0);
+        take_continued(&mut t, &[&lines[1], &between, &lines[2], &lines[3]]);
+        assert!(!holds(&t[0], &lines[1]));
+    }
+
+    #[test]
+    fn a_line_of_values_under_a_group_name_is_a_row() {
+        let above = ["Batch:", "10 g/L", "Yeast extract"].map(String::from);
+        let row = |r: [&str; 3]| own_row(&above, &r.map(String::from));
+        assert!(row(["", "5.25 g/L", "(NH4)2SO4"]));
+        // A name wrapped over two lines, alone or beside another.
+        assert!(!row(["", "", "powder"]) && !row(["", "(dry)", "powder"]));
     }
 
     #[test]
