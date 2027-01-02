@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tables in okra's Markdown output against the tables of the EPO's XML of the same publication
 (PLAN 15): for each XML table the okra table sharing most cells, and how many of the XML's cells
-okra has with exactly the same text (spaces and case ignored). Pipe and HTML tables are read.
+okra has with exactly the same text (spaces, case and the shape of an apostrophe ignored). Pipe and HTML tables are read.
 
 Usage: scripts/table_eval.py [-v] XML1 MD1 [XML2 MD2 ...]   (-v: a line per XML table)
 e.g.   scripts/table_eval.py tests/corpus/espacenet/EP90309597NWB1/EP90309597NWB1.xml out/EP90309597NWB1.md
@@ -9,7 +9,7 @@ Measured 2026-12-12: EP90309597NWB1 85 %, EP89908987NWB1 47 % (ADR-0143, ADR-014
 """
 import re,sys,html
 from collections import Counter
-def norm(c): return re.sub(r'\s+','',html.unescape(re.sub(r'<[^>]+>','',c))).lower().replace('−','-')
+def norm(c): return re.sub(r'\s+','',html.unescape(re.sub(r'<[^>]+>','',c))).lower().replace('−','-').replace('’',"'")
 def xml_tables(p):
     x=open(p,encoding='utf-8',errors='ignore').read()
     out=[]
