@@ -6,6 +6,7 @@ use crate::pipeline::engines::Engines;
 use crate::pipeline::lang::Lang;
 use crate::pipeline::layout::PageLayout;
 use crate::pipeline::ocr::{self, PageText};
+use crate::pipeline::patent::inid;
 use crate::pipeline::{DPI, Plan};
 use image::GrayImage;
 
@@ -14,11 +15,14 @@ use image::GrayImage;
 /// tables; on other text pages only full grids that look like tables, filled cells on a
 /// page with prose (PLAN 15 item 5: a table continued from the page before has no
 /// caption; `tables::plausible`), not on drawing sheets or office forms, whose boxes are
-/// no tables.
+/// no tables. Nor on a front page, whose fields a WO pamphlet sets in a ruled frame
+/// (AU 199655572 B2, its first pages those of WO 96/32959).
 pub(super) fn find_tables(image: &GrayImage, text: &PageText, layout: &mut PageLayout) {
     let lines: Vec<&ocr::Line> = layout.body.iter().flat_map(|b| &b.lines).collect();
     let captioned = tables::captioned(&lines);
-    if captioned || (layout.drawing.is_none() && page_form(text).is_none()) {
+    let own: Vec<ocr::Line> = lines.iter().map(|&l| l.clone()).collect();
+    let front = inid::front_page(&own);
+    if !front && (captioned || (layout.drawing.is_none() && page_form(text).is_none())) {
         let rules = content::rules::from_image(image, DPI);
         let mut found = tables::detect(&rules, &lines);
         if captioned {
