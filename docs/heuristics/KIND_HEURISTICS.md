@@ -89,7 +89,7 @@ page by page, by their form number. Letters, sequence listings and cited literat
 number; their document type decides. Uncaptioned table grids on scanned pages are looked for only on
 text pages, never on drawing sheets or office form pages (see the tables summary, #18).
 
-Reference signs on drawing sheets (1 January 2027, after release 0.20.8, not yet a release): okra
+Reference signs on drawing sheets (1 January 2027, released with 0.20.9): okra
 lists 76 % of the signs that the descriptions name three times or more (46 % at 0.20.6, 69 % at
 0.20.7, 74 % at 0.20.8), over the 385 documents of the local corpus with drawing sheets and six such
 signs or more (4,868 sheets; `scripts/signs_eval.py`, which since ADR-0222 no longer counts the

@@ -1,7 +1,7 @@
 # Progress
 
-**Released:** 0.20.8 (2027-01-01); public since 2026-11-29 (github.com/AleBeda/okra). Open work: the status table in `docs/PLAN.md`.
-**Next step:** (2027-01-01) PLAN 62 (ADR-0222) and PLAN 63 (ADR-0223, doubtful words read again with `accurate`) are on `main`, not released yet. Next, if the owner agrees: tables whose column lines are missing. At the next full regression run, accept the front pages found again (ADR-0211), the lists, the signs, the paragraph numbers and the front-page numbers (ADR-0223). Waiting on the owner: whether to measure the memory on Windows (ADR-0210), PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
+**Released:** 0.20.8 (2027-01-01); 0.20.9 prepared as a draft (2027-01-02), the owner publishes it; public since 2026-11-29 (github.com/AleBeda/okra). Open work: the status table in `docs/PLAN.md`.
+**Next step:** (2027-01-02) publish 0.20.9 once the owner agrees: PLAN 62 to 65 (ADR-0222 to ADR-0225: drawing sheets and doubtful words with `accurate`, tables, `µ` and `±`). Then the add-ons leave 0.20.8 (CLAUDE.md, Every release). At the next full regression run, accept the front pages found again (ADR-0211), the lists, the signs, the paragraph numbers and the front-page numbers (ADR-0223). Waiting on the owner: whether to measure the memory on Windows (ADR-0210), PLAN 42's server, the stitch file codes, PLAN 40 when the mini-PC is ready.
 
 ## Phase checklist
 The status of every PLAN item (done, partly done, open) is in the table at the top of PLAN's Phases (since 2026-12-16; it replaced the checklist kept here).
@@ -557,5 +557,11 @@ PLAN 45 added (owner): folders reached through aliases, shortcuts and links in a
   - Verified: seven publications against their official text 433 → 304 errors; 137 others compared before and after, 560 changes judged by their images; `accurate` 9 % slower, 0.1 GB more memory; `fast` on 300 random documents of the corpus: 2 differ, both a front page's number put right; quick accuracy none lower; all tests and the public documents pass.
   - Open: formulas and indices; accents of worn French typescript; one page number of EP 0 009 873 A1 read worse (`9` for `10`).
 - 2027-01-01: **The Mac ran out of memory and restarted** (crash report 15:26): 13 okra processes held 62 GB, 59 of them a trial of this work begun at 09:36 (three processes of 14 to 20 GB). At most two okras at once on the owner's Mac (owner), one when PaddleOCR reads whole pages. The peak of one okra: 4.7 GB in 137 publications with `accurate`, 6.5 GB in 300 documents with `fast` (WO 81/01335 A1).
+- 2027-01-02: **PLAN 63 on `main`** (owner: "Yes, merge english-lines into main and push"), CI green. The working copies no longer needed removed (owner): six, all merged and clean; `probe-wt` of an earlier session kept, for its uncommitted debugging code.
+- 2027-01-02: **Tables with missing column lines** (owner; PLAN 64, ADR-0224) **and the symbols of the MathematicalPi fonts** (owner: "this should be fixed before the release"; PLAN 65, ADR-0225).
+  - Done: a scan's rules judged by their mean thickness (`content::rules`); `tables::unprinted`, `own_row`, `take_continued`, stacked numbers as rows, line marks left out; no ruled table on a scanned front page; `raster::printed`.
+  - Verified: eleven publications against the EPO's XML 89.6 → 93.9 % of 7,873 cells, none lower; 144 documents with tables and 300 random ones compared before and after, every one that lost words or tables looked at; the public documents unchanged; `scripts/quick_accuracy.sh`: none lower
+  - Found on the way: of the 496 wrong cells of the two publications named in PLAN 62 only 85 came from missing column lines. The commoner fault was lines that are printed and were not seen.
+  - Open: two-column lists without lines over a page break (EP 2 202 308 B1); two values one over the other in a cell beside cells of one line.
 
 **Next step:** see the top of this file.

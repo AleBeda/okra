@@ -137,7 +137,7 @@ For real old and damaged scans (typewritten pages, faint copies, a search report
 
 With the default `--preset fast`:
 
-| Documents | Number | Sheets | Signs listed, 0.20.6 | 0.20.7 | 0.20.8 | Next release |
+| Documents | Number | Sheets | Signs listed, 0.20.6 | 0.20.7 | 0.20.8 | 0.20.9 |
 |---|---|---|---|---|---|---|
 | Scanned, Latin script (English, German, French …) | 263 | 3,504 | 41 % | 72 % | 75 % | **76 %** |
 | Scanned, Chinese, Japanese, Korean | 72 | 783 | 71 % | 71 % | 72 % | **78 %** |
@@ -149,7 +149,7 @@ Drawing sheets with their figure number, all documents of the corpus (6,199 shee
 
 With `--preset accurate`, every fifth of these documents (73, with 908 to 944 sheets):
 
-| | 0.20.8, `fast` | 0.20.8, `accurate` | Next release, `fast` | Next release, `accurate` |
+| | 0.20.8, `fast` | 0.20.8, `accurate` | 0.20.9, `fast` | 0.20.9, `accurate` |
 |---|---|---|---|---|
 | Signs listed | 72 % | 77 % | 74 % | **84 %** |
 | Sheets with their figure number | 84 % | 83 % | 86 % | **89 %** |

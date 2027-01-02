@@ -3,13 +3,20 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.20.9] — 2027-01-02
 ### Changed
 - `--preset accurate` reads the words again that the first reading was unsure of, and reference signs, in scanned English, German and French text: far fewer signs and symbols are misread (`121b` had become `1215`, `A1` `Al`, `Dθ` `DO`, `G06F` `GO6F`), and umlauts and accents in the German and French claims of European patents are right more often.
 - `--preset accurate` reads each drawing sheet of a patent once more, whole, with PaddleOCR: it finds most of the reference signs and figure numbers the first reading missed, also in the pictures of digital PDFs and on Chinese, Japanese and Korean sheets. Numbers printed sideways under an upright header are read too.
 - Scanned Korean publications have the figure numbers of nearly all their drawing sheets (`도면2a` in slanted type, which had been read as `52`).
 - Reference signs with a capital letter (`29A`, `122B`) are listed on drawing sheets when the description names them.
+- Tables with columns or rows that no line parts are read into cells more often: several columns under one heading, values stacked in one ruled row, and the rows under a group's name in tables without lines.
+- A table printed on over the page under `(continued)` is one table.
 
 ### Fixed
+- `µ`, `±` and `×` were written `m`, `6` and `3` for some European patents, whose PDFs set them in a symbol font: `5 mg/g/day` for `5 µg/g/day`, `31.90 6 2.8` for `31.90 ± 2.8`. Text made with an earlier version keeps the wrong signs until the PDF is converted again.
+- Tables on scans: column lines that drift sideways by a few pixels were overlooked, so columns ran together (`33 43 35` in one cell) or the table stayed running text. Many more tables of scanned publications, and the patent-family pages of search reports, have their rows and columns.
+- A line of a table that OCR read as `|` is no longer part of a cell's text.
 - A reference sign of the drawing on a publication's front page is no longer taken for its page number (`[[page 290b]]`).
 - Korean text has a space after commas and full stops (`있다. 예를`), which OCR often left out.
 - In Japanese text, characters that look alike are put right by their neighbours (`入カ` is `入力`, `デ一夕` is `データ`).
