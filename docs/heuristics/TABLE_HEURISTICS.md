@@ -92,15 +92,25 @@ refresh the figures with each minor release (`scripts/release_data.sh`).
 | 55 | #51 also **not a table of contents** (dot leaders: `1.4  Ethics . . .  14`), **a listing with line numbers** (the first column rising by one, more where an empty line has no cell; most lines with code: a call written without a space, `=`, `:`, quotes, `#`, brackets), **nor a reference list** under its heading (`REFERENCES`) | Found reviewing the corpus regression of #47–#54: a thesis's contents had become 15 tables, a datasheet's 7, a standard's 1, a book's Python listings and a scanned paper's two-column references 1 each; all text again (30 tables in 8 documents). The thesis's 3 real new tables (acronyms, research questions, participants) stay. A first version wanted exactly two cells and numbers rising by one: the book's longer listing (an empty line `102`, a line in three cells) stayed a table | Kept |
 | 56 | #51's classes also **in full-width characters and in cells of their own** (`Ａ６３Ｆ  13/80  (2014.01)`), and **INID codes run into their field's name** (`(21)出願番号  特願2025-…`) | Three JP front pages: their classes and fields had become 5 tables; text again | Kept |
 | 57 | **Grids without rules or caption on scans** (PLAN 25 a): #50's test on a scanned page's blocks, if four rows or more, cells of six words at most, half of them with three letters or digits, the words read with a mean confidence of 70; not with an INID code in a cell, two columns one of which is only marks of three characters at most (a bulleted list; a column of US citations, `2004/0068469 | Al`), two thirds of the lettered cells in capitals, an EPO form's header (`Datum`, `Blatt`, `Box No.`), fewer than half the rows with two cells filled, nor half the cells codons or amino acids (a sequence listing) | EP 26206547's search opinion: its summary of requirements a table; in the corpus an amino-acid table, a neuron count, US references-cited lists and a search report's family annex found. Before the guards (first regression): a typewritten justified line, a photograph's garbage, front-page fields, a structure's atom labels, a bulleted list, flowchart boxes on a sheet read as text, EPO form headers, three lines of a reference-sign list, columns of US citations and a sequence listing's entries had become tables | Kept |
+| 58 | **Mean thickness of a scan's rule**: its ink over its length at most 0.7 mm, not its whole extent: a long line drifts sideways even on a straightened page | AU 199655572 B2's Table 1: twelve lines 5–6 px thick, drifting 10–22 px, had been dropped as filled areas; five merged columns → eleven, every number in its cell. CN 110320653 B's lens data 43 → 92 rows; patent-family pages of scanned WO publications and search reports now tables. In 144 documents with tables, rows 10,646 → 11,420 (with #59–#64), some 320 of the new ones patent families; the last two rows of a table in WO 2011/023321, on a page of their own, lost | Kept |
+| 59 | **No ruled table on a scanned front page** (five different INID codes, each opening a line with its field); three lines with any field were tried first and took the tables of letters and forms away | With #58 a WO pamphlet's frame (WO 91/02317, AU 199655572 B2) became a table, its field markers lost | Kept |
+| 60 | **Columns without a line between them**: in a ruled column, white channels through every text line under the first ruled row, four lines or more, each part filled in half of them; a heading over several parts a row of its own | EP 0 777 732 B1's Table 1 (`Days  n  Mean  Std. Error  p` under `WEIGHT CHANGE`), with #61 6 → 91 of 91 cells. The only such table among 76 documents with tables; no false one | Kept |
+| 61 | **Stacked numbers in three cells or more** at the same heights, the other cells' lines at those heights: rows, two lines enough; not in the first row, nor with parentheses (`59%` / `(9.0%)`) | The same table's `protein` / `vehicle`; patent families in search reports (`EP 3244794 A1 22-11-2017` a row each) | Kept |
+| 62 | **`(continued)` above a ruled table** into its box, as #37 for tables without rules | EP 0 777 732 B1's Table 12 one table over two pages, 90 → 190 of 196 cells | Kept |
+| 63 | **A line of values under a group's name is a row**: first column empty, two cells or more, one a quantity under a quantity | EP 0 777 732 B1's medium (`Batch:  10 g/L  Yeast extract` over `5.25 g/L  (NH4)2SO4`) 5 → 39 of 39 cells | Kept |
+| 64 | **Marks that are lines**: a `\|` within 1.4 mm of a column's rule, and anything read between the two lines of a double rule (under 1.7 mm), no text | `\| acetic acid`, `yethanol \|` in cells; 429 → 161 such marks in 144 documents | Kept |
 
 ## Where it stands
 
-- **EPO XML, eleven publications (cells exactly right):** 2026-12-24 (release 0.20.0) the same
-  as on 2026-12-14 and at 0.16.0 to 0.19.0, with #57: 89.3 % of 7,873 after #47–#56 (87.0 % after #35–#46, 78.8 % after #35–#37); 2026-12-13 76.3 % (60.7 % before
-  #26–#31). EP 0 416 833 B1 100 %, EP 2 423 290 B1 98 %, EP 0 804 331 B1 97 %, EP 3 242 684 B1
-  96 %, EP 0 880 564 B1 86 %, EP 0 942 928 B2 82 %, EP 89908987 82 %, EP 0 609 533 B1 79 %,
-  EP 0 893 409 B1 78 %, EP 2 202 308 B1 54 %, EP 0 777 732 B1 52 % (its big ruled tables lose
-  column rules: `WEIGHT CHANGE Days n Mean Std. Error p` one cell).
+- **EPO XML, eleven publications (cells exactly right):** 2027-01-02 (release 0.20.9) **93.9 %** of
+  7,873 after #58–#64 and ADR-0225 (the symbols `µ` and `±`, 100 cells); 89.6 % before, which is
+  the 89.3 % of 2026-12-14 to 0.20.8 with the shape of an apostrophe ignored. 87.0 % after
+  #35–#46, 78.8 % after #35–#37; 2026-12-13 76.3 % (60.7 % before #26–#31). EP 0 416 833 B1 and
+  EP 2 423 290 B1 100 %, EP 0 942 928 B2 98 %, EP 0 804 331 B1 97 %, EP 3 242 684 B1 96 %,
+  EP 0 777 732 B1 89 % (53 % before), EP 0 880 564 B1 86 %, EP 0 609 533 B1 83 %, EP 89908987
+  82 %, EP 0 893 409 B1 78 %, EP 2 202 308 B1 59 % (one cell in seven is a picture in the
+  PDF; a list in two columns without lines scrambled over a page break). The charts below stop
+  at 0.20.8.
 
   ![Cells right in the eleven publications, heuristic by heuristic](charts/table-cells-11-waterfall.svg)
 
@@ -118,7 +128,7 @@ refresh the figures with each minor release (`scripts/release_data.sh`).
   pieces are one table each).
 - **Open:** tables without any rule and without a caption that #51 misses (EP 2 202 308 B1's
   Table I continued under its title alone; its list of polypeptide names in two columns);
-  ruled tables whose inner column rules are missing (EP 0 777 732 B1); multi-line headers of tables without rules (`Wild-Type Amino` /
+  two values one over the other in a cell where the rest of the row has one line (EP 0 777 732 B1's `39` / `40`); multi-line headers of tables without rules (`Wild-Type Amino` /
   `Acid`); scanned sideways tables (EP 3 242 684 B1 pp. 33–34 read transposed); cells spanning
   rows; sequence listings as a grid (#40: no longer drawing sheets, their columns scattered); columns closer than about a line's height merge (an
   ACL paper; US 12 116 349's capsule table, columns 25 and 100); two drawings still pass #18 (a paper's block diagram, a Japanese
@@ -186,3 +196,10 @@ later changes move them).
 | 54 | 55c69ed | `src/pipeline/layout/mod.rs:1446` |
 | 55 | 55c69ed | `src/pipeline/content/tables.rs:1154`, `src/pipeline/content/tables.rs:1177`, `src/pipeline/content/tables.rs:1181` |
 | 56 | 55c69ed | `src/pipeline/content/tables.rs:1074`, `src/pipeline/content/tables.rs:1113` |
+| 58 | c5157f7 | `src/pipeline/content/rules.rs:42` |
+| 59 | c83cf21 | `src/pipeline/page/contents.rs:24`, `src/pipeline/patent/inid.rs:49` |
+| 60 | c5157f7 | `src/pipeline/content/tables.rs:101` |
+| 61 | c5157f7 | `src/pipeline/content/tables.rs:326` |
+| 62 | c5157f7 | `src/pipeline/content/tables.rs:1133` |
+| 63 | c5157f7 | `src/pipeline/content/tables.rs:895` |
+| 64 | c5157f7 | `src/pipeline/content/tables.rs:218` |

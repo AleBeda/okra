@@ -113,7 +113,7 @@ src/
       drawings.rs    drawing sheets (ADR-0041)
       inid.rs, forms.rs, embodiments.rs   front-page codes, form numbers, numbered embodiments
     content/         kinds of content in the text
-      tables.rs, rules.rs   tables, and their borders in scans (ADR-0055, ADR-0143)
+      tables.rs, rules.rs   tables, and their borders in scans (ADR-0055, ADR-0143, ADR-0224)
       formulas.rs    display formulas (ADR-0046, ADR-0205)
       isolated.rs, latex.rs   lone formulas cut out and read as LaTeX (ADR-0203)
       chem.rs, smiles.rs   chemical structures found, and read as SMILES (ADR-0163, ADR-0170)
