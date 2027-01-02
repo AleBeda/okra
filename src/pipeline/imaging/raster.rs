@@ -57,7 +57,8 @@ pub fn glyphs(page: &PdfPage, dpi: u32) -> Result<(Vec<Glyph>, u32, u32)> {
     });
     let mut out = Vec::new();
     for ch in text.chars().iter() {
-        let Some(mut c) = ch.unicode_char() else {
+        let font = ch.font_name();
+        let Some(mut c) = ch.unicode_char().map(|c| printed(&font, c)) else {
             continue;
         };
         if forms && clipped_away(&ch) {
@@ -121,7 +122,7 @@ pub fn glyphs(page: &PdfPage, dpi: u32) -> Result<(Vec<Glyph>, u32, u32)> {
             y1: ay.max(by) as f32,
             style: Style::from_font(
                 ch.scaled_font_size().value,
-                &ch.font_name(),
+                &font,
                 heavy,
                 ch.font_is_fixed_pitch(),
             ),
@@ -129,6 +130,28 @@ pub fn glyphs(page: &PdfPage, dpi: u32) -> Result<(Vec<Glyph>, u32, u32)> {
         });
     }
     Ok((out, size.0, size.1))
+}
+
+/// The character printed for `c` in `font`: the MathematicalPi symbol fonts of European patents
+/// have letters and digits where their signs stand (EP 0 777 732 B1: `5 mg/g/day` for
+/// `5 µg/g/day`, `31.90 6 2.8` for `31.90 ± 2.8`), each of the family in its own way. Those
+/// seen in the corpus, each checked on the printed page (ADR-0225).
+fn printed(font: &str, c: char) -> char {
+    let Some((_, family)) = font.split_once("MathematicalPi") else {
+        return c;
+    };
+    match (family, c) {
+        ("1", 'm') | (".1075", 'P') => 'µ',
+        ("1", '6') | (".1075", '\u{19}') => '±',
+        ("1", '3') => '×',
+        ("6", '+') => '◦',
+        ("6", 'h') => '□',
+        ("6", 's') => '○',
+        ("-One", '[') => '∅',
+        ("-Two", 'ø') => 'ℓ',
+        ("-Three", '.') => '≃',
+        _ => c,
+    }
 }
 
 /// Whether a character lies outside the clip of its text object: drawn but not visible.
@@ -682,7 +705,9 @@ pub fn text_words(page: &PdfPage, dpi: u32) -> Result<Vec<(String, [f32; 4])>> {
         *b = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
     };
     for ch in text.chars().iter() {
-        let Some(c) = ch.unicode_char() else { continue };
+        let Some(c) = ch.unicode_char().map(|c| printed(&ch.font_name(), c)) else {
+            continue;
+        };
         if c.is_whitespace() || c.is_control() {
             flush(&mut word, &mut b, &mut out);
             continue;
@@ -717,6 +742,15 @@ pub fn extract_text(page: &PdfPage) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn symbols_of_the_mathematical_pi_fonts() {
+        let read = |font: &str, t: &str| t.chars().map(|c| printed(font, c)).collect::<String>();
+        assert_eq!(read("BLMNDO+MathematicalPi1", "m63"), "µ±×");
+        assert_eq!(read("ENDOMO+MathematicalPi.1075", "P\u{19}"), "µ±");
+        assert_eq!(read("LNCIPQ+MathematicalPi6", "+hs"), "◦□○");
+        assert_eq!(read("KRXLOQ+ArialMT", "m63P+hs"), "m63P+hs");
+    }
 
     #[test]
     fn page_kinds() {
